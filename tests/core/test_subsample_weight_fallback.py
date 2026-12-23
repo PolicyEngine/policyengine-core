@@ -1,5 +1,6 @@
 """Unavailable sampling periods use recorded weights rather than defaults."""
 
+from dataclasses import dataclass
 from unittest.mock import patch
 
 import numpy as np
@@ -42,7 +43,15 @@ def make_simulation(simulation_class, uprated, carry_over):
     )
 
 
-def check_fallback(simulation_class, uprated, carry_over, year, n, seed):
+@dataclass(frozen=True)
+class _Subsample:
+    """The number of households and the seed ``subsample`` is called with."""
+
+    size: int
+    seed: int | str
+
+
+def check_fallback(simulation_class, uprated, carry_over, year, subsample):
     fresh = make_simulation(simulation_class, uprated, carry_over)
     used = make_simulation(simulation_class, uprated, carry_over)
     expected_weights = np.asarray(fresh.calculate("household_weight", DATASET_YEAR))
@@ -50,7 +59,9 @@ def check_fallback(simulation_class, uprated, carry_over, year, n, seed):
     used.calculate("household_weight", year)
     for simulation in (fresh, used):
         with patch("numpy.random.choice", wraps=np.random.choice) as choose:
-            simulation.subsample(n=n, seed=seed, time_period=year)
+            simulation.subsample(
+                n=subsample.size, seed=subsample.seed, time_period=year
+            )
         args, kwargs = choose.call_args
         np.testing.assert_array_equal(args[0], expected_ids)
         np.testing.assert_allclose(
@@ -75,7 +86,9 @@ def check_fallback(simulation_class, uprated, carry_over, year, n, seed):
 def test_missing_period_weights_use_dataset_input(
     simulation_class, uprated, carry_over, year
 ):
-    check_fallback(simulation_class, uprated, carry_over, year, 3, "fallback")
+    check_fallback(
+        simulation_class, uprated, carry_over, year, _Subsample(3, "fallback")
+    )
 
 
 @hypothesis.settings(max_examples=25, deadline=None)
@@ -90,7 +103,8 @@ def test_missing_period_weights_use_dataset_input(
 def test_weight_fallback_is_independent_of_prior_default_calculation(
     simulation_class, case, n, seed
 ):
-    check_fallback(simulation_class, *case, n, seed)
+    uprated, carry_over, year = case
+    check_fallback(simulation_class, uprated, carry_over, year, _Subsample(n, seed))
 
 
 def test_available_requested_input_takes_precedence_over_dataset_weights():

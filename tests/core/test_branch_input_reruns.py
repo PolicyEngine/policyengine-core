@@ -317,30 +317,37 @@ def test_input_handler_calling_calculate_directly_still_drops():
     assert branch(handler_input=True).calculate("source", "2020-03").tolist() == [3.0]
 
 
-@pytest.mark.parametrize("mode", ["calculate", "add", "divide"])
-def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(mode):
-    """A parent formula calling into a branch whose formula changes its own input."""
+def _person_variable(name, formula=None, definition_period=periods.YEAR):
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
-    def variable(name, formula=None, definition_period=periods.YEAR):
-        namespace = {
-            "value_type": float,
-            "entity": entities.Person,
-            "definition_period": definition_period,
-            "label": name,
-        }
-        if formula is not None:
-            namespace["formula"] = formula
-        return type(name, (Variable,), namespace)
+    namespace = {
+        "value_type": float,
+        "entity": entities.Person,
+        "definition_period": definition_period,
+        "label": name,
+    }
+    if formula is not None:
+        namespace["formula"] = formula
+    return type(name, (Variable,), namespace)
 
-    def leaf(person, period):
-        previous = person("source", period.this_year)
-        if np.any(previous != 3.0):
-            person.simulation.set_input(
-                "source", period.this_year, np.full(person.count, 3.0)
-            )
-        return previous * 2
+
+def _leaf_that_sets_its_source(person, period):
+    previous = person("source", period.this_year)
+    if np.any(previous != 3.0):
+        person.simulation.set_input(
+            "source", period.this_year, np.full(person.count, 3.0)
+        )
+    return previous * 2
+
+
+def _child_outer(person, period):
+    return person.simulation.parent_branch.calculate("from_child", period)
+
+
+@pytest.mark.parametrize("mode", ["calculate", "add", "divide"])
+def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(mode):
+    """A parent formula calling into a branch whose formula changes its own input."""
 
     def from_child(person, period):
         worker = person.simulation.get_branch("worker")
@@ -349,9 +356,6 @@ def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(m
         if mode == "divide":
             return worker.calculate_divide("leaf", period.first_month)
         return worker.calculate("leaf", period)
-
-    def child_outer(person, period):
-        return person.simulation.parent_branch.calculate("from_child", period)
 
     def result_with(input_first):
         def result(person, period):
@@ -367,12 +371,13 @@ def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(m
         return result
 
     def run(input_first):
+        leaf_period = periods.MONTH if mode == "add" else periods.YEAR
         system = _one_person_system(
-            variable("source"),
-            variable("leaf", leaf, periods.MONTH if mode == "add" else periods.YEAR),
-            variable("from_child", from_child),
-            variable("child_outer", child_outer),
-            variable("result", result_with(input_first)),
+            _person_variable("source"),
+            _person_variable("leaf", _leaf_that_sets_its_source, leaf_period),
+            _person_variable("from_child", from_child),
+            _person_variable("child_outer", _child_outer),
+            _person_variable("result", result_with(input_first)),
         )
         root = SimulationBuilder().build_default_simulation(system)
         root.set_input("source", "2020", np.array([1.0]))

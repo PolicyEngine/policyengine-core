@@ -14,6 +14,7 @@ sequences.
 from __future__ import annotations
 
 import tempfile
+from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -1165,16 +1166,40 @@ def test_input_on_a_nested_branch_drops_the_sum_its_parent_branch_calculated():
 # Restored simulations
 
 
+class _RestoredMonthCase(NamedTuple):
+    """A month input, the year input set after a restore, and a later month.
+
+    Without ``later_value``, the later month reads an eleventh of the rest
+    of the year's value.
+    """
+
+    name: str
+    month: str
+    month_value: list[float]
+    year_value: list[float] | np.ndarray
+    later: str
+    later_value: list[float] | None
+
+
 @pytest.mark.parametrize(
-    ("name", "month", "month_value", "year_value", "later", "later_value"),
+    "restored_month_case",
     [
-        ("flow_m", "2013-01", [300.0, 600.0], YEARLY_INPUT, "2013-02", None),
-        ("count_m", "2013-03", [3, 4], [7, 9], "2013-04", [3, 4]),
+        _RestoredMonthCase(
+            "flow_m", "2013-01", [300.0, 600.0], YEARLY_INPUT, "2013-02", None
+        ),
+        _RestoredMonthCase("count_m", "2013-03", [3, 4], [7, 9], "2013-04", [3, 4]),
+    ],
+    # The test IDs the six separate arguments had.
+    ids=[
+        "flow_m-2013-01-month_value0-year_value0-2013-02-None",
+        "count_m-2013-03-month_value1-year_value1-2013-04-later_value1",
     ],
 )
-def test_a_restored_month_keeps_its_value_under_a_yearly_input(
-    name, month, month_value, year_value, later, later_value
-):
+def test_a_restored_month_keeps_its_value_under_a_yearly_input(restored_month_case):
+    name = restored_month_case.name
+    month = restored_month_case.month
+    month_value = restored_month_case.month_value
+    year_value = restored_month_case.year_value
     simulation = build_simulation()
     simulation.set_input(name, month, np.array(month_value))
     with tempfile.TemporaryDirectory(prefix="core-set-input-helpers-") as directory:
@@ -1184,12 +1209,15 @@ def test_a_restored_month_keeps_its_value_under_a_yearly_input(
     # The dump restores the month as an input, so the yearly helper keeps it.
     restored.set_input(name, "2013", np.array(year_value))
 
+    later_value = restored_month_case.later_value
     if later_value is None:
         rest = np.array(year_value, dtype=np.float32) - np.array(
             month_value, dtype=np.float32
         )
         later_value = (rest / 11).astype(np.float32)
-    assert_reads(restored, name, {month: month_value, later: later_value})
+    assert_reads(
+        restored, name, {month: month_value, restored_month_case.later: later_value}
+    )
 
 
 def test_a_restored_calculated_value_is_recalculated_after_a_reform():

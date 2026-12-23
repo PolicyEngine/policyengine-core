@@ -63,6 +63,7 @@ from policyengine_core.simulations.dependency_record import (
     StoreMark,
     SystemChange,
 )
+from policyengine_core.tracers._recorder_finish import pass_to_caller
 from policyengine_core.tracers._recorder_records import (
     _Frame,
     _KeyState,
@@ -75,6 +76,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from policyengine_core.holders import Holder
+    from policyengine_core.holders._stored_value import StoredValue
     from policyengine_core.simulations import Simulation
     from policyengine_core.tracers.full_tracer import FullTracer
 
@@ -400,10 +402,7 @@ class DependencyRecorder:
             if own is not None and (own in self._keys or not frame.data.reads):
                 key = own
         if key is None:
-            if parent is not None:
-                parent.data.take(frame.data)
-                parent.stores_made.extend(frame.stores_made)
-                parent.system_changes.extend(frame.system_changes)
+            pass_to_caller(parent, frame)
             return
         state = self._keys.get(key)
         if state is not None:
@@ -495,20 +494,15 @@ class DependencyRecorder:
             mark = StoreMark(STORE_RECORD, key=key)
             self._frames[-1].data.store_marks[mark] = None
 
-    def _note_value_stored(
-        self,
-        holder: Holder,
-        period: periods.Period,
-        branch_name: str,
-        value: object,
-        previous: object,
-        is_input: bool,
-    ) -> None:
-        """Record that ``Holder._set`` kept ``value`` under ``branch_name``.
+    def _note_value_stored(self, holder: Holder, stored: StoredValue) -> None:
+        """Record that ``Holder._set`` stored ``stored.value``.
 
-        ``previous`` is what was stored under the same key before, if
-        anything. ``Holder._set`` has already set ``_setting`` back.
+        It kept it under ``stored.branch_name``; ``stored.previous`` is what
+        was stored under the same key before, if anything. ``Holder._set`` has
+        already set ``_setting`` back.
         """
+        period, branch_name, value = stored.period, stored.branch_name, stored.value
+        previous, is_input = stored.previous, stored.is_input
         simulation = holder.simulation
         stored_period = holder._storage_period(period)
         key = DependencyKey(

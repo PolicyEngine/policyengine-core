@@ -33,6 +33,9 @@ from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 if TYPE_CHECKING:
     import h5py
 
+# The HTTP status code of a successful request.
+_HTTP_STATUS_OK = 200
+
 
 def atomic_write(file: Path, content: bytes) -> None:
     """Atomically update the target file with the content.
@@ -66,6 +69,36 @@ def atomic_write(file: Path, content: bytes) -> None:
                 f.delete = True
                 f.close()
                 raise
+
+
+def _store_array(h5_file: "h5py.File", key: str, value: object, file: Path) -> None:
+    """Write one array at ``key``, replacing any array already there."""
+    if key in h5_file:
+        del h5_file[key]
+    try:
+        h5_file.create_dataset(key, data=value)
+    except Exception as error:
+        msg = f"Could not save {key} to {file}. The value is {value}."
+        raise ValueError(msg) from error
+
+
+def _write_time_period_arrays(data: dict, file: Path) -> None:
+    """Replace ``file`` with one array for each variable and time period."""
+    import h5py
+
+    with h5py.File(file, "w") as h5_file:
+        for variable, values in data.items():
+            for time_period, value in values.items():
+                _store_array(h5_file, f"{variable}/{time_period}", value, file)
+
+
+def _write_arrays(data: dict, file: Path) -> None:
+    """Write one array for each variable to ``file``, keeping its other arrays."""
+    import h5py
+
+    with h5py.File(file, "a" if file.exists() else "w") as h5_file:
+        for variable, value in data.items():
+            _store_array(h5_file, variable, value, file)
 
 
 class Dataset:
@@ -273,38 +306,9 @@ class Dataset:
             for table_name, dataframe in data.items():
                 self.save(table_name, dataframe)
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
-            import h5py
-
-            with h5py.File(file, "w") as f:
-                for variable, values in data.items():
-                    for time_period, value in values.items():
-                        key = f"{variable}/{time_period}"
-                        # Overwrite if existing
-                        if key in f:
-                            del f[key]
-                        try:
-                            f.create_dataset(key, data=value)
-                        except Exception as error:
-                            msg = (
-                                f"Could not save {key} to {file}. The value is {value}."
-                            )
-                            raise ValueError(msg) from error
+            _write_time_period_arrays(data, file)
         elif self.data_format == Dataset.ARRAYS:
-            import h5py
-
-            with h5py.File(file, "a" if file.exists() else "w") as f:
-                for variable, value in data.items():
-                    # Overwrite if existing
-                    if variable in f:
-                        del f[variable]
-                    try:
-                        f.create_dataset(variable, data=value)
-                    except Exception as error:
-                        msg = (
-                            f"Could not save {variable} to {file}. The "
-                            f"value is {value}."
-                        )
-                        raise ValueError(msg) from error
+            _write_arrays(data, file)
         elif self.data_format == Dataset.FLAT_FILE:
             data.to_csv(file, index=False)
 
@@ -476,7 +480,7 @@ class Dataset:
                 f"https://api.github.com/repos/{org}/{repo}/releases/tags/{release_tag}"
             )
             response = requests.get(url, headers=auth_headers, timeout=60)
-            if response.status_code != 200:
+            if response.status_code != _HTTP_STATUS_OK:
                 msg = f"Invalid response code {response.status_code} for url {url}."
                 raise ValueError(msg)
             assets = response.json()["assets"]
@@ -509,8 +513,6 @@ class Dataset:
                 local_path=str(self.file_path),
             )
             return
-        else:
-            url = url
 
         response = requests.get(
             url,
@@ -523,7 +525,7 @@ class Dataset:
             timeout=300,
         )
 
-        if response.status_code != 200:
+        if response.status_code != _HTTP_STATUS_OK:
             msg = f"Invalid response code {response.status_code} for url {url}."
             raise ValueError(msg)
 

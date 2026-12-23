@@ -11,12 +11,16 @@ from policyengine_core.simulations._frames import (
     _simulation_and_branches,
 )
 from policyengine_core.simulations._simulation_stored_values import _StoredValues
+from policyengine_core.tracers.dependency_recorder import (
+    DependencyRecorder,
+    _start_recording,
+    _stop_recording,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from policyengine_core.simulations.simulation import Simulation
-    from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
 
 class _Measurements(_StoredValues):
@@ -187,12 +191,6 @@ class _Measurements(_StoredValues):
                 recorded by an open block.
 
         """
-        from policyengine_core.tracers.dependency_recorder import (
-            DependencyRecorder,
-            _start_recording,
-            _stop_recording,
-        )
-
         recorded = _simulation_and_branches(cast("Simulation", self))
         for simulation in recorded:
             if simulation.__dict__.get("_dependency_recorder") is not None:

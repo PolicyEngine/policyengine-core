@@ -7,6 +7,9 @@ from functools import partial
 from getpass import getpass
 from pathlib import Path
 
+# An hf:// URL names an owner, a repository and a file path in it.
+_HF_URL_PARTS = 3
+
 
 def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
     """Parse a Hugging Face URL into components.
@@ -21,7 +24,7 @@ def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
     """
     parts = url.split("/")[2:]
 
-    if len(parts) < 3:
+    if len(parts) < _HF_URL_PARTS:
         msg = (
             f"Invalid hf:// URL format: {url}. "
             "Expected format: hf://owner/repo/path/to/file[@version]"

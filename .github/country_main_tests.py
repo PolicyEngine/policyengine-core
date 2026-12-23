@@ -125,7 +125,9 @@ def run_tests(
     early or ran nothing, so its report cannot be compared.
     """
     arguments = Path(selected_path).read_text().split()
-    status = subprocess.run([*pytest, f"--junitxml={report}", *arguments]).returncode
+    status = subprocess.run(
+        [*pytest, f"--junitxml={report}", *arguments], check=False
+    ).returncode
     if status in (0, 1):
         return 0
     meaning = STOPPED.get(status, "unexpected status")
@@ -257,6 +259,15 @@ def compare(
         "unsure": [],
         "both": [],
     }
+    _sort_failures(released, candidate, uncollected, result)
+    _sort_release_passes(released, candidate, lost, skipped_modules, result)
+    return result
+
+
+def _sort_failures(
+    released: dict, candidate: dict, uncollected: Iterable[str], result: dict
+) -> None:
+    """Add each test that fails with this Core to both, unsure or broken."""
     for test, outcome in sorted(candidate.items()):
         if outcome != "failed":
             continue
@@ -266,6 +277,19 @@ def compare(
             result["unsure"].append(test)
         else:
             result["broken"].append(test)
+
+
+def _sort_release_passes(
+    released: dict,
+    candidate: dict,
+    lost: Iterable[str],
+    skipped_modules: Iterable[str],
+    result: dict,
+) -> None:
+    """Add each test that passed in the release run and not with this Core.
+
+    It goes to skipped, uncollected or missing.
+    """
     for test, outcome in sorted(released.items()):
         if outcome != "passed":
             continue
@@ -278,7 +302,6 @@ def compare(
             result["skipped"].append(test)
         else:
             result["missing"].append(test)
-    return result
 
 
 # Tests listed per kind in the summary, which GitHub caps at 1 MiB a step: a
@@ -369,17 +392,9 @@ def run_compare(
     """
     released_reports = reports(released_path)
     candidate_reports = reports(candidate_path)
-    if not released_reports:
-        print("::error::There is no JUnit report from the release run.")
-        return 1
-    if not candidate_reports:
-        print("::error::This Core's runs wrote no JUnit report.")
-        return 1
-    if not collected_any(released_reports):
-        print(
-            "::error::The release run's reports record no tests, so there is "
-            "nothing to compare this Core with."
-        )
+    problem = _reports_problem(released_reports, candidate_reports)
+    if problem:
+        print(f"::error::{problem}")
         return 1
     released = outcomes(released_reports)
     candidate = outcomes(candidate_reports)
@@ -393,6 +408,35 @@ def run_compare(
         collection_entries(candidate_reports, COLLECTION_FAILURE),
         collection_entries(candidate_reports, COLLECTION_SKIP),
     )
+    _print_annotations(result)
+    text = summary(released, candidate, result, baseline)
+    print(text)
+    if summary_path:
+        with Path(summary_path).open("a") as output:
+            output.write(text)
+    if json_path:
+        Path(json_path).write_text(
+            json.dumps({**result, "summary": text, "baseline": baseline}, indent=2)
+        )
+    return 1 if result["missing"] else 0
+
+
+def _reports_problem(released_reports: list, candidate_reports: list) -> str | None:
+    """Return why the reports cannot be compared, or None when they can."""
+    if not released_reports:
+        return "There is no JUnit report from the release run."
+    if not candidate_reports:
+        return "This Core's runs wrote no JUnit report."
+    if not collected_any(released_reports):
+        return (
+            "The release run's reports record no tests, so there is "
+            "nothing to compare this Core with."
+        )
+    return None
+
+
+def _print_annotations(result: dict) -> None:
+    """Print a GitHub annotation for each test compare sorted, kind by kind."""
     for test in result["both"]:
         print(f"::warning::Fails in both runs: {test}")
     for test in result["unsure"]:
@@ -406,21 +450,13 @@ def run_compare(
         print(f"::warning::Passed in the release run; skipped with this Core: {test}")
     for test in result["missing"]:
         print(f"::error::Passed in the release run but did not run: {test}")
-    text = summary(released, candidate, result, baseline)
-    print(text)
-    if summary_path:
-        with Path(summary_path).open("a") as output:
-            output.write(text)
-    if json_path:
-        Path(json_path).write_text(
-            json.dumps({**result, "summary": text, "baseline": baseline}, indent=2)
-        )
-    return 1 if result["missing"] else 0
 
 
 CHECK = "policyengine-us compatibility"
 BOT = "github-actions[bot]"
 LISTED = 50
+# Comments asked for per page of the PR's comments: a shorter page is the last.
+_COMMENTS_PER_PAGE = 100
 
 
 def github(
@@ -455,12 +491,14 @@ def find_comment(api: Callable[..., Any], repo: str, number: str) -> dict | None
     page = 1
     while True:
         comments = api(
-            "GET", f"/repos/{repo}/issues/{number}/comments?per_page=100&page={page}"
+            "GET",
+            f"/repos/{repo}/issues/{number}/comments"
+            f"?per_page={_COMMENTS_PER_PAGE}&page={page}",
         )
         for comment in comments:
             if comment["user"]["login"] == BOT and MARKER in comment["body"]:
                 return comment
-        if len(comments) < 100:
+        if len(comments) < _COMMENTS_PER_PAGE:
             return None
         page = page + 1
 

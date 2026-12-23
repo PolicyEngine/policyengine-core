@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
@@ -35,6 +36,9 @@ from tests.fixtures.branch_input_invalidation import (
     YEARS,
     synthetic_simulation,
 )
+
+if TYPE_CHECKING:
+    from policyengine_core.simulations import Simulation
 
 # The country-package smoke job installs no dev dependencies.
 hypothesis = pytest.importorskip("hypothesis")
@@ -230,92 +234,121 @@ def _stored_inputs(own_inputs, variable, period, value):
     return {(variable, month): tuple(remaining / len(unset)) for month in unset}
 
 
-def _run(program, mode):
-    """Run ``program``; return each calculation with the inputs it should reflect.
+class _ProgramRun:
+    """The simulations a program has made, and the inputs each should hold.
 
     A branch's inputs are those of the simulation it was created from, as
     they were then, and those set on it since. A simulation restored from a
     dump has the inputs the dumped one had.
     """
+
+    def __init__(self, root: Simulation):
+        self.simulations = [root]
+        self.inputs = [dict(ROOT_INPUTS)]
+        self.own_inputs = [{}]
+        self.children = {}  # (parent index, name) -> index, while the parent keeps it
+        self.roots = {0}  # the root and simulations restored from dumps
+        self.results = []
+
+    def apply(self, operation):
+        index = operation[1] % len(self.simulations)
+        if operation[1] == -1:
+            index = len(self.simulations) - 1  # The newest simulation.
+        handlers = {
+            "branch": self._branch,
+            "forget": self._forget,
+            "set": self._set,
+            "reset": self._reset,
+            "calculate": self._calculate,
+            "dump": self._dump,
+        }
+        handlers.get(operation[0], self._drop)(index, operation)
+
+    def _add(self, simulation, inputs):
+        self.simulations.append(simulation)
+        self.inputs.append(dict(inputs))
+        self.own_inputs.append({})
+        return len(self.simulations) - 1
+
+    def _branch(self, index: int, operation):
+        simulation = self.simulations[index]
+        name = operation[2] or f"b{len(self.simulations)}"
+        if (index, name) in self.children or name == simulation.branch_name:
+            return  # get_branch would return an existing simulation.
+        branch = simulation.get_branch(name)
+        self.children[(index, name)] = self._add(branch, self.inputs[index])
+
+    def _forget(self, index: int, operation):
+        # The parent forgets a branch (formulas delete theirs); the branch
+        # object keeps working, and its name can be reused.
+        names = sorted(name for parent, name in self.children if parent == index)
+        if names:
+            del self.simulations[index].branches[names[0]]
+            del self.children[(index, names[0])]
+
+    def _set(self, index: int, operation):
+        if index in self.roots:
+            return  # Inputs on a root after calculating are out of scope.
+        _, _, variable, period, value = operation
+        stored = _stored_inputs(self.own_inputs[index], variable, period, value)
+        if stored is None:
+            return
+        self.simulations[index].set_input(variable, period, np.asarray(value))
+        self.inputs[index].update(stored)
+        self.own_inputs[index].update(stored)
+
+    def _reset(self, index: int, operation):
+        if index in self.roots:
+            return
+        inputs = self.inputs[index]
+        # Only inputs stored for the variable's own period unit: a helper
+        # spreading a year over months stores something else.
+        keys = sorted(
+            key
+            for key in inputs
+            if periods.period(key[1]).unit
+            == SYNTHETIC_SYSTEM.get_variable(key[0]).definition_period
+        )
+        selector = operation[2]
+        if isinstance(selector, tuple):
+            keys = [selector] if selector in keys else []
+        if not keys:
+            return
+        key = keys[selector % len(keys)] if isinstance(selector, int) else keys[0]
+        self.simulations[index].set_input(key[0], key[1], np.asarray(inputs[key]))
+        self.own_inputs[index][key] = inputs[key]
+
+    def _calculate(self, index: int, operation):
+        _, _, variable, period = operation
+        simulation = self.simulations[index]
+        value = np.array(simulation.calculate(variable, period), copy=True)
+        self.results.append((dict(self.inputs[index]), variable, period, value))
+
+    def _dump(self, index: int, operation):
+        directory = tempfile.mkdtemp(prefix="policyengine-branch-dump-")
+        try:
+            dump_simulation(self.simulations[index], directory)
+            restored = restore_simulation(directory, SYNTHETIC_SYSTEM)
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+        self.roots.add(self._add(restored, self.inputs[index]))
+
+    def _drop(self, index: int, operation):
+        self.simulations[index].drop_computed_arrays()
+
+
+def _run(program, mode):
+    """Run ``program``; return each calculation with the inputs it should reflect."""
     options = MODES[mode]
     root = synthetic_simulation(
         ROOT_INPUTS,
         memory_config=options.get("memory_config", lambda: None)(),
         opt_out_cache=options.get("opt_out_cache", False),
     )
-    simulations = [root]
-    inputs = [dict(ROOT_INPUTS)]
-    own_inputs = [{}]
-    children = {}  # (parent index, name) -> index, while the parent keeps it
-    roots = {0}  # the root and simulations restored from dumps
-    results = []
+    run = _ProgramRun(root)
     for operation in program:
-        kind, index = operation[0], operation[1] % len(simulations)
-        if operation[1] == -1:
-            index = len(simulations) - 1  # The newest simulation.
-        simulation = simulations[index]
-        if kind == "branch":
-            name = operation[2] or f"b{len(simulations)}"
-            if (index, name) in children or name == simulation.branch_name:
-                continue  # get_branch would return an existing simulation.
-            simulations.append(simulation.get_branch(name))
-            inputs.append(dict(inputs[index]))
-            own_inputs.append({})
-            children[(index, name)] = len(simulations) - 1
-        elif kind == "forget":
-            # The parent forgets a branch (formulas delete theirs); the branch
-            # object keeps working, and its name can be reused.
-            names = sorted(name for parent, name in children if parent == index)
-            if names:
-                del simulation.branches[names[0]]
-                del children[(index, names[0])]
-        elif kind == "set":
-            if index in roots:
-                continue  # Inputs on a root after calculating are out of scope.
-            _, _, variable, period, value = operation
-            stored = _stored_inputs(own_inputs[index], variable, period, value)
-            if stored is None:
-                continue
-            simulation.set_input(variable, period, np.asarray(value))
-            inputs[index].update(stored)
-            own_inputs[index].update(stored)
-        elif kind == "reset":
-            if index in roots:
-                continue
-            # Only inputs stored for the variable's own period unit: a helper
-            # spreading a year over months stores something else.
-            keys = sorted(
-                key
-                for key in inputs[index]
-                if periods.period(key[1]).unit
-                == SYNTHETIC_SYSTEM.get_variable(key[0]).definition_period
-            )
-            selector = operation[2]
-            if isinstance(selector, tuple):
-                keys = [selector] if selector in keys else []
-            if not keys:
-                continue
-            key = keys[selector % len(keys)] if isinstance(selector, int) else keys[0]
-            simulation.set_input(key[0], key[1], np.asarray(inputs[index][key]))
-            own_inputs[index][key] = inputs[index][key]
-        elif kind == "calculate":
-            _, _, variable, period = operation
-            value = np.array(simulation.calculate(variable, period), copy=True)
-            results.append((dict(inputs[index]), variable, period, value))
-        elif kind == "dump":
-            directory = tempfile.mkdtemp(prefix="policyengine-branch-dump-")
-            try:
-                dump_simulation(simulation, directory)
-                restored = restore_simulation(directory, SYNTHETIC_SYSTEM)
-            finally:
-                shutil.rmtree(directory, ignore_errors=True)
-            simulations.append(restored)
-            inputs.append(dict(inputs[index]))
-            own_inputs.append({})
-            roots.add(len(simulations) - 1)
-        else:
-            simulation.drop_computed_arrays()
-    return results
+        run.apply(operation)
+    return run.results
 
 
 # CI runs a fixed set of programs; set POLICYENGINE_BRANCH_PROPERTY_EXAMPLES

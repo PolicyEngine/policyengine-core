@@ -5,6 +5,8 @@ the deleted variable first. This holds for branches and both storage backends;
 new overrides are still preserved.
 """
 
+from typing import NamedTuple
+
 import numpy as np
 import pytest
 
@@ -121,6 +123,17 @@ def test_new_override_after_deletion_is_still_exportable(on_disk, branch):
     )
 
 
+class _DeletedOverrideCase(NamedTuple):
+    """A deleted override, how and where it is stored, and the later input."""
+
+    override: int
+    on_disk: bool
+    branch: bool
+    through_holder: bool
+    sample_size: int
+    later_input: int
+
+
 def test_reading_deleted_overrides_does_not_change_subsample():
     """Property: storage and all later formulas ignore pre-sample reads.
 
@@ -132,29 +145,40 @@ def test_reading_deleted_overrides_does_not_change_subsample():
 
     @hypothesis.settings(max_examples=40, deadline=None)
     @hypothesis.given(
-        override=st.integers(-100, 100),
-        on_disk=st.booleans(),
-        branch=st.booleans(),
-        through_holder=st.booleans(),
-        n=st.integers(1, 6),
-        later_input=st.integers(-100, 100),
+        override_case=st.builds(
+            _DeletedOverrideCase,
+            override=st.integers(-100, 100),
+            on_disk=st.booleans(),
+            branch=st.booleans(),
+            through_holder=st.booleans(),
+            sample_size=st.integers(1, 6),
+            later_input=st.integers(-100, 100),
+        )
     )
-    def check(override, on_disk, branch, through_holder, n, later_input):
-        fresh = prepare("doubled", on_disk, branch)
-        used = prepare("doubled", on_disk, branch)
+    def check(override_case):
+        fresh = prepare("doubled", override_case.on_disk, override_case.branch)
+        used = prepare("doubled", override_case.on_disk, override_case.branch)
         for simulation in (fresh, used):
             simulation.set_input(
-                "doubled", DATASET_YEAR, np.full(simulation.persons.count, override)
+                "doubled",
+                DATASET_YEAR,
+                np.full(simulation.persons.count, override_case.override),
             )
-            delete_override(simulation, "doubled", through_holder)
+            delete_override(simulation, "doubled", override_case.through_holder)
         used.calculate("doubled", DATASET_YEAR)
         for simulation in (fresh, used):
-            simulation.subsample(n=n, seed="deleted-input", time_period=DATASET_YEAR)
+            simulation.subsample(
+                n=override_case.sample_size,
+                seed="deleted-input",
+                time_period=DATASET_YEAR,
+            )
 
         assert stored(used) == stored(fresh)
         for simulation in (fresh, used):
             simulation.set_input(
-                "base", DATASET_YEAR, np.full(simulation.persons.count, later_input)
+                "base",
+                DATASET_YEAR,
+                np.full(simulation.persons.count, override_case.later_input),
             )
         np.testing.assert_array_equal(
             used.calculate("doubled", DATASET_YEAR),

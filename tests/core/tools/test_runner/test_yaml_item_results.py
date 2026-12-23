@@ -5,6 +5,7 @@ checks what it raises, the system and simulation it builds and the outputs
 it writes when asked.
 """
 
+import os
 from pathlib import Path
 
 import numpy as np
@@ -315,8 +316,8 @@ def test_any_other_error_while_building_names_the_test_file(request):
     message = str(raised.value)
     cause = raised.value.__cause__
     assert cause is not None
-    assert message == (
-        f"{cause}\n\nUnexpected error raised while parsing '{item.fspath}'"
+    assert message == os.linesep.join(
+        [str(cause), "", f"Unexpected error raised while parsing '{item.fspath}'"]
     )
     assert raised.value.__traceback__ is not None
     assert item.simulation is None

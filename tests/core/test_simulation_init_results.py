@@ -366,11 +366,13 @@ def test_init_loads_a_dataset_given():
     assert simulation.is_over_dataset
     assert as_list(simulation.persons.ids) == [1, 2]
     assert calculated(simulation, "salary", INPUT_PERIOD) == [1000.0, 2000.0]
-    assert simulation.input_variables == [
-        "salary",
-        "person_id",
+    # Listed in the order the system loaded its variable files, which
+    # depends on the platform.
+    assert sorted(simulation.input_variables) == [
         "household_id",
         "person_household_id",
+        "person_id",
+        "salary",
     ]
 
 

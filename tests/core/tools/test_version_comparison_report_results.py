@@ -9,6 +9,7 @@ were grouped, and before those of ``command._run_stage`` and
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -599,7 +600,7 @@ def test_a_side_python_that_cannot_run_is_a_side_error(tmp_path):
     missing = tmp_path / "no-python"
     with pytest.raises(
         command.environments.SideError,
-        match=f"^baseline: {missing} could not be run: ",
+        match=f"^baseline: {re.escape(str(missing))} could not be run: ",
     ):
         command.run_side_processes(
             command.SideRun(

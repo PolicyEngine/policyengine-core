@@ -20,6 +20,7 @@ from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.errors import ParameterNotFoundError
 from policyengine_core.parameters import ParameterNode, ParameterNodeAtInstant
 from policyengine_core.parameters.parameter_node_at_instant import _STATE
+from policyengine_core.periods import Instant
 from policyengine_core.tracers import FullTracer
 from tests.fixtures.parameter_nodes_at_instant import (
     INSTANTS,
@@ -661,3 +662,13 @@ def test_subclass_attribute_and_item_fallbacks_see_every_child_as_before():
     assert attributes.absent == 0
     assert items["x"] == 10
     assert items["absent"] == 0
+
+
+def test_missing_child_of_an_unnamed_node_is_named_in_the_error():
+    """A root node has no name, so the error names the child alone."""
+    at_instant = build_tree().get_at_instant(Instant((2017, 3, 1)))
+    with pytest.raises(ParameterNotFoundError) as error:
+        _ = at_instant.late
+    assert str(error.value) == (
+        "The parameter 'late' was not found in the 2017-03-01 tax and benefit system."
+    )

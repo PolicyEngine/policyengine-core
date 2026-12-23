@@ -85,6 +85,7 @@ def _part(name: str) -> types.ModuleType:
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from policyengine_core.simulations import Microsimulation, Simulation
     from scripts._template_values_environments import (
         CommandError,
         _install,
@@ -169,7 +170,9 @@ class Difference:
     after: dict[str, Any] | None
 
 
-def encode_values(array: Any) -> dict[str, Any]:
+def encode_values(
+    array: Any,  # noqa: ANN401  # any calculation result, checked with hasattr
+) -> dict[str, Any]:
     """Return a calculation result as JSON-ready data that keeps its exact value.
 
     Floats are converted to Python floats, which hold every float32 and
@@ -204,14 +207,18 @@ def encode_values(array: Any) -> dict[str, Any]:
     return {"dtype": str(array.dtype), "values": array.tolist()}
 
 
-def _text(item: Any) -> str:
+def _text(item: object) -> str:
     # Text with a maximum length is stored as bytes.
     if isinstance(item, bytes):
         return item.decode("utf-8", errors="backslashreplace")
     return str(item)
 
 
-def calculate_entry(simulation: Any, variable_name: str, period: str) -> dict[str, Any]:
+def calculate_entry(
+    simulation: Simulation,
+    variable_name: str,
+    period: str,
+) -> dict[str, Any]:
     """Calculate one variable for one period, or record which error it raised.
 
     Only the error's type is recorded: its message can name objects by their
@@ -238,7 +245,7 @@ def _situation(file_name: str) -> dict[str, Any]:
     return copy.deepcopy(situation_examples.parse(file_name))
 
 
-def _reform(name: str) -> Any:
+def _reform(name: str) -> Any:  # noqa: ANN401  # Reform class; core types it as Reform
     import importlib
 
     if name == PARAMETER_REFORM_NAME:
@@ -282,7 +289,9 @@ def record_scenario(
 
 
 def _calculate_microsimulation_entry(
-    simulation: Any, variable_name: str, period: str
+    simulation: Microsimulation,
+    variable_name: str,
+    period: str,
 ) -> dict[str, Any]:
     return _encode_calculation(
         lambda: simulation.calculate(
@@ -305,7 +314,7 @@ def calculate_template_values() -> dict[str, Any]:
     # Each scenario builds its own tax-benefit system, so that nothing another
     # caller added to the template's shared system is counted.
     def household(file_name: str) -> Callable[[], Any]:
-        def build() -> Any:
+        def build() -> Simulation:
             return Simulation(
                 tax_benefit_system=CountryTaxBenefitSystem(),
                 situation=_situation(file_name),
@@ -314,7 +323,7 @@ def calculate_template_values() -> dict[str, Any]:
         return build
 
     def couple_with_reformed_system(reform_name: str) -> Callable[[], Any]:
-        def build() -> Any:
+        def build() -> Simulation:
             reformed_system = _reform(reform_name)(CountryTaxBenefitSystem())
             return Simulation(
                 tax_benefit_system=reformed_system,
@@ -326,7 +335,7 @@ def calculate_template_values() -> dict[str, Any]:
     def couple_with_reform_passed_to_simulation(
         reform_name: str,
     ) -> Callable[[], Any]:
-        def build() -> Any:
+        def build() -> Simulation:
             return Simulation(
                 situation=_situation("couple.json"), reform=_reform(reform_name)
             )
@@ -335,7 +344,7 @@ def calculate_template_values() -> dict[str, Any]:
 
     branch_parents: list[Any] = []
 
-    def couple_branch() -> Any:
+    def couple_branch() -> Simulation:
         parent = household("couple.json")()
         branch_parents.append(parent)
         # Calculated before branching, so that the branch starts from values
@@ -345,12 +354,12 @@ def calculate_template_values() -> dict[str, Any]:
         branch.set_input("salary", BRANCH_SALARY_PERIOD, BRANCH_SALARIES)
         return branch
 
-    def couple_after_branch() -> Any:
+    def couple_after_branch() -> Simulation:
         if branch_parents:
             return branch_parents[0]
         return household("couple.json")()
 
-    def template_dataset() -> Any:
+    def template_dataset() -> Microsimulation:
         return Microsimulation(tax_benefit_system=CountryTaxBenefitSystem())
 
     values: dict[str, dict[str, Any]] = {}

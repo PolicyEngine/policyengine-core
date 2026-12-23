@@ -107,7 +107,7 @@ ValueKey = tuple[str, PeriodKey]
 """A stored value's key: the variable's name and its period."""
 
 
-def _enum_member_names(enum_class) -> tuple[str, ...]:
+def _enum_member_names(enum_class: type[Enum]) -> tuple[str, ...]:
     """Return an Enum class's member names, in position order."""
     return tuple(item.name for item in enum_class)
 
@@ -117,7 +117,7 @@ def _read_only(array: np.ndarray) -> np.ndarray:
     return array
 
 
-def _sort_key(item) -> tuple:
+def _sort_key(item: tuple[ValueKey, np.ndarray]) -> tuple:
     (variable, key), _array = item
     return (variable, key.unit, key.start, -1 if key.size is None else key.size)
 
@@ -145,7 +145,7 @@ class CurrentLawValues:
         entity_ids: Mapping[str, np.ndarray],
         source_run_id: str | None = None,
         enum_members: Mapping[str, tuple[str, ...]] | None = None,
-    ):
+    ) -> None:
         """Copy and check the arrays and the entities' ID arrays.
 
         An array of a variable with member names (in ``enum_members``, or
@@ -497,7 +497,9 @@ class SuppliedCurrentLawValues:
     :func:`prepare_supplied_values`).
     """
 
-    def __init__(self, values: CurrentLawValues, arrays: Mapping[ValueKey, np.ndarray]):
+    def __init__(
+        self, values: CurrentLawValues, arrays: Mapping[ValueKey, np.ndarray]
+    ) -> None:
         """Keep ``values``, and ``arrays`` copied into a plain dictionary."""
         self.values = values
         # A plain dictionary, so a simulation holding it pickles and

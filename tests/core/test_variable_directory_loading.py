@@ -11,6 +11,7 @@ separator at its end.
 
 import os
 from pathlib import Path
+from typing import cast
 
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -82,7 +83,7 @@ def test_directory_loading_passes_the_same_files_in_the_same_order(
     (subfolder / "README.md").write_text("# Taxes\n")
     system = RecordingSystem()
 
-    system.add_variables_from_directory(str(variables))
+    cast("TaxBenefitSystem", system).add_variables_from_directory(str(variables))
 
     assert system.calls == expected_calls(str(variables) + os.sep)
     assert len(system.calls) == 7

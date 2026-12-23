@@ -21,7 +21,7 @@ class ParameterAtInstant:
         data: dict | None = None,
         file_path: str | None = None,
         metadata: dict | None = None,
-    ):
+    ) -> None:
         """Read the value that starts at ``instant_str``, and its metadata.
 
         ``data`` is either the value itself, which then gets no metadata, or a

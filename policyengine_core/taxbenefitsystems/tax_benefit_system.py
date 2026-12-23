@@ -118,7 +118,9 @@ class TaxBenefitSystem(_VariableLoading):
     every variable.
     """
 
-    def preprocess_situation(self, situation: dict, default_period=None) -> dict:
+    def preprocess_situation(
+        self, situation: dict, default_period: str | int | Period | None = None
+    ) -> dict:
         """Normalize entity-form input before the builder creates populations.
 
         Country models can override this to fill missing entity definitions.
@@ -230,7 +232,7 @@ class TaxBenefitSystem(_VariableLoading):
         self.add_modelled_policy_metadata()
 
     @_timed_step(counted_tree=_system_tree)
-    def apply_reform_set(self, reform):
+    def apply_reform_set(self, reform) -> None:
         """Apply ``reform`` to this system, in place.
 
         ``reform`` is a ``Reform`` subclass (the class, not an instance), a
@@ -248,7 +250,7 @@ class TaxBenefitSystem(_VariableLoading):
             reform.apply(self)
 
     @_timed_step(counted_tree=_system_tree)
-    def add_abolition_parameters(self):
+    def add_abolition_parameters(self) -> None:
         """Add a ``gov.abolitions`` switch for each calculated numeric variable.
 
         Each switch, ``gov.abolitions.<variable>``, is a boolean parameter,
@@ -474,7 +476,9 @@ class TaxBenefitSystem(_VariableLoading):
         )
         self.data_modified = True
 
-    def annualize_variable(self, variable_name: str, period: Period | None = None):
+    def annualize_variable(
+        self, variable_name: str, period: Period | None = None
+    ) -> None:
         """Replace ``variable_name`` with an annualized clone of it.
 
         The clone's formulas return the January value for a period that
@@ -750,7 +754,7 @@ class TaxBenefitSystem(_VariableLoading):
         return self
 
     @_timed_step()
-    def add_modelled_policy_metadata(self):
+    def add_modelled_policy_metadata(self) -> None:
         """Load the metadata on modelled policies from its YAML file.
 
         The file is the one ``modelled_policies`` names, and its content

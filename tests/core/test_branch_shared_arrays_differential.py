@@ -8,6 +8,8 @@ behaviour with examples.
 
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pytest
 
@@ -126,7 +128,7 @@ class _Tree:
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if value is None:
         return ("none",)
@@ -252,10 +254,12 @@ def test_shared_array_branches_match_copied_branches(tax_benefit_system, operati
         _assert_arrays_shared_with_the_parent_are_views(shared)
 
     # Every simulation in both trees reads the same value for everything.
-    for shared_simulation, copied_simulation in zip(shared.nodes, copied.nodes):
+    for shared_simulation, copied_simulation in zip(
+        shared.nodes, copied.nodes, strict=False
+    ):
         for variable, unit in READ_VARIABLES:
             for period in MONTHS if unit == "month" else YEARS:
                 assert _same(
-                    _result(lambda: shared_simulation.calculate(variable, period)),
-                    _result(lambda: copied_simulation.calculate(variable, period)),
+                    _result(partial(shared_simulation.calculate, variable, period)),
+                    _result(partial(copied_simulation.calculate, variable, period)),
                 ), (shared_simulation.branch_name, variable, period)

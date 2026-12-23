@@ -33,7 +33,7 @@ def make_storage(tmp_path):
     def make(backend, is_eternal=False):
         if backend == "memory":
             return InMemoryStorage(is_eternal=is_eternal)
-        directory = tmp_path / f"storage_{len(os.listdir(tmp_path))}"
+        directory = tmp_path / f"storage_{len(list(tmp_path.iterdir()))}"
         directory.mkdir()
         return OnDiskStorage(
             str(directory), is_eternal=is_eternal, preserve_storage_dir=True

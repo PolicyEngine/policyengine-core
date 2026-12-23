@@ -50,7 +50,7 @@ def check_error_at_add_variable(tax_benefit_system, variable, error_message_pref
                 "Incorrect error message. Was expecting something "
                 f'starting by "{error_message_prefix}". Got: "{message}"'
             )
-            raise AssertionError(msg)
+            raise AssertionError(msg) from e
 
 
 def get_message(error):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
@@ -55,16 +56,14 @@ def _is_abolished(
     system: TaxBenefitSystem, name: str, requested: Period | None
 ) -> bool:
     """Check the switch without recording it as a formula parameter."""
-    try:
+    # A system can lack the parameter tree or this variable's switch.
+    with contextlib.suppress(Exception):
         # An ETERNITY variable can be requested without a date.
         if requested is None or system.parameters is None:
             return False
         gov = getattr(_untraced(system.parameters(requested.start)), "gov", None)
         if gov is not None and gov.abolitions[name]:
             return True
-    except Exception:
-        # A system can lack the parameter tree or this variable's switch.
-        pass
     return False
 
 
@@ -487,7 +486,7 @@ class _CachedCalculation(_FormulaRuns):
                 array = holder.default_array()
                 # Not stored, but what reads it is (see ``set_input``).
                 holder._record_store(period, next_sequence_number())
-            except RecursionError:
+            except RecursionError as error:
                 if isinstance(self.tracer, FullTracer):
                     self.tracer.print_computation_log()
                 stack = self.tracer.stack
@@ -503,7 +502,7 @@ class _CachedCalculation(_FormulaRuns):
                     f"period {period}. The full computation stack "
                     f"is:\n{stack_formatted}"
                 )
-                raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
+                raise Exception(msg) from error  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
 
             # Neither cache keeps a result an input change may have made obsolete
             # (see ``_cache_result``).

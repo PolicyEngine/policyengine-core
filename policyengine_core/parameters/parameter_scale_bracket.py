@@ -1,5 +1,5 @@
 from collections.abc import Iterable
-from typing import Optional
+from typing import Any, Optional
 
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.parameters.config import COMMON_KEYS
@@ -22,6 +22,20 @@ class ParameterScaleBracket(ParameterNode):
     # the value side; the threshold is opted in separately (issue #390).
     _threshold_key = "threshold"
     _value_keys = ("amount", "rate", "average_rate", "base")
+
+    # Each component's values by date, as given to the scale this bracket was
+    # built with, before any uprating or reform. None for a bracket that a reform
+    # builds or copies, and for one pickled before Core recorded this.
+    loaded_values: dict[str, dict[str, float | None]] | None = None
+
+    def clone(self) -> ParameterNode:
+        """Copy this bracket as a new one, which no scale was built with.
+
+        ``ParameterScale.clone`` gives its copies their loaded values back.
+        """
+        clone: Any = super().clone()
+        clone.loaded_values = None
+        return clone
 
     @staticmethod
     def allowed_unit_keys():

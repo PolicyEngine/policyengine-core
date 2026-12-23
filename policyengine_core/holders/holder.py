@@ -1,5 +1,4 @@
 import os
-import tempfile
 import warnings
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
@@ -7,7 +6,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import commons, holders, periods, tools
-from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
+from policyengine_core.data_storage import InMemoryStorage
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
     _ByteCounter,
@@ -245,35 +244,6 @@ class Holder(_HolderInputs):
 
         return new
 
-    def create_disk_storage(
-        self, directory: str | None = None, preserve: bool = False
-    ) -> OnDiskStorage:
-        """Create storage for this holder, or a named directory for a dump.
-
-        Independently created temporary storages have distinct directories,
-        even when a clone still reads an earlier holder for this variable.
-        Explicit or preserved storages keep the ``directory/variable`` layout.
-        """
-        if directory is None and not preserve:
-            storage_dir = tempfile.mkdtemp(
-                prefix=f"{self.variable.name}_",
-                dir=self.simulation.data_storage_dir,
-            )
-        else:
-            if directory is None:
-                directory = self.simulation.data_storage_dir
-            storage_dir = os.path.join(directory, self.variable.name)
-            os.makedirs(storage_dir, exist_ok=True)
-        # In the temporary folder the simulation made, the storage (and every
-        # clone or copy of it) keeps the folder until it is collected, so the
-        # folder outlives the simulation while a clone still reads it (see
-        # ``OnDiskStorage``).
-        return OnDiskStorage(
-            storage_dir,
-            is_eternal=(self.variable.definition_period == periods.ETERNITY),
-            preserve_storage_dir=preserve,
-        )
-
     def _input_unchanged(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> bool:
@@ -304,7 +274,7 @@ class Holder(_HolderInputs):
                 np.array_equal(stored, given)
                 and np.array_equal(np.signbit(stored), np.signbit(given))
             )
-        except Exception:  # values that cannot be compared are not equal
+        except Exception:  # noqa: BLE001  # values that cannot be compared are not equal
             return False
 
     def _get_array_from_storage(
@@ -500,7 +470,7 @@ class Holder(_HolderInputs):
                 f"{self.variable.name}, as it has been neutralized. The value "
                 f"you provided ({array}) will be ignored."
             )
-            return warnings.warn(warning_message, Warning)
+            return warnings.warn(warning_message, Warning, stacklevel=1)
         array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
@@ -624,14 +594,14 @@ class Holder(_HolderInputs):
         if value.dtype != dtype:
             try:
                 value = value.astype(dtype)
-            except ValueError:
+            except ValueError as error:
                 msg = (
                     f'Unable to set value "{value}" for variable '
                     f'"{self.variable.name}", as the variable dtype '
                     f'"{self.variable.dtype}" does not match the value '
                     f'dtype "{value.dtype}".'
                 )
-                raise ValueError(msg)
+                raise ValueError(msg) from error
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         return value

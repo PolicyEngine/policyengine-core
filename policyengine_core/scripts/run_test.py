@@ -30,5 +30,5 @@ def main(parser):
         "visualize": args.visualize,
     }
 
-    paths = [os.path.abspath(path) for path in args.path]
+    paths = [os.path.abspath(path) for path in args.path]  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
     sys.exit(run_tests(tax_benefit_system, paths, options))

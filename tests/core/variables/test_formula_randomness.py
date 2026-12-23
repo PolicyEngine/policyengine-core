@@ -48,7 +48,7 @@ def _numpy_random_fullname(person, period, parameters):
 
 
 def _stdlib_random(person, period, parameters):
-    return random.random()
+    return random.random()  # noqa: S311  # the formula's draw from the random module is what the test checks
 
 
 def _aliased_numpy_random_module(person, period, parameters):

@@ -31,7 +31,9 @@ class _CloneLog:
     """
 
     def __init__(self) -> None:
-        from policyengine_core.simulations import Simulation
+        from policyengine_core.simulations import (  # noqa: PLC0415  # the side's core, loaded on use
+            Simulation,
+        )
 
         self.simulation_class = Simulation
         self.clones: list = []

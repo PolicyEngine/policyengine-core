@@ -21,12 +21,14 @@ if TYPE_CHECKING:
 
 def _load_yaml_tests(path: Path) -> list:
     try:
-        from policyengine_core.tools.test_runner import import_yaml
+        from policyengine_core.tools.test_runner import (  # noqa: PLC0415  # the side's core, loaded on use
+            import_yaml,
+        )
 
         yaml, loader = import_yaml()
         tests = yaml.load(path.read_text(), Loader=loader)
     except ImportError:
-        import yaml
+        import yaml  # noqa: PLC0415  # for cores without import_yaml
 
         tests = yaml.safe_load(path.read_text())
     if tests is None:
@@ -95,6 +97,23 @@ def find_test_cases(
     return cases
 
 
+def _variable_periods(
+    name: str, expected: object, period: object = None
+) -> Iterator[tuple[str, Any]]:
+    """Yield ``(name, period)`` for each period an expected value is given for."""
+    if isinstance(expected, dict):
+        for nested_period, nested_expected in expected.items():
+            yield from _variable_periods(name, nested_expected, nested_period)
+    else:
+        yield name, period
+
+
+def _entity_block_variables(block: dict) -> Iterator[tuple[str, Any]]:
+    """Yield ``(variable, period)`` for each variable one entity's block checks."""
+    for name, expected in block.items():
+        yield from _variable_periods(name, expected)
+
+
 def _output_variables(
     output: object, system: TaxBenefitSystem
 ) -> Iterator[tuple[str, Any]]:
@@ -104,29 +123,17 @@ def _output_variables(
     """
     singular_keys = {entity.key for entity in system.entities}
     plural_keys = {entity.plural for entity in system.entities}
-
-    def variable_periods(
-        name: str, expected: object, period: object = None
-    ) -> Iterator[tuple[str, object]]:
-        if isinstance(expected, dict):
-            for nested_period, nested_expected in expected.items():
-                yield from variable_periods(name, nested_expected, nested_period)
-        else:
-            yield name, period
-
     if not isinstance(output, dict):
         return
     for key, value in output.items():
         if system.variables.get(key) is not None:
-            yield from variable_periods(key, value)
+            yield from _variable_periods(key, value)
         elif key in singular_keys and isinstance(value, dict):
-            for name, expected in value.items():
-                yield from variable_periods(name, expected)
+            yield from _entity_block_variables(value)
         elif key in plural_keys and isinstance(value, dict):
             for instance in value.values():
                 if isinstance(instance, dict):
-                    for name, expected in instance.items():
-                        yield from variable_periods(name, expected)
+                    yield from _entity_block_variables(instance)
         else:
             yield key, None
 
@@ -141,7 +148,10 @@ def _test_system(
     kept in ``systems`` for later tests with the same reforms, values and
     extensions.
     """
-    from policyengine_core.reforms import Reform, set_parameter
+    from policyengine_core.reforms import (  # noqa: PLC0415  # the side's core, loaded on use
+        Reform,
+        set_parameter,
+    )
 
     inline = [
         (key, value) for key, value in (test.get("input") or {}).items() if "." in key
@@ -211,7 +221,9 @@ def run_test_cases(
     The values are kept, by case (``file#index``) and by ``variable|period``.
     Expected values are not checked.
     """
-    from policyengine_core.simulations import SimulationBuilder
+    from policyengine_core.simulations import (  # noqa: PLC0415  # the side's core, loaded on use
+        SimulationBuilder,
+    )
 
     tests_root = Path(tests_root)
     if package.__name__ not in _test_case_systems:

@@ -29,6 +29,7 @@ import platform
 import sys
 import time
 import types
+from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -180,8 +181,6 @@ __all__ = [
 
 
 def _versions(country_package: str) -> dict:
-    from importlib import metadata
-
     def version(*names: str) -> str | None:
         for name in names:
             try:

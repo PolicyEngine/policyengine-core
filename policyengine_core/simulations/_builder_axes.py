@@ -130,7 +130,22 @@ class _AxisExpansion(_BuilderState):
         """
         # This method should be idempotent & allow change in axes
         axes = [[axis.copy() for axis in group] for group in self.axes]
+        cell_count = self._check_axes(axes)
 
+        # Scale the "prototype" situation, repeating it cell_count times
+        self._repeat_entities_in_cells(cell_count)
+
+        # Now generate input values along the specified axes
+        # The one-axis and several-axes branches below repeat some of their logic.
+        if len(axes) == 1 and len(axes[0]):
+            self._set_one_group_axis_inputs(axes[0])
+        else:
+            self._set_axis_grid_inputs(axes, cell_count)
+
+        self.has_axes = True
+
+    def _check_axes(self, axes: list[list[dict[str, Any]]]) -> int:
+        """Check the axes and set their bounds; return how many cells they make."""
         seen: dict[tuple[str, str, int], str] = {}
         cell_count = 1
         for group, parallel_axes in enumerate(axes):
@@ -152,8 +167,10 @@ class _AxisExpansion(_BuilderState):
                 axis["min"], axis["max"] = _axis_bounds(
                     variable, axis, count, target[1]
                 )
+        return cell_count
 
-        # Scale the "prototype" situation, repeating it cell_count times
+    def _repeat_entities_in_cells(self, cell_count: int) -> None:
+        """Repeat each entity's count, IDs, roles and memberships per cell."""
         for entity_name in self.entity_counts:
             # Adjust counts
             self.axes_entity_counts[entity_name] = (
@@ -181,57 +198,57 @@ class _AxisExpansion(_BuilderState):
                 ).tolist()
                 self.axes_memberships[entity_name] = adjusted_memberships
 
-        # Now generate input values along the specified axes
-        # The one-axis and several-axes branches below repeat some of their logic.
-        if len(axes) == 1 and len(axes[0]):
-            parallel_axes = axes[0]
+    def _set_one_group_axis_inputs(self, parallel_axes: list[dict[str, Any]]) -> None:
+        """Set the inputs of the axes of the only group along their values."""
+        first_axis = parallel_axes[0]
+        axis_count: int = first_axis["count"]
+        # Any entity can look up a variable of another.
+        first_entity = self.get_variable_entity(first_axis["name"])
+        # Distribute values along axes
+        for axis in parallel_axes:
+            axis_name, axis_period, axis_index = self._axis_target(axis)
+            variable = first_entity.get_variable(axis_name)
+            axis_entity_step_size = self.entity_counts[variable.entity.plural]
+            key, array = self._input_array(
+                variable, axis_period, axis_count * axis_entity_step_size
+            )
+            if array.size == axis_entity_step_size:
+                array = np.tile(array, axis_count)
+            array[axis_index::axis_entity_step_size] = _axis_values(
+                variable, axis, axis_count
+            )
+            # Set input
+            row = _axis_row(axis_index, array.size, axis_entity_step_size)
+            _buffer_input(self, axis_name, key, row, array)
+
+    def _set_axis_grid_inputs(
+        self, axes: list[list[dict[str, Any]]], cell_count: int
+    ) -> None:
+        """Set the inputs of each group of axes along the grid of all groups."""
+        first_axes_count: list[int] = [
+            parallel_axes[0]["count"] for parallel_axes in axes
+        ]
+        axes_linspaces = [
+            np.linspace(0, axis_count - 1, num=axis_count)
+            for axis_count in first_axes_count
+        ]
+        axes_meshes = np.meshgrid(*axes_linspaces)
+        for parallel_axes, mesh in zip(axes, axes_meshes, strict=False):
             first_axis = parallel_axes[0]
-            axis_count: int = first_axis["count"]
-            # Any entity can look up a variable of another.
+            axis_count = first_axis["count"]
             first_entity = self.get_variable_entity(first_axis["name"])
-            # Distribute values along axes
+            # Distribute values along the grid
             for axis in parallel_axes:
                 axis_name, axis_period, axis_index = self._axis_target(axis)
                 variable = first_entity.get_variable(axis_name)
                 axis_entity_step_size = self.entity_counts[variable.entity.plural]
                 key, array = self._input_array(
-                    variable, axis_period, axis_count * axis_entity_step_size
+                    variable, axis_period, cell_count * axis_entity_step_size
                 )
                 if array.size == axis_entity_step_size:
-                    array = np.tile(array, axis_count)
+                    array = np.tile(array, cell_count)
                 array[axis_index::axis_entity_step_size] = _axis_values(
-                    variable, axis, axis_count
+                    variable, axis, axis_count, mesh
                 )
-                # Set input
                 row = _axis_row(axis_index, array.size, axis_entity_step_size)
                 _buffer_input(self, axis_name, key, row, array)
-        else:
-            first_axes_count: list[int] = [
-                parallel_axes[0]["count"] for parallel_axes in axes
-            ]
-            axes_linspaces = [
-                np.linspace(0, axis_count - 1, num=axis_count)
-                for axis_count in first_axes_count
-            ]
-            axes_meshes = np.meshgrid(*axes_linspaces)
-            for parallel_axes, mesh in zip(axes, axes_meshes, strict=False):
-                first_axis = parallel_axes[0]
-                axis_count = first_axis["count"]
-                first_entity = self.get_variable_entity(first_axis["name"])
-                # Distribute values along the grid
-                for axis in parallel_axes:
-                    axis_name, axis_period, axis_index = self._axis_target(axis)
-                    variable = first_entity.get_variable(axis_name)
-                    axis_entity_step_size = self.entity_counts[variable.entity.plural]
-                    key, array = self._input_array(
-                        variable, axis_period, cell_count * axis_entity_step_size
-                    )
-                    if array.size == axis_entity_step_size:
-                        array = np.tile(array, cell_count)
-                    array[axis_index::axis_entity_step_size] = _axis_values(
-                        variable, axis, axis_count, mesh
-                    )
-                    row = _axis_row(axis_index, array.size, axis_entity_step_size)
-                    _buffer_input(self, axis_name, key, row, array)
-
-        self.has_axes = True

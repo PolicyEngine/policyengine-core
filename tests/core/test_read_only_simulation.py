@@ -138,6 +138,13 @@ def test_a_clone_of_a_read_only_simulation_is_not_read_only(shared_system):
 
 # ----- Refused operations ----- #
 
+
+def _finalize_builder_persons_into(simulation) -> None:
+    builder = SimulationBuilder()
+    builder.add_person_entity(simulation.persons.entity, {"x": {}, "y": {}, "z": {}})
+    builder.finalize_variables_init(simulation.persons)
+
+
 REFUSED_OPERATIONS = [
     pytest.param(
         lambda simulation: simulation.set_input("salary", PERIOD, OTHER_SALARY),
@@ -239,16 +246,10 @@ REFUSED_OPERATIONS = [
         id="set_input_dispatch_by_period",
     ),
     pytest.param(
-        lambda simulation: _finalize_builder_persons_into(simulation),
+        _finalize_builder_persons_into,
         id="builder-finalize_variables_init",
     ),
 ]
-
-
-def _finalize_builder_persons_into(simulation) -> None:
-    builder = SimulationBuilder()
-    builder.add_person_entity(simulation.persons.entity, {"x": {}, "y": {}, "z": {}})
-    builder.finalize_variables_init(simulation.persons)
 
 
 def population_structure(simulation) -> dict:

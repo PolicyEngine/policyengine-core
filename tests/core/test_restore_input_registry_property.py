@@ -162,10 +162,119 @@ def _input_keys(simulation):
     """Storage keys the input record names, as storage writes them."""
     keys = set()
     for name, branch_name, period in simulation._user_input_keys:
+        stored_period = period
         if simulation.get_holder(name).variable.definition_period == periods.ETERNITY:
-            period = periods.ETERNITY
-        keys.add((name, branch_name, str(periods.period(period))))
+            stored_period = periods.ETERNITY
+        keys.add((name, branch_name, str(periods.period(stored_period))))
     return keys
+
+
+class _DumpedSimulation:
+    """The simulation a test dumps, and the explicit inputs its steps supply.
+
+    ``supplied`` holds, by (variable, period), the bytes of each successful
+    leaf write an explicit input operation made on the default branch and no
+    later cache or calculation write replaced or deletion removed.
+    """
+
+    def __init__(self, simulation):
+        self.simulation = simulation
+        self.inputs = []
+        self.supplied = {}
+        self.kind = None
+
+    def observing_writes(self):
+        """Patch ``InMemoryStorage.put`` to record writes into ``supplied``."""
+        original_put = InMemoryStorage.put
+
+        def observe_put(storage, value, period, branch_name="default", **options):
+            result = original_put(storage, value, period, branch_name, **options)
+            if branch_name == "default" and self.kind in (
+                "input",
+                "cache",
+                "calculate",
+            ):
+                self._record_write(
+                    storage, value, period, derived=options.get("derived", False)
+                )
+            return result
+
+        return patch.object(InMemoryStorage, "put", observe_put)
+
+    def _record_write(self, storage, value, period, *, derived):
+        # Observe successful writes to this simulation's leaf storage, not
+        # the registry/provenance helpers that cache invalidation uses.
+        for population in self.simulation.populations.values():
+            for name, holder in population._holders.items():
+                if holder._memory_storage is storage:
+                    stored_period = periods.ETERNITY if storage.is_eternal else period
+                    key = (name, str(periods.period(stored_period)))
+                    if self.kind == "input" and not derived:
+                        self.supplied[key] = (value.dtype.str, value.tobytes())
+                    else:
+                        self.supplied.pop(key, None)
+                    return
+
+    def apply(self, kind, step):
+        self.kind = kind
+        dumped = self.simulation
+        if kind == "input":
+            # Observe individual helper writes, including partial writes
+            # before a refused input, without claiming skipped slots.
+            self.inputs.append(step)
+            _result(lambda: dumped.set_input(*step))
+        elif kind == "branch_input":
+            # Stays on the branch: the dumped simulation's own values and
+            # inputs are what a new simulation is given.
+            _result(lambda: dumped.get_branch("reform").set_input(*step))
+        elif kind == "cache":
+            name, period, values = step
+            holder = dumped.get_holder(name)
+            _result(
+                lambda: holder.put_in_cache(
+                    holder._to_array(values), periods.period(period)
+                )
+            )
+        elif kind == "delete":
+            _result(lambda: dumped.delete_arrays(*step))
+            remaining = _stored(dumped)
+            self.supplied = {
+                key: value for key, value in self.supplied.items() if key in remaining
+            }
+        elif kind == "reform":
+            dumped.apply_reform(NoOp)
+            assert _stored(dumped) == self.supplied
+        else:
+            _result(lambda: dumped.calculate(*step))
+
+
+def _snapshot_reference(system, restored_inputs):
+    """Return a new simulation given the restored inputs' bytes as inputs."""
+    # A separate fresh simulation receives the serialized leaf snapshot;
+    # no restore/provenance helper defines this reference's input set.
+    snapshot_reference = build_simulation(system)
+    for (name, period), (dtype, data) in restored_inputs.items():
+        values = np.frombuffer(data, dtype=np.dtype(dtype)).copy()
+        snapshot_reference.get_holder(name)._set(
+            periods.period(period), values, is_input=True
+        )
+    return snapshot_reference
+
+
+def _assert_same_answers_after_reform(
+    simulations, requests, *, references_agree, compare_with_fresh
+):
+    """Check each request on the reformed simulations, labelled by name."""
+    for request in requests:
+        answers = {
+            label: _result(partial(simulation.calculate, *request))
+            for label, simulation in simulations.items()
+        }
+        assert answers["restored"] == answers["snapshot"], (request, answers)
+        if references_agree:
+            assert answers["restored"] == answers["dumped"], (request, answers)
+        if compare_with_fresh:
+            assert answers["restored"] == answers["fresh"], (request, answers)
 
 
 @hypothesis.settings(
@@ -195,76 +304,11 @@ def _input_keys(simulation):
 def test_restored_simulation_keeps_and_drops_what_the_dumped_one_would(
     system, steps, requests
 ):
-    dumped = build_simulation(system)
-    inputs = []
-    supplied = {}
-    kind = None
-    original_put = InMemoryStorage.put
-
-    def observe_put(
-        storage,
-        value,
-        period,
-        branch_name="default",
-        derived=False,
-        sequence_number=None,
-    ):
-        result = original_put(
-            storage,
-            value,
-            period,
-            branch_name,
-            derived=derived,
-            sequence_number=sequence_number,
-        )
-        if branch_name != "default" or kind not in ("input", "cache", "calculate"):
-            return result
-        # Observe successful writes to this simulation's leaf storage, not
-        # the registry/provenance helpers that cache invalidation uses.
-        for population in dumped.populations.values():
-            for name, holder in population._holders.items():
-                if holder._memory_storage is storage:
-                    stored_period = periods.ETERNITY if storage.is_eternal else period
-                    key = (name, str(periods.period(stored_period)))
-                    if kind == "input" and not derived:
-                        supplied[key] = (value.dtype.str, value.tobytes())
-                    else:
-                        supplied.pop(key, None)
-                    return result
-        return result
-
-    with patch.object(InMemoryStorage, "put", observe_put):
+    run = _DumpedSimulation(build_simulation(system))
+    with run.observing_writes():
         for kind, step in steps:
-            if kind == "input":
-                # Observe individual helper writes, including partial writes
-                # before a refused input, without claiming skipped slots.
-                inputs.append(step)
-                _result(partial(dumped.set_input, *step))
-            elif kind == "branch_input":
-                # Stays on the branch: the dumped simulation's own values and
-                # inputs are what a new simulation is given.
-                _result(lambda step=step: dumped.get_branch("reform").set_input(*step))
-            elif kind == "cache":
-                name, period, values = step
-                holder = dumped.get_holder(name)
-                _result(
-                    lambda holder=holder, values=values, period=period: (
-                        holder.put_in_cache(
-                            holder._to_array(values), periods.period(period)
-                        )
-                    )
-                )
-            elif kind == "delete":
-                _result(partial(dumped.delete_arrays, *step))
-                remaining = _stored(dumped)
-                supplied = {
-                    key: value for key, value in supplied.items() if key in remaining
-                }
-            elif kind == "reform":
-                dumped.apply_reform(NoOp)
-                assert _stored(dumped) == supplied
-            else:
-                _result(partial(dumped.calculate, *step))
+            run.apply(kind, step)
+    dumped, supplied = run.simulation, run.supplied
 
     dumped_values = _stored(dumped)
     stored_keys = {(name, "default", period) for name, period in dumped_values}
@@ -294,19 +338,12 @@ def test_restored_simulation_keeps_and_drops_what_the_dumped_one_would(
 
     # 3. Every case checks both reform contracts, including cache overwrites.
     fresh = build_simulation(system)
-    for step in inputs:
+    for step in run.inputs:
         _result(partial(fresh.set_input, *step))
     compare_with_fresh = all(
         kind in ("input", "calculate", "branch_input") for kind, _ in steps
     )
-    # A separate fresh simulation receives the serialized leaf snapshot;
-    # no restore/provenance helper defines this reference's input set.
-    snapshot_reference = build_simulation(system)
-    for (name, period), (dtype, data) in restored_inputs.items():
-        values = np.frombuffer(data, dtype=np.dtype(dtype)).copy()
-        snapshot_reference.get_holder(name)._set(
-            periods.period(period), values, is_input=True
-        )
+    snapshot_reference = _snapshot_reference(system, restored_inputs)
     for simulation in (dumped, restored, fresh, snapshot_reference):
         simulation.apply_reform(NoOp)
     assert _stored(dumped) == supplied
@@ -320,18 +357,14 @@ def test_restored_simulation_keeps_and_drops_what_the_dumped_one_would(
         assert _stored(restored) == _stored(dumped)
     if compare_with_fresh:
         assert _stored(restored) == _stored(fresh)
-    for request in requests:
-        answers = {
-            label: _result(partial(simulation.calculate, *request))
-            for label, simulation in (
-                ("dumped", dumped),
-                ("restored", restored),
-                ("fresh", fresh),
-                ("snapshot", snapshot_reference),
-            )
-        }
-        assert answers["restored"] == answers["snapshot"], (request, answers)
-        if references_agree:
-            assert answers["restored"] == answers["dumped"], (request, answers)
-        if compare_with_fresh:
-            assert answers["restored"] == answers["fresh"], (request, answers)
+    _assert_same_answers_after_reform(
+        {
+            "dumped": dumped,
+            "restored": restored,
+            "fresh": fresh,
+            "snapshot": snapshot_reference,
+        },
+        requests,
+        references_agree=references_agree,
+        compare_with_fresh=compare_with_fresh,
+    )

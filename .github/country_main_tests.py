@@ -137,7 +137,9 @@ def run_tests(
     early or ran nothing, so its report cannot be compared.
     """
     arguments = Path(selected_path).read_text().split()
-    status = subprocess.run([*pytest, f"--junitxml={report}", *arguments]).returncode
+    status = subprocess.run(
+        [*pytest, f"--junitxml={report}", *arguments], check=False
+    ).returncode
     if status in (0, 1):
         return 0
     meaning = STOPPED.get(status, "unexpected status")
@@ -526,6 +528,8 @@ def run_compare(package: CountryPackage, args: argparse.Namespace) -> int:
 
 BOT = "github-actions[bot]"
 LISTED = 50
+# Comments asked for per page of the PR's comments: a shorter page is the last.
+_COMMENTS_PER_PAGE = 100
 
 
 def github(
@@ -562,12 +566,14 @@ def find_comment(
     page = 1
     while True:
         comments = api(
-            "GET", f"/repos/{repo}/issues/{number}/comments?per_page=100&page={page}"
+            "GET",
+            f"/repos/{repo}/issues/{number}/comments"
+            f"?per_page={_COMMENTS_PER_PAGE}&page={page}",
         )
         for comment in comments:
             if comment["user"]["login"] == BOT and marker in comment["body"]:
                 return comment
-        if len(comments) < 100:
+        if len(comments) < _COMMENTS_PER_PAGE:
             return None
         page = page + 1
 

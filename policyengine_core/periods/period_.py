@@ -12,6 +12,28 @@ from policyengine_core.periods import config, helpers
 if TYPE_CHECKING:
     from policyengine_core.periods.instant_ import Instant
 
+_MONTHS_PER_YEAR = 12
+_DECEMBER = 12
+_LAST_DAY_OF_DECEMBER = 31
+# The month number that one past December reaches before it wraps to January.
+_MONTH_AFTER_DECEMBER = 13
+
+
+def _one_year_string(year: int, month: int) -> str:
+    """Write a period one year long that starts on the first day of ``month``."""
+    if month == 1:
+        # civil year starting from january
+        return str(year)
+    # rolling year
+    return f"{config.YEAR}:{year}-{month:02d}"
+
+
+def _days_string(unit: str, year: int, month: int, day: int, size: int) -> str:
+    """Write a period of ``size`` days that starts on the date."""
+    if size == 1:
+        return f"{year}-{month:02d}-{day:02d}"
+    return f"{unit}:{year}-{month:02d}-{day:02d}:{size}"
+
 
 def _check_year_unit(unit: object) -> None:
     """Raise `AssertionError` unless the unit is a year, as `Period.stop` did."""
@@ -75,12 +97,10 @@ class Period(tuple):
         year, month, day = start_instant
 
         # 1 year long period
-        if (unit == config.MONTH and size == 12) or (unit == config.YEAR and size == 1):
-            if month == 1:
-                # civil year starting from january
-                return str(year)
-            # rolling year
-            return f"{config.YEAR}:{year}-{month:02d}"
+        if (unit == config.MONTH and size == _MONTHS_PER_YEAR) or (
+            unit == config.YEAR and size == 1
+        ):
+            return _one_year_string(year, month)
         # simple month
         if unit == config.MONTH and size == 1:
             return f"{year}-{month:02d}"
@@ -89,9 +109,7 @@ class Period(tuple):
             return f"{unit}:{year}:{size}"
 
         if unit == config.DAY:
-            if size == 1:
-                return f"{year}-{month:02d}-{day:02d}"
-            return f"{unit}:{year}-{month:02d}-{day:02d}:{size}"
+            return _days_string(unit, year, month, day, size)
 
         # complex period
         return f"{unit}:{year}-{month:02d}:{size}"
@@ -160,8 +178,8 @@ class Period(tuple):
         if (
             intersection_start.day == 1
             and intersection_start.month == 1
-            and intersection_stop.day == 31
-            and intersection_stop.month == 12
+            and intersection_stop.day == _LAST_DAY_OF_DECEMBER
+            and intersection_stop.month == _DECEMBER
         ):
             return self.__class__(
                 (
@@ -474,9 +492,9 @@ class Period(tuple):
         else:
             if unit == "month":
                 month += size
-                while month > 12:
+                while month > _MONTHS_PER_YEAR:
                     year += 1
-                    month -= 12
+                    month -= _MONTHS_PER_YEAR
             else:
                 _check_year_unit(unit)
                 year += size
@@ -491,7 +509,7 @@ class Period(tuple):
                 month_last_day = calendar.monthrange(year, month)[1]
                 if day > month_last_day:
                     month += 1
-                    if month == 13:
+                    if month == _MONTH_AFTER_DECEMBER:
                         year += 1
                         month = 1
                     day -= month_last_day

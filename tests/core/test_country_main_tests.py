@@ -15,6 +15,7 @@ import subprocess
 import sys
 import urllib.error
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 import yaml
@@ -264,77 +265,88 @@ def test_compare_sorts_this_cores_failures_and_absences():
     }
 
 
+class _CompareCase(NamedTuple):
+    """JUnit cases of the two runs, and the exit status and output expected."""
+
+    released_cases: list[tuple[str, str, str]] | None
+    candidate_cases: list[tuple[str, str, str]] | None
+    status: int
+    message: str
+
+
 @pytest.mark.parametrize(
-    ("released_cases", "candidate_cases", "status", "message"),
+    "compare_case",
     [
-        (
+        _CompareCase(
             [("t", "a", "passed")],
             [("t", "a", "failed")],
             0,
             "::warning::This Core breaks t::a",
         ),
-        (
+        _CompareCase(
             [("t.test_b", "test_y", "passed"), ("t.test_a", "test_x", "passed")],
             [("", "t.test_b", "uncollected"), ("t.test_a", "test_x", "passed")],
             0,
             "::warning::This Core breaks t.test_b::test_y",
         ),
-        (
+        _CompareCase(
             [("t", "a", "failed")],
             [("t", "a", "failed")],
             0,
             "::warning::Fails in both runs: t::a",
         ),
-        ([("t", "a", "passed")], [("t", "a", "passed")], 0, "No test fails"),
-        (
+        _CompareCase(
+            [("t", "a", "passed")], [("t", "a", "passed")], 0, "No test fails"
+        ),
+        _CompareCase(
             [("t", "a", "passed"), ("t", "b", "passed")],
             [("t", "a", "passed"), ("t", "b", "skipped")],
             0,
             "Passed in the release run; skipped with this Core: 1\n- `t::b`",
         ),
-        (
+        _CompareCase(
             [("t.test_b", "test_y", "passed"), ("t.test_a", "test_x", "passed")],
             [("", "t.test_b", "module-skipped"), ("t.test_a", "test_x", "passed")],
             0,
             "skipped with this Core: 1\n- `t.test_b::test_y`",
         ),
-        (
+        _CompareCase(
             [("t", "a", "passed"), ("t", "b", "passed")],
             [("t", "a", "passed")],
             1,
             "::error::Passed in the release run but did not run: t::b",
         ),
-        (
+        _CompareCase(
             [("t", "a", "passed")],
             [],
             1,
             "::error::This Core's runs recorded no tests.",
         ),
-        (
+        _CompareCase(
             None,
             [("t", "a", "passed")],
             1,
             "::error::There is no JUnit report from the release run.",
         ),
-        (
+        _CompareCase(
             [("t", "a", "passed")],
             None,
             1,
             "::error::This Core's runs wrote no JUnit report.",
         ),
-        (
+        _CompareCase(
             [("", "t.test_b", "uncollected"), ("t.test_a", "test_x", "passed")],
             [("t.test_a", "test_x", "passed"), ("t.test_b", "test_y", "failed")],
             0,
             "the release run did not collect its file: t.test_b::test_y",
         ),
-        (
+        _CompareCase(
             [("", "t.test_b", "uncollected"), ("t.test_a", "test_x", "passed")],
             [("", "t.test_b", "uncollected"), ("t.test_a", "test_x", "passed")],
             0,
             "::warning::Fails in both runs: ::t.test_b",
         ),
-        (
+        _CompareCase(
             [("", "t.test_b", "uncollected"), ("", "t.test_c", "module-skipped")],
             [("", "t.test_b", "uncollected"), ("", "t.test_c", "module-skipped")],
             1,
@@ -358,14 +370,14 @@ def test_compare_sorts_this_cores_failures_and_absences():
     ],
 )
 def test_compare_fails_only_when_the_comparison_cannot_be_trusted(
-    tmp_path, capsys, released_cases, candidate_cases, status, message
+    tmp_path, capsys, compare_case
 ):
     released = tmp_path / "released.xml"
     candidate = tmp_path / "candidate.xml"
-    if released_cases is not None:
-        junit(released, released_cases)
-    if candidate_cases is not None:
-        junit(candidate, candidate_cases)
+    if compare_case.released_cases is not None:
+        junit(released, compare_case.released_cases)
+    if compare_case.candidate_cases is not None:
+        junit(candidate, compare_case.candidate_cases)
     summary = tmp_path / "summary.md"
     assert (
         country.main(
@@ -379,9 +391,9 @@ def test_compare_fails_only_when_the_comparison_cannot_be_trusted(
                 str(summary),
             ]
         )
-        == status
+        == compare_case.status
     )
-    assert message in capsys.readouterr().out
+    assert compare_case.message in capsys.readouterr().out
 
 
 def test_compare_reads_every_report_under_each_directory(tmp_path, capsys):

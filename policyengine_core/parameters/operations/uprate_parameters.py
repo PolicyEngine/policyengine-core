@@ -285,33 +285,12 @@ def sort_parameters_by_uprating_dependencies(
         if parameter_id in visited:
             return
         if parameter_id in visiting_ids:
-            cycle_start = next(
-                index
-                for index, visiting_parameter in enumerate(visiting)
-                if id(visiting_parameter) == parameter_id
-            )
-            cycle = [*visiting[cycle_start:], parameter]
-            raise ValueError(
-                "Cyclic uprating dependency detected: "
-                + " -> ".join(parameter.name for parameter in cycle)
-            )
+            raise _uprating_cycle_error(visiting, parameter)
         visiting.append(parameter)
         visiting_ids.add(parameter_id)
-        dependency_name = get_uprating_dependency_name(parameter)
-        dependency_parameters = []
-        if dependency_name is not None:
-            for scoped_dependency_name in get_scoped_uprating_dependency_names(
-                parameter,
-                dependency_name,
-                parameter_paths,
-            ):
-                dependency_parameters = parameters_by_name.get(
-                    scoped_dependency_name,
-                    [],
-                )
-                if dependency_parameters:
-                    break
-        for dependency in dependency_parameters:
+        for dependency in _uprating_dependencies(
+            parameter, parameters_by_name, parameter_paths
+        ):
             visit(dependency)
         visiting.pop()
         visiting_ids.remove(parameter_id)
@@ -322,6 +301,50 @@ def sort_parameters_by_uprating_dependencies(
         visit(parameter)
 
     return ordered_parameters
+
+
+def _uprating_cycle_error(
+    visiting: list[Parameter], parameter: Parameter
+) -> ValueError:
+    """Return the error for a parameter met again while its uprating is followed."""
+    parameter_id = id(parameter)
+    cycle_start = next(
+        index
+        for index, visiting_parameter in enumerate(visiting)
+        if id(visiting_parameter) == parameter_id
+    )
+    cycle = [*visiting[cycle_start:], parameter]
+    return ValueError(
+        "Cyclic uprating dependency detected: "
+        + " -> ".join(parameter.name for parameter in cycle)
+    )
+
+
+def _uprating_dependencies(
+    parameter: Parameter,
+    parameters_by_name: dict[str, list[Parameter]],
+    parameter_paths: dict[int, str],
+) -> list[Parameter]:
+    """Return the parameters to uprate that the parameter's index names.
+
+    The index name is looked up in the parameter's own subtree first, then as
+    written; the first name that names parameters to uprate gives them.
+    """
+    dependency_name = get_uprating_dependency_name(parameter)
+    dependency_parameters = []
+    if dependency_name is not None:
+        for scoped_dependency_name in get_scoped_uprating_dependency_names(
+            parameter,
+            dependency_name,
+            parameter_paths,
+        ):
+            dependency_parameters = parameters_by_name.get(
+                scoped_dependency_name,
+                [],
+            )
+            if dependency_parameters:
+                break
+    return dependency_parameters
 
 
 class _Projection(ParameterAtInstant):
@@ -419,76 +442,96 @@ def uprate_parameter(
     # required values are present
     cadence_meta = meta.get("at_defined_interval")
     if cadence_meta:
-        cadence_options = _cadence_options_checked(
-            cadence_meta, parameter, uprating_parameter
-        )
-
-        # Determine the first date from which to start uprating -
-        # this should be the first application date (month, day)
-        # following the last defined param value (not including the
-        # final value)
-        uprating_first_date: datetime = find_cadence_first(parameter, cadence_options)
-
-        # Uprate data
-        uprated_data = uprate_by_cadence(
-            parameter,
-            uprating_parameter,
-            cadence_options,
-            uprating_first_date,
-            meta,
-        )
-
-        # Append uprated data to parameter values list
-        parameter.values_list.extend(uprated_data)
-
+        _add_cadence_values(parameter, uprating_parameter, cadence_meta, meta)
     else:
-        # Start from the latest value
-        if "start_instant" in meta:
-            last_instant = instant(meta["start_instant"])
-        else:
-            last_instant = instant(last.instant_str)
-
-        # Pre-compute values that don't change in the loop
-        value_at_start = parameter(last_instant)
-        uprater_at_start = uprating_parameter(last_instant)
-
-        if uprater_at_start is None:
-            msg = (
-                f"Failed to uprate using {uprating_parameter.name} at "
-                f"{last_instant} for {parameter.name} because the uprating "
-                f"parameter is not defined at {last_instant}."
-            )
-            raise ValueError(msg)
-
-        occupied = {v.instant_str for v in parameter.values_list}
-
-        # For each defined instant in the uprating parameter
-        for entry in uprating_parameter.values_list[::-1]:
-            if history[0].value is None and entry.instant_str >= history[0].instant_str:
-                break
-            if entry.instant_str in occupied or entry.value is None:
-                continue
-            entry_instant = instant(entry.instant_str)
-            # If the uprater instant is defined after the last parameter instant
-            if entry_instant > last_instant:
-                # Apply the uprater and add to the parameter
-                uprater_at_entry = uprating_parameter(entry_instant)
-                uprated_value = _project(
-                    value_at_start, uprater_at_start, uprater_at_entry, meta
-                )
-                parameter.values_list.append(
-                    _Projection(
-                        parameter.name,
-                        entry.instant_str,
-                        data={"value": uprated_value},
-                    )
-                )
+        _add_index_projections(parameter, uprating_parameter, meta, history, last)
     # Whether using cadence or not, sort the parameter values_list
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
     if len(parameter.values_list) > len(history):
         parent = getattr(parameter, "parent", None)
         if parent is not None:
             parent.clear_parent_cache()
+
+
+def _add_cadence_values(
+    parameter: Parameter,
+    uprating_parameter: Parameter,
+    cadence_meta: dict,
+    meta: dict,
+) -> None:
+    """Add the values cadence uprating sets at its fixed dates."""
+    cadence_options = _cadence_options_checked(
+        cadence_meta, parameter, uprating_parameter
+    )
+
+    # Determine the first date from which to start uprating -
+    # this should be the first application date (month, day)
+    # following the last defined param value (not including the
+    # final value)
+    uprating_first_date: datetime = find_cadence_first(parameter, cadence_options)
+
+    # Uprate data
+    uprated_data = uprate_by_cadence(
+        parameter,
+        uprating_parameter,
+        cadence_options,
+        uprating_first_date,
+        meta,
+    )
+
+    # Append uprated data to parameter values list
+    parameter.values_list.extend(uprated_data)
+
+
+def _add_index_projections(
+    parameter: Parameter,
+    uprating_parameter: Parameter,
+    meta: dict,
+    history: list[ParameterAtInstant],
+    last: ParameterAtInstant,
+) -> None:
+    """Add a projected value at each later instant of the index (chained mode)."""
+    # Start from the latest value
+    if "start_instant" in meta:
+        last_instant = instant(meta["start_instant"])
+    else:
+        last_instant = instant(last.instant_str)
+
+    # Pre-compute values that don't change in the loop
+    value_at_start = parameter(last_instant)
+    uprater_at_start = uprating_parameter(last_instant)
+
+    if uprater_at_start is None:
+        msg = (
+            f"Failed to uprate using {uprating_parameter.name} at "
+            f"{last_instant} for {parameter.name} because the uprating "
+            f"parameter is not defined at {last_instant}."
+        )
+        raise ValueError(msg)
+
+    occupied = {v.instant_str for v in parameter.values_list}
+
+    # For each defined instant in the uprating parameter
+    for entry in uprating_parameter.values_list[::-1]:
+        if history[0].value is None and entry.instant_str >= history[0].instant_str:
+            break
+        if entry.instant_str in occupied or entry.value is None:
+            continue
+        entry_instant = instant(entry.instant_str)
+        # If the uprater instant is defined after the last parameter instant
+        if entry_instant > last_instant:
+            # Apply the uprater and add to the parameter
+            uprater_at_entry = uprating_parameter(entry_instant)
+            uprated_value = _project(
+                value_at_start, uprater_at_start, uprater_at_entry, meta
+            )
+            parameter.values_list.append(
+                _Projection(
+                    parameter.name,
+                    entry.instant_str,
+                    data={"value": uprated_value},
+                )
+            )
 
 
 def uprate_parameter_from_base(

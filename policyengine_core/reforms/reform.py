@@ -345,7 +345,9 @@ def set_parameter(
 
     def modifier(parameters: ParameterNode):
         node = parameters
-        for name in path.split("."):
+        for segment in path.split("."):
+            # The error below names the text before a bracket once it is split off.
+            name = segment
             try:
                 if "[" not in name:
                     node = node.children[name]

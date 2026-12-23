@@ -74,7 +74,7 @@ def _situation(salary):
 
 @st.composite
 def steps(draw):
-    """Steps on a growing list of members, the first being the source.
+    """Draw steps on a growing list of members, the first being the source.
 
     Each step names the member it acts on by its position in the list, and
     whether it acts on the member or on the member's baseline.
@@ -111,8 +111,9 @@ def steps(draw):
 
 
 def _stored(simulation):
-    """Every value ``simulation``'s holders store, by variable, branch and
-    period.
+    """Return a copy of every value ``simulation``'s holders store in memory.
+
+    The keys are (variable, branch, period string) tuples.
     """
     stored = {}
     for population in simulation.populations.values():

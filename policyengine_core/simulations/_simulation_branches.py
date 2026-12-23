@@ -1,4 +1,4 @@
-"""The part of ``Simulation`` that clones simulations."""
+"""The part of ``Simulation`` that clones simulations and makes their branches."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast
 from policyengine_core import commons
 from policyengine_core.data_storage.storage_directory import directory_containing
 from policyengine_core.simulations._frames import (
+    _calculation_frames,
     _dependency_recordings_open,
     _note_unrecorded_simulation,
 )
@@ -277,3 +278,37 @@ class _Branches(_DatasetInputs):
         if _dependency_recordings_open() and not branching:
             _note_unrecorded_simulation(new)
         return new
+
+    def _registered_branch(self, name: str) -> Simulation:
+        """Return the branch registered under ``name``, noting the lookup."""
+        branch = self.branches[name]
+        frames = _calculation_frames.get()
+        if frames:
+            # The lookup name can differ from the branch object's own
+            # name, so retain the registration actually resolved.
+            frames[-1].registrations.add((self, name, branch))
+        return branch
+
+    def _share_tracers_and_counts(
+        self, branch: Simulation, name: str, *, clone_system: bool
+    ) -> None:
+        """Give ``branch`` this simulation's recorder, tracer and counter."""
+        recorder = getattr(self, "_dependency_recorder", None)
+        if recorder is not None:
+            # Before ``trace``, whose setter then keeps the recorder.
+            branch.__dict__["_dependency_recorder"] = recorder
+        if self.trace:
+            branch.trace = True
+            branch.tracer = self.tracer
+        if recorder is not None:
+            current_law = self.__dict__.get("_current_law")
+            recorder._branch_created(
+                self,
+                branch,
+                clone_system,
+                current_law_copy=name == "baseline"
+                and getattr(current_law, "building", False),
+            )
+        counts = getattr(self, "_calculation_counts", None)
+        if counts is not None:
+            branch.__dict__["_calculation_counts"] = counts

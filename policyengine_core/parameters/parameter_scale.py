@@ -1,3 +1,5 @@
+"""The ``ParameterScale`` class: brackets that build a tax scale at each instant."""
+
 import copy
 import math
 import os
@@ -143,7 +145,17 @@ class ParameterScale(AtInstantLike):
     _allowed_keys = config.COMMON_KEYS.union({"brackets"})
 
     def __init__(self, name: str, data: dict, file_path: str):
-        """:param name: name of the scale, eg "taxes.some_scale"
+        """Build the scale's brackets, description and metadata from ``data``.
+
+        Each bracket records its threshold, amount, rate and average rate values by
+        date, as loaded, in ``loaded_values``. A bracket that can't apply at any date
+        (it lacks a threshold or a value, or they never apply at the same date) is
+        kept, with a ``ParameterBracketWarning``. The scale's uprating and unit
+        metadata are then passed to the brackets' components. Raises
+        ``ParameterParsingError`` when ``data`` is not a dictionary or its
+        ``brackets`` is not a list.
+
+        :param name: name of the scale, eg "taxes.some_scale"
         :param data: Data loaded from a YAML file. In case of a reform, the data can
             also be created dynamically.
         :param file_path: File the parameter was loaded from.
@@ -186,11 +198,18 @@ class ParameterScale(AtInstantLike):
         self.propagate_units()
 
     def __getitem__(self, key: str) -> Any:
+        """Return the bracket at index ``key``.
+
+        Raises ``KeyError`` when ``key`` is not an int below the number of brackets.
+        A negative int counts from the end, as for a list, and raises
+        ``IndexError`` when it is below minus the number of brackets.
+        """
         if isinstance(key, int) and key < len(self.brackets):
             return self.brackets[key]
         raise KeyError(key)
 
     def __repr__(self) -> str:
+        """Return ``brackets:`` followed by each bracket's representation, as a list."""
         return os.linesep.join(
             ["brackets:"]
             + [
@@ -200,6 +219,11 @@ class ParameterScale(AtInstantLike):
         )
 
     def propagate_units(self) -> None:
+        """Copy the scale's ``<component>_unit`` metadata to the brackets' components.
+
+        For example, ``rate_unit`` becomes the ``unit`` metadata of each bracket's
+        ``rate``, unless that already has a ``unit``.
+        """
         unit_keys = filter(
             lambda k: k in self.metadata,
             parameters.ParameterScaleBracket.allowed_unit_keys(),
@@ -216,6 +240,11 @@ class ParameterScale(AtInstantLike):
                     ]
 
     def propagate_uprating(self) -> None:
+        """Pass the scale's uprating metadata to each bracket's components.
+
+        Gives the scale's ``uprating``, ``uprate_thresholds`` and
+        ``threshold_uprating`` metadata to ``ParameterScaleBracket.propagate_uprating``.
+        """
         for bracket in self.brackets:
             bracket.propagate_uprating(
                 self.metadata.get("uprating"),
@@ -224,11 +253,13 @@ class ParameterScale(AtInstantLike):
             )
 
     def get_descendants(self) -> Iterable:
+        """Return a generator of the brackets, each followed by its components."""
         for bracket in self.brackets:
             yield bracket
             yield from bracket.get_descendants()
 
     def clear_parent_cache(self):
+        """Clear the cached nodes at instant of each node above the scale."""
         # ParameterScale itself caches nothing, but it sits between a
         # Parameter (inside a ParameterScaleBracket) and the surrounding
         # ParameterNode, so Parameter.update()'s recursive cache-clear has
@@ -237,13 +268,19 @@ class ParameterScale(AtInstantLike):
             self.parent.clear_parent_cache()
 
     def mark_as_modified(self):
+        """Set ``modified`` on this scale and on each node above it.
+
+        Each node above also adds one to its ``_change_count``.
+        """
         self.modified = True
         if getattr(self, "parent", None) is not None:
             self.parent.mark_as_modified()
 
     def clone(self) -> "ParameterScale":
-        """Copy this scale and its brackets, with no parent (see
-        ``ParameterNode.clone``).
+        """Copy this scale and its brackets, with no parent.
+
+        See ``ParameterNode.clone``. The copied brackets keep the original
+        brackets' ``loaded_values``.
         """
         clone = commons.empty_clone(self)
         clone.__dict__ = self.__dict__.copy()

@@ -1,3 +1,5 @@
+"""Building instants and periods from strings, numbers, dates and tuples."""
+
 import datetime
 import os
 from functools import lru_cache
@@ -21,7 +23,11 @@ _UNIT_START_AND_SIZE_COMPONENTS = 3
 
 @lru_cache(maxsize=10000)
 def _instant_from_string(instant_str: str) -> "periods.Instant":
-    """Cached parsing of instant strings."""
+    """Parse an instant string, caching the result.
+
+    Reads ``YYYY``, ``YYYY-MM`` and ``YYYY-MM-DD``, with a missing month or day
+    set to 1, and raises ``ValueError`` for anything else.
+    """
     if not config.INSTANT_PATTERN.match(instant_str):
         msg = (
             f"'{instant_str}' is not a valid instant. Instants are "
@@ -113,6 +119,10 @@ def instant(instant: object):
 
 
 def instant_date(instant):
+    """Return the ``datetime.date`` of ``instant``, or ``None`` for ``None``.
+
+    The dates are cached in ``config.date_by_instant_cache``, keyed by instant.
+    """
     if instant is None:
         return None
     instant_date = config.date_by_instant_cache.get(instant)
@@ -123,7 +133,13 @@ def instant_date(instant):
 
 @lru_cache(maxsize=1024)
 def _parse_simple_period(value: str):
-    """Cached parsing of simple periods respecting the ISO format."""
+    """Parse a simple period respecting the ISO format, caching the result.
+
+    ``YYYY`` gives a year, ``YYYY-MM`` a month and ``YYYY-MM-DD`` a day, each of
+    size 1. As ``strptime`` reads them, the month and the day may also have one
+    digit (``2014-2``, ``2014-2-3``), and the day a space before one digit.
+    Returns ``None`` for anything else.
+    """
     try:
         date = datetime.datetime.strptime(value, "%Y").replace(tzinfo=datetime.UTC)
     except ValueError:
@@ -176,7 +192,13 @@ def _raise_period_error(value):
 
 @lru_cache(maxsize=1024)
 def _period_from_string(value: str) -> "periods.Period":
-    """Cached parsing of period strings."""
+    """Parse a period string, caching the result.
+
+    Reads a simple period (see ``_parse_simple_period``), ``<unit>:<start>`` or
+    ``<unit>:<start>:<size>``, and raises ``ValueError`` for anything else. A
+    start coarser than the unit (``month:2014``, ``day:2014-01``) also raises
+    ``ValueError``.
+    """
     # try to parse as a simple period
     result = _parse_simple_period(value)
     if result is not None:
@@ -257,19 +279,24 @@ def period(value):
 
 
 def key_period_size(period):
-    """Defines a key in order to sort periods by length.
+    """Return a key that sorts periods by unit, then by size compared as text.
 
-    It uses two aspects : first unit then size
+    The key is the string ``"<unit weight>_<size>"`` (see ``unit_weights``).
+    Units sort from day to eternity, but within a unit the sizes compare as
+    text, not as numbers, so a longer period can sort first.
+    For example, sorting ``month:2014-01:3``, ``month:2014-01:12``,
+    ``year:2014:2`` and ``year:2014:10`` by this key gives ``month:2014-01:12``,
+    ``month:2014-01:3``, ``year:2014:10``, ``year:2014:2``.
 
     :param period: an OpenFisca period
     :return: a string
 
     >>> key_period_size(period('2014'))
-    '2_1'
+    '300_1'
     >>> key_period_size(period('2013'))
-    '2_1'
+    '300_1'
     >>> key_period_size(period('2014-01'))
-    '1_1'
+    '200_1'
 
     """
     unit, _start, size = period
@@ -278,6 +305,7 @@ def key_period_size(period):
 
 
 def unit_weights():
+    """Return a weight for each period unit that orders the units by length."""
     return {
         config.DAY: 100,
         config.MONTH: 200,
@@ -287,4 +315,8 @@ def unit_weights():
 
 
 def unit_weight(unit):
+    """Return the weight of the period unit ``unit``, as ``unit_weights`` gives it.
+
+    Raises ``KeyError`` for an unknown unit.
+    """
     return unit_weights()[unit]

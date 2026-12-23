@@ -79,21 +79,25 @@ class PeriodKey:
 
     @classmethod
     def from_period(cls, period: Period | str) -> PeriodKey:
+        """Return the key of ``period``, a ``Period`` or a string naming one."""
         period = periods.period(period)
         if period.unit == periods.ETERNITY:
             return cls(periods.ETERNITY, str(period.start), None)
         return cls(period.unit, str(period.start), int(period.size))
 
     def to_period(self) -> Period:
+        """Return the period this key stands for."""
         if self.unit == periods.ETERNITY:
             return periods.period(periods.ETERNITY)
         return Period((self.unit, periods.instant(self.start), self.size))
 
     def to_json(self) -> dict:
+        """Return the key as a dictionary with ``unit``, ``start`` and ``size``."""
         return {"unit": self.unit, "start": self.start, "size": self.size}
 
     @classmethod
     def from_json(cls, data: Mapping) -> PeriodKey:
+        """Return the key that :meth:`to_json` gave as ``data``."""
         size = data["size"]
         return cls(
             str(data["unit"]), str(data["start"]), None if size is None else int(size)
@@ -105,7 +109,7 @@ ValueKey = tuple[str, PeriodKey]
 
 
 def _enum_member_names(enum_class) -> tuple[str, ...]:
-    """An Enum class's member names, in position order."""
+    """Return an Enum class's member names, in position order."""
     return tuple(item.name for item in enum_class)
 
 
@@ -143,6 +147,17 @@ class CurrentLawValues:
         source_run_id: str | None = None,
         enum_members: Mapping[str, tuple[str, ...]] | None = None,
     ):
+        """Copy and check the arrays and the entities' ID arrays.
+
+        An array of a variable with member names (in ``enum_members``, or
+        taken from an ``EnumArray``'s class) is stored as Enum positions.
+        A key is unpacked into two items first: one of another length raises
+        ``ValueError``, and one that can't be unpacked raises ``TypeError``.
+        Raise ``TypeError`` if a pair isn't ``(variable name, PeriodKey)``,
+        and ``ValueError`` if an array isn't one-dimensional, if an
+        ``EnumArray`` without an Enum class has no names in ``enum_members``,
+        or if ``enum_members`` names a variable with no array.
+        """
         members = {name: tuple(names) for name, names in (enum_members or {}).items()}
         stored = {}
         for key, array in arrays.items():
@@ -186,6 +201,7 @@ class CurrentLawValues:
         self.source_run_id = source_run_id
 
     def __setstate__(self, state: dict) -> None:
+        """Restore a pickled or deep-copied object, with its arrays read-only."""
         # Unpickled and deep-copied arrays come back writable.
         self.__dict__.update(state)
         for array in list(self._arrays.values()) + list(self._entity_ids.values()):
@@ -193,18 +209,21 @@ class CurrentLawValues:
 
     @property
     def arrays(self) -> Mapping[ValueKey, np.ndarray]:
+        """The arrays by ``(variable name, PeriodKey)``, as a read-only mapping."""
         return MappingProxyType(self._arrays)
 
     @property
     def entity_ids(self) -> Mapping[str, np.ndarray]:
+        """Each entity's ID array, by entity key, as a read-only mapping."""
         return MappingProxyType(self._entity_ids)
 
     @property
     def enum_members(self) -> Mapping[str, tuple[str, ...]]:
+        """Each Enum variable's member names in position order, read-only."""
         return MappingProxyType(self._enum_members)
 
     def get(self, variable: str, period: Period | str) -> np.ndarray | None:
-        """The stored array for ``variable`` and ``period``, or ``None``.
+        """Return the stored array for ``variable`` and ``period``, or ``None``.
 
         An Enum value is given as positions (see ``enum_members``). An eternal
         variable's value is stored under the eternity period, so ask for it
@@ -213,6 +232,7 @@ class CurrentLawValues:
         return self._arrays.get((variable, PeriodKey.from_period(period)))
 
     def __repr__(self) -> str:
+        """Return text giving the array count, entity keys and ``source_run_id``."""
         return (
             f"CurrentLawValues({len(self._arrays)} arrays, entities "
             f"{sorted(self._entity_ids)}, source_run_id={self.source_run_id!r})"
@@ -489,19 +509,25 @@ class SuppliedCurrentLawValues:
     """
 
     def __init__(self, values: CurrentLawValues, arrays: Mapping[ValueKey, np.ndarray]):
+        """Keep ``values``, and ``arrays`` copied into a plain dictionary."""
         self.values = values
         # A plain dictionary, so a simulation holding it pickles and
         # deep-copies.
         self.arrays = dict(arrays)
 
     def __setstate__(self, state: dict) -> None:
+        """Restore a pickled or deep-copied object, with its arrays read-only."""
         # Unpickled and deep-copied arrays come back writable.
         self.__dict__.update(state)
         for array in self.arrays.values():
             _read_only(array)
 
     def get(self, variable: Variable, period: Period | str | None) -> np.ndarray | None:
-        """The supplied array for ``variable`` and ``period``, or ``None``."""
+        """Return the supplied array for ``variable`` and ``period``, or ``None``.
+
+        An eternal variable's array is looked up under the eternity period,
+        whatever ``period`` is.
+        """
         if variable.definition_period == periods.ETERNITY:
             key = PeriodKey.from_period(periods.ETERNITY)
         else:

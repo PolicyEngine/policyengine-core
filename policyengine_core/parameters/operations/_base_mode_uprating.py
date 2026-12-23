@@ -61,8 +61,10 @@ def base_mode_error(parameter: Parameter, reason: str) -> ValueError:
 
 
 def is_number(value) -> bool:
-    """Whether ``value`` is a float other than NaN, or an int other than a
-    bool that a float can hold.
+    """Return whether ``value`` is a number that a float can hold, other than NaN.
+
+    That is a float other than NaN, or an int other than a bool that a float can
+    hold.
     """
     if isinstance(value, bool):
         return False
@@ -229,7 +231,7 @@ def get_base_mode_index_value(
 def get_base_value(
     parameter: Parameter, base_instant: Instant, stated_value: float | None
 ) -> float:
-    """The base amount: the stated ``value``, else the parameter's at the base.
+    """Return the base amount: the stated ``value``, else the parameter's at the base.
 
     The parameter's own value may be infinite, as a scale's lowest threshold
     often is; :func:`project_from_base` keeps an infinite base as it is.
@@ -261,7 +263,7 @@ def get_base_value(
 
 
 def exact_decimal(value: float) -> Fraction:
-    """The exact rational value of the decimal ``value`` prints as.
+    """Return the exact rational value of the decimal ``value`` prints as.
 
     An int is exact already. A float becomes the shortest decimal that reads
     back as it, which for a value written in YAML is the value as written:
@@ -279,7 +281,7 @@ def project_from_base(
     rounding: tuple[float, str] | None,
     floor: bool = False,
 ) -> float:
-    """The base amount plus the (rounded) increase the index implies.
+    """Return the base amount plus the (rounded) increase the index implies.
 
     With ``rounding``, the increase ``base_value * (index_at_t /
     index_at_base - 1)`` is computed exactly on the decimals the inputs print

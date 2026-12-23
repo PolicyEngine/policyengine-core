@@ -111,9 +111,11 @@ PACKAGE_DEFAULTS = {
 
 
 def _dataset_argument(dataset):
-    """The dataset as each side's processes read it. They run in the side's
-    own output folder, so a relative path to a local file is made absolute;
-    anything else (a ``hf://`` or ``gs://`` address) is passed on as given.
+    """Return the dataset as each side's processes read it.
+
+    They run in the side's own output folder, so a relative path to a local
+    file is made absolute; anything else (a ``hf://`` or ``gs://`` address) is
+    passed on as given.
     A symbolic link is not followed: Hugging Face's cache names each file by
     a link to a blob without a suffix, and country packages choose how to
     read a file by its suffix.
@@ -148,9 +150,13 @@ def build_plan(
     dataset: str | None = None,
     stages: list[str] | None = None,
 ) -> dict:
-    """What each measurement runs: the package's defaults, overridden by the
-    values given. Raises ``PlanError`` naming each value a package without
-    defaults still needs.
+    """Return what each measurement runs.
+
+    The plan is the package's defaults, overridden by the values given. Raises
+    ``PlanError`` naming each value a package without defaults still needs. Also
+    raises it when ``population_size`` is below 1, or when the population stage
+    is measured with no dataset given for a package whose ``PACKAGE_DEFAULTS``
+    entry sets ``needs_dataset``; a package with no entry isn't checked for one.
     """
     if options is None:
         options = _PlanOptions()
@@ -212,9 +218,11 @@ def build_plan(
 
 
 def measurement_order(stages, repeats: int) -> list:
-    """Every measurement ``run`` makes, in order: the timed runs, in which
-    each stage runs on both sides back to back and the side that goes first
-    alternates between repeats, then one counted run per stage and side.
+    """Return every measurement ``run`` makes, in order.
+
+    First come the timed runs, in which each stage runs on both sides back to
+    back and the side that goes first alternates between repeats, then one
+    counted run per stage and side.
     """
     order = []
     for repeat in range(1, repeats + 1):
@@ -236,7 +244,7 @@ def measurement_order(stages, repeats: int) -> list:
 
 
 def _resident_bytes():
-    """The process's resident memory now, or ``None`` if it can't be read."""
+    """Return the process's resident memory now, or ``None`` if it can't be read."""
     try:
         import psutil  # noqa: PLC0415  # a side may not have psutil
 
@@ -246,7 +254,7 @@ def _resident_bytes():
 
 
 def _peak_resident_bytes():
-    """The process's highest resident memory since it started, or ``None``."""
+    """Return the process's highest resident memory since it started, or ``None``."""
     # Linux keeps getrusage's peak across execve, so a process started from a
     # larger one would report that one's peak; VmHWM starts again at execve.
     try:
@@ -273,9 +281,10 @@ def _peak_resident_bytes():
 
 @contextlib.contextmanager
 def _timed_part(record: dict, part: str, collect: bool = True):
-    """Time the block as one part of the stage. The garbage collector runs
-    first, outside the clocks, unless ``collect`` is false because it has
-    just run. A part that raises is not recorded.
+    """Time the block as one part of the stage.
+
+    The garbage collector runs first, outside the clocks, unless ``collect`` is
+    false because it has just run. A part that raises is not recorded.
     """
     if collect:
         gc.collect()
@@ -290,11 +299,12 @@ def _timed_part(record: dict, part: str, collect: bool = True):
 
 @contextlib.contextmanager
 def _step_timings(record: dict, counted: bool):
-    """Record core's step timings for the block in a counted run, if this
-    core has them. The garbage collector runs first, before the recording
-    opens, so core's figure for the time outside its steps does not include
-    it; the timed part inside needs no collection of its own, and nothing
-    runs between the collection and its clocks.
+    """Record core's step timings for the block in a counted run, if this core has them.
+
+    The garbage collector runs first, before the recording opens, so core's
+    figure for the time outside its steps does not include it; the timed part
+    inside needs no collection of its own, and nothing runs between the
+    collection and its clocks.
     """
     recorder = None
     if counted:
@@ -315,10 +325,11 @@ def _step_timings(record: dict, counted: bool):
 
 
 def _result_figures(values) -> dict:
-    """The unweighted sum of a numeric result's values that are numbers, and
-    how many are not, to show that both sides calculated the same thing (a
-    sum over a value that is not a number would hide every other
-    difference); ``None`` for both for any other result.
+    """Return the sum of a result's values that are numbers, and how many are not.
+
+    The two figures show that both sides calculated the same thing (a sum over
+    a value that is not a number would hide every other difference). The sum
+    is unweighted. A result that isn't numeric gives ``None`` for both.
     """
     import numpy as np  # noqa: PLC0415  # would load before the timed import
 
@@ -333,8 +344,10 @@ def _result_figures(values) -> dict:
 
 
 def _memory_summary(usage: dict) -> dict:
-    """The totals of ``get_memory_usage``: the whole, each variable and each
-    branch (with its own variables and branches).
+    """Return the totals of ``get_memory_usage``'s report.
+
+    The totals are those of the whole, each variable and each branch (with its
+    own variables and branches).
     """
     return {
         "total_nb_bytes": usage.get("total_nb_bytes"),
@@ -352,8 +365,10 @@ def _memory_summary(usage: dict) -> dict:
 
 
 def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
-    """Calculate the plan's variable as the stage's ``calculate`` part; in a
-    counted run, with core's counters on, and read the memory kept after.
+    """Calculate the plan's variable as the stage's ``calculate`` part.
+
+    In a counted run, calculate it with core's counters on, and read the memory
+    kept after. Records the result's figures from ``_result_figures``.
     """
     variable, period = plan["variable"], plan["period"]
     counter = getattr(simulation, "count_calculations", None) if counted else None
@@ -461,8 +476,11 @@ def _sample_path_given(
 
 
 def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> dict:
-    """Measure one stage in this process and return its record. An error is
-    recorded, not raised; a record with an error has no times.
+    """Measure one stage in this process and return its record.
+
+    An ``Exception`` is recorded, not raised; other exceptions, such as
+    ``KeyboardInterrupt``, propagate. A record with an error has no total
+    times, but keeps the times of any parts that finished before the error.
     """
     record: dict = {
         "stage": stage,
@@ -523,7 +541,13 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
 
 
 def household_id_column(frame) -> str:
-    """The column of an input frame that holds each person's household."""
+    """Return the column of an input frame that holds each person's household.
+
+    That is the first column whose name starts with ``household_id__``, or,
+    only when no name does, the first that starts with ``person_household_id__``.
+    Raises ``LookupError`` when there is none, even when the frame has a bare
+    ``household_id`` column.
+    """
     for prefix in ("household_id__", "person_household_id__"):
         for column in frame.columns:
             if str(column).startswith(prefix):
@@ -533,8 +557,10 @@ def household_id_column(frame) -> str:
 
 
 def _household_id_text(household_id) -> str:
-    """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
-    data type does not change which households are chosen.
+    """Return the same text for 7, 7.0 and numpy's 7.
+
+    That way, a change of the ID column's data type does not change which
+    households are chosen.
     """
     if hasattr(household_id, "item"):
         household_id = household_id.item()
@@ -550,9 +576,11 @@ def _household_order_key(seed: str, household_id) -> str:
 
 
 def select_households(frame, size: int, seed: str):
-    """The rows of ``size`` households, chosen by a hash of the seed and each
-    household's ID, so the choice depends on neither row order nor a random
-    draw. (The method of ``policyengine-core compare-versions``.)
+    """Return the rows of ``size`` households, chosen by a hash of their IDs.
+
+    The hash is of the seed and each household's ID, so the choice depends on
+    neither row order nor a random draw. (The method of
+    ``policyengine-core compare-versions``.)
     """
     column = household_id_column(frame)
     household_ids = sorted(
@@ -564,9 +592,10 @@ def select_households(frame, size: int, seed: str):
 
 
 def _with_person_ids(frame, person_key: str):
-    """The frame with a person ID column, numbering its rows, if it has none:
-    some country packages export none, and core cannot build a simulation
-    from a frame without one.
+    """Return the frame with a person ID column that numbers its rows, if it has none.
+
+    Some country packages export none, and core cannot build a simulation from
+    a frame without one.
     """
     import numpy as np  # noqa: PLC0415  # would load before the timed import
 
@@ -578,9 +607,10 @@ def _with_person_ids(frame, person_key: str):
 
 
 def write_population_sample(plan: dict, sample_path) -> dict:
-    """Load the package's dataset, choose the sample and write it to
-    ``sample_path`` as a pickled frame, for this environment alone. Returns
-    how many households and people it holds, and a hash of the chosen
+    """Load the package's dataset, choose the sample and write it to ``sample_path``.
+
+    The sample is written as a pickled frame, for this environment alone.
+    Returns how many households and people it holds, and a hash of the chosen
     household IDs, so the report can show whether both sides chose the same
     households.
     """
@@ -611,9 +641,10 @@ def write_population_sample(plan: dict, sample_path) -> dict:
 
 
 def describe_environment(country_package: str) -> dict:
-    """The Python and package versions of this environment. Imports the
-    package first: that shows the side can import it, and writes its
-    bytecode, which the first timed import would otherwise pay for.
+    """Return the Python and package versions of this environment.
+
+    Imports the package first: that shows the side can import it, and writes
+    its bytecode, which the first timed import would otherwise pay for.
     """
     from importlib import (  # noqa: PLC0415  # would load before the timed import
         metadata,

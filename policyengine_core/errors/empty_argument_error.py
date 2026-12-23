@@ -1,3 +1,5 @@
+"""The ``EmptyArgumentError`` exception, for a method called with an empty argument."""
+
 import os
 import traceback
 import typing
@@ -17,6 +19,11 @@ class EmptyArgumentError(IndexError):
         arg_name: str,
         arg_value: list | np.ndarray,
     ) -> None:
+        """Build the error message and store it in ``message``.
+
+        The message is the current stack trace, followed by the class, method
+        and argument that failed, the argument's value, and hints.
+        """
         message = [
             f"'{class_name}.{method_name}' can't be run with an empty '{arg_name}':\n",
             f">>> {arg_name}",

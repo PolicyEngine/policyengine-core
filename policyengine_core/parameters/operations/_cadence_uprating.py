@@ -31,9 +31,11 @@ _MAX_DAYS_PER_MONTH = 31
 
 
 def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
-    """Find first value to uprate. This should be the same (month, day) as
-    the uprating enactment date, but occurring after the last value within
-    the default parameter. This is overriden by the "effective" date option
+    """Find the date of the first value to uprate.
+
+    This should be the same (month, day) as the uprating enactment date, but
+    occurring after the last value within the default parameter. This is overriden
+    by the "effective" date option.
 
     >>> if enactment: "0002-04-01", last value: "2022-10-01"
     "2023-04-01"
@@ -98,8 +100,10 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
 def find_cadence_last(
     uprater: Parameter, cadence_options: dict, *, validate_pair: bool = True
 ) -> datetime:
-    """Determine latest date to uprate until. This should be first (month, day) to
-    occur after the last defined uprating end value
+    """Determine the latest date to uprate until.
+
+    This should be first (month, day) to occur after the last defined uprating end
+    value.
 
     >>> if enactment: "0002-04-01", end: "0001-10-01", last uprating value: "2022-10-01"
     "2023-04-01"

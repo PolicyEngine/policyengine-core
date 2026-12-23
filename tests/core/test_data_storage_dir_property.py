@@ -109,7 +109,7 @@ OPERATIONS = st.lists(
 
 
 def _contents(storage) -> dict:
-    """What ``storage`` reads: ``{storage key: values}``."""
+    """Return what ``storage`` reads: ``{storage key: values}``."""
     return {
         key: np.asarray(storage.get(*reversed(key.rsplit("_", 1))))
         for key in storage._files
@@ -151,9 +151,7 @@ class _Simulation:
 
 @dataclass
 class _Storage:
-    """A disk storage on its own, and what it must read: ``{storage key:
-    values}``.
-    """
+    """A disk storage on its own, and what it must read: ``{storage key: values}``."""
 
     storage: object
     expected: dict
@@ -184,9 +182,10 @@ class _Storage:
 
 
 class _Run:
-    """Operations applied to what they made, which only ``live`` holds, so
-    that dropping an item from it is all that keeps the item from being
-    collected.
+    """Operations applied to what they made, which only ``live`` holds.
+
+    Only ``live`` holds what the operations made, so that dropping an item from
+    it is all that keeps the item from being collected.
     """
 
     def __init__(self, chosen_folder):
@@ -296,9 +295,10 @@ class _Run:
 
 
 def _run(operations, chosen_folder) -> tuple:
-    """Apply ``operations``, check what is left reads its values, and return
-    the files preserved storages last read, and the folders ``nest`` gave
-    simulations.
+    """Apply ``operations``, and check that what is left reads its values.
+
+    Return the files preserved storages last read, and the folders ``nest``
+    gave simulations.
     """
     run = _Run(chosen_folder)
     for operation in operations:
@@ -311,7 +311,9 @@ def _run(operations, chosen_folder) -> tuple:
 
 
 def _check_left(root, given, preserved):
-    """Only the folders given to simulations that are in no folder a
+    """Check which folders and files are left in ``root``.
+
+    Only the folders given to simulations that are in no folder a
     simulation made, the preserved folders, and the folders leading to them
     are left in ``root``; the preserved folders hold the files their storages
     last read.

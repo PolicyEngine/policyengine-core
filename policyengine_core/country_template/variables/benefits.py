@@ -1,4 +1,4 @@
-"""This file defines variables for the modelled legislation.
+"""Benefit variables of the country template, and the household income they use.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -21,6 +21,12 @@ _ANY_PARENT_CHILD_AGE_LIMIT = 6
 
 
 class basic_income(Variable):
+    """Monthly basic income paid to adults.
+
+    From 2016-12-01, every person at or above the age of majority receives it;
+    from 2015-12-01 to 2016-11-30, only such a person with no salary does.
+    """
+
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -30,7 +36,7 @@ class basic_income(Variable):
     )
 
     def formula_2016_12(person, period, parameters):
-        """Basic income provided to adults.
+        """Return the basic income for every adult, whatever their income.
 
         Since Dec 1st 2016, the basic income is provided to any adult, without
         considering their income.
@@ -43,7 +49,7 @@ class basic_income(Variable):
         )  # This '*' is a vectorial 'if'. See https://openfisca.org/doc/coding-the-legislation/25_vectorial_computing.html#control-structures
 
     def formula_2015_12(person, period, parameters):
-        """Basic income provided to adults.
+        """Return the basic income for every adult with no salary.
 
         From Dec 1st 2015 to Nov 30 2016, the basic income is provided to adults who
         have no income.
@@ -60,6 +66,13 @@ class basic_income(Variable):
 
 
 class housing_allowance(Variable):
+    """Monthly housing allowance of a household: its rent times the allowance rate.
+
+    Its formula applies from 1980-01-01 to 2016-11-30, but the allowance rate
+    parameter starts on 2010-01-01, so a month from 1980 to 2009 raises
+    ``ParameterNotFoundError``.
+    """
+
     value_type = float
     entity = Household
     definition_period = MONTH
@@ -91,6 +104,8 @@ class housing_allowance(Variable):
 # By default, you can use utf-8 characters in a variable. OpenFisca web API manages
 # utf-8 encoding.
 class pension(Variable):
+    """Pension for the elderly: 1 for a person at or above retirement age, else 0."""
+
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -111,6 +126,12 @@ class pension(Variable):
 
 
 class parenting_allowance(Variable):
+    """Monthly allowance for a low-income household with young children.
+
+    A household whose income is at or below the threshold receives the allowance
+    amount if a member is under 6, or if it has one parent and a member under 8.
+    """
+
     value_type = float
     entity = Household
     definition_period = MONTH
@@ -144,12 +165,14 @@ class parenting_allowance(Variable):
 
 
 class household_income(Variable):
+    """Monthly sum of the salaries of a household's members."""
+
     value_type = float
     entity = Household
     definition_period = MONTH
     label = "The sum of the salaries of those living in a household"
 
     def formula(household, period, _parameters):
-        """A household's income."""
+        """Return the sum of the salaries of the household's members."""
         salaries = household.members("salary", period)
         return household.sum(salaries)

@@ -152,6 +152,7 @@ policyengine_core/simulations/_simulation_branches.py: SLF001
 policyengine_core/simulations/_simulation_branches.py: SLF001
 policyengine_core/simulations/_simulation_branches.py: SLF001
 policyengine_core/simulations/_simulation_branches.py: SLF001
+policyengine_core/simulations/_simulation_branches.py: SLF001
 policyengine_core/simulations/_simulation_cached_calculation.py: SLF001
 policyengine_core/simulations/_simulation_cached_calculation.py: SLF001
 policyengine_core/simulations/_simulation_cached_calculation.py: SLF001
@@ -252,7 +253,6 @@ policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
@@ -269,7 +269,7 @@ policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/test_runner.py: SLF001
-policyengine_core/tracers/dependency_recorder.py: SLF001
+policyengine_core/tracers/_recorder_records.py: SLF001
 policyengine_core/tracers/dependency_recorder.py: SLF001
 policyengine_core/tracers/dependency_recorder.py: SLF001
 policyengine_core/tracers/dependency_recorder.py: SLF001

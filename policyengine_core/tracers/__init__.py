@@ -1,3 +1,10 @@
+"""Record what a simulation calculates, and report it as traces and logs.
+
+``DependencyRecorder``, ``RecordingTracer`` and ``order_only_check`` are read
+from ``dependency_recorder`` when asked for, so ``dir()`` and star imports
+leave them out.
+"""
+
 from . import dependency_recorder
 from .computation_log import ComputationLog
 from .flat_trace import FlatTrace

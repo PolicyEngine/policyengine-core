@@ -33,8 +33,10 @@ def _percent(candidate, baseline):
 
 
 def summarise(records) -> dict:
-    """Each stage's figures on each side, from the timed runs (counted runs
-    are left out), and the difference between the sides' medians.
+    """Return each stage's figures on each side and the difference between the sides.
+
+    The figures come from the timed runs (counted runs are left out), and the
+    difference is between the sides' medians.
     """
     summary = {}
     stages = [
@@ -127,8 +129,9 @@ def summarise(records) -> dict:
 
 
 def _seconds(value, sign: str = "") -> str:
-    """Seconds, or milliseconds below one second. ``sign="+"`` writes the
-    sign of a difference.
+    """Return a time as text in seconds, or in milliseconds below one second.
+
+    ``sign="+"`` writes the sign of a difference. ``None`` gives "n/a".
     """
     if value is None:
         return "n/a"
@@ -252,7 +255,9 @@ def _counted_record(report: dict, stage: str, side: str):
 
 
 def _top_level_steps(step_timings) -> dict:
-    """Each top-level step's total wall time, by name, plus the block's time
+    """Return each top-level step's total wall time, by name.
+
+    The totals also hold the whole recorded block's time and the block's time
     outside every step.
     """
     if not step_timings:
@@ -469,7 +474,7 @@ def _failures_section(report: dict) -> list[str]:
 
 
 def render_report(report: dict) -> str:
-    """The Markdown report."""
+    """Return the Markdown report."""
     lines = _introduction(report)
     lines += _versions_table(report.get("sides", {}))
     lines += _machine_and_table_heading(report.get("machine", {}))

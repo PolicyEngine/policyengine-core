@@ -1,5 +1,7 @@
-"""Tests for working out which values a recorded baseline run lets a reform
-run reuse (``policyengine_core.simulations.reform_matching``) and for the
+"""Tests for reusing baseline values in a reform run and the structural-reform report.
+
+They cover working out which values a recorded baseline run lets a reform run
+reuse (``policyengine_core.simulations.reform_matching``), and the
 structural-reform report country packages give through
 ``TaxBenefitSystem.structural_reform_report``.
 """
@@ -114,8 +116,10 @@ class SystemWithStatistics(CountryTaxBenefitSystem):
 
 
 class SystemWithAbolitions(CountryTaxBenefitSystem):
-    """The country template with a ``gov`` node, so core adds a
-    ``gov.abolitions`` switch for each calculated numeric variable.
+    """The country template with a ``gov`` node added to its parameter tree.
+
+    With that node, core adds a ``gov.abolitions`` boolean parameter for each
+    calculated numeric variable.
     """
 
     def load_parameters(self, path_to_yaml_dir):
@@ -157,7 +161,7 @@ class AddsParameterReform(Reform):
 
 
 def simulation_class(current_law_system):
-    """A simulation class whose current law is ``current_law_system``."""
+    """Return a simulation class whose current law is ``current_law_system``."""
     return type(
         "SimulationUnderTest",
         (Simulation,),
@@ -310,8 +314,10 @@ def test_value_change_at_any_date():
 
 
 def one_parameter_tree(set_value):
-    """A tree holding one parameter, ``rate``, with the values 0.1 from 2010
-    and 0.2 from 2020, changed by ``set_value(values_list)``.
+    """Return a tree holding one parameter, ``rate``, changed by ``set_value``.
+
+    ``rate`` has the values 0.1 from 2010 and 0.2 from 2020 before
+    ``set_value`` is called with its ``values_list``.
     """
     tree = ParameterNode(
         "", data={"rate": {"values": {"2010-01-01": 0.1, "2020-01-01": 0.2}}}

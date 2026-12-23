@@ -30,8 +30,9 @@ class _Measurements(_StoredValues):
     def count_calculations(
         self, peak_memory: bool = False
     ) -> Iterator[CalculationCounts]:
-        """Count calculations, formula times and cache lookups for the length
-        of a ``with`` block::
+        """Count calculations, formula times and cache lookups during a ``with`` block.
+
+        For example::
 
             with simulation.count_calculations() as counts:
                 simulation.calculate("household_net_income", 2026)
@@ -139,8 +140,9 @@ class _Measurements(_StoredValues):
 
     @contextmanager
     def record_dependencies(self) -> Iterator[DependencyRecorder]:
-        """Record what each value stored during a ``with`` block was
-        calculated from::
+        """Record what each value stored during a ``with`` block was calculated from.
+
+        For example::
 
             with simulation.record_dependencies() as recorder:
                 simulation.calculate("household_net_income", 2026)

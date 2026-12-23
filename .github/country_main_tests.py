@@ -133,7 +133,11 @@ def run_tests(selected_path, report, pytest=PYTEST):
 
 
 def reports(path):
-    """The JUnit reports at a path: the file itself, or a directory's."""
+    """Return the JUnit reports at a path: the file itself, or a directory's.
+
+    A directory gives every ``.xml`` file under it, sorted. A path that doesn't
+    exist gives an empty list.
+    """
     path = Path(path)
     if path.is_dir():
         return sorted(path.rglob("*.xml"))
@@ -175,6 +179,11 @@ COLLECTION_SKIP = ("skipped", "collection skipped")
 
 
 def records(case, kind):
+    """Return whether a JUnit testcase entry has a child element of ``kind``.
+
+    ``kind`` is a (tag, message) pair, such as ``COLLECTION_FAILURE``: a child
+    element matches when it has that tag and that ``message`` attribute.
+    """
     tag, message = kind
     return any(child.tag == tag and child.get("message") == message for child in case)
 
@@ -188,7 +197,11 @@ def collected_any(paths):
 
 
 def collection_entries(paths, kind):
-    """The modules JUnit reports record as a collection failure or skip."""
+    """Return the modules JUnit reports record as a collection failure or skip.
+
+    ``kind`` is ``COLLECTION_FAILURE`` or ``COLLECTION_SKIP``. Each module's name
+    is its entry's class name and name, joined with a dot.
+    """
     modules = set()
     for case in cases(paths):
         if records(case, kind):
@@ -198,6 +211,11 @@ def collection_entries(paths, kind):
 
 
 def in_modules(test, modules):
+    """Return whether a test's class name is one of ``modules`` or inside one.
+
+    ``test`` is a ``classname::name`` key, as ``outcomes`` builds it. A class
+    name is inside a module when it starts with the module's name and a dot.
+    """
     classname = test.split("::")[0]
     return any(
         classname == module or classname.startswith(module + ".") for module in modules
@@ -281,6 +299,11 @@ SUMMARY_LISTED = 200
 
 
 def tally(results):
+    """Return how many tests passed, failed and were skipped, as text.
+
+    ``results`` maps each test to its outcome, as ``outcomes`` returns. The
+    text reads like "3 passed, 1 failed, 0 skipped".
+    """
     counts = [
         f"{sum(outcome == kind for outcome in results.values())} {kind}"
         for kind in ("passed", "failed", "skipped")
@@ -289,6 +312,13 @@ def tally(results):
 
 
 def summary(released, candidate, result, baseline=RELEASE_RUN):
+    """Return the Markdown summary of a comparison, for the job summary.
+
+    Names ``baseline``, counts each run's outcomes, and lists the tests of each
+    kind in ``result`` that has any, at most ``SUMMARY_LISTED`` a kind. When
+    ``result`` lists no test, says that no test fails with this Core and every
+    test from the release run ran.
+    """
     lines = [
         HEADING,
         "",
@@ -330,6 +360,20 @@ def run_compare(
     json_path=None,
     baseline=RELEASE_RUN,
 ):
+    """Run the ``compare`` subcommand on the release run's and this Core's reports.
+
+    Prints an error and returns 1 when either path holds no report, when the
+    release run's reports record no test other than collection-failure and
+    collection-skip entries, or when this Core's reports record no entry at
+    all. For this Core's run those entries count, so a run whose reports hold
+    only collection failures goes on to the comparison and can return 0.
+    Otherwise sorts the results with ``compare``, prints a GitHub Actions
+    warning or error for each test it lists and prints the Markdown summary.
+    Appends the summary to ``summary_path`` and writes the result, the summary
+    and ``baseline`` as JSON to ``json_path``, when they are given. Returns 1
+    when a test that passed in the release run is missing with this Core
+    (``compare``'s ``missing``), and 0 otherwise.
+    """
     released_reports = reports(released_path)
     candidate_reports = reports(candidate_path)
     problem = _reports_problem(released_reports, candidate_reports)
@@ -417,7 +461,12 @@ def github(method, path, payload=None, env=os.environ):
 
 
 def find_comment(api, repo, number):
-    """The comment an earlier run of this job left on the PR, if any."""
+    """Return the comment an earlier run of this job left on the PR, if any.
+
+    Reads PR ``number``'s comments in ``repo`` through ``api``, 100 a page, and
+    returns the first that ``BOT`` wrote with ``MARKER`` in its body, or
+    ``None`` when there is none.
+    """
     page = 1
     while True:
         comments = api(
@@ -434,6 +483,11 @@ def find_comment(api, repo, number):
 
 
 def break_comment(breaks, where, baseline=RELEASE_RUN):
+    """Return the Markdown of the PR comment that lists the tests this Core breaks.
+
+    Lists at most ``LISTED`` of ``breaks``, says how many more the job summary
+    has, and ends with ``where``, the commit and run that were checked.
+    """
     noun = "test" if len(breaks) == 1 else "tests"
     lines = [
         MARKER,
@@ -524,6 +578,12 @@ def report(result_path, env=os.environ, api=None):
 
 
 def main(argv=None):
+    """Run the subcommand that ``argv`` names and return its exit status.
+
+    Parses ``argv``, or the command-line arguments when it is ``None``, with the
+    module docstring's first paragraph as the help text, and runs
+    ``check-install``, ``run``, ``compare`` or ``report``.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check-install", help="check the installed packages agree")

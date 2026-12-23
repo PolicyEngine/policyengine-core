@@ -138,7 +138,10 @@ def _result(function):
 
 
 def _same_bytes(left, right):
-    """Same dtype, shape and bytes (values, for object arrays)."""
+    """Return whether two arrays have the same dtype, shape and bytes.
+
+    Object arrays are compared by their values instead of their bytes.
+    """
     if left.dtype != right.dtype or left.shape != right.shape:
         return False
     if left.dtype.kind == "O":
@@ -234,7 +237,12 @@ def _apply(tree, operation):
 
 
 def _assert_arrays_shared_with_the_parent_are_views(tree):
-    """A branch can only write into an array once it has copied it."""
+    """Check that a branch can only write into an array once it has copied it.
+
+    An array a branch stores that shares memory with one of its parent
+    branch's arrays must be one of the branch's shared keys, and must not be
+    writeable.
+    """
     for simulation in tree.nodes[1:]:
         parent_arrays = list(stored_arrays(simulation.parent_branch).values())
         shared = shared_keys(simulation)

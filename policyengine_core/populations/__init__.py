@@ -1,3 +1,9 @@
+"""Populations of persons and of group entities, and the projectors they use.
+
+Also exports ``ADD`` and ``DIVIDE``, the ``options`` a formula passes to a
+population call to sum a variable over a period or divide a yearly value.
+"""
+
 from policyengine_core.projectors import (
     EntityToPersonProjector,
     FirstPersonToEntityProjector,

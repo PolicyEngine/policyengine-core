@@ -1,3 +1,5 @@
+"""Download files from the Hugging Face Hub (``hf://`` URLs), with a token if needed."""
+
 import os
 import traceback
 import warnings
@@ -153,8 +155,11 @@ def download_huggingface_dataset(
 
 
 def get_or_prompt_hf_token() -> str | None:
-    """Either get the Hugging Face token from the environment,
-    or prompt the user for it and store it in the environment.
+    """Get the Hugging Face token from the environment, or prompt the user for it.
+
+    The token is read from ``HUGGING_FACE_TOKEN``. The user is prompted only
+    when standard input is interactive (``os.isatty(0)``), and a token entered
+    there is stored in ``HUGGING_FACE_TOKEN`` for later calls in the process.
 
     Returns:
         str | None: The Hugging Face token, or None if not available

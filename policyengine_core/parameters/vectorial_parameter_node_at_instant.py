@@ -1,3 +1,9 @@
+"""The ``VectorialParameterNodeAtInstant`` class: a parameter node indexed by arrays.
+
+It holds a node's values at an instant in a NumPy record array, so that an array of
+keys selects one child's value for each element.
+"""
+
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import numpy as np
@@ -26,8 +32,10 @@ def _build_enum_lut(enum, name_to_child_idx, sentinel, stringify_names=False):
 
 
 def _unify_structured_dtypes(values):
-    """Compute a unified dtype across structured arrays with potentially
-    different fields, and cast all values to that dtype.
+    """Compute a unified dtype across structured arrays, and cast all values to it.
+
+    The arrays may have different fields. The unified dtype has all of them, as
+    floats, and a field an array lacks is zero in its cast.
 
     Returns (unified_dtype, all_fields, casted_values).
     """
@@ -349,14 +357,21 @@ def _wrapped(wrapper: object, attribute: str, key: str) -> object:
 
 class VectorialParameterNodeAtInstant:
     """Parameter node of the legislation at a given instant which has been vectorized.
+
     Vectorized parameters allow requests such as parameters.housing_benefit[zipcode],
-    where zipcode is a vector
+    where zipcode is a vector.
     """
 
     @staticmethod
     def build_from_node(
         node: "ParameterNode",
     ) -> "VectorialParameterNodeAtInstant":
+        """Return a vectorial node holding the values of the node at instant ``node``.
+
+        Each child becomes a field of one record array, in order of name: a value
+        as a float, and a child node as a nested record array built the same way.
+        Calls ``check_node_vectorisable`` first.
+        """
         VectorialParameterNodeAtInstant.check_node_vectorisable(node)
         subnodes_name = sorted(node._children.keys())
         # Recursively vectorize the children of the node
@@ -397,11 +412,18 @@ class VectorialParameterNodeAtInstant:
         _check_nodes_homogeneous(node, _extract_named_children(node))
 
     def __init__(self, name: str, vector: ArrayLike, instant_str: str):
+        """Store the record array ``vector`` with the node's name and instant."""
         self.vector = vector
         self._name = name
         self._instant_str = instant_str
 
     def __getattr__(self, attribute: str) -> Any:
+        """Return the attribute ``attribute`` of the record array.
+
+        A child that is itself a node comes back as a vectorial node with this
+        node's name and instant. Names of the copy and pickle protocols raise
+        ``AttributeError`` (see ``_wrapped``).
+        """
         result = getattr(_wrapped(self, "vector", attribute), attribute)
         if isinstance(result, np.recarray):
             # A child that is itself a node, such as ``node.owner`` when
@@ -413,6 +435,7 @@ class VectorialParameterNodeAtInstant:
         return result
 
     def __getstate__(self) -> dict:
+        """Return the instance dictionary, without the cache of enum lookup tables."""
         # ``_enum_lut_cache`` is keyed by ``id(enum)``. In another process that
         # id can belong to a different enum, so copies rebuild the cache.
         state = self.__dict__.copy()
@@ -420,6 +443,16 @@ class VectorialParameterNodeAtInstant:
         return state
 
     def __getitem__(self, key: str) -> Any:
+        """Return the child named ``key``, or one child's value per key of an array.
+
+        An array of keys holds child names, or is an ``EnumArray`` or an array of
+        enum items, whose names are matched. For each element, the result takes the
+        value of the child its key names. Selected children that are nodes give a
+        vectorial node of the selected records. An array holding a key that names
+        no child raises ``ParameterNotFoundError``. A string key that names no
+        child goes to ``__getattr__`` and raises NumPy's plain ``AttributeError``,
+        which ``except ParameterNotFoundError`` doesn't catch.
+        """
         # If the key is a string, just get the subnode
         if isinstance(key, str):
             return self.__getattr__(key)

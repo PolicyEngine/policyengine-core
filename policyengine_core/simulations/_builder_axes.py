@@ -79,11 +79,16 @@ class _AxisExpansion(_BuilderState):
     """Add axes, and repeat the situation's entities and inputs along them."""
 
     def add_parallel_axis(self, axis):
+        """Append ``axis`` to the first group of axes, which change in step.
+
+        Axes in one group share the count of the group's first axis.
+        """
         # Parallel axes move in step, so they share a count. Each one changes a
         # variable of its own entity.
         self.axes[0].append(axis)
 
     def add_perpendicular_axis(self, axis):
+        """Add ``axis`` as a new group of axes, a dimension of its own."""
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
@@ -108,6 +113,21 @@ class _AxisExpansion(_BuilderState):
         return in_cells
 
     def expand_axes(self):
+        """Repeat the situation once per cell of the axes, and set the axis inputs.
+
+        The number of cells is the product of the groups' counts. Each
+        entity's count, IDs, roles and memberships are repeated once per cell
+        (into ``axes_entity_counts``, ``axes_entity_ids``, ``axes_roles`` and
+        ``axes_memberships``). Each axis's variable gets an input array with
+        values spaced evenly from the axis's ``min`` to its ``max``, at the
+        axis's ``index`` within each cell; with several groups, the cells form
+        a grid and each group's values change along its own dimension. Sets
+        ``has_axes``.
+
+        Raise ``ValueError`` if two axes set the same variable, period and
+        index, and ``SituationParsingError`` if a bound of a boolean axis
+        can't be read as a boolean.
+        """
         # This method should be idempotent & allow change in axes
         axes = [[axis.copy() for axis in group] for group in self.axes]
         cell_count = self._check_axes(axes)

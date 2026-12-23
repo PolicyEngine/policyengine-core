@@ -1,5 +1,7 @@
-"""What each stored value was calculated from: the record a dependency
-recorder makes (see :meth:`Simulation.record_dependencies`).
+"""The record of what each stored value was calculated from.
+
+It is the record a dependency recorder makes (see
+:meth:`Simulation.record_dependencies`).
 
 A **key** (:class:`DependencyKey`) names one stored value: the branch path of
 the simulation that stored it, the variable and the period storage keys the
@@ -70,8 +72,10 @@ def _period_key(period: Period | PeriodKey | str) -> PeriodKey:
 
 @dataclasses.dataclass(frozen=True)
 class DependencyKey:
-    """One stored value: the branch path of the simulation that stored it,
-    the variable, and the period storage keys it under.
+    """The key of one stored value: a branch path, a variable and a period.
+
+    The branch path is that of the simulation that stored the value, and the
+    period is the one storage keys it under.
     """
 
     branch_path: BranchPath
@@ -85,12 +89,14 @@ class DependencyKey:
         variable: str,
         period: Period | PeriodKey | str,
     ) -> DependencyKey:
-        """The key for ``variable`` at ``period`` (a ``Period``, a period
-        string or a ``PeriodKey``) stored on ``branch_path``.
+        """Return the key for ``variable`` at ``period`` stored on ``branch_path``.
+
+        ``period`` is a ``Period``, a period string or a ``PeriodKey``.
         """
         return cls(tuple(branch_path), variable, _period_key(period))
 
     def to_json(self) -> dict:
+        """Return the key as a dictionary of JSON-ready values."""
         return {
             "branch_path": list(self.branch_path),
             "variable": self.variable,
@@ -99,6 +105,7 @@ class DependencyKey:
 
     @classmethod
     def from_json(cls, data: Mapping) -> DependencyKey:
+        """Return the key that :meth:`to_json` gave as ``data``."""
         return cls(
             tuple(str(name) for name in data["branch_path"]),
             str(data["variable"]),
@@ -106,13 +113,16 @@ class DependencyKey:
         )
 
     def __str__(self) -> str:
+        """Return the key as text, such as ``default/baseline:income_tax@2026``."""
         period = self.period.to_period()
         return f"{'/'.join(self.branch_path)}:{self.variable}@{period}"
 
 
 @dataclasses.dataclass(frozen=True)
 class KnownPeriodsRead:
-    """A calculation listed the periods for which ``variable`` holds a value
+    """A calculation's listing of the periods for which a variable has values.
+
+    The calculation listed the periods for which ``variable`` holds a value
     (or an input) as the simulation at ``branch_path`` reads them: its own
     values and those of the simulations it was branched from.
     """
@@ -121,10 +131,12 @@ class KnownPeriodsRead:
     variable: str
 
     def to_json(self) -> dict:
+        """Return the listing as a dictionary of JSON-ready values."""
         return {"branch_path": list(self.branch_path), "variable": self.variable}
 
     @classmethod
     def from_json(cls, data: Mapping) -> KnownPeriodsRead:
+        """Return the listing that :meth:`to_json` gave as ``data``."""
         return cls(
             tuple(str(name) for name in data["branch_path"]), str(data["variable"])
         )
@@ -132,7 +144,8 @@ class KnownPeriodsRead:
 
 @dataclasses.dataclass(frozen=True)
 class StoreMark:
-    """A store-history record a calculation wrote besides storing values:
+    """A store-history record a calculation wrote besides storing values.
+
     ``kind`` is :data:`DERIVED` (with the ``variable`` derived),
     :data:`UNKNOWN_SOURCES`, :data:`NO_VALUE` or :data:`STORE_RECORD` (with
     the ``key`` the record was written for).
@@ -143,6 +156,7 @@ class StoreMark:
     key: DependencyKey | None = None
 
     def to_json(self) -> dict:
+        """Return the mark as a dictionary of JSON-ready values."""
         data = {"kind": self.kind, "variable": self.variable}
         if self.key is not None:
             data["key"] = self.key.to_json()
@@ -150,6 +164,7 @@ class StoreMark:
 
     @classmethod
     def from_json(cls, data: Mapping) -> StoreMark:
+        """Return the mark that :meth:`to_json` gave as ``data``."""
         variable = data.get("variable")
         key = data.get("key")
         return cls(
@@ -161,9 +176,10 @@ class StoreMark:
 
 @dataclasses.dataclass(frozen=True)
 class CurrentLawCallRecord:
-    """A declared current-law call a formula made (``tracers.CurrentLawCall``
-    without the branch name): ``call`` is ``current_law``,
-    ``compares_with_current_law``, ``current_law_system``,
+    """A declared current-law call a formula made.
+
+    It is a ``tracers.CurrentLawCall`` without the branch name: ``call`` is
+    ``current_law``, ``compares_with_current_law``, ``current_law_system``,
     ``current_law_simulation`` or ``baseline``; ``variable`` and ``period``
     are the value a ``current_law`` call read, ``None`` otherwise.
     """
@@ -173,6 +189,7 @@ class CurrentLawCallRecord:
     period: PeriodKey | None = None
 
     def to_json(self) -> dict:
+        """Return the call as a dictionary of JSON-ready values."""
         return {
             "call": self.call,
             "variable": self.variable,
@@ -181,6 +198,7 @@ class CurrentLawCallRecord:
 
     @classmethod
     def from_json(cls, data: Mapping) -> CurrentLawCallRecord:
+        """Return the call that :meth:`to_json` gave as ``data``."""
         variable = data.get("variable")
         period = data.get("period")
         return cls(
@@ -247,10 +265,12 @@ class KeyRecord:
 
 @dataclasses.dataclass(frozen=True)
 class SystemChange:
-    """A formula replaced the tax-benefit system of the simulation at a
-    branch path (``get_branch(..., clone_system=True)``, or an assignment to
-    ``tax_benefit_system``): ``changed_by`` are the keys of the formulas
-    that did, and ``reads`` and ``parameter_paths`` what they had read then.
+    """The formulas that replaced the tax-benefit system at a branch path.
+
+    A formula replaced the tax-benefit system of the simulation at a branch
+    path (``get_branch(..., clone_system=True)``, or an assignment to
+    ``tax_benefit_system``): ``changed_by`` are the keys of the formulas that
+    did, and ``reads`` and ``parameter_paths`` what they had read then.
     """
 
     changed_by: tuple[DependencyKey, ...] = ()
@@ -343,10 +363,12 @@ def _key_record_json(
 
 @dataclasses.dataclass(frozen=True)
 class DependencyRecord:
-    """The keys stored while a recorder ran, each with its :class:`KeyRecord`;
-    how many times each branch path was created (``branch_creations``); and
-    the branch paths whose tax-benefit system a formula replaced
-    (``system_changes``).
+    """Recorded keys with their records, branch creation counts and system changes.
+
+    The record holds the keys stored while a recorder ran, each with its
+    :class:`KeyRecord`; how many times each branch path was created
+    (``branch_creations``); and the branch paths whose tax-benefit system a
+    formula replaced (``system_changes``).
     """
 
     keys: Mapping[DependencyKey, KeyRecord]
@@ -357,7 +379,7 @@ class DependencyRecord:
     format_version: int = FORMAT_VERSION
 
     def flagged_keys(self) -> frozenset[DependencyKey]:
-        """The keys whose formula made a declared current-law call."""
+        """Return the keys whose formula made a declared current-law call."""
         return frozenset(key for key, record in self.keys.items() if record.flagged)
 
     def dependents(self) -> dict[DependencyKey, frozenset[DependencyKey]]:
@@ -391,9 +413,10 @@ class DependencyRecord:
     # ----- JSON ----- #
 
     def to_json(self) -> dict:
-        """The record as JSON-ready data. Keys are listed once, sorted, in
-        ``keys``, and referred to by position elsewhere; branch paths and
-        parameter paths likewise.
+        """Return the record as JSON-ready data.
+
+        Keys are listed once, sorted, in ``keys``, and referred to by position
+        elsewhere; branch paths and parameter paths likewise.
         """
         all_keys, paths, parameter_paths = _referenced_keys_and_paths(self)
         path_list = sorted(paths)
@@ -442,8 +465,9 @@ class DependencyRecord:
 
     @classmethod
     def from_json(cls, data: Mapping) -> DependencyRecord:
-        """The record :meth:`to_json` gave. Raises ``ValueError`` for another
-        format version.
+        """Return the record that :meth:`to_json` gave as ``data``.
+
+        Raises ``ValueError`` for another format version.
         """
         version = data.get("format_version")
         if version != FORMAT_VERSION:
@@ -520,8 +544,9 @@ class DependencyRecord:
 
     @classmethod
     def load(cls, path: str | Path) -> DependencyRecord:
-        """Read a record :meth:`save` wrote. Raises ``ValueError`` for another
-        format version.
+        """Read a record :meth:`save` wrote.
+
+        Raises ``ValueError`` for another format version.
         """
         with gzip.open(path, "rt", encoding="utf-8") as file:
             return cls.from_json(json.load(file))

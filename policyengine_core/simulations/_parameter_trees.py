@@ -34,8 +34,10 @@ _PATH_COMPONENT = re.compile(r"\[[^\]]*\]|[^.\[\]]+")
 
 
 def path_components(path: str) -> tuple[str, ...]:
-    """Split a parameter path into its components, with each bracket index
-    a component of its own: ``"gov.tax.rates.single[9].rate"`` gives
+    """Split a parameter path into its components.
+
+    Each bracket index is a component of its own:
+    ``"gov.tax.rates.single[9].rate"`` gives
     ``("gov", "tax", "rates", "single", "[9]", "rate")``. The root's path,
     ``""``, has no components.
     """
@@ -66,10 +68,11 @@ class ParameterChanges:
 
 
 def _canonical_value(value: Any) -> Any:
-    """A form of a parameter value that compares and prints the same for
-    equal values, whatever their Python or numpy type: ``1``, ``1.0`` and
-    ``numpy.float64(1)`` are one value, ``True`` is not ``1``, and every NaN
-    equals every other.
+    """Return a form of a parameter value that is the same for equal values.
+
+    The form compares and prints the same for equal values, whatever their
+    Python or numpy type: ``1``, ``1.0`` and ``numpy.float64(1)`` are one
+    value, ``True`` is not ``1``, and every NaN equals every other.
     """
     if value is None:
         return None
@@ -128,13 +131,15 @@ def _canonical_container(
 
 
 def _read_entries(stored_values) -> list[tuple[Any, ...]]:
-    """The entries of a parameter's values (each ``(start date, value,
-    ...)``, in list order) that core ever reads, oldest first. Core reads a
-    value as the first entry in the list that starts on or before the date
-    (``Parameter._get_at_instant``), and ``None`` before every entry, so an
-    entry is read only if it starts before every entry ahead of it in the
-    list. Callers then leave out an entry repeating the value before it, or
-    a ``None`` before any value: neither changes what a formula reads.
+    """Return the entries of a parameter's values that core ever reads, oldest first.
+
+    ``stored_values`` holds the entries, each ``(start date, value, ...)``, in
+    list order. Core reads a value as the first entry in the list that starts
+    on or before the date (``Parameter._get_at_instant``), and ``None`` before
+    every entry, so an entry is read only if it starts before every entry
+    ahead of it in the list. Callers then leave out an entry repeating the
+    value before it, or a ``None`` before any value: neither changes what a
+    formula reads.
     """
     read = []
     earliest_ahead = None
@@ -147,9 +152,11 @@ def _read_entries(stored_values) -> list[tuple[Any, ...]]:
 
 
 def _parameter_values(parameter: Parameter) -> tuple[tuple[str, Any], ...]:
-    """The parameter's value at every date, as ``(start date, canonical
-    value)`` pairs in date order (see :func:`_read_entries`): two parameters
-    with equal pairs give the same value at any date.
+    """Return the parameter's value at every date, as (start date, value) pairs.
+
+    Each value is in canonical form (:func:`_canonical_value`), and the pairs
+    are in date order (see :func:`_read_entries`): two parameters with equal
+    pairs give the same value at any date.
     """
     pairs: list[tuple[str, Any]] = []
     previous = None
@@ -187,12 +194,14 @@ _pause_lock = threading.Lock()
 
 @contextlib.contextmanager
 def _garbage_collection_paused():
-    """Pause Python's cyclic garbage collector, if it runs, while a whole
-    parameter tree is walked: the walk allocates hundreds of thousands of
-    tuples that hold no reference cycles, and on policyengine-us's tree the
-    collections they set off took up to a second more. Pauses that overlap
-    (in two threads) keep it paused until the last ends, which turns it back
-    on only if it ran before the first began.
+    """Pause Python's cyclic garbage collector while a parameter tree is walked.
+
+    The collector is paused only if it runs. The walk of a whole parameter
+    tree allocates hundreds of thousands of tuples that hold no reference
+    cycles, and on policyengine-us's tree the collections they set off took up
+    to a second more. Pauses that overlap (in two threads) keep it paused
+    until the last ends, which turns it back on only if it ran before the
+    first began.
     """
     pauses = garbage_collection_pause_state
     with _pause_lock:
@@ -218,10 +227,11 @@ _VALUE_CLASS = operator.itemgetter(2)
 
 
 def _typed_form(value: Any) -> Any:
-    """A form of a value that records the type of the value and of every
-    item in it, so that ``==`` on two forms holds only for values of the same
-    types with equal items: ``[1]``, ``[1.0]`` and ``[True]`` all differ.
-    NaN items are equal to each other.
+    """Return a form of ``value`` that records its type and each item's type.
+
+    ``==`` on two forms holds only for values of the same types with equal
+    items: ``[1]``, ``[1.0]`` and ``[True]`` all differ. NaN items are equal
+    to each other.
     """
     if isinstance(value, np.ndarray):
         return ("ndarray", value.dtype.str, value.shape, _typed_form(value.tolist()))
@@ -246,12 +256,13 @@ def _typed_form(value: Any) -> Any:
 
 
 def _tree_entries(parameters: ParameterNode) -> dict[str, tuple[Any, str, Any]]:
-    """Every path in the tree below its root, with what a formula reading it
-    gets (a parameter's dated values in list order, each with its type, and
-    lists, tuples, dictionaries and arrays in a form that records each
-    item's type; a scale's
-    type; for a node or bracket, only that it exists), the object's own
-    name and the object.
+    """Return every path in the tree below its root, with its reading, name and object.
+
+    Each path maps to what a formula reading it gets (a parameter's dated
+    values in list order, each with its type, and lists, tuples, dictionaries
+    and arrays in a form that records each item's type; a scale's type; for a
+    node or bracket, only that it exists), the object's own name and the
+    object.
     """
     entries: dict[str, tuple[Any, str, Any]] = {}
     pending: list[tuple[str, Any]] = [("", parameters)]
@@ -296,8 +307,9 @@ def _tree_entries(parameters: ParameterNode) -> dict[str, tuple[Any, str, Any]]:
 
 
 def _same_reading(first: tuple[Any, str, Any], second: tuple[Any, str, Any]) -> bool:
-    """Whether two entries give a formula reading them the same. Equal
-    stored values (with equal types) do; otherwise two parameters are
+    """Return whether two entries give a formula reading them the same.
+
+    Equal stored values (with equal types) do; otherwise two parameters are
     compared by their values at every date (:func:`_parameter_values`), so
     ``1`` against ``1.0`` or an entry repeating the value before it is no
     change.
@@ -316,10 +328,11 @@ def _same_reading(first: tuple[Any, str, Any], second: tuple[Any, str, Any]) -> 
 def compare_parameter_trees(
     reform_parameters: ParameterNode, current_law_parameters: ParameterNode
 ) -> ParameterChanges:
-    """Compare a reform's built parameter tree with current law's, path by
-    path, at every date: as the trees stand after construction, with every
-    reform, backdating and uprating applied. Core's ``modified`` flags play
-    no part.
+    """Compare a reform's built parameter tree with current law's, path by path.
+
+    The trees are compared at every date, as they stand after construction,
+    with every reform, backdating and uprating applied. Core's ``modified``
+    flags play no part.
     """
     if reform_parameters is current_law_parameters:
         return ParameterChanges()
@@ -392,9 +405,11 @@ def _equal(first: Any, second: Any) -> bool:
 def _digest_values(
     stored_values: tuple[tuple[str, Any, type], ...],
 ) -> list[tuple[str, Any]]:
-    """A parameter's values as core reads them, oldest first (see
-    :func:`_read_entries`), an entry repeating the value before it being
-    one with the same type and an equal value (NaN equal to NaN).
+    """Return a parameter's values as core reads them, oldest first.
+
+    See :func:`_read_entries`. An entry repeating the value before it (one
+    with the same type and an equal value, NaN equal to NaN) is left out, as
+    is a ``None`` before any value.
     """
     kept: list[tuple[str, Any]] = []
     previous_value: Any = None
@@ -411,16 +426,18 @@ def _digest_values(
 
 
 def parameter_tree_digest(parameters: ParameterNode) -> str:
-    """A SHA-256 hex digest of every path in the tree and what a formula
-    reading it gets: every parameter's values at every date, read as core
-    reads them (each written with ``repr``, and lists, tuples, dictionaries
-    and arrays with each item's type, so ``1``, ``1.0`` and ``True`` differ,
-    alone or in a list), every scale's
-    type, and every node and bracket. Two builds of the same system give the
-    same digest, setting a value a parameter already has changes nothing,
-    and any other change of a value at any date, or of the set of paths,
-    changes it. It is stricter than :func:`compare_parameter_trees`, which
-    treats ``1`` and ``1.0`` as the same value.
+    """Return a SHA-256 hex digest of the tree's paths and what formulas read there.
+
+    The digest covers every path in the tree and what a formula reading it
+    gets: every parameter's values at every date, read as core reads them
+    (each written with ``repr``, and lists, tuples, dictionaries and arrays
+    with each item's type, so ``1``, ``1.0`` and ``True`` differ, alone or in
+    a list), every scale's type, and every node and bracket. Two builds of the
+    same system give the same digest, setting a value a parameter already has
+    changes nothing, and any other change of a value at any date, or of the
+    set of paths, changes it. It is stricter than
+    :func:`compare_parameter_trees`, which treats ``1`` and ``1.0`` as the
+    same value.
     """
     entries = _tree_entries(parameters)
     digest = hashlib.sha256(b"policyengine-core parameter tree, version 1\n")

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from policyengine_core.tracers.dependency_recorder import _Frame
+    from policyengine_core.tracers._recorder_records import _Frame
 
 
 def pass_to_caller(caller: _Frame | None, frame: _Frame) -> None:

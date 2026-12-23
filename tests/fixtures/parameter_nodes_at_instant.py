@@ -74,7 +74,7 @@ def build_tree() -> ParameterNode:
 
 
 def describe(value):
-    """A comparable form of one at-instant value."""
+    """Return a comparable form of one at-instant value."""
     if isinstance(value, (int, float, bool, str)) or value is None:
         return value
     if isinstance(value, (list, tuple)):
@@ -100,8 +100,9 @@ def _describe_object(value):
 
 
 def snapshot(node: ParameterNode, instant_str: str) -> dict:
-    """Every descendant's value at the instant, in the node's own order,
-    leaving out children that have no value yet.
+    """Return every descendant's value at the instant, in the node's own order.
+
+    Children that have no value yet are left out.
     """
     result = {}
     for name, child in node.children.items():
@@ -117,7 +118,7 @@ def snapshot(node: ParameterNode, instant_str: str) -> dict:
 
 
 def materialise(node_at_instant: ParameterNodeAtInstant) -> dict:
-    """The same nested mapping, read from a ``ParameterNodeAtInstant``."""
+    """Return the same nested mapping, read from a ``ParameterNodeAtInstant``."""
     return {
         name: (
             materialise(child)
@@ -129,7 +130,7 @@ def materialise(node_at_instant: ParameterNodeAtInstant) -> dict:
 
 
 def ordered(mapping: dict):
-    """A form that compares key order as well as content."""
+    """Return a form that compares key order as well as content."""
     return [
         (key, ordered(value) if isinstance(value, dict) else value)
         for key, value in mapping.items()

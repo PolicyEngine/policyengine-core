@@ -85,7 +85,7 @@ EDITS = st.one_of(
 
 @st.composite
 def chains(draw):
-    """Steps on a growing list of trees, the first being the source.
+    """Draw steps on a growing list of trees, the first being the source.
 
     A step either clones a tree in the list (appending the clone) or edits
     one. Each step names its tree by position in the list.

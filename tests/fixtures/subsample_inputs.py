@@ -106,7 +106,10 @@ def dataframe() -> pd.DataFrame:
 
 
 def build(carry_over: bool = True) -> Simulation:
-    """A ten-person, six-household simulation loaded from ``dataframe()``."""
+    """Build a ten-person, six-household simulation loaded from ``dataframe()``.
+
+    ``carry_over`` sets the system's ``auto_carry_over_input_variables``.
+    """
     system = CountryTaxBenefitSystem()
     system.auto_carry_over_input_variables = carry_over
     system.add_variables(base, doubled, ended, household_total, overridden, via_branch)

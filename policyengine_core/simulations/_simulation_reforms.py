@@ -38,6 +38,16 @@ class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
     def apply_reform(self, reform: tuple | Reform):
+        """Apply ``reform`` to this simulation's tax-benefit system, in place.
+
+        ``reform`` is a ``Reform`` subclass (the class, not an instance), a
+        dictionary of parameter changes (read with ``Reform.from_dict``), or a
+        tuple of reforms, applied in order. The populations and holders are
+        then bound to the changed system, and every calculated value is
+        dropped, here and in every branch below, keeping the inputs; a
+        read-only branch keeps its values. Raises ``ReadOnlySimulationError``
+        on a read-only simulation.
+        """
         refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):
             for subreform in reform:
@@ -211,7 +221,14 @@ class _ReformApplication(_CurrentLawReads):
             )
 
     def build_from_populations(self, populations: dict[str, Population]) -> None:
-        """This method of initialisation requires the populations to be pre-initialised.
+        """Build this simulation from populations that are already initialised.
+
+        This method of initialisation requires the populations to be
+        pre-initialised. Each is linked to this simulation, made an attribute
+        named after its entity's key (see :meth:`create_shortcuts`), and the
+        person population is set as ``persons``. Current-law values supplied
+        before are dropped. Raises ``ReadOnlySimulationError`` on a read-only
+        simulation.
 
         Args:
             populations (Dict[str, Population]): A dictionary of populations, indexed by
@@ -234,6 +251,7 @@ class _ReformApplication(_CurrentLawReads):
         self.create_shortcuts()
 
     def link_to_entities_instances(self) -> None:
+        """Set each population's ``simulation`` to this simulation."""
         for entity_instance in self.populations.values():
             entity_instance.simulation = cast("Simulation", self)
 

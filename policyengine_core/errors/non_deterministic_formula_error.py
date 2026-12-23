@@ -1,3 +1,6 @@
+"""The ``NonDeterministicFormulaError`` exception, for a formula using randomness."""
+
+
 class NonDeterministicFormulaError(RuntimeError):
     """A variable's formula references a random number generator.
 

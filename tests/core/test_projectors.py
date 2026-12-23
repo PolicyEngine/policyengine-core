@@ -16,8 +16,10 @@ def test_base_projector_transform_raises():
 
 
 def test_shortcut_to_containing_entity_provided():
-    """Tests that, when an entity provides a containing entity,
-    the shortcut to that containing entity is provided.
+    """Test that a group entity gets a shortcut to the entity that contains it.
+
+    When an entity provides a containing entity, the shortcut to that
+    containing entity is provided.
     """
     person_entity = build_entity(
         key="person",
@@ -59,8 +61,10 @@ def test_shortcut_to_containing_entity_provided():
 
 
 def test_shortcut_to_containing_entity_not_provided():
-    """Tests that, when an entity doesn't provide a containing
-    entity, the shortcut to that containing entity is not provided.
+    """Test that a group entity with no containing entities gets no shortcut.
+
+    When an entity doesn't provide a containing entity, the shortcut to that
+    containing entity is not provided.
     """
     person_entity = build_entity(
         key="person",
@@ -106,9 +110,7 @@ def test_shortcut_to_containing_entity_not_provided():
 
 
 def test_enum_projects_downwards():
-    """Test that an Enum-type household-level variable projects
-    values onto its members correctly.
-    """
+    """Test that an Enum-type household-level variable projects onto its members."""
     person = build_entity(
         key="person",
         plural="people",
@@ -177,8 +179,9 @@ def test_enum_projects_downwards():
 
 
 def test_enum_projects_upwards():
-    """Test that an Enum-type person-level variable projects
-    values onto its household (from the first person) correctly.
+    """Test that an Enum-type person-level variable projects onto its household.
+
+    The household takes the value of its first person.
     """
     person = build_entity(
         key="person",
@@ -255,8 +258,10 @@ def test_enum_projects_upwards():
 
 
 def test_enum_projects_between_containing_groups():
-    """Test that an Enum-type person-level variable projects
-    values onto its household (from the first person) correctly.
+    """Test that an Enum-type household-level variable projects onto its families.
+
+    Each family, contained in a household, reads the household's value
+    through ``family.household``, both as an Enum and decoded to a string.
     """
     person_entity = build_entity(
         key="person",

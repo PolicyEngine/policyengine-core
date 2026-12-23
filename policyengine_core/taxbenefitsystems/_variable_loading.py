@@ -62,7 +62,7 @@ if hasattr(os, "register_at_fork"):
 
 
 def _compiled_variable_file(loader) -> types.CodeType:
-    """The code object for the loader's file's current source, compiled once."""
+    """Return the code object for the loader's file's current source, compiled once."""
     # Read the loader's exact filename so the OS resolves it as for an import.
     # POSIX follows symlinks before '..'; Windows normally collapses '..' first.
     # Preserve the loader's spelling in the absolute cache key and co_filename
@@ -99,6 +99,14 @@ class _VariableLoading(_SystemState):
     def load_variable(
         self, variable_class: type[Variable], update: bool = False
     ) -> Variable:
+        """Make an instance of ``variable_class``, register it and return it.
+
+        With ``update``, it replaces the variable already registered under the
+        class's name, which it is given as its ``baseline_variable``; without
+        ``update``, such a variable raises ``VariableNameConflictError``. The
+        new variable's ``defined_for`` links are checked, unless those checks
+        are deferred.
+        """
         name = variable_class.__name__
 
         # Check if a Variable with the same name is already registered.
@@ -142,7 +150,7 @@ class _VariableLoading(_SystemState):
                 other.check_defined_for_variable(variable)
 
     def add_variable(self, variable: type[Variable]) -> Variable:
-        """Adds an OpenFisca variable to the tax and benefit system.
+        """Add an OpenFisca variable to the tax and benefit system.
 
         Args:
             variable: The variable class to add. Must be a subclass of Variable.
@@ -156,7 +164,7 @@ class _VariableLoading(_SystemState):
         return self.load_variable(variable, update=False)
 
     def replace_variable(self, variable: type[Variable]) -> None:
-        """Replaces an existing variable in the tax and benefit system by a new one.
+        """Replace an OpenFisca variable in the tax and benefit system by a new one.
 
         The new variable must have the same name than the replaced one.
 
@@ -178,7 +186,7 @@ class _VariableLoading(_SystemState):
         self.data_modified = True
 
     def update_variable(self, variable: type[Variable]) -> Variable:
-        """Updates an existing OpenFisca variable in the tax and benefit system.
+        """Update an existing OpenFisca variable in the tax and benefit system.
 
         All attributes of the updated variable that are not explicitely overridden by
         the new ``variable`` will stay unchanged.
@@ -194,7 +202,14 @@ class _VariableLoading(_SystemState):
         return self.load_variable(variable, update=True)
 
     def add_variables_from_file(self, file_path: str) -> None:
-        """Adds all variables a given file contains to the tax and benefit system."""
+        """Add all OpenFisca variables defined in a file to the tax and benefit system.
+
+        The file at ``file_path`` is run as a new module, and each ``Variable``
+        subclass it defines is added (see :meth:`add_variable`), with the
+        file's path in the variables folder as its ``module_name``. The
+        module's ``label``, ``description`` and ``index`` are kept as the
+        file's metadata in ``variable_module_metadata``.
+        """
         try:
             file_name = os.path.splitext(os.path.basename(file_path))[0]  # noqa: PTH119, PTH122  # os.path.splitext splits names such as '..py', which Path.stem doesn't before Python 3.14, and os.path.basename gives '' for a path ending in a separator, where Path.name gives the last part
 
@@ -267,7 +282,15 @@ class _VariableLoading(_SystemState):
             raise
 
     def add_variable_metadata_from_folder(self, file_path: str) -> None:
-        """Adds metadata from a given README.md file to the tax and benefit system."""
+        """Add metadata from a given README.md file to the tax and benefit system.
+
+        The file's first text line, with ``"# "`` removed, is the label of the
+        folder that holds the file, and the rest is its description; both are
+        kept in ``variable_module_metadata``. ``add_variables_from_directory``
+        also passes it a folder's ``__init__.py``, before the folder's
+        ``README.md``; when both exist, the ``README.md`` metadata replaces the
+        other. An empty file raises ``IndexError``.
+        """
         try:
             path = Path(file_path)
 

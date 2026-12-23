@@ -197,7 +197,9 @@ _operations = st.lists(
 )
 @hypothesis.given(operations=_operations)
 def test_disk_storage_gives_the_results_memory_storage_gives(operations):
-    """For any sequence of branching, cloning, inputs, calculations,
+    """Check that disk storage gives the results memory storage gives.
+
+    For any sequence of branching, cloning, inputs, calculations,
     derivatives, reforms and drops:
 
     - every calculation returns what it returns with values held in memory;

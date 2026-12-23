@@ -420,7 +420,7 @@ class _DatasetInputs(_Calculation):
         self,
         include_computed_variables: bool = False,
     ) -> pd.DataFrame:
-        """Exports a DataFrame that can be loaded back into a new Simulation.
+        """Export a DataFrame that can be loaded back into a new Simulation.
 
         By default, only structurally input variables populated through
         ``set_input`` are exported from their recorded storage tiers. This
@@ -468,7 +468,7 @@ class _DatasetInputs(_Calculation):
         return df
 
     def to_input_dict(self, include_computed_variables: bool = False) -> dict:
-        """Exports a dictionary that can be loaded back into a new Simulation.
+        """Export a dictionary that can be loaded back into a new Simulation.
 
         By default, only structurally input variables populated through
         ``set_input`` are exported from their recorded storage tiers. This

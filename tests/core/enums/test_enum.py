@@ -18,9 +18,10 @@ if TYPE_CHECKING:
 
 
 def test_enum_creation():
-    """Test to make sure that various types of numpy arrays
-    are correctly encoded to int-typed EnumArray instances;
-    check enum_array.py to see why int-typed
+    """Check that numpy arrays of several types encode to int-typed ``EnumArray``.
+
+    The arrays hold strings, enum members and bytes (dtype ``S``). See
+    ``enum_array.py`` for why the encoded arrays are int-typed.
     """
     test_simple_array = ["MAXWELL", "DWORKIN", "MAXWELL"]
 

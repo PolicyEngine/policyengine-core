@@ -78,8 +78,10 @@ def instant(instant):
         return result
 
     # Fallback for unexpected types
-    assert isinstance(instant, tuple), instant
-    assert 1 <= len(instant) <= 3
+    if not isinstance(instant, tuple):
+        raise AssertionError(instant)  # noqa: TRY004  # keeps the AssertionError the assert raised
+    if not (1 <= len(instant) <= 3):
+        raise AssertionError
     if len(instant) == 1:
         return periods.Instant((instant[0], 1, 1))
     if len(instant) == 2:
@@ -100,13 +102,17 @@ def instant_date(instant):
 def _parse_simple_period(value: str):
     """Cached parsing of simple periods respecting the ISO format."""
     try:
-        date = datetime.datetime.strptime(value, "%Y")
+        date = datetime.datetime.strptime(value, "%Y").replace(tzinfo=datetime.UTC)
     except ValueError:
         try:
-            date = datetime.datetime.strptime(value, "%Y-%m")
+            date = datetime.datetime.strptime(value, "%Y-%m").replace(
+                tzinfo=datetime.UTC
+            )
         except ValueError:
             try:
-                date = datetime.datetime.strptime(value, "%Y-%m-%d")
+                date = datetime.datetime.strptime(value, "%Y-%m-%d").replace(
+                    tzinfo=datetime.UTC
+                )
             except ValueError:
                 return None
             else:

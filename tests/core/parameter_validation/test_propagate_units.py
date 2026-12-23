@@ -1,12 +1,13 @@
 import os
+from pathlib import Path
 
 from policyengine_core.parameters import load_parameter_file
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 
 
 def test_propagate_units():
-    path = os.path.join(BASE_DIR, "parameter_for_unit_propagation.yaml")
+    path = str(Path(BASE_DIR) / "parameter_for_unit_propagation.yaml")
     parameter = load_parameter_file(path)
     parameter.propagate_units()
     for i in range(4):

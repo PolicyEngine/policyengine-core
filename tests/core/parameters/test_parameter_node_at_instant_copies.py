@@ -40,7 +40,7 @@ DUPLICATES = {
     "deepcopy": copy.deepcopy,
     **{
         f"pickle-{protocol}": (
-            lambda value, protocol=protocol: pickle.loads(
+            lambda value, protocol=protocol: pickle.loads(  # noqa: S301  # reads a pickle this test wrote itself
                 pickle.dumps(value, protocol=protocol)
             )
         )
@@ -52,8 +52,8 @@ DUPLICATES = {
 def partly_read_tree():
     tree = build_tree()
     held = tree(INSTANT)
-    held.group.x
-    held.by_zone.z1.amount
+    _ = held.group.x
+    _ = held.by_zone.z1.amount
     return tree, held
 
 
@@ -235,7 +235,7 @@ def test_a_process_forked_during_a_resolution_can_resolve_children():
             signal.alarm(10)
             try:
                 os._exit(0 if held.other == 2 else 1)
-            except BaseException:
+            except BaseException:  # noqa: BLE001  # any error in the forked child ends it with a failure code
                 os._exit(2)
         _, status = os.waitpid(pid, 0)
     finally:
@@ -291,7 +291,7 @@ SLOTTED_PARAMETER_NODE_DUPLICATES = {
 def test_a_slotted_parameter_node_keeps_its_slots(duplicate):
     parameter_node = SlottedParameterNode("", data=TREE)
     parameter_node.marker = "parameter node"
-    parameter_node(INSTANT).group.x
+    _ = parameter_node(INSTANT).group.x
 
     copied = duplicate(parameter_node)
 
@@ -330,12 +330,12 @@ def tree_with_an_unrelated_branch():
 def test_a_pickled_node_leaves_the_parameter_tree_behind(protocol):
     tree = tree_with_an_unrelated_branch()
     group = tree(INSTANT).group
-    group.x
+    _ = group.x
 
     data = pickle.dumps(group, protocol=protocol)
 
     assert b"unrelated_branch_marker" not in data
-    assert ordered(materialise(pickle.loads(data))) == ordered(
+    assert ordered(materialise(pickle.loads(data))) == ordered(  # noqa: S301  # reads a pickle this test wrote itself
         snapshot(tree.group, INSTANT)
     )
 
@@ -343,7 +343,7 @@ def test_a_pickled_node_leaves_the_parameter_tree_behind(protocol):
 def test_a_deep_copied_node_leaves_the_parameter_tree_behind():
     tree = tree_with_an_unrelated_branch()
     group = tree(INSTANT).group
-    group.x
+    _ = group.x
     RecordsDeepCopies.copies = 0
 
     copied = copy.deepcopy(group)
@@ -391,7 +391,7 @@ def test_add_child_on_a_copy_of_a_fully_read_node_changes_only_shared_items(
     assert held.x == 10
     assert held["extra"] == 77
     with pytest.raises(ParameterNotFoundError):
-        held.extra
+        _ = held.extra
     assert duplicate.x == 99
     assert duplicate.extra == 77
     assert list(held._children) == ["x", "y", "extra"]
@@ -495,7 +495,7 @@ def test_children_written_directly_are_items_and_not_attributes():
     with pytest.raises(KeyError):
         held["y"]
     with pytest.raises(ParameterNotFoundError):
-        held.written
+        _ = held.written
     assert held.x == 10
     assert held.y == 20
 
@@ -505,7 +505,7 @@ def test_a_pickled_cache_is_a_plain_dict_that_earlier_cores_load(protocol):
     tree = build_tree()
 
     data = pickle.dumps(tree, protocol=protocol)
-    restored = pickle.loads(data)
+    restored = pickle.loads(data)  # noqa: S301  # reads a pickle this test wrote itself
 
     assert b"_AtInstantCache" not in data
     assert type(restored._at_instant_cache) is dict

@@ -960,7 +960,7 @@ def test_a_pickled_read_only_simulation_stays_read_only(shared_system):
     expected = simulation.calculate("disposable_income", PERIOD).copy()
     simulation.make_read_only()
 
-    restored = pickle.loads(pickle.dumps(simulation))
+    restored = pickle.loads(pickle.dumps(simulation))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert restored.read_only is True
     for key, array in stored_arrays(restored).items():

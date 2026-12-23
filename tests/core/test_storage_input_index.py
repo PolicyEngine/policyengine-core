@@ -167,7 +167,7 @@ def test_clone_of_an_emptied_storage_gets_only_the_inputs_it_holds():
 
 @pytest.mark.parametrize(
     "duplicate",
-    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],
+    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["deepcopy", "pickle"],
 )
 def test_copied_or_unpickled_storage_keeps_the_marks(duplicate):
@@ -237,7 +237,7 @@ def test_a_pickle_records_that_the_inputs_were_recorded():
     state = storage.__getstate__()
     assert state[_INPUTS_RECORDED] is True
     assert _INPUTS_RECORDED not in vars(storage)
-    assert pickle.loads(pickle.dumps(storage)).is_derived("2017-01")
+    assert pickle.loads(pickle.dumps(storage)).is_derived("2017-01")  # noqa: S301  # reads a pickle this test wrote itself
 
 
 def test_only_storages_holding_an_input_have_a_set(tax_benefit_system):

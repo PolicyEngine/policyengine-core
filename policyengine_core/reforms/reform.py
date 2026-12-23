@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import copy
 from typing import TYPE_CHECKING, Any, Union
 
 from policyengine_core._step_timings import (
@@ -16,6 +15,7 @@ from policyengine_core._step_timings import (
     _timed_step,
 )
 from policyengine_core.parameters import Parameter, ParameterAtInstant, ParameterNode
+from policyengine_core.parameters.parameter_node import deepcopy_without_reads
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
@@ -253,7 +253,7 @@ class Reform(TaxBenefitSystem):
         baseline_parameters = self.baseline.parameters
         baseline_parameters_copy = _call_step(
             "copy.deepcopy",
-            lambda: copy.deepcopy(baseline_parameters),
+            lambda: deepcopy_without_reads(baseline_parameters),
             _returned_tree,
         )
         reform_parameters = None

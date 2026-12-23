@@ -1,9 +1,9 @@
 """The country packages whose main-branch tests core's pull requests run.
 
 country_main_tests.py's commands take ``--package us`` or ``--package uk`` and
-read here what the comparison and the pull-request report need to know about
-that package: the names of its release run's reports, its check and comment,
-and the tests the jobs leave out.
+read here what they need to know about that package: its name and the Core
+limit uv reports for it, the names of its release run's reports, its check and
+comment, and the tests the jobs leave out.
 """
 
 import re

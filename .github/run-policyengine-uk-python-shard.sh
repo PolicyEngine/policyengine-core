@@ -15,7 +15,7 @@
 # importing from stopping the shard's other tests. The one test left out
 # passes only with the Core versions policyengine-uk has qualified, and
 # compare leaves it out of the release run's results too (UK.left_out in
-# country_main_tests.py). `--frozen --no-sync` keeps policyengine-uk's lock
+# country_packages.py). `--frozen --no-sync` keeps policyengine-uk's lock
 # unread and this Core in place of the locked one.
 set -euo pipefail
 

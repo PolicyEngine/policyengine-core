@@ -58,6 +58,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from collections import abc
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -312,7 +313,7 @@ def in_modules(test: str, modules: Iterable[str]) -> bool:
 
 
 def failure_kind(
-    test: str, released: dict[str, str], uncollected: Iterable[str]
+    test: str, released: dict[str, str], uncollected: abc.Collection[str]
 ) -> str:
     """Return which of compare's lists a test that fails with this Core goes in."""
     if released.get(test) == "failed":
@@ -329,9 +330,9 @@ def failure_kind(
 def compare(
     released: dict[str, str],
     candidate: Mapping[str, str],
-    uncollected: Iterable[str] = (),
-    lost: Iterable[str] = (),
-    skipped_modules: Iterable[str] = (),
+    uncollected: abc.Collection[str] = (),
+    lost: abc.Collection[str] = (),
+    skipped_modules: abc.Collection[str] = (),
 ) -> dict[str, list[str]]:
     """Sort this Core's failures and absences against the release run's results.
 

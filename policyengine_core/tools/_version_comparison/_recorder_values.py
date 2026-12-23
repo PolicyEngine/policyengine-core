@@ -23,7 +23,7 @@ _MEMORY_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 
 
 def canonical(value):
-    """A JSON form of a parameter, metadata or array element value that keeps it exact.
+    """Return an exact JSON form of a parameter, metadata or array element value.
 
     Floats keep their ``repr``, which reads back to the same float. JSON has no
     NaN or infinity, so those are written as ``{"float": "nan"}``. Anything
@@ -51,8 +51,10 @@ def canonical(value):
 
 
 def canonical_text(value) -> str:
-    """The text two canonical values are compared by: 1 and 1.0, or 0.0 and
-    -0.0, differ here though Python's ``==`` calls them equal.
+    """Return the text two canonical values are compared by.
+
+    1 and 1.0, or 0.0 and -0.0, differ here though Python's ``==`` calls them
+    equal.
     """
     return json.dumps(value, sort_keys=True)
 

@@ -1,3 +1,11 @@
+"""Simulations: the classes that calculate a country model's variables.
+
+The package exports ``Simulation``, ``Microsimulation`` (a simulation with
+weighted entities), ``SimulationBuilder``, the deprecated ``IndividualSim``,
+the records of what a calculation read (``DependencyRecord`` and its parts),
+the supplied current-law values (``CurrentLawValues``), and helper functions.
+"""
+
 from policyengine_core.errors import CycleError, NaNCreationError, SpiralError
 
 from .current_law_values import (

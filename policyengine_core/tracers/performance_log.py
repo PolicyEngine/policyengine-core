@@ -1,3 +1,5 @@
+"""Write the calculation times a full tracer recorded as an HTML graph or CSV tables."""
+
 from __future__ import annotations
 
 import csv
@@ -13,10 +15,19 @@ if typing.TYPE_CHECKING:
 
 
 class PerformanceLog:
+    """The calculation times a ``FullTracer`` recorded, as a graph or tables."""
+
     def __init__(self, full_tracer: tracers.FullTracer) -> None:
+        """Create the log of the times ``full_tracer`` recorded."""
         self._full_tracer = full_tracer
 
     def generate_graph(self, dir_path: str) -> None:
+        """Write ``performance_graph.html``, a graph of the times, to ``dir_path``.
+
+        The page is the ``index.html`` template of
+        ``policyengine_core.scripts.assets``, with the tracer's trees of
+        calculation times, as JSON, in place of ``{{data}}``.
+        """
         with (Path(dir_path) / "performance_graph.html").open("w") as f:
             template = importlib.resources.read_text(
                 "policyengine_core.scripts.assets",
@@ -31,8 +42,7 @@ class PerformanceLog:
             f.write(perf_graph_html)
 
     def generate_performance_tables(self, dir_path: str) -> None:
-        """Write two CSV files of the traced calculations' times to
-        ``dir_path``.
+        """Write two CSV files of the traced calculations' times to ``dir_path``.
 
         ``performance_table.csv`` has one row per calculation of a variable
         at a period in a branch, named ``variable<period, (branch)>``.

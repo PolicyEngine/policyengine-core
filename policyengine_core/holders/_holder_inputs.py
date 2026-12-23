@@ -72,7 +72,7 @@ class _HolderInputs(_HolderStorage):
             self._forget_deleted_inputs(user_input_keys, stored_before)
 
     def _stored_keys(self) -> tuple[set, set]:
-        """The keys memory and disk storage hold values under."""
+        """Return the sets of keys memory and disk storage hold values under."""
         return (
             set(self._memory_storage._arrays),
             set(self._disk_storage._files) if self._disk_storage is not None else set(),
@@ -228,7 +228,7 @@ class _HolderInputs(_HolderStorage):
         return False
 
     def _storage_period(self, period: Period) -> Period:
-        """The period storage keys a value for ``period`` under.
+        """Return the period storage keys a value for ``period`` under.
 
         Match the string key's aliases using the period fields: eternity for
         an eternal variable, and a year for twelve months. Do not reparse the
@@ -314,8 +314,10 @@ class _HolderInputs(_HolderStorage):
                 recorder._replaying -= 1
 
     def _is_input(self, period: Period, branch_name: str = "default") -> bool:
-        """Whether a value is stored for ``period`` under ``branch_name``
-        itself, as the supplied input that ``get_array`` reads.
+        """Return whether ``branch_name`` itself holds an input for ``period``.
+
+        The value must be stored for ``period`` under ``branch_name`` itself, as
+        the supplied input that ``get_array`` reads.
         """
         from .helpers import _is_input
 
@@ -344,7 +346,11 @@ class _HolderInputs(_HolderStorage):
     def _stored_sequence_number(
         self, period: Period, branch_name: str = "default"
     ) -> int | None:
-        """The sequence number of the value stored for ``period`` on ``branch_name``."""
+        """Return the sequence number of the value stored for ``period``.
+
+        The value is the one stored on ``branch_name``, in memory or else on
+        disk. Return ``None`` when neither holds a number for it.
+        """
         if self.variable.definition_period == periods.ETERNITY:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
@@ -362,8 +368,10 @@ class _HolderInputs(_HolderStorage):
         ]
 
     def _mark_derived_except(self, kept) -> None:
-        """Mark every stored value derived except those stored for the
-        ``(branch_name, period)`` pairs in ``kept``.
+        """Mark every stored value derived except those for the pairs in ``kept``.
+
+        ``kept`` holds ``(branch_name, period)`` pairs. The values stored for
+        them, in memory and on disk, are left as they are.
         """
         memory_keys, disk_keys = set(), set()
         for branch_name, period in kept:

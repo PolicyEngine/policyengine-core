@@ -1,3 +1,10 @@
+"""Metadata about the installed ``policyengine-core`` distribution.
+
+``get_runtime_metadata`` returns the distribution's name and version, and the Git
+commit ID when the installer recorded one in the distribution's
+``direct_url.json`` file (as an install from a Git URL does).
+"""
+
 from __future__ import annotations
 
 import importlib.metadata

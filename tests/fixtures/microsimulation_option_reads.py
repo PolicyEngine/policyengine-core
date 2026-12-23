@@ -291,7 +291,7 @@ def dataframe(inputs: Inputs) -> pd.DataFrame:
 
 
 def simulations(inputs: Inputs) -> tuple[Simulation, Microsimulation]:
-    """A Simulation and a Microsimulation, each loaded from ``inputs``."""
+    """Return a Simulation and a Microsimulation, each loaded from ``inputs``."""
     frame = dataframe(inputs)
     return tuple(
         simulation_class(
@@ -310,7 +310,7 @@ def unweighted(simulation) -> dict:
 
 
 def outcome(read: Callable):
-    """What ``read()`` returns, as a list, or the name of the error it raises."""
+    """Return what ``read()`` returns, as a list, or the name of the error it raises."""
     try:
         return np.asarray(read()).tolist()
     except Exception as error:  # noqa: BLE001  # the error's name is the outcome the tests compare

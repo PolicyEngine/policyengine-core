@@ -233,7 +233,11 @@ def run_tests(selected_path, report, pytest=PYTEST):
 
 
 def reports(path: str | Path, pattern: str) -> list[Path]:
-    """The reports at a path: the file itself, or a directory's that match."""
+    """Return the reports at a path: the file itself, or a directory's.
+
+    A directory gives every file under it whose name matches ``pattern``,
+    sorted. A path that doesn't exist gives an empty list.
+    """
     path = Path(path)
     if path.is_dir():
         return sorted(path.rglob(pattern))
@@ -367,17 +371,21 @@ def outcomes(paths):
 
 
 def collected_any(paths):
-    """Whether reports record a test, not only collection entries."""
+    """Return whether reports record a test, not only collection entries."""
     return any(kind is None for _, _, kind, _ in entries(paths))
 
 
 def collection_entries(paths, kind):
-    """The collectors reports record as a collection failure or skip."""
+    """Return the collectors reports record as a collection failure or skip.
+
+    ``kind`` is ``COLLECTION_FAILURE`` or ``COLLECTION_SKIP``. A JUnit report
+    names the collector as a module with dots; an outcome log by its node id.
+    """
     return {module for _, _, entry_kind, module in entries(paths) if entry_kind == kind}
 
 
 def in_modules(test, modules):
-    """Whether a test is in one of the collectors.
+    """Return whether a test is in one of the collectors.
 
     A JUnit report names a module with dots; an outcome log names a module,
     a directory or a class by its node id.
@@ -462,6 +470,12 @@ SUMMARY_LISTED = 200
 
 
 def tally(results):
+    """Return how many tests passed, failed and were skipped, as text.
+
+    ``results`` maps each test to its outcome, as ``outcomes`` returns. The
+    text reads like "3 passed, 1 failed, 0 skipped", and adds how many did not
+    finish when any test's outcome is "unfinished".
+    """
     kinds = ["passed", "failed", "skipped"]
     if "unfinished" in results.values():
         kinds.append("unfinished")
@@ -613,7 +627,12 @@ def github(method, path, payload=None, env=os.environ):
 
 
 def find_comment(api, repo, number, marker):
-    """The comment an earlier run of this job left on the PR, if any."""
+    """Return the comment an earlier run of this job left on the PR, if any.
+
+    Reads PR ``number``'s comments in ``repo`` through ``api``, 100 a page, and
+    returns the first that ``BOT`` wrote with ``marker`` in its body, or
+    ``None`` when there is none.
+    """
     page = 1
     while True:
         comments = api(
@@ -723,6 +742,12 @@ def report(package: CountryPackage, result_path, env=os.environ, api=None):
 
 
 def main(argv=None):
+    """Run the subcommand that ``argv`` names and return its exit status.
+
+    Parses ``argv``, or the command-line arguments when it is ``None``, with the
+    module docstring's first paragraph as the help text, and runs
+    ``check-install``, ``run``, ``compare`` or ``report``.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     installer = commands.add_parser(

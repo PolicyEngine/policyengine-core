@@ -25,7 +25,7 @@ SEED = "inputs-only"
 
 
 def subsampled(prior=(), n=4):
-    """A simulation subsampled after calculating ``prior`` (variable, period)."""
+    """Return a simulation subsampled after calculating ``prior`` (variable, period)."""
     simulation = build()
     for variable, calculated_period in prior:
         simulation.calculate(variable, calculated_period)

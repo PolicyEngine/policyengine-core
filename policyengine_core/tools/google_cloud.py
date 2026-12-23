@@ -1,3 +1,5 @@
+"""Download files from, and upload files to, Google Cloud Storage (``gs://`` URLs)."""
+
 import os
 import tempfile
 from getpass import getpass

@@ -1,3 +1,5 @@
+"""Period unit names, the instant string pattern, and caches of dates and strings."""
+
 import re
 import typing
 

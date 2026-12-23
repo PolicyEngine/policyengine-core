@@ -1,3 +1,5 @@
+"""The ``Period`` class: a span of time, as a (unit, start, size) tuple."""
+
 from __future__ import annotations
 
 import calendar
@@ -96,6 +98,10 @@ class Period(tuple):
 
     @property
     def date(self) -> datetime.date:
+        """The start date of a period of size 1, as a ``datetime.date``.
+
+        For a longer period, raises ``AssertionError``.
+        """
         if self.size != 1:
             msg = f'"date" is undefined for a period of size > 1: {self}'
             raise AssertionError(msg)
@@ -129,6 +135,14 @@ class Period(tuple):
         return (self.stop.date - self.start.date).days + 1
 
     def intersection(self, start: Instant, stop: Instant):
+        """Return the part of the period from ``start`` to ``stop``, both included.
+
+        A ``None`` bound sets no limit. Returns ``None`` when the period and the
+        bounds don't overlap, and the period itself when it lies within them.
+        Otherwise the result is in years when it runs from 1 January to 31 December,
+        in months when it runs from the first day of a month to the last day of a
+        month, and in days otherwise.
+        """
         if start is None and stop is None:
             return self
         period_start = self[1]
@@ -362,9 +376,9 @@ class Period(tuple):
         )
 
     def contains(self, other: Period) -> bool:
-        """Returns ``True`` if the period contains ``other``.
+        """Return ``True`` if the period contains ``other``.
 
-        For instance, ``period(2015)`` contains ``period(2015-01)``
+        For instance, ``period(2015)`` contains ``period(2015-01)``.
         """
         return self.start <= other.start and self.stop >= other.stop
 
@@ -485,34 +499,42 @@ class Period(tuple):
 
     @property
     def unit(self) -> str:
+        """The period's unit: ``day``, ``month``, ``year`` or ``eternity``."""
         return self[0]
 
     # Reference periods
 
     @property
     def last_3_months(self) -> Period:
+        """The three months before the month the period starts in."""
         return self.first_month.start.period("month", 3).offset(-3)
 
     @property
     def last_month(self) -> Period:
+        """The month before the month the period starts in."""
         return self.first_month.offset(-1)
 
     @property
     def last_year(self) -> Period:
+        """The calendar year before the year the period starts in."""
         return self.start.offset("first-of", "year").period("year").offset(-1)
 
     @property
     def n_2(self) -> Period:
+        """The calendar year two years before the year the period starts in."""
         return self.start.offset("first-of", "year").period("year").offset(-2)
 
     @property
     def this_year(self) -> Period:
+        """The calendar year the period starts in."""
         return self.start.offset("first-of", "year").period("year")
 
     @property
     def first_month(self) -> Period:
+        """The month the period starts in."""
         return self.start.offset("first-of", "month").period("month")
 
     @property
     def first_day(self) -> Period:
+        """The period's first day, as a period of one day."""
         return self.start.period("day")

@@ -436,6 +436,13 @@ calculates them from inputs it has not yet replaced, so if it calculated
 anything (through <code class="docutils literal notranslate"><span class="pre">calculate</span></code>, <code class="docutils literal notranslate"><span class="pre">calculate_add</span></code> or <code class="docutils literal notranslate"><span class="pre">_calculate</span></code>), the branch
 drops again, by the same rule, once the handler returns or raises (the inputs
 it stored before raising stay).</p>
+<p>When a situation gives a variable for different periods in different rows, the
+builder sets each group of rows with the same periods on its own copy of the
+population (<code class="docutils literal notranslate"><span class="pre">holder.population</span></code>), so it can call the handler more than once for
+the same period. <code class="docutils literal notranslate"><span class="pre">holder.simulation</span></code> is still the real simulation, which doesn’t
+see what the handler has stored on that copy. So a handler that reads its own
+stores, or sets another variable, should do so through
+<code class="docutils literal notranslate"><span class="pre">holder.population.get_holder(...)</span></code>.</p>
 <p>If there is no such record, branch dependency invalidation drops nothing. That is
 the case when a formula creates the branch while it is still calculating the
 variable the branch overrides, unless another branch the formula created for the same

@@ -7,7 +7,7 @@ and drop the values the simulation calculated from the values replaced.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -22,6 +22,7 @@ from policyengine_core.holders.holder import (
     parse_boolean_input,
 )
 from policyengine_core.periods import Period
+from policyengine_core.simulations._input_periods import _end_order
 
 log = logging.getLogger(__name__)
 
@@ -119,7 +120,9 @@ def _store_input(
     holder._set(period, array, branch_name, is_input=input_keys is not None)
 
 
-def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None:
+def _evict_fast_cache(
+    holder: Holder, changed_periods: Iterable[Period], branch_name: str
+) -> None:
     """Drop ``calculate``'s fast-cache entries for ``changed_periods``.
 
     Only the variable's entries are dropped, and only if the simulation reads
@@ -251,8 +254,6 @@ def _periods_overlap(first: Period, second: Period) -> bool:
     try:
         return not (first.start > second.stop or first.stop < second.start)
     except OverflowError:
-        from policyengine_core.simulations.simulation import _end_order
-
         return first.start.date.toordinal() < _end_order(
             second
         ) and second.start.date.toordinal() < _end_order(first)

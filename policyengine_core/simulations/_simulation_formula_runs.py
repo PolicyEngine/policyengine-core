@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -19,6 +19,9 @@ if TYPE_CHECKING:
     from policyengine_core.periods import Instant, Period
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
+
+# A formula with this many arguments takes no parameters: (population, period).
+_FORMULA_ARGUMENTS_WITHOUT_PARAMETERS = 2
 
 
 class _FormulaRuns(_ReformApplication):
@@ -169,7 +172,7 @@ class _FormulaRuns(_ReformApplication):
         # A rules-engine formula must be a pure, deterministic function of its
         # inputs. Randomness is forbidden statically at variable registration
         # (check_formula_determinism), so no runtime guard is needed here.
-        if formula.__code__.co_argcount == 2:
+        if formula.__code__.co_argcount == _FORMULA_ARGUMENTS_WITHOUT_PARAMETERS:
             array = formula(population, period)
         else:
             array = formula(population, period, parameters_at)
@@ -224,7 +227,7 @@ class _FormulaRuns(_ReformApplication):
             )
             raise ValueError(msg)
 
-    def _cast_formula_result(self, value: Any, variable: str) -> ArrayLike:
+    def _cast_formula_result(self, value: object, variable: str) -> ArrayLike:
         if variable.value_type == Enum and not isinstance(value, EnumArray):
             return variable.possible_values.encode(value)
 

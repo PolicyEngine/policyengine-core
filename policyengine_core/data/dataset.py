@@ -33,6 +33,9 @@ from policyengine_core.tools.hugging_face import (
 )
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 
+# The HTTP status code of a successful request.
+_HTTP_STATUS_OK = 200
+
 
 def atomic_write(file: Path, content: bytes) -> None:
     """Atomically update the target file with the content.
@@ -66,6 +69,32 @@ def atomic_write(file: Path, content: bytes) -> None:
                 f.delete = True
                 f.close()
                 raise
+
+
+def _store_array(h5_file: h5py.File, key: str, value: object, file: Path) -> None:
+    """Write one array at ``key``, replacing any array already there."""
+    if key in h5_file:
+        del h5_file[key]
+    try:
+        h5_file.create_dataset(key, data=value)
+    except Exception as error:
+        msg = f"Could not save {key} to {file}. The value is {value}."
+        raise ValueError(msg) from error
+
+
+def _write_time_period_arrays(data: dict, file: Path) -> None:
+    """Replace ``file`` with one array for each variable and time period."""
+    with h5py.File(file, "w") as h5_file:
+        for variable, values in data.items():
+            for time_period, value in values.items():
+                _store_array(h5_file, f"{variable}/{time_period}", value, file)
+
+
+def _write_arrays(data: dict, file: Path) -> None:
+    """Write one array for each variable to ``file``, keeping its other arrays."""
+    with h5py.File(file, "a" if file.exists() else "w") as h5_file:
+        for variable, value in data.items():
+            _store_array(h5_file, variable, value, file)
 
 
 class Dataset:
@@ -111,7 +140,7 @@ class Dataset:
 
     _table_cache: dict[str, pd.DataFrame] = None
 
-    def __init__(self, require: bool = False):
+    def __init__(self, require: bool = False) -> None:
         """Check the class attributes and create the folder that holds the file.
 
         Raises ``ValueError`` if ``file_path`` is not set, and
@@ -219,7 +248,7 @@ class Dataset:
         msg = f"Invalid data format {self.data_format} for dataset {self.label}."
         raise ValueError(msg)
 
-    def save(self, key: str, values: np.ndarray | pd.DataFrame):
+    def save(self, key: str, values: np.ndarray | pd.DataFrame) -> None:
         """Overwrite the values for ``key`` with ``values``.
 
         Args:
@@ -269,40 +298,15 @@ class Dataset:
             for table_name, dataframe in data.items():
                 self.save(table_name, dataframe)
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
-            with h5py.File(file, "w") as f:
-                for variable, values in data.items():
-                    for time_period, value in values.items():
-                        key = f"{variable}/{time_period}"
-                        # Overwrite if existing
-                        if key in f:
-                            del f[key]
-                        try:
-                            f.create_dataset(key, data=value)
-                        except Exception as error:
-                            msg = (
-                                f"Could not save {key} to {file}. The value is {value}."
-                            )
-                            raise ValueError(msg) from error
+            _write_time_period_arrays(data, file)
         elif self.data_format == Dataset.ARRAYS:
-            with h5py.File(file, "a" if file.exists() else "w") as f:
-                for variable, value in data.items():
-                    # Overwrite if existing
-                    if variable in f:
-                        del f[variable]
-                    try:
-                        f.create_dataset(variable, data=value)
-                    except Exception as error:
-                        msg = (
-                            f"Could not save {variable} to {file}. The "
-                            f"value is {value}."
-                        )
-                        raise ValueError(msg) from error
+            _write_arrays(data, file)
         elif self.data_format == Dataset.FLAT_FILE:
             data.to_csv(file, index=False)
 
     def load_dataset(
         self,
-    ):
+    ) -> dict:
         """Load a complete dataset from disk.
 
         Returns:
@@ -331,7 +335,7 @@ class Dataset:
                 data = {variable: np.array(f[variable]) for variable in f}
         return data
 
-    def generate(self):
+    def generate(self) -> None:
         """Generate the dataset (all datasets should implement this method).
 
         Raises:
@@ -375,7 +379,9 @@ class Dataset:
             msg = f"Invalid data format {self.data_format} for dataset {self.label}."
             raise ValueError(msg)
 
-    def __getattr__(self, name):
+    def __getattr__(
+        self, name: str
+    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
         """Load the key ``name``, so that a dataset's keys can be read as attributes.
 
         This returns ``self.load(name)``. In the ``TIME_PERIOD_ARRAYS`` format a
@@ -402,7 +408,7 @@ class Dataset:
             raise AttributeError(msg)
         return self.load(name)
 
-    def store_file(self, file_path: str):
+    def store_file(self, file_path: str) -> None:
         """Move a file to the dataset's file path.
 
         Args:
@@ -458,7 +464,7 @@ class Dataset:
                 f"https://api.github.com/repos/{org}/{repo}/releases/tags/{release_tag}"
             )
             response = requests.get(url, headers=auth_headers, timeout=60)
-            if response.status_code != 200:
+            if response.status_code != _HTTP_STATUS_OK:
                 msg = f"Invalid response code {response.status_code} for url {url}."
                 raise ValueError(msg)
             assets = response.json()["assets"]
@@ -491,8 +497,6 @@ class Dataset:
                 local_path=str(self.file_path),
             )
             return
-        else:
-            url = url
 
         response = requests.get(
             url,
@@ -505,13 +509,13 @@ class Dataset:
             timeout=300,
         )
 
-        if response.status_code != 200:
+        if response.status_code != _HTTP_STATUS_OK:
             msg = f"Invalid response code {response.status_code} for url {url}."
             raise ValueError(msg)
 
         atomic_write(self.file_path, response.content)
 
-    def upload(self, url: str | None = None):
+    def upload(self, url: str | None = None) -> None:
         """Upload the dataset to a URL.
 
         Only ``hf://`` and ``gs://`` URLs upload anything: any other URL does
@@ -539,13 +543,13 @@ class Dataset:
                 local_path=str(self.file_path),
             )
 
-    def remove(self):
+    def remove(self) -> None:
         """Remove the dataset's file from disk, if it exists."""
         if self.exists:
             self.file_path.unlink()
 
     @staticmethod
-    def from_file(file_path: str, time_period: str | None = None):
+    def from_file(file_path: str, time_period: str | None = None) -> "Dataset":
         """Create a dataset from a file.
 
         Args:
@@ -589,7 +593,9 @@ class Dataset:
         )()
 
     @staticmethod
-    def from_dataframe(dataframe: pd.DataFrame, time_period: str | None = None):
+    def from_dataframe(
+        dataframe: pd.DataFrame, time_period: str | None = None
+    ) -> "Dataset":
         """Create a dataset from a DataFrame.
 
         Returns:
@@ -609,7 +615,9 @@ class Dataset:
             },
         )()
 
-    def upload_to_huggingface(self, owner_name: str, model_name: str, file_name: str):
+    def upload_to_huggingface(
+        self, owner_name: str, model_name: str, file_name: str
+    ) -> None:
         """Upload the dataset to HuggingFace.
 
         Args:
@@ -640,7 +648,7 @@ class Dataset:
         model_name: str,
         file_name: str,
         version: str | None = None,
-    ):
+    ) -> None:
         """Download the dataset from HuggingFace.
 
         Args:

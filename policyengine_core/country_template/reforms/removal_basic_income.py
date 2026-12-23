@@ -14,7 +14,7 @@ from policyengine_core.reforms import Reform
 class removal_basic_income(Reform):
     """Reform that neutralizes ``basic_income``, which then always returns 0."""
 
-    def apply(self):
+    def apply(self) -> None:
         """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax and

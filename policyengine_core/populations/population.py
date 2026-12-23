@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, List, Optional, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import populations, projectors
 from policyengine_core.data_storage._memory_usage import (
@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
     from policyengine_core.variables import Variable
 
+# A role that pairs partners has one subrole for each partner.
+_PARTNER_SUBROLE_COUNT = 2
+
 
 class Population:
     """The members of one entity in a simulation, and the holders of their values.
@@ -36,7 +39,7 @@ class Population:
     ``person.household``, is looked up as a projector shortcut.
     """
 
-    def __init__(self, entity: Entity):
+    def __init__(self, entity: Entity) -> None:
         """Create an empty population of ``entity``, with no simulation yet."""
         self.simulation: Simulation = None
         self.entity = entity
@@ -95,21 +98,23 @@ class Population:
         """Return a float array of zeros with one value per member."""
         return np.zeros(self.count)
 
-    def filled_array(self, value: Any, dtype: Any = None) -> np.ndarray:
+    def filled_array(
+        self,
+        value: object,
+        dtype: DTypeLike | pd.api.extensions.ExtensionDtype | None = None,
+    ) -> np.ndarray:
         """Return an array of ``dtype`` that holds ``value`` for every member.
 
         A pandas extension dtype, such as pandas 3's ``StringDtype``, gives an
         ``object`` array, as ``numpy.full`` cannot make one of those.
         """
-        import pandas as pd
-
         # Handle pandas extension dtypes (e.g., StringDtype in pandas 3)
         # numpy.full() cannot handle these, so convert to object dtype
         if isinstance(dtype, pd.api.extensions.ExtensionDtype):
             dtype = object
         return np.full(self.count, value, dtype)
 
-    def __getattr__(self, attribute: str) -> Any:
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # Pyright also types GroupPopulation attributes read from a Population-typed value with it
         """Return the projector that ``attribute`` names, as in ``person.household``.
 
         Raise ``AttributeError`` when no projector shortcut matches
@@ -200,7 +205,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
         """Calculate ``variable_name`` for the entity and the period ``period``.
 
         It uses the variable's formula if it exists.
@@ -224,7 +229,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 f"(trying to compute variable {variable_name})".encode()
             )
 
-        from policyengine_core.simulations.microsimulation import (
+        from policyengine_core.simulations.microsimulation import (  # noqa: PLC0415  # import cycle: the simulations package imports this module
             Microsimulation,
         )
 
@@ -269,7 +274,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
         """Calculate ``variable_name`` under current law, for this entity.
 
         In a simulation that compares with current law (one built with a
@@ -357,7 +362,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return variable
         return holder.variable
 
-    def get_memory_usage(self, variables: list[str] | None = None):
+    def get_memory_usage(self, variables: list[str] | None = None) -> dict:
         """Return the memory the population's holders keep in use, by variable.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of
@@ -437,7 +442,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
 
-        if not role.subroles or len(role.subroles) != 2:
+        if not role.subroles or len(role.subroles) != _PARTNER_SUBROLE_COUNT:
             msg = (
                 "Projection to partner is only implemented for roles "
                 "having exactly two subroles."

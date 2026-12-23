@@ -34,6 +34,7 @@ import numpy as np
 
 from policyengine_core import periods
 from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
+from policyengine_core.errors import CurrentLawValuesMismatchError
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
@@ -107,7 +108,7 @@ ValueKey = tuple[str, PeriodKey]
 """A stored value's key: the variable's name and its period."""
 
 
-def _enum_member_names(enum_class) -> tuple[str, ...]:
+def _enum_member_names(enum_class: type[Enum]) -> tuple[str, ...]:
     """Return an Enum class's member names, in position order."""
     return tuple(item.name for item in enum_class)
 
@@ -117,7 +118,7 @@ def _read_only(array: np.ndarray) -> np.ndarray:
     return array
 
 
-def _sort_key(item) -> tuple:
+def _sort_key(item: tuple[ValueKey, np.ndarray]) -> tuple:
     (variable, key), _array = item
     return (variable, key.unit, key.start, -1 if key.size is None else key.size)
 
@@ -145,7 +146,7 @@ class CurrentLawValues:
         entity_ids: Mapping[str, np.ndarray],
         source_run_id: str | None = None,
         enum_members: Mapping[str, tuple[str, ...]] | None = None,
-    ):
+    ) -> None:
         """Copy and check the arrays and the entities' ID arrays.
 
         An array of a variable with member names (in ``enum_members``, or
@@ -176,16 +177,16 @@ class CurrentLawValues:
                     raise ValueError(msg)
                 members[variable] = _enum_member_names(array.possible_values)
             if variable in members:
-                array = np.asarray(array).astype(ENUM_ARRAY_DTYPE, copy=True)
+                copied = np.asarray(array).astype(ENUM_ARRAY_DTYPE, copy=True)
             else:
-                array = np.array(array, copy=True)
-            if array.ndim != 1:
+                copied = np.array(array, copy=True)
+            if copied.ndim != 1:
                 msg = (
                     f'The value of "{variable}" for {period_key} is not a '
                     "one-dimensional array."
                 )
                 raise ValueError(msg)
-            stored[(variable, period_key)] = _read_only(array)
+            stored[(variable, period_key)] = _read_only(copied)
         unused = set(members) - {variable for variable, _ in stored}
         if unused:
             msg = f"enum_members names variables with no value: {sorted(unused)}."
@@ -369,16 +370,15 @@ def _write_array(file: h5py.File, dataset: str, array: np.ndarray, name: str) ->
     if kind in "USO":
         strings = []
         for value in array:
-            if isinstance(value, bytes):
-                value = value.decode("utf-8")
-            if not isinstance(value, str):
+            text = value.decode("utf-8") if isinstance(value, bytes) else value
+            if not isinstance(text, str):
                 msg = (
-                    f'The array for "{name}" holds {type(value).__name__} '
+                    f'The array for "{name}" holds {type(text).__name__} '
                     "values; stored current-law values hold numbers, booleans, "
                     "dates, strings and Enum values."
                 )
                 raise TypeError(msg)
-            strings.append(value)
+            strings.append(text)
         file.create_dataset(
             dataset,
             data=np.array(strings, dtype=object),
@@ -408,6 +408,32 @@ def _core_version() -> str | None:
         return None
 
 
+def _requested_period(
+    simulation: Simulation, period: Period | str | None
+) -> Period | str:
+    """Return the period an export asked for, by default the simulation's.
+
+    Raises ``ValueError`` for a simulation that compares with current law,
+    or when neither gives a period.
+    """
+    if simulation._current_law_source().compares:
+        msg = (
+            "export_current_law_values needs a simulation without a reform: this "
+            "one compares with current law, so its own values are not current "
+            "law's."
+        )
+        raise ValueError(msg)
+    if period is None:
+        period = simulation.default_calculation_period
+    if period is None:
+        msg = (
+            "export_current_law_values needs the calculation year: pass period, "
+            "or give the simulation a default_calculation_period."
+        )
+        raise ValueError(msg)
+    return period
+
+
 def export_current_law_values(
     simulation: Simulation,
     period: Period | str | None = None,
@@ -427,22 +453,7 @@ def export_current_law_values(
     current law (built with a reform, or given a ``baseline``): its own values
     are what is exported. ``source_run_id`` is kept with the values.
     """
-    if simulation._current_law_source().compares:
-        msg = (
-            "export_current_law_values needs a simulation without a reform: this "
-            "one compares with current law, so its own values are not current "
-            "law's."
-        )
-        raise ValueError(msg)
-    if period is None:
-        period = simulation.default_calculation_period
-    if period is None:
-        msg = (
-            "export_current_law_values needs the calculation year: pass period, "
-            "or give the simulation a default_calculation_period."
-        )
-        raise ValueError(msg)
-    year = periods.period(period)
+    year = periods.period(_requested_period(simulation, period))
     if year.unit != periods.YEAR or year.size != 1:
         msg = f"export_current_law_values saves one calculation year; got {year}."
         raise ValueError(msg)
@@ -497,7 +508,9 @@ class SuppliedCurrentLawValues:
     :func:`prepare_supplied_values`).
     """
 
-    def __init__(self, values: CurrentLawValues, arrays: Mapping[ValueKey, np.ndarray]):
+    def __init__(
+        self, values: CurrentLawValues, arrays: Mapping[ValueKey, np.ndarray]
+    ) -> None:
         """Keep ``values``, and ``arrays`` copied into a plain dictionary."""
         self.values = values
         # A plain dictionary, so a simulation holding it pickles and
@@ -557,8 +570,6 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
     be equal element by element. Raises ``CurrentLawValuesMismatchError``
     naming the first entity that differs.
     """
-    from policyengine_core.errors import CurrentLawValuesMismatchError
-
     populations = simulation.populations
     supplied_ids = values.entity_ids
     entity_keys = list(populations) + [
@@ -625,8 +636,6 @@ def prepare_supplied_values(
     not have is kept as it is: no declared read can reach it. Call it after
     :func:`check_population`.
     """
-    from policyengine_core.errors import CurrentLawValuesMismatchError
-
     lookups = {}
     arrays = {}
     for (variable_name, key), array in values.arrays.items():
@@ -689,6 +698,8 @@ def prepare_supplied_values(
                     msg,
                     variable=variable_name,
                 )
-            array = _read_only(EnumArray(lookup[array], enum_class))
-        arrays[(variable_name, key)] = array
+            prepared = _read_only(EnumArray(lookup[array], enum_class))
+        else:
+            prepared = array
+        arrays[(variable_name, key)] = prepared
     return SuppliedCurrentLawValues(values, arrays)

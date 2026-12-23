@@ -37,6 +37,7 @@ import tempfile
 import warnings
 from pathlib import Path
 from types import SimpleNamespace
+from typing import NamedTuple
 from unittest.mock import Mock
 
 import numpy as np
@@ -298,29 +299,57 @@ def _calculate_with(system, variable, readable, unreadable, requested):
     return result, read
 
 
-@pytest.mark.parametrize("requested", REQUESTED_YEARS)
-@pytest.mark.parametrize("unreadable", UNREADABLE_YEAR_SETS)
-@pytest.mark.parametrize("readable", READABLE_YEAR_SETS)
-@pytest.mark.parametrize(
-    ("variable", "auto_carry_over"),
-    [("uprated_income", False), ("carried_income", True)],
-)
+class _VisibilityCase(NamedTuple):
+    """A variable, the years a branch can and cannot read, and the year requested."""
+
+    variable: str
+    auto_carry_over: bool
+    readable: tuple[int, ...]
+    unreadable: tuple[int, ...]
+    requested: int
+
+
+# Every combination, with the order and test IDs of the four parametrize marks
+# this list replaced.
+_VISIBILITY_CASES = [
+    pytest.param(
+        _VisibilityCase(variable, auto_carry_over, readable, unreadable, requested),
+        id=(
+            f"{variable}-{auto_carry_over}-readable{readable_index}"
+            f"-unreadable{unreadable_index}-{requested}"
+        ),
+    )
+    for variable, auto_carry_over in (
+        ("uprated_income", False),
+        ("carried_income", True),
+    )
+    for readable_index, readable in enumerate(READABLE_YEAR_SETS)
+    for unreadable_index, unreadable in enumerate(UNREADABLE_YEAR_SETS)
+    for requested in REQUESTED_YEARS
+]
+
+
+@pytest.mark.parametrize("visibility_case", _VISIBILITY_CASES)
 def test_unreadable_branch_periods_do_not_change_results(
-    system,
-    carry_over_system,
-    variable,
-    auto_carry_over,
-    readable,
-    unreadable,
-    requested,
+    system, carry_over_system, visibility_case
 ):
-    tax_benefit_system = carry_over_system if auto_carry_over else system
+    tax_benefit_system = (
+        carry_over_system if visibility_case.auto_carry_over else system
+    )
 
     with_unreadable = _calculate_with(
-        tax_benefit_system, variable, readable, unreadable, requested
+        tax_benefit_system,
+        visibility_case.variable,
+        visibility_case.readable,
+        visibility_case.unreadable,
+        visibility_case.requested,
     )
     without_unreadable = _calculate_with(
-        tax_benefit_system, variable, readable, (), requested
+        tax_benefit_system,
+        visibility_case.variable,
+        visibility_case.readable,
+        (),
+        visibility_case.requested,
     )
 
     assert math.isfinite(with_unreadable[0])

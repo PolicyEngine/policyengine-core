@@ -6,8 +6,8 @@ branch), and yields a :class:`CalculationCounts`.
 While no block is open, each counted place in a calculation reads one
 attribute that is ``None`` (``Simulation._calculation_counts``, read with
 ``getattr`` and a default, for stand-ins that do not inherit it) or one
-module attribute that is ``0`` (``open_blocks`` here) and does nothing
-else. No
+attribute that is ``0`` (``calculation_count_state.open_blocks`` here) and
+does nothing else. No
 array is kept: the counts hold numbers only.
 
 Figures are kept per branch path: the branch names from the outermost
@@ -27,7 +27,10 @@ from __future__ import annotations
 import threading
 import time
 import tracemalloc
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+
+from policyengine_core.periods import helpers
 
 if TYPE_CHECKING:
     from policyengine_core.periods import Period
@@ -44,14 +47,27 @@ RETRY_RESULTS = "retry_results"
 SYSTEM_PARAMETERS_AT_DATE = "system_parameters_at_date"
 PARAMETER_NODE_AT_DATE = "parameter_node_at_date"
 
-# How many counting blocks are open in this process. The parameter caches
-# check it before looking for the calculation a lookup belongs to.
-open_blocks = 0
 
-# Guards ``open_blocks`` and the starting and stopping of ``tracemalloc``.
+@dataclass
+class _CalculationCountState:
+    """The counting blocks open in this process.
+
+    ``open_blocks`` is how many are open. The parameter caches check it before
+    looking for the calculation a lookup belongs to. ``peak_memory_blocks`` is
+    how many of them measure peak memory, and ``started_tracemalloc`` whether
+    they started ``tracemalloc``, so the last of them to end stops it.
+    """
+
+    open_blocks: int = 0
+    peak_memory_blocks: int = 0
+    started_tracemalloc: bool = False
+
+
+calculation_count_state = _CalculationCountState()
+
+# Guards ``calculation_count_state`` and the starting and stopping of
+# ``tracemalloc``.
 _blocks_lock = threading.Lock()
-_peak_memory_blocks = 0
-_started_tracemalloc = False
 
 # Per thread: ``stack``, the counted calculations and formula runs in
 # progress, innermost last.
@@ -60,8 +76,6 @@ _in_progress = threading.local()
 
 def _period_parsing_caches() -> dict[str, Any]:
     """Return the ``lru_cache`` functions of ``periods.helpers``, keyed by name."""
-    from policyengine_core.periods import helpers
-
     return {
         "instant_from_string": helpers._instant_from_string,
         "parse_simple_period": helpers._parse_simple_period,
@@ -136,7 +150,7 @@ class _InProgress:
         "started",
     )
 
-    def __init__(self, counts: CalculationCounts, branch: BranchPath):
+    def __init__(self, counts: CalculationCounts, branch: BranchPath) -> None:
         self.counts = counts
         self.branch = branch
         # Time spent in counted calculations run from inside this one.
@@ -180,7 +194,7 @@ class CalculationCounts:
     Read them with :meth:`to_dict`, during the block or after it.
     """
 
-    def __init__(self, *, peak_memory: bool = False):
+    def __init__(self, *, peak_memory: bool = False) -> None:
         self._peak_memory = peak_memory
         self._lock = threading.Lock()
         self._totals: dict[tuple[str, Period | None, BranchPath], _Totals] = {}
@@ -291,31 +305,34 @@ class CalculationCounts:
     # ----- Start and end of the block ----- #
 
     def _start(self) -> None:
-        """Start counting. If this raises, ``open_blocks`` is left as it was."""
-        global open_blocks, _peak_memory_blocks, _started_tracemalloc
+        """Start counting.
+
+        If this raises, ``calculation_count_state.open_blocks`` is left as it was.
+        """
+        state = calculation_count_state
         self._period_caches_at_start = _period_cache_figures()
         with _blocks_lock:
             if self._peak_memory:
-                if _peak_memory_blocks == 0 and not tracemalloc.is_tracing():
+                if state.peak_memory_blocks == 0 and not tracemalloc.is_tracing():
                     tracemalloc.start()
-                    _started_tracemalloc = True
-                _peak_memory_blocks += 1
-            open_blocks += 1
+                    state.started_tracemalloc = True
+                state.peak_memory_blocks += 1
+            state.open_blocks += 1
 
     def _finish(self) -> None:
-        global open_blocks, _peak_memory_blocks, _started_tracemalloc
+        state = calculation_count_state
         self._period_caches_at_end = _period_cache_figures()
         # Under the lock: a figure being added now is either in the report
         # read after the block, or not added at all.
         with self._lock:
             self._finished = True
         with _blocks_lock:
-            open_blocks -= 1
+            state.open_blocks -= 1
             if self._peak_memory:
-                _peak_memory_blocks -= 1
-                if _peak_memory_blocks == 0 and _started_tracemalloc:
+                state.peak_memory_blocks -= 1
+                if state.peak_memory_blocks == 0 and state.started_tracemalloc:
                     tracemalloc.stop()
-                    _started_tracemalloc = False
+                    state.started_tracemalloc = False
 
     # ----- What the counted places in a calculation call ----- #
 

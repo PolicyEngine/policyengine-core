@@ -10,6 +10,7 @@ import logging
 import os
 import sys
 import threading
+from dataclasses import dataclass, field
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -35,21 +36,32 @@ log = logging.getLogger("policyengine_core.taxbenefitsystems.tax_benefit_system"
 # since are not removed). For source loaders, .pyc files are not used: the code
 # is compiled from the bytes that were hashed, once per process.
 _variable_file_code: dict[str, tuple[bytes, types.CodeType]] = {}
-_variable_file_code_lock = threading.Lock()
+
+
+@dataclass
+class _VariableFileCodeState:
+    """The lock that guards ``_variable_file_code``.
+
+    A forked process gets a new one.
+    """
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+variable_file_code_state = _VariableFileCodeState()
 
 
 def _reset_variable_file_code_lock() -> None:
     # A child forked while another thread held the lock would otherwise
     # deadlock on its first variable file.
-    global _variable_file_code_lock
-    _variable_file_code_lock = threading.Lock()
+    variable_file_code_state.lock = threading.Lock()
 
 
 if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_reset_variable_file_code_lock)
 
 
-def _compiled_variable_file(loader) -> types.CodeType:
+def _compiled_variable_file(loader: SourceFileLoader) -> types.CodeType:
     """Return the code object for the loader's file's current source, compiled once."""
     # Read the loader's exact filename so the OS resolves it as for an import.
     # POSIX follows symlinks before '..'; Windows normally collapses '..' first.
@@ -59,7 +71,7 @@ def _compiled_variable_file(loader) -> types.CodeType:
     path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)  # noqa: PTH109, PTH117, PTH118  # keeps the loader's spelling, which the code cache key and co_filename store
     source = loader.get_data(filename)
     digest = hashlib.sha256(source).digest()
-    with _variable_file_code_lock:
+    with variable_file_code_state.lock:
         cached = _variable_file_code.get(path)
         if cached is None or cached[0] != digest:
             cached = (digest, loader.source_to_code(source, path))

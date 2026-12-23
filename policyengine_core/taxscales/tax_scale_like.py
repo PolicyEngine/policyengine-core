@@ -14,7 +14,7 @@ if typing.TYPE_CHECKING:
     NumericalArray = np.int_ | np.float64
 
 
-class TaxScaleLike(abc.ABC):
+class TaxScaleLike(abc.ABC):  # noqa: PLW1641  # __eq__ only refuses comparison, so unhashable on purpose
     """Base class for tax scales: amount-based scales, rate-based scales, etc."""
 
     name: str | None
@@ -26,8 +26,8 @@ class TaxScaleLike(abc.ABC):
     def __init__(
         self,
         name: str | None = None,
-        option: typing.Any = None,
-        unit: typing.Any = None,
+        option: object = None,
+        unit: object = None,
     ) -> None:
         """Store the name (``"Untitled TaxScale"`` if none), option and unit.
 
@@ -68,7 +68,7 @@ class TaxScaleLike(abc.ABC):
     def to_dict(self) -> dict:
         """Return a dictionary from each threshold, as a string, to its value."""
 
-    def copy(self) -> typing.Any:
+    def copy(self) -> typing.Self:
         """Return a copy of the scale, with deep copies of its attributes."""
         new = commons.empty_clone(self)
         new.__dict__ = copy.deepcopy(self.__dict__)

@@ -29,6 +29,7 @@ from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
 from policyengine_core.tracers import FullTracer, TracingParameterNodeAtInstant
+from policyengine_core.tracers.dependency_recorder import order_only_check
 from policyengine_core.variables import QuantityType, Variable
 
 if TYPE_CHECKING:
@@ -224,10 +225,6 @@ class _CachedCalculation(_FormulaRuns):
                 )
                 required_holder = self.get_holder(variable.requires_computation_after)
                 if _dependency_recordings_open():
-                    from policyengine_core.tracers.dependency_recorder import (
-                        order_only_check,
-                    )
-
                     # Decides only whether to raise, not the value calculated.
                     with order_only_check():
                         required_is_known_periods = required_holder.get_known_periods()
@@ -697,33 +694,42 @@ class _CachedCalculation(_FormulaRuns):
         parameter dependencies (``exhaustive_parameter_dependencies``), none
         of them modified.
         """
-        if not self.macro_cache_read:
+        return _dataset_allows_macro_cache(self) and _parameters_unmodified(
+            self, variable_name
+        )
+
+
+def _dataset_allows_macro_cache(simulation: _CachedCalculation) -> bool:
+    """Check whether the simulation reads the macro cache over a cacheable dataset."""
+    if not simulation.macro_cache_read:
+        return False
+
+    # Dataset should always exist, but just in case
+    if not hasattr(simulation, "dataset"):
+        return False
+
+    # If no dataset, no need to cache
+    if simulation.dataset is None:
+        return False
+
+    # If using a flat file dataset, we're unable to cache
+    if simulation.dataset.data_format == Dataset.FLAT_FILE:
+        return False
+
+    return bool(simulation.is_over_dataset)
+
+
+def _parameters_unmodified(simulation: _CachedCalculation, variable_name: str) -> bool:
+    """Check whether the variable lists its parameters and none is modified."""
+    variable = simulation.tax_benefit_system.get_variable(variable_name)
+    parameter_deps = variable.exhaustive_parameter_dependencies
+
+    if parameter_deps is None:
+        return False
+
+    for parameter in parameter_deps:
+        param = get_parameter(simulation.tax_benefit_system.parameters, parameter)
+        if param.modified:
             return False
 
-        # Dataset should always exist, but just in case
-        if not hasattr(self, "dataset"):
-            return False
-
-        # If no dataset, no need to cache
-        if self.dataset is None:
-            return False
-
-        # If using a flat file dataset, we're unable to cache
-        if self.dataset.data_format == Dataset.FLAT_FILE:
-            return False
-
-        if not self.is_over_dataset:
-            return False
-
-        variable = self.tax_benefit_system.get_variable(variable_name)
-        parameter_deps = variable.exhaustive_parameter_dependencies
-
-        if parameter_deps is None:
-            return False
-
-        for parameter in parameter_deps:
-            param = get_parameter(self.tax_benefit_system.parameters, parameter)
-            if param.modified:
-                return False
-
-        return True
+    return True

@@ -2,6 +2,7 @@ import csv
 import itertools
 import json
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -347,7 +348,9 @@ def test_flat_trace_calc_time(tracer_calc_time):
 
 
 def test_generate_performance_tables(tracer_calc_time, tmpdir):
-    _record_calculation(tracer_calc_time, "a", 2019, 0, 30, "higher_earnings")
+    _record_calculation(
+        tracer_calc_time, _CalculationKey("a", 2019, "higher_earnings"), 0, 30
+    )
     tracer_calc_time.generate_performance_tables(str(tmpdir))
 
     with (Path(tmpdir) / "performance_table.csv").open() as csv_file:
@@ -434,8 +437,19 @@ def test_aggregate_calculation_times_adds_up_each_variable(tracer_calc_time):
     assert aggregated_times[("c", "default")]["calculation_time"] == 100
 
 
-def _record_calculation(tracer, variable_name, period, start, end, branch_name):
-    tracer._enter_calculation(variable_name, period, branch_name)
+@dataclass(frozen=True)
+class _CalculationKey:
+    """The variable, period and branch that name a calculation in a trace."""
+
+    variable_name: str
+    period: int
+    branch_name: str
+
+
+def _record_calculation(tracer, calculation, start, end):
+    tracer._enter_calculation(
+        calculation.variable_name, calculation.period, calculation.branch_name
+    )
     tracer._record_start_time(start)
     tracer._record_end_time(end)
     tracer._exit_calculation()
@@ -445,7 +459,7 @@ def test_aggregate_calculation_times_keeps_branches_apart():
     tracer = FullTracer()
     tracer._enter_calculation("a", 2019, "default")
     tracer._record_start_time(0)
-    _record_calculation(tracer, "a", 2019, 10, 40, "higher_earnings")
+    _record_calculation(tracer, _CalculationKey("a", 2019, "higher_earnings"), 10, 40)
     tracer._record_end_time(100)
     tracer._exit_calculation()
 
@@ -486,7 +500,7 @@ def tracer_with_calculations_of_a_inside_each_other():
     tracer._record_start_time(10)
     tracer._enter_calculation("b", 2019)
     tracer._record_start_time(20)
-    _record_calculation(tracer, "a", 2018, 30, 40, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2018, "default"), 30, 40)
     tracer._record_end_time(50)
     tracer._exit_calculation()
     tracer._record_end_time(60)
@@ -495,10 +509,10 @@ def tracer_with_calculations_of_a_inside_each_other():
     tracer._exit_calculation()
 
     # a<2016> is calculated on its own; a<2017> later reads it from the cache.
-    _record_calculation(tracer, "a", 2016, 200, 220, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2016, "default"), 200, 220)
     tracer._enter_calculation("a", 2017)
     tracer._record_start_time(300)
-    _record_calculation(tracer, "a", 2016, 310, 311, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2016, "default"), 310, 311)
     tracer._record_end_time(400)
     tracer._exit_calculation()
 
@@ -540,10 +554,10 @@ def test_aggregate_calculation_times_counts_a_calculation_inside_a_dropped_repea
     # deleted, it is calculated again, and this second calculation reads
     # a<2019> for the first time. The flat trace keeps the first a<2020>, so
     # a<2019> is not inside a calculation the flat trace keeps.
-    _record_calculation(tracer, "a", 2020, 0, 10, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2020, "default"), 0, 10)
     tracer._enter_calculation("a", 2020)
     tracer._record_start_time(100)
-    _record_calculation(tracer, "a", 2019, 110, 140, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2019, "default"), 110, 140)
     tracer._record_end_time(150)
     tracer._exit_calculation()
 
@@ -581,7 +595,7 @@ def test_aggregate_calculation_times_refuses_another_tracers_flat_trace(
     tracer_calc_time,
 ):
     other_tracer = FullTracer()
-    _record_calculation(other_tracer, "d", 2019, 0, 10, "default")
+    _record_calculation(other_tracer, _CalculationKey("d", 2019, "default"), 0, 10)
 
     with pytest.raises(ValueError, match="d<2019, \\(default\\)>"):
         tracer_calc_time.performance_log.aggregate_calculation_times(

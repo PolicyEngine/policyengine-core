@@ -1,10 +1,11 @@
 """The ``AtInstantLike`` base class for parameter objects read at an instant."""
 
 import abc
+import datetime
 from typing import Any
 
 from policyengine_core import periods
-from policyengine_core.periods import Instant
+from policyengine_core.periods import Instant, Period
 
 # Cache for instant -> string conversions used in get_at_instant
 _instant_str_cache: dict = {}
@@ -13,11 +14,15 @@ _instant_str_cache: dict = {}
 class AtInstantLike(abc.ABC):
     """Base class for types of parameters implementing the at instant protocol."""
 
-    def __call__(self, instant: Instant) -> Any:
+    def __call__(
+        self, instant: Instant | Period | datetime.date | str | int | tuple
+    ) -> Any:  # noqa: ANN401  # node, scale or YAML value, by subclass
         """Return the value at ``instant``, as ``get_at_instant`` does."""
         return self.get_at_instant(instant)
 
-    def get_at_instant(self, instant: Instant) -> Any:
+    def get_at_instant(
+        self, instant: Instant | Period | datetime.date | str | int | tuple
+    ) -> Any:  # noqa: ANN401  # node, scale or YAML value, by subclass
         """Return the value at ``instant``.
 
         ``instant`` may be an ``Instant``, or anything ``periods.instant`` reads,
@@ -54,4 +59,4 @@ class AtInstantLike(abc.ABC):
         return self._get_at_instant(instant_str)
 
     @abc.abstractmethod
-    def _get_at_instant(self, instant): ...
+    def _get_at_instant(self, instant: str) -> object: ...

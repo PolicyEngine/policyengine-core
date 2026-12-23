@@ -1,7 +1,7 @@
-import os
 import re
 import traceback
 import warnings
+from pathlib import Path
 
 import numpy as np
 
@@ -23,10 +23,11 @@ def load_parameter_file(file_path, name=""):
     :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or
         :class:`.Parameter`.
     """
-    if not os.path.exists(file_path):
+    # Path("") is the current folder; os.path.exists("") was False.
+    if file_path == "" or not Path(file_path).exists():
         msg = f"{file_path} does not exist"
         raise ValueError(msg)
-    if os.path.isdir(file_path):
+    if Path(file_path).is_dir():
         return parameters.ParameterNode(name, directory_path=file_path)
     data = _load_yaml_file(file_path)
     return _parse_child(name, data, file_path)
@@ -43,21 +44,21 @@ def _compose_name(path, child_name=None, item_name=None):
 
 
 def _load_yaml_file(file_path):
-    with open(file_path, encoding="utf-8") as f:
+    with Path(file_path).open(encoding="utf-8") as f:
         try:
             return config.yaml.load(f, Loader=config.Loader)
         except (
             config.yaml.scanner.ScannerError,
             config.yaml.parser.ParserError,
-        ):
+        ) as error:
             stack_trace = traceback.format_exc()
             msg = "Invalid YAML. Check the traceback above for more details."
             raise ParameterParsingError(
                 msg,
                 file_path,
                 stack_trace,
-            )
-        except Exception:
+            ) from error
+        except Exception as error:
             stack_trace = traceback.format_exc()
             msg = (
                 "Invalid parameter file content. Check the traceback above "
@@ -67,7 +68,7 @@ def _load_yaml_file(file_path):
                 msg,
                 file_path,
                 stack_trace,
-            )
+            ) from error
 
 
 def _parse_child(child_name, child, child_path):

@@ -3,8 +3,8 @@ from __future__ import annotations
 import csv
 import importlib.resources
 import json
-import os
 import typing
+from pathlib import Path
 
 from policyengine_core import tracers
 
@@ -17,7 +17,7 @@ class PerformanceLog:
         self._full_tracer = full_tracer
 
     def generate_graph(self, dir_path: str) -> None:
-        with open(os.path.join(dir_path, "performance_graph.html"), "w") as f:
+        with (Path(dir_path) / "performance_graph.html").open("w") as f:
             template = importlib.resources.read_text(
                 "policyengine_core.scripts.assets",
                 "index.html",
@@ -53,7 +53,7 @@ class PerformanceLog:
         ]
 
         self._write_csv(
-            os.path.join(dir_path, "performance_table.csv"),
+            Path(dir_path) / "performance_table.csv",
             csv_rows,
             fieldnames=["name", "calculation_time", "formula_time"],
         )
@@ -65,7 +65,7 @@ class PerformanceLog:
         ]
 
         self._write_csv(
-            os.path.join(dir_path, "aggregated_performance_table.csv"),
+            Path(dir_path) / "aggregated_performance_table.csv",
             aggregated_csv_rows,
             fieldnames=[
                 "name",
@@ -195,8 +195,8 @@ class PerformanceLog:
             "children": children,
         }
 
-    def _write_csv(self, path: str, rows: list[dict], fieldnames: list[str]) -> None:
-        with open(path, "w", encoding="utf-8", newline="") as csv_file:
+    def _write_csv(self, path: Path, rows: list[dict], fieldnames: list[str]) -> None:
+        with path.open("w", encoding="utf-8", newline="") as csv_file:
             writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(rows)

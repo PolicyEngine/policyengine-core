@@ -18,7 +18,7 @@ except ImportError:
         ),
         "so that it is used in your Python environment." + os.linesep,
     ]
-    warnings.warn(" ".join(message), LibYAMLWarning)
+    warnings.warn(" ".join(message), LibYAMLWarning, stacklevel=1)
     from yaml import (
         SafeLoader as Loader,
     )

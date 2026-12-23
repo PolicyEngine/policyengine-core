@@ -31,6 +31,7 @@ import subprocess
 import sys
 import time
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -226,17 +227,24 @@ def _log_tail(path: Path, lines: int = 20) -> str:
         return ""
 
 
-def run_side_processes(
-    side: str,
-    python: str,
-    plan_path: str | Path,
-    record_directory: str | Path,
-    workers: int,
-    log_directory: str | Path,
-) -> None:
+@dataclass(frozen=True)
+class SideRun:
+    """One side's run of one stage: its interpreter, plan, and folders."""
+
+    side: str
+    python: str
+    plan_path: Path
+    record_directory: Path
+    workers: int
+    log_directory: Path
+
+
+def run_side_processes(side_run: SideRun) -> None:
     """Run a stage's jobs for one side in ``workers`` recorder processes."""
+    side, python, plan_path = side_run.side, side_run.python, side_run.plan_path
+    record_directory, workers = side_run.record_directory, side_run.workers
     plan = json.loads(Path(plan_path).read_text())
-    log_directory = Path(log_directory)
+    log_directory = Path(side_run.log_directory)
     log_directory.mkdir(parents=True, exist_ok=True)
     running = []
     for worker, group in enumerate(_job_groups(plan["jobs"], workers)):
@@ -427,29 +435,40 @@ def _say(message: str) -> None:
     print(message, flush=True)  # noqa: T201  # compare-versions' output, which users read
 
 
+@dataclass(frozen=True)
+class _StageRunSettings:
+    """What every stage of one comparison runs its sides with.
+
+    ``pythons`` maps each side to its interpreter, ``run_side`` runs one
+    side's jobs, and ``timings`` collects each side's seconds per stage.
+    """
+
+    pythons: Mapping[str, str]
+    output: Path
+    workers: int
+    run_side: Callable[[SideRun], None]
+    timings: dict
+
+
 def _run_stage(
-    stage: str,
-    sides: Iterable[str],
-    pythons: Mapping[str, str],
-    plan_path: Path,
-    output: Path,
-    workers: int,
-    run_side: Callable[[str, str, Path, Path, int, Path], None],
-    timings: dict,
+    settings: _StageRunSettings, stage: str, sides: tuple | list, plan_path: Path
 ) -> None:
+    output = settings.output
     for side in sides:
         started = time.perf_counter()
         _say(f"{side}: running stage {stage}")
-        run_side(
-            side,
-            pythons[side],
-            plan_path,
-            output / side / stage,
-            workers,
-            output / side / "logs" / stage,
+        settings.run_side(
+            SideRun(
+                side,
+                settings.pythons[side],
+                plan_path,
+                output / side / stage,
+                settings.workers,
+                output / side / "logs" / stage,
+            )
         )
         seconds = round(time.perf_counter() - started, 1)
-        timings.setdefault(side, {})[stage] = seconds
+        settings.timings.setdefault(side, {})[stage] = seconds
         _say(f"{side}: stage {stage} took {seconds} s")
 
 
@@ -461,16 +480,14 @@ def _run_tests_part(
     arguments: argparse.Namespace,
     base: dict,
     comparison: compare.Comparison,
-    pythons: Mapping[str, str],
-    output: Path,
-    run_side: Callable[[str, str, Path, Path, int, Path], None],
-    timings: dict,
+    settings: _StageRunSettings,
 ) -> dict:
     """List the baseline's YAML test cases that check a variable whose values differ.
 
     Then run them (at most ``--max-test-cases`` of them) on both sides, add
     their differences to ``comparison``, and return a summary of the cases.
     """
+    output = settings.output
     summary = {"variables": [], "tests_root": None, "listed": 0, "run": 0, "cases": []}
     changed = sorted(comparison.changed_variables)
     summary["variables"] = changed
@@ -485,16 +502,7 @@ def _run_tests_part(
         base,
         [{"id": "list-tests", "kind": "list_tests", "variables": changed}],
     )
-    _run_stage(
-        "list-tests",
-        ["baseline"],
-        pythons,
-        list_plan,
-        output,
-        arguments.workers,
-        run_side,
-        timings,
-    )
+    _run_stage(settings, "list-tests", ["baseline"], list_plan)
     listing = compare.read_record(
         output / "baseline" / "list-tests" / "list-tests.json.gz"
     )
@@ -530,16 +538,7 @@ def _run_tests_part(
         for number, start in enumerate(range(0, len(chosen), TEST_CASES_PER_JOB))
     ]
     cases_plan = _write_plan(output, "test-cases", base, jobs)
-    _run_stage(
-        "test-cases",
-        SIDES,
-        pythons,
-        cases_plan,
-        output,
-        arguments.workers,
-        run_side,
-        timings,
-    )
+    _run_stage(settings, "test-cases", SIDES, cases_plan)
     test_comparison = compare.compare_records(
         output / "baseline" / "test-cases", output / "candidate" / "test-cases"
     )
@@ -601,7 +600,7 @@ def _prepare_output(output: Path) -> None:
 
 def run_comparison(
     arguments: argparse.Namespace,
-    run_side: Callable[[str, str, Path, Path, int, Path], None] | None = None,
+    run_side: Callable[[SideRun], None] | None = None,
 ) -> int:
     run_side = run_side or run_side_processes
     output = Path(arguments.output)
@@ -642,9 +641,11 @@ def run_comparison(
         for side in SIDES:
             started = time.perf_counter()
             pythons[side] = environments.resolve_python(
-                side,
-                getattr(arguments, f"{side}_python"),
-                getattr(arguments, f"{side}_install"),
+                environments.SideEnvironment(
+                    side,
+                    getattr(arguments, f"{side}_python"),
+                    getattr(arguments, f"{side}_install"),
+                ),
                 output,
                 arguments.python_version,
             )
@@ -659,26 +660,18 @@ def run_comparison(
             [household["name"] for household in household_contents["households"]],
             arguments.workers,
         )
+        settings = _StageRunSettings(
+            pythons, output, arguments.workers, run_side, timings
+        )
         comparison = compare.Comparison()
         if jobs:
             record_plan = _write_plan(output, "record", base, jobs)
-            _run_stage(
-                "record",
-                SIDES,
-                pythons,
-                record_plan,
-                output,
-                arguments.workers,
-                run_side,
-                timings,
-            )
+            _run_stage(settings, "record", SIDES, record_plan)
             comparison = compare.compare_records(
                 output / "baseline" / "record", output / "candidate" / "record"
             )
         context["test_cases"] = (
-            _run_tests_part(
-                arguments, base, comparison, pythons, output, run_side, timings
-            )
+            _run_tests_part(arguments, base, comparison, settings)
             if "tests" in arguments.parts
             else None
         )

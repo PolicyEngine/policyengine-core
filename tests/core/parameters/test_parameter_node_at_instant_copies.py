@@ -444,9 +444,14 @@ def test_a_plain_cache_is_replaced_by_a_copyable_one_when_first_filled():
     assert tree(INSTANT) is held
 
 
+def _empty_core_cache():
+    """Return an empty cache of the type core gives a parameter node."""
+    return type(ParameterNode("", data={})._at_instant_cache)()
+
+
 @pytest.mark.parametrize(
     "replacement",
-    [dict, lambda: type(ParameterNode("", data={})._at_instant_cache)()],
+    [dict, _empty_core_cache],
     ids=["plain", "core"],
 )
 @pytest.mark.parametrize("starting_cache", ["plain", "core"])

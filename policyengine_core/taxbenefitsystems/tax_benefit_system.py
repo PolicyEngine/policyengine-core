@@ -245,7 +245,9 @@ class TaxBenefitSystem(_VariableLoading):
                 self.apply_reform_set(subreform)
         else:
             if isinstance(reform, dict):
-                from policyengine_core.reforms import Reform
+                from policyengine_core.reforms import (  # noqa: PLC0415  # policyengine_core.reforms imports this module, so a top-level import is circular
+                    Reform,
+                )
 
                 reform = Reform.from_dict(reform)
             reform.apply(self)
@@ -414,7 +416,9 @@ class TaxBenefitSystem(_VariableLoading):
             >>> self.apply_reform('openfisca_france.reforms.inversion_revenus')
 
         """
-        from policyengine_core.reforms import Reform
+        from policyengine_core.reforms import (  # noqa: PLC0415  # policyengine_core.reforms imports this module, so a top-level import is circular
+            Reform,
+        )
 
         try:
             reform_package, reform_name = reform_path.rsplit(".", 1)
@@ -542,7 +546,7 @@ class TaxBenefitSystem(_VariableLoading):
             raise AssertionError(msg)  # noqa: TRY004  # keeps the AssertionError the assert raised
 
         parameters_at_instant = self._parameters_at_instant_cache.get(instant)
-        if _calculation_counts.open_blocks:
+        if _calculation_counts.calculation_count_state.open_blocks:
             _calculation_counts.count_parameter_cache(
                 _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
                 parameters_at_instant is not None,
@@ -686,9 +690,9 @@ class TaxBenefitSystem(_VariableLoading):
         ``paths`` is a file or folder, or a list of them. pytest reports the
         results; the exit code is not returned.
         """
-        from policyengine_core.tools.test_runner import (
+        from policyengine_core.tools.test_runner import (  # noqa: PLC0415  # loads pytest, which importing policyengine_core does not, and policyengine_core.reforms, which imports this module
             run_tests,
-        )  # Import here to avoid circular dependency.
+        )
 
         run_tests(self, paths, options={"verbose": verbose})
 

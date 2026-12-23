@@ -64,6 +64,7 @@ from policyengine_core.simulations.dependency_record import (
     StoreMark,
     SystemChange,
 )
+from policyengine_core.tracers._recorder_finish import pass_to_caller
 from policyengine_core.tracers.simple_tracer import SimpleTracer
 
 if TYPE_CHECKING:
@@ -504,10 +505,7 @@ class DependencyRecorder:
             if own is not None and (own in self._keys or not frame.data.reads):
                 key = own
         if key is None:
-            if parent is not None:
-                parent.data.take(frame.data)
-                parent.stores_made.extend(frame.stores_made)
-                parent.system_changes.extend(frame.system_changes)
+            pass_to_caller(parent, frame)
             return
         state = self._keys.get(key)
         if state is not None:

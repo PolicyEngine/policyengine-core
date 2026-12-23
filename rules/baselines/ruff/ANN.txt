@@ -682,10 +682,6 @@ policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN202
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN202
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN202
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN202
@@ -698,18 +694,6 @@ policyengine_core/tools/_version_comparison/_recorder_values.py: ANN001
 policyengine_core/tools/_version_comparison/_recorder_values.py: ANN002
 policyengine_core/tools/_version_comparison/_recorder_values.py: ANN202
 policyengine_core/tools/_version_comparison/_recorder_values.py: ANN202
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
 policyengine_core/tools/_version_comparison/command.py: ANN001
 policyengine_core/tools/_version_comparison/command.py: ANN001
 policyengine_core/tools/_version_comparison/command.py: ANN001
@@ -761,7 +745,6 @@ policyengine_core/tools/_version_comparison/report.py: ANN001
 policyengine_core/tools/_version_comparison/report.py: ANN001
 policyengine_core/tools/_version_comparison/report.py: ANN001
 policyengine_core/tools/_version_comparison/report.py: ANN001
-policyengine_core/tools/dependency_map.py: ANN202
 policyengine_core/tools/dependency_map.py: ANN401
 policyengine_core/tools/google_cloud.py: ANN201
 policyengine_core/tools/google_cloud.py: ANN201

@@ -83,8 +83,8 @@ def _reforms_in(path: Path) -> list:
 def read_reform_files(paths) -> dict:
     """Read every reform in these files, keyed by reform name."""
     reforms: dict = {}
-    for path in paths:
-        path = Path(path)
+    for given_path in paths:
+        path = Path(given_path)
         for name, reform in _reforms_in(path):
             if not reform["parameters"] and not reform["scale"]:
                 msg = f"{path}: reform {name!r} changes nothing"

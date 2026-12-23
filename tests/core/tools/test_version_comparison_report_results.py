@@ -2,8 +2,9 @@
 
 Recorded before ``report._markdown`` was split, before the arguments of
 ``compare._add_error_comparison`` and ``compare._compare_reformed_systems``
-were grouped, and before those of ``command.run_side_processes``,
-``command._run_stage`` and ``command._run_tests_part`` were.
+were grouped, and before those of ``command._run_stage`` and
+``command._run_tests_part`` were. The side processes
+``command.run_side_processes`` starts are checked too.
 """
 
 import argparse

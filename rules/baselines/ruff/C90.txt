@@ -41,12 +41,6 @@ policyengine_core/simulations/reform_matching.py: C901
 policyengine_core/simulations/simulation.py: C901
 policyengine_core/simulations/simulation.py: C901
 policyengine_core/simulations/simulation_builder.py: C901
-policyengine_core/tools/_version_comparison/_recorder_population.py: C901
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: C901
-policyengine_core/tools/_version_comparison/report.py: C901
-policyengine_core/tools/dependency_map.py: C901
-policyengine_core/tools/test_runner.py: C901
-policyengine_core/tracers/dependency_recorder.py: C901
 policyengine_core/variables/variable.py: C901
 scripts/_benchmark_report.py: C901
 scripts/benchmark_country_packages.py: C901

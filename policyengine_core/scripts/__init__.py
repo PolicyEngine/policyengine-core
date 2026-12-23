@@ -91,7 +91,9 @@ def detect_country_package(required_export: str | None = None) -> str:
                     installed_country_packages.append(module_name)
             except ImportError:
                 pass
-    from policyengine_core import country_template
+    from policyengine_core import (  # noqa: PLC0415  # not loaded by import policyengine_core
+        country_template,
+    )
 
     installed_country_packages.append(country_template.__name__)
 

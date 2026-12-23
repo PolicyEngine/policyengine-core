@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -15,6 +16,10 @@ from ._recorder_simulations import (
     record_simulation_arrays,
 )
 from ._recorder_values import canonical, describe_array, describe_error
+
+if TYPE_CHECKING:
+    from policyengine_core.simulations import Simulation
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 # The population sample
 
@@ -117,7 +122,9 @@ def describe_export(frame, system) -> dict:
         variable = system.variables.get(str(column).split("__")[0])
         possible_values = getattr(variable, "possible_values", None)
         if possible_values is not None and values.dtype.kind in "iu":
-            from policyengine_core.enums import EnumArray
+            from policyengine_core.enums import (  # noqa: PLC0415  # the side's core, loaded on use
+                EnumArray,
+            )
 
             values = EnumArray(values, possible_values)
         descriptions[str(column)] = describe_array(values)
@@ -141,6 +148,39 @@ def weighted_total(values, weights):
 def _weight_variable(system, entity_key: str):
     name = f"{entity_key}_weight"
     return name if system.variables.get(name) is not None else None
+
+
+def _record_population_year(
+    record: dict,
+    simulation: Simulation,
+    system: TaxBenefitSystem,
+    variables: list,
+    year: int,
+) -> None:
+    """Record each entity's weights and each variable's weighted total in ``year``."""
+    weights = {}
+    for entity in system.entities:
+        weight_name = _weight_variable(system, entity.key)
+        if weight_name is None:
+            continue
+        try:
+            weights[entity.key] = np.asarray(
+                _calculate(simulation, weight_name, year), dtype=np.float64
+            )
+        except Exception as error:
+            record["errors"][f"{weight_name}|{year}"] = describe_error(error)
+    for variable_name in variables:
+        key = f"{variable_name}|{year}"
+        try:
+            values = _calculate(simulation, variable_name, year)
+            entity_key = system.get_variable(variable_name).entity.key
+            record["totals"][key] = (
+                canonical(weighted_total(values, weights[entity_key]))
+                if entity_key in weights
+                else None
+            )
+        except Exception as error:
+            record["errors"][key] = describe_error(error)
 
 
 def _run_population(plan: dict, package, reform_name) -> dict:
@@ -184,31 +224,7 @@ def _run_population(plan: dict, package, reform_name) -> dict:
             variables = _household_variables(plan, "population")
             system = simulation.tax_benefit_system
             for year in plan["years"]:
-                weights = {}
-                for entity in system.entities:
-                    weight_name = _weight_variable(system, entity.key)
-                    if weight_name is None:
-                        continue
-                    try:
-                        weights[entity.key] = np.asarray(
-                            _calculate(simulation, weight_name, year), dtype=np.float64
-                        )
-                    except Exception as error:
-                        record["errors"][f"{weight_name}|{year}"] = describe_error(
-                            error
-                        )
-                for variable_name in variables:
-                    key = f"{variable_name}|{year}"
-                    try:
-                        values = _calculate(simulation, variable_name, year)
-                        entity_key = system.get_variable(variable_name).entity.key
-                        record["totals"][key] = (
-                            canonical(weighted_total(values, weights[entity_key]))
-                            if entity_key in weights
-                            else None
-                        )
-                    except Exception as error:
-                        record["errors"][key] = describe_error(error)
+                _record_population_year(record, simulation, system, variables, year)
             arrays = record_simulation_arrays(simulation, log.clones)
         # Arrays the calculation left as they were loaded are already in
         # ``inputs``; listing them twice would report one change twice.

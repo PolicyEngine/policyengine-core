@@ -120,9 +120,56 @@ jobs:
         run: make install
       - name: Run tests
         run: make test
+      # The Changed-line coverage job reads the four Ubuntu runs' reports.
+      # overwrite replaces an earlier attempt's report when a failed run is
+      # run again.
+      - name: Keep the coverage report
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-ubuntu-${{ matrix.python-version }}
+          path: coverage.xml
+          overwrite: true
+          if-no-files-found: error
       - uses: codecov/codecov-action@v6
       - name: Test documentation builds
         run: make documentation
+  # Rule core.quality.diff-coverage: at least 80% of the lines a pull request
+  # changes in policyengine_core that coverage.py measures ran in the Test
+  # job's four Ubuntu runs (Python 3.11 to 3.14), a line counting as run if
+  # any of them ran it. The Windows runs are left out: policyengine_core has
+  # no Windows-only code.
+  diff-coverage:
+    name: Changed-line coverage
+    runs-on: ubuntu-latest
+    needs: Test
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          # diff-cover compares with the merge commit's first parent, which a
+          # depth-1 clone lacks.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
+      - name: Download the Ubuntu runs' coverage reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-ubuntu-*
+          path: ${{ runner.temp }}/coverage
+      - name: Install package
+        run: make install
+      # The checkout is GitHub's merge of the pull request into its base
+      # branch, so HEAD^1 is the base branch as it is now, and the base
+      # branch's own changes since the pull request left it aren't counted.
+      - name: Check the coverage of the changed lines
+        run: make changed-line-coverage COVERAGE_REPORTS="$RUNNER_TEMP/coverage/*/coverage.xml" COMPARE_WITH=HEAD^1
   # The source archive and the wheel are built and checked once, here, rather
   # than in each of the 8 Test runs. push.yaml's Publish job runs the same
   # make build before uploading them to PyPI.
@@ -196,7 +243,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [quality, lint-workflows, check-changelog, Test, build-packages, SmokeTestForMultipleVersions]
+    needs: [quality, lint-workflows, check-changelog, Test, diff-coverage, build-packages, SmokeTestForMultipleVersions]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

@@ -6,8 +6,9 @@ import os
 import shutil
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,10 +33,21 @@ def _tail(text: str, lines: int = 20) -> str:
     return "\n".join((text or "").strip().splitlines()[-lines:])
 
 
+@dataclass(frozen=True)
+class SideEnvironment:
+    """What one side was given to run in.
+
+    ``python`` names an existing interpreter; ``install`` lists the
+    requirement specifiers a new environment is built with instead.
+    """
+
+    side: str
+    python: str | None
+    install: list | None
+
+
 def resolve_python(
-    side: str,
-    python: str | None,
-    install,
+    environment: SideEnvironment,
     workdir: str | Path,
     python_version: str,
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
@@ -49,6 +61,7 @@ def resolve_python(
     ``SideError`` if the interpreter cannot be found or the environment cannot
     be built.
     """
+    side, python, install = environment.side, environment.python, environment.install
     if python:
         if Path(python).is_file():
             if not os.access(python, os.X_OK):
@@ -75,12 +88,13 @@ def resolve_python(
             f"--{side}-python with an existing environment"
         )
         raise SideError(msg)
-    environment = Path(workdir) / "environments" / side
-    environment.parent.mkdir(parents=True, exist_ok=True)
-    interpreter = str(_environment_python(environment))
+    folder = Path(workdir) / "environments" / side
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    interpreter = str(_environment_python(folder))
     for arguments in (
-        [uv, "venv", "--clear", "--python", python_version, str(environment)],
-        [uv, "pip", "install", "--python", interpreter, *install],
+        [uv, "venv", "--clear", "--python", python_version, str(folder)],
+        # Without ``python``, the side was given ``install``.
+        [uv, "pip", "install", "--python", interpreter, *cast("list", install)],
     ):
         result = run(arguments, capture_output=True, text=True)
         if result.returncode != 0:

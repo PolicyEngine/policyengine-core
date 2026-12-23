@@ -483,9 +483,7 @@ ENUM_READS = [
 ]
 
 
-@pytest.mark.parametrize(
-    ("variable", "period", "option"), ENUM_READS, ids=lambda argument: str(argument)
-)
+@pytest.mark.parametrize(("variable", "period", "option"), ENUM_READS, ids=str)
 def test_enum_read_with_an_option_matches_a_simulation(variable, period, option):
     plain_read, micro_read = (
         each.populations["person"](variable, period, options=[option])

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from policyengine_core import periods
+from policyengine_core.errors import UndeclaredCurrentLawReadError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY
@@ -402,8 +403,6 @@ class _CurrentLawReads(_Measurements):
 
         Raises ``UndeclaredCurrentLawReadError`` naming ``call`` otherwise.
         """
-        from policyengine_core.errors import UndeclaredCurrentLawReadError
-
         variable = self._current_law_system().get_variable(
             variable_name, check_existence=True
         )

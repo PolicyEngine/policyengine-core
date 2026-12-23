@@ -34,7 +34,8 @@ def homogenize_parameter_structures(
     for node in root.get_descendants():
         if isinstance(node, ParameterNode):
             breakdown = get_breakdown_variables(node)
-            node = homogenize_parameter_node(node, breakdown, variables, default_value)
+            # The node is homogenized in place; the result is the same node.
+            homogenize_parameter_node(node, breakdown, variables, default_value)
     return root
 
 
@@ -83,27 +84,7 @@ def homogenize_parameter_node(
     if breakdown is None:
         return node
     first_breakdown = breakdown[0]
-    if isinstance(first_breakdown, list):
-        possible_values = first_breakdown
-    elif first_breakdown in variables:
-        dtype = variables[first_breakdown].value_type
-        if dtype == Enum:
-            possible_values = [
-                enum.name for enum in variables[first_breakdown].possible_values
-            ]
-        elif dtype is bool:
-            possible_values = [True, False]
-        else:
-            type_name = getattr(dtype, "__name__", str(dtype))
-            msg = (
-                f"Parameter {node.name} uses breakdown variable '{first_breakdown}' "
-                f"with unsupported value type '{type_name}'. "
-                "Use an Enum or bool variable, a literal list, or a range(...) "
-                "expression."
-            )
-            raise ValueError(msg)
-    else:
-        possible_values = evaluate_dynamic_breakdown(first_breakdown)
+    possible_values = _breakdown_possible_values(node, first_breakdown, variables)
     if not isinstance(node, ParameterNode):
         node = ParameterNode(
             node.name,
@@ -115,8 +96,43 @@ def homogenize_parameter_node(
                 for child in possible_values
             },
         )
+    _add_missing_breakdown_children(node, possible_values, default_value)
+    _check_breakdown_children(node, possible_values, first_breakdown)
+    if len(breakdown) > 1:
+        _homogenize_child_nodes(node, breakdown[1:], variables, default_value)
+    return node
+
+
+def _breakdown_possible_values(
+    node: ParameterNode,
+    first_breakdown: str | list[Any],
+    variables: dict[str, Variable],
+) -> list[Any]:
+    """Return the values a breakdown level lists, or its variable's or expression's."""
+    if isinstance(first_breakdown, list):
+        return first_breakdown
+    if first_breakdown in variables:
+        dtype = variables[first_breakdown].value_type
+        if dtype == Enum:
+            return [enum.name for enum in variables[first_breakdown].possible_values]
+        if dtype is bool:
+            return [True, False]
+        type_name = getattr(dtype, "__name__", str(dtype))
+        msg = (
+            f"Parameter {node.name} uses breakdown variable '{first_breakdown}' "
+            f"with unsupported value type '{type_name}'. "
+            "Use an Enum or bool variable, a literal list, or a range(...) "
+            "expression."
+        )
+        raise ValueError(msg)
+    return evaluate_dynamic_breakdown(first_breakdown)
+
+
+def _add_missing_breakdown_children(
+    node: ParameterNode, possible_values: list[Any], default_value: object
+) -> None:
+    """Add a placeholder parameter for each possible value the node lacks."""
     missing_values = set(possible_values) - set(node.children)
-    further_breakdown = len(breakdown) > 1
     for value in missing_values:
         if str(value) not in node.children:
             # Integers behave strangely, this fixes it.
@@ -127,6 +143,12 @@ def homogenize_parameter_node(
                     {"0000-01-01": default_value, "2040-01-01": default_value},
                 ),
             )
+
+
+def _check_breakdown_children(
+    node: ParameterNode, possible_values: list[Any], first_breakdown: str
+) -> None:
+    """Raise a ValueError if the node has a child that is no possible value."""
     possible_values_str = {str(v) for v in possible_values}
     extra_children = []
     for child in node.children:
@@ -145,16 +167,23 @@ def homogenize_parameter_node(
             f"parameter keys are valid enum values."
         )
         raise ValueError(msg)
-    if further_breakdown:
-        for child in list(node.children):
-            homogenized_child = homogenize_parameter_node(
-                node.children[child], breakdown[1:], variables, default_value
-            )
-            if homogenized_child is not node.children[child]:
-                # A placeholder Parameter became a ParameterNode: link the
-                # replacement as add_child would.
-                node._replace_child(child, homogenized_child)
-    return node
+
+
+def _homogenize_child_nodes(
+    node: ParameterNode,
+    breakdown: list[str],
+    variables: dict[str, Variable],
+    default_value: object,
+) -> None:
+    """Homogenize each child of the node with the remaining breakdown levels."""
+    for child in list(node.children):
+        homogenized_child = homogenize_parameter_node(
+            node.children[child], breakdown, variables, default_value
+        )
+        if homogenized_child is not node.children[child]:
+            # A placeholder Parameter became a ParameterNode: link the
+            # replacement as add_child would.
+            node._replace_child(child, homogenized_child)
 
 
 def evaluate_dynamic_breakdown(expression: str) -> list[Any]:
@@ -223,38 +252,55 @@ def evaluate_dynamic_breakdown_node(node: ast.AST) -> Any:  # noqa: ANN401  # li
     """
     if isinstance(node, ast.Constant):
         return node.value
-    if isinstance(node, ast.List):
-        validate_dynamic_breakdown_cardinality(len(node.elts), ast.unparse(node))
-        return [evaluate_dynamic_breakdown_node(element) for element in node.elts]
-    if isinstance(node, ast.Tuple):
-        validate_dynamic_breakdown_cardinality(len(node.elts), ast.unparse(node))
-        return tuple(evaluate_dynamic_breakdown_node(element) for element in node.elts)
-    if isinstance(node, ast.Set):
-        validate_dynamic_breakdown_cardinality(len(node.elts), ast.unparse(node))
-        return {evaluate_dynamic_breakdown_node(element) for element in node.elts}
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return _evaluate_breakdown_collection(node)
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
         operand = evaluate_dynamic_breakdown_node(node.operand)
         return operand if isinstance(node.op, ast.UAdd) else -operand
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
         if node.func.id == "range":
-            args = [evaluate_dynamic_breakdown_node(arg) for arg in node.args]
-            if node.keywords:
-                msg = "range() keyword arguments are not allowed"
-                raise ValueError(msg)
-            result = range(*args)
-            validate_dynamic_breakdown_range_cardinality(result, ast.unparse(node))
-            return result
+            return _evaluate_breakdown_range_call(node)
         if node.func.id == "list":
-            if len(node.args) != 1 or node.keywords:
-                msg = "list() must contain a single positional argument"
-                raise ValueError(msg)
-            evaluated = evaluate_dynamic_breakdown_node(node.args[0])
-            if isinstance(evaluated, (range, list, tuple, set)):
-                return evaluated
-            msg = "list() only supports range() and literal collection expressions"
-            raise ValueError(msg)
+            return _evaluate_breakdown_list_call(node)
     msg = (
         "Unsupported dynamic breakdown expression: "
         f"{ast.unparse(node) if hasattr(ast, 'unparse') else type(node).__name__}"
     )
+    raise ValueError(msg)
+
+
+def _evaluate_breakdown_collection(
+    node: ast.List | ast.Tuple | ast.Set,
+) -> list[Any] | tuple[Any, ...] | set[Any]:
+    """Evaluate a literal list, tuple or set, after checking its length."""
+    validate_dynamic_breakdown_cardinality(len(node.elts), ast.unparse(node))
+    if isinstance(node, ast.List):
+        return [evaluate_dynamic_breakdown_node(element) for element in node.elts]
+    if isinstance(node, ast.Tuple):
+        return tuple(evaluate_dynamic_breakdown_node(element) for element in node.elts)
+    return {evaluate_dynamic_breakdown_node(element) for element in node.elts}
+
+
+def _evaluate_breakdown_range_call(node: ast.Call) -> range:
+    """Evaluate a ``range(...)`` call with positional arguments only."""
+    args = [evaluate_dynamic_breakdown_node(arg) for arg in node.args]
+    if node.keywords:
+        msg = "range() keyword arguments are not allowed"
+        raise ValueError(msg)
+    result = range(*args)
+    validate_dynamic_breakdown_range_cardinality(result, ast.unparse(node))
+    return result
+
+
+def _evaluate_breakdown_list_call(
+    node: ast.Call,
+) -> range | list[Any] | tuple[Any, ...] | set[Any]:
+    """Evaluate a ``list(...)`` call of a range or a literal collection, unchanged."""
+    if len(node.args) != 1 or node.keywords:
+        msg = "list() must contain a single positional argument"
+        raise ValueError(msg)
+    evaluated = evaluate_dynamic_breakdown_node(node.args[0])
+    if isinstance(evaluated, (range, list, tuple, set)):
+        return evaluated
+    msg = "list() only supports range() and literal collection expressions"
     raise ValueError(msg)

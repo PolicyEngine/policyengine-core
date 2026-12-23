@@ -17,6 +17,12 @@ from policyengine_core.periods import MONTH, Period
 from policyengine_core.tracers import TracingParameterNode
 from policyengine_core.variables import Variable
 
+# The parenting allowance goes to a single parent with someone in the household
+# younger than the first age, and to any parent with someone younger than the
+# second.
+_SINGLE_PARENT_CHILD_AGE_LIMIT = 8
+_ANY_PARENT_CHILD_AGE_LIMIT = 6
+
 
 class basic_income(Variable):
     """Monthly basic income paid to adults.
@@ -163,8 +169,8 @@ class parenting_allowance(Variable):
 
         is_single = household.nb_persons(Household.PARENT) == 1
         ages = household.members("age", period)
-        under_8 = household.any(ages < 8)
-        under_6 = household.any(ages < 6)
+        under_8 = household.any(ages < _SINGLE_PARENT_CHILD_AGE_LIMIT)
+        under_6 = household.any(ages < _ANY_PARENT_CHILD_AGE_LIMIT)
 
         allowance_condition = income_condition * ((is_single * under_8) + under_6)
         allowance_amount = parenting_allowance.amount

@@ -39,9 +39,19 @@ def canonical(value: object) -> object:
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
-        if math.isnan(value) or math.isinf(value):
-            return {"float": repr(value)}
-        return value
+        exact = not (math.isnan(value) or math.isinf(value))
+        return value if exact else {"float": repr(value)}
+    collection = _canonical_collection(value)
+    if collection is not None:
+        return collection
+    return {"repr": _MEMORY_ADDRESS.sub("", repr(value))}
+
+
+def _canonical_collection(value: object) -> dict | list | None:
+    """Return the canonical form of a dict, list, tuple, array or set.
+
+    Return None for a value of any other type.
+    """
     if isinstance(value, dict):
         return {str(key): canonical(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
@@ -51,7 +61,7 @@ def canonical(value: object) -> object:
     if isinstance(value, (set, frozenset)):
         # A set's order depends on the process's string hashing.
         return sorted((canonical(item) for item in value), key=canonical_text)
-    return {"repr": _MEMORY_ADDRESS.sub("", repr(value))}
+    return None
 
 
 def canonical_text(value: object) -> str:

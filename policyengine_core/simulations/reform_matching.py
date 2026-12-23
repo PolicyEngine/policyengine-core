@@ -65,8 +65,11 @@ from policyengine_core.simulations.dependency_record import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
+    from policyengine_core.reforms.structural_reform_report import (
+        StructuralReformReport,
+    )
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
 
@@ -294,39 +297,97 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     # Structural reforms, as the country package reports them.
     reform_report = reform_system.structural_reform_report()
     current_law_report = current_law_system.structural_reform_report()
-    unreported = [
-        which
-        for which, report in (
-            ("the reform's", reform_report),
-            ("current law's", current_law_report),
+    refusal = _structural_reform_refusal(reform_report, current_law_report)
+    if refusal is not None:
+        return _refuse(refusal)
+
+    # Parameters, variables and what the record says.
+    changes = compare_parameter_trees(
+        reform_system.parameters, current_law_system.parameters
+    )
+    refusal = _reported_path_refusal(changes, reform_report, current_law_report)
+    if refusal is None:
+        refusal = _comparison_refusal(
+            changes, record, reform_system, current_law_system
         )
-        if report is None
-    ]
-    if unreported:
-        return _refuse(
+    if refusal is not None:
+        return _refuse(refusal)
+
+    changed = _PathMatcher(changes.changed_paths)
+    under_changed_systems, system_edges, affected_by_systems = _system_change_effects(
+        record, changed
+    )
+    affected = _affected_keys(record, changes, changed) | affected_by_systems
+    dependents = record.dependents()
+
+    def readers(key: DependencyKey) -> Iterable[DependencyKey]:
+        yield from dependents.get(key, ())
+        yield from system_edges.get(key, ())
+
+    recomputed = _recomputed_keys(affected, readers)
+    flagged = record.flagged_keys()
+    reusable = _reusable_keys(record, recomputed | flagged | under_changed_systems)
+    conditional = _conditional_keys(flagged, recomputed, reusable, readers)
+
+    return KeyClassification(
+        recomputed=frozenset(recomputed),
+        flagged=frozenset(flagged),
+        reusable=frozenset(reusable),
+        conditional=types.MappingProxyType(conditional),
+    )
+
+
+def _structural_reform_refusal(
+    reform_report: StructuralReformReport | None,
+    current_law_report: StructuralReformReport | None,
+) -> str | None:
+    """Return why the two systems' structural reforms stop a comparison.
+
+    Returns ``None`` when the country package reports both systems'
+    structural reforms and they applied the same ones.
+    """
+    if reform_report is None or current_law_report is None:
+        unreported = [
+            which
+            for which, report in (
+                ("the reform's", reform_report),
+                ("current law's", current_law_report),
+            )
+            if report is None
+        ]
+        return (
             "The country package does not report its structural reforms "
             f"(structural_reform_report() returns None for {' and '.join(unreported)} "
             "system), so the reform cannot be compared with current law."
         )
-    if reform_report.applied != current_law_report.applied:
-        differences = []
-        if reform_report.applied - current_law_report.applied:
-            differences.append(
-                "adds " + _listed(reform_report.applied - current_law_report.applied)
-            )
-        if current_law_report.applied - reform_report.applied:
-            differences.append(
-                "drops " + _listed(current_law_report.applied - reform_report.applied)
-            )
-        return _refuse(
-            "The reform applies different structural reforms from current law: "
-            f"it {' and '.join(differences)}."
+    if reform_report.applied == current_law_report.applied:
+        return None
+    differences = []
+    if reform_report.applied - current_law_report.applied:
+        differences.append(
+            "adds " + _listed(reform_report.applied - current_law_report.applied)
         )
-
-    # Parameters.
-    changes = compare_parameter_trees(
-        reform_system.parameters, current_law_system.parameters
+    if current_law_report.applied - reform_report.applied:
+        differences.append(
+            "drops " + _listed(current_law_report.applied - reform_report.applied)
+        )
+    return (
+        "The reform applies different structural reforms from current law: "
+        f"it {' and '.join(differences)}."
     )
+
+
+def _reported_path_refusal(
+    changes: ParameterChanges,
+    reform_report: StructuralReformReport,
+    current_law_report: StructuralReformReport,
+) -> str | None:
+    """Return why a changed path near a reported path stops a comparison.
+
+    The reported paths are those either system's report says decide which
+    structural reforms apply, then those it says need a run without seeds.
+    Returns ``None`` when no changed path is, lies above or lies under one.
+    """
     for description, reported_paths in (
         (
             "decide which structural reforms apply",
@@ -342,37 +403,58 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
             matched = reported.matching(changes.changed_paths)
             if matched:
                 shown = (path or '"" (the root)' for path in reported_paths)
-                return _refuse(
+                return (
                     f"The reform changes {_listed(matched)}, at or near paths "
                     f"that {description} ({_listed(shown)})."
                 )
+    return None
+
+
+def _comparison_refusal(
+    changes: ParameterChanges,
+    record: DependencyRecord,
+    reform_system: TaxBenefitSystem,
+    current_law_system: TaxBenefitSystem,
+) -> str | None:
+    """Return why added paths, changed variables or the record stop a comparison.
+
+    Returns ``None`` when the reform adds no parameter path, its variables
+    are current law's, and no recorded formula created a simulation.
+    """
     if changes.added_paths:
-        return _refuse(
+        return (
             "The reform adds parameter paths current law lacks: "
             f"{_listed(changes.added_paths)}."
         )
-
-    # Variables.
     variable_differences = _variable_differences(reform_system, current_law_system)
     if variable_differences:
-        return _refuse(
+        return (
             "The reform's variables differ from current law's: it "
             f"{'; '.join(variable_differences)}."
         )
-
-    # What the record says.
     creators = [
         key for key, key_record in record.keys.items() if key_record.created_simulation
     ]
     if creators:
-        return _refuse(
+        return (
             "A recorded formula built or calculated a simulation that is not "
             f"recorded with it, while calculating {_listed(creators)}."
         )
+    return None
 
-    changed = _PathMatcher(changes.changed_paths)
-    affected: set[DependencyKey] = set()
-    for key, key_record in record.keys.items():
+
+def _affected_keys(
+    record: DependencyRecord, changes: ParameterChanges, changed: _PathMatcher
+) -> set[DependencyKey]:
+    """Return the recorded keys the reform's changes reach directly.
+
+    A key is reached when its variable's abolition switch changed, it read
+    a changed parameter path, or, when any path changed, its calculation
+    read values from an unknown source.
+    """
+    return {
+        key
+        for key, key_record in record.keys.items()
         if (
             key.variable in changes.abolished_variables
             or any(changed.matches(path) for path in key_record.parameter_paths)
@@ -380,17 +462,30 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
                 changed
                 and any(mark.kind == UNKNOWN_SOURCES for mark in key_record.store_marks)
             )
-        ):
-            affected.add(key)
+        )
+    }
 
-    # A formula that replaced a branch's system built it from what it had
-    # read then: when any of that changes, every key on the branch, or on a
-    # branch under it, may change.
+
+def _system_change_effects(
+    record: DependencyRecord, changed: _PathMatcher
+) -> tuple[
+    set[DependencyKey], dict[DependencyKey, set[DependencyKey]], set[DependencyKey]
+]:
+    """Return what the replaced tax-benefit systems of branches change.
+
+    A formula that replaced a branch's system built it from what it had
+    read then: when any of that changes, every key on the branch, or on a
+    branch under it, may change. Returns the keys on such branches; for
+    each key such a formula read, or that replaced a system, the keys on
+    the branch; and the keys on a branch whose system was built from a
+    changed parameter path.
+    """
     keys_by_branch_path: dict[BranchPath, list[DependencyKey]] = {}
     for key in record.keys:
         keys_by_branch_path.setdefault(key.branch_path, []).append(key)
     under_changed_systems: set[DependencyKey] = set()
     system_edges: dict[DependencyKey, set[DependencyKey]] = {}
+    affected: set[DependencyKey] = set()
     for changed_branch_path, change in record.system_changes.items():
         keys_on_branch = [
             key
@@ -403,13 +498,14 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
             system_edges.setdefault(source, set()).update(keys_on_branch)
         if any(changed.matches(path) for path in change.parameter_paths):
             affected.update(keys_on_branch)
+    return under_changed_systems, system_edges, affected
 
-    dependents = record.dependents()
 
-    def readers(key: DependencyKey) -> Iterable[DependencyKey]:
-        yield from dependents.get(key, ())
-        yield from system_edges.get(key, ())
-
+def _recomputed_keys(
+    affected: set[DependencyKey],
+    readers: Callable[[DependencyKey], Iterable[DependencyKey]],
+) -> set[DependencyKey]:
+    """Return ``affected`` and every key that reads one, at any remove."""
     recomputed = set(affected)
     pending = list(affected)
     while pending:
@@ -417,8 +513,18 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
             if reader not in recomputed:
                 recomputed.add(reader)
                 pending.append(reader)
+    return recomputed
 
-    flagged = record.flagged_keys()
+
+def _reusable_keys(
+    record: DependencyRecord, excluded: set[DependencyKey]
+) -> set[DependencyKey]:
+    """Return the recorded keys a reform run may take from the baseline run.
+
+    Left out are the ``excluded`` keys, keys stored twice or with no stored
+    value, and keys on a branch path created more than once while
+    recording, or under one.
+    """
     recreated_branch_paths = {
         branch_path
         for branch_path, creations in record.branch_creations.items()
@@ -427,9 +533,7 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     reusable = set()
     for key, key_record in record.keys.items():
         if (
-            key in recomputed
-            or key in flagged
-            or key in under_changed_systems
+            key in excluded
             or key_record.stored_twice
             or not key_record.stored
             or any(
@@ -439,9 +543,20 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
         ):
             continue
         reusable.add(key)
+    return reusable
 
-    # Which flagged keys each key depends on, through keys not recomputed
-    # (a recomputed key's readers are recomputed whatever it read).
+
+def _conditional_keys(
+    flagged: frozenset[DependencyKey],
+    recomputed: set[DependencyKey],
+    reusable: set[DependencyKey],
+    readers: Callable[[DependencyKey], Iterable[DependencyKey]],
+) -> dict[DependencyKey, frozenset[DependencyKey]]:
+    """Return the flagged keys each reusable key depends on, if any.
+
+    Dependencies are followed through keys not recomputed (a recomputed
+    key's readers are recomputed whatever it read).
+    """
     flagged_sources = sorted((key for key in flagged if key not in recomputed), key=str)
     depends_on: dict[DependencyKey, int] = {}
     for index, key in enumerate(flagged_sources):
@@ -457,7 +572,7 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
             if reader_sources | sources != reader_sources:
                 depends_on[reader] = reader_sources | sources
                 pending.append(reader)
-    conditional = {
+    return {
         key: frozenset(
             source
             for index, source in enumerate(flagged_sources)
@@ -466,10 +581,3 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
         for key, sources in depends_on.items()
         if key in reusable
     }
-
-    return KeyClassification(
-        recomputed=frozenset(recomputed),
-        flagged=frozenset(flagged),
-        reusable=frozenset(reusable),
-        conditional=types.MappingProxyType(conditional),
-    )

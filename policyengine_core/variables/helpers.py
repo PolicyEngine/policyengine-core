@@ -25,6 +25,10 @@ if TYPE_CHECKING:
 _Key = TypeVar("_Key")
 _Value = TypeVar("_Value")
 
+# A formula with this many arguments takes a population and a period but no
+# parameters.
+_FORMULA_ARGUMENTS_WITHOUT_PARAMETERS = 2
+
 
 def get_annualized_variable(
     variable: variables.Variable, annualization_period: Period | None = None
@@ -52,7 +56,10 @@ def get_annualized_variable(
                 annualization_period is None or annualization_period.contains(period)
             ):
                 return population(variable.name, period.this_year.first_month)
-            if original_formula.__code__.co_argcount == 2:
+            if (
+                original_formula.__code__.co_argcount
+                == _FORMULA_ARGUMENTS_WITHOUT_PARAMETERS
+            ):
                 return original_formula(population, period)
             return original_formula(population, period, parameters)
 

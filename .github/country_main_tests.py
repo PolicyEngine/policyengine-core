@@ -140,7 +140,7 @@ def reports(path):
 def cases(paths):
     """Every testcase entry in one JUnit report or a list of them."""
     for report in [paths] if isinstance(paths, (str, Path)) else paths:
-        yield from ET.parse(report).getroot().iter("testcase")
+        yield from ET.parse(report).getroot().iter("testcase")  # noqa: S314  # parses JUnit reports pytest wrote in this workflow's policyengine-us jobs and in policyengine-us's latest successful release run
 
 
 def outcomes(paths):
@@ -348,7 +348,7 @@ def run_compare(
     text = summary(released, candidate, result, baseline)
     print(text)
     if summary_path:
-        with open(summary_path, "a") as output:
+        with Path(summary_path).open("a") as output:
             output.write(text)
     if json_path:
         Path(json_path).write_text(

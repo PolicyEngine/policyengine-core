@@ -9,6 +9,7 @@ import logging
 import os
 import traceback
 import typing
+from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -298,19 +299,19 @@ class TaxBenefitSystem(_VariableLoading):
 
         Each variable is added to the tax and benefit system.
         """
-        py_files = glob.glob(os.path.join(directory, "*.py"))
+        py_files = glob.glob(os.path.join(directory, "*.py"))  # noqa: PTH118, PTH207  # each path becomes a variable module's file name
         # Try to get the __init__.py file. The __init__.py file may contain metadata
         # about the directory.
-        init_module = os.path.join(directory, "__init__.py")
+        init_module = os.path.join(directory, "__init__.py")  # noqa: PTH118  # compared with the paths glob lists
         if init_module in py_files:
             # Extract the label and description from the __init__.py file
             py_files.remove(init_module)
             self.add_variable_metadata_from_folder(init_module)
-        if "README.md" in os.listdir(directory):
-            self.add_variable_metadata_from_folder(os.path.join(directory, "README.md"))
+        if any(child.name == "README.md" for child in Path(directory).iterdir()):
+            self.add_variable_metadata_from_folder(os.path.join(directory, "README.md"))  # noqa: PTH118  # the path is shown in the error log
         for py_file in py_files:
             self.add_variables_from_file(py_file)
-        subdirectories = glob.glob(os.path.join(directory, "*/"))
+        subdirectories = glob.glob(os.path.join(directory, "*/"))  # noqa: PTH118, PTH207  # each folder's path becomes its modules' file names
         for subdirectory in subdirectories:
             self.add_variables_from_directory(subdirectory)
 
@@ -335,7 +336,7 @@ class TaxBenefitSystem(_VariableLoading):
         try:
             package = importlib.import_module(extension)
             extension_directory = package.__path__[0]
-        except ImportError:
+        except ImportError as error:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
@@ -351,11 +352,11 @@ class TaxBenefitSystem(_VariableLoading):
                     "See more at <https://github.com/openfisca/openfisca-extension-template#installing>.",
                 ]
             )
-            raise ValueError(message)
+            raise ValueError(message) from error
 
         self.add_variables_from_directory(extension_directory)
-        param_dir = os.path.join(extension_directory, "parameters")
-        if os.path.isdir(param_dir):
+        param_dir = os.path.join(extension_directory, "parameters")  # noqa: PTH118  # stored as the extension's ParameterNode.file_path
+        if Path(param_dir).is_dir():
             extension_parameters = ParameterNode(directory_path=param_dir)
             self.parameters.merge(extension_parameters)
 
@@ -379,16 +380,16 @@ class TaxBenefitSystem(_VariableLoading):
 
         try:
             reform_package, reform_name = reform_path.rsplit(".", 1)
-        except ValueError:
+        except ValueError as error:
             msg = (
                 f"`{reform_path}` does not seem to be a path pointing to a "
                 "reform. A path looks like "
                 "`some_country_package.reforms.some_reform.`"
             )
-            raise ValueError(msg)
+            raise ValueError(msg) from error
         try:
             reform_module = importlib.import_module(reform_package)
-        except ImportError:
+        except ImportError as error:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
@@ -400,7 +401,7 @@ class TaxBenefitSystem(_VariableLoading):
                     ),
                 ]
             )
-            raise ValueError(message)
+            raise ValueError(message) from error
         reform = getattr(reform_module, reform_name, None)
         if reform is None:
             msg = f"{reform_package} has no attribute {reform_name}"
@@ -487,10 +488,9 @@ class TaxBenefitSystem(_VariableLoading):
             instant = instant.start
         elif isinstance(instant, (str, int)):
             instant = periods.instant(instant)
-        else:
-            assert isinstance(instant, Instant), (
-                f"Expected an Instant (e.g. Instant((2017, 1, 1)) ). Got: {instant}."
-            )
+        elif not isinstance(instant, Instant):
+            msg = f"Expected an Instant (e.g. Instant((2017, 1, 1)) ). Got: {instant}."
+            raise AssertionError(msg)  # noqa: TRY004  # keeps the AssertionError the assert raised
 
         parameters_at_instant = self._parameters_at_instant_cache.get(instant)
         if _calculation_counts.open_blocks:
@@ -698,6 +698,6 @@ class TaxBenefitSystem(_VariableLoading):
         """Adds metadata to variables that are modelled by PolicyEngine."""
         if self.modelled_policies is None:
             return
-        with open(self.modelled_policies) as f:
-            modelled_policies = yaml.load(f, Loader=yaml.FullLoader)
+        with Path(self.modelled_policies).open() as f:
+            modelled_policies = yaml.safe_load(f)
         self.modelled_policies = modelled_policies

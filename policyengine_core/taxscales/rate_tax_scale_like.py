@@ -36,7 +36,9 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  rate: {rate}"
-                    for (threshold, rate) in zip(self.thresholds, self.rates)
+                    for (threshold, rate) in zip(
+                        self.thresholds, self.rates, strict=False
+                    )
                 ]
             )
         )
@@ -47,13 +49,25 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         rate: float,
     ) -> None:
         if threshold in self.thresholds:
-            i = self.thresholds.index(threshold)
+            # The last bracket there: see insert_bracket.
+            i = self.thresholds.index(threshold) + self.thresholds.count(threshold) - 1
             self.rates[i] += rate
 
         else:
             i = bisect.bisect_left(self.thresholds, threshold)
             self.thresholds.insert(i, threshold)
             self.rates.insert(i, rate)
+
+    def insert_bracket(self, threshold: float, rate: float) -> None:
+        """Put a bracket after any others at its threshold.
+
+        Those others then end where they start, so they cover no base and the
+        last one's rate applies alone. ``add_bracket`` adds the rates together
+        instead.
+        """
+        i = bisect.bisect_right(self.thresholds, threshold)
+        self.thresholds.insert(i, threshold)
+        self.rates.insert(i, rate)
 
     def multiply_rates(
         self,
@@ -62,7 +76,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         new_name: str | None = None,
     ) -> RateTaxScaleLike:
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, rate in enumerate(self.rates):
                 self.rates[i] = rate * factor
@@ -75,7 +90,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        for threshold, rate in zip(self.thresholds, self.rates, strict=False):
             new_tax_scale.thresholds.append(threshold)
             new_tax_scale.rates.append(rate * factor)
 
@@ -89,7 +104,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         new_name: str | None = None,
     ) -> RateTaxScaleLike:
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, threshold in enumerate(self.thresholds):
                 if decimals is not None:
@@ -109,7 +125,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        for threshold, rate in zip(self.thresholds, self.rates, strict=False):
             if decimals is not None:
                 new_tax_scale.thresholds.append(
                     np.around(threshold * factor, decimals=decimals),
@@ -203,7 +219,9 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         return np.array(self.thresholds)[self.bracket_indices(tax_base)]
 
     def to_dict(self) -> dict:
-        return {
-            str(threshold): self.rates[index]
+        # Where brackets share a threshold, the last one applies.
+        rates = {
+            threshold: self.rates[index]
             for index, threshold in enumerate(self.thresholds)
         }
+        return {str(threshold): rate for threshold, rate in rates.items()}

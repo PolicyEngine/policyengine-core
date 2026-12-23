@@ -157,6 +157,27 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     raise ValueError(msg)
 
 
+def _buffer_input(
+    builder: _BuilderState, name: str, key: str, row: int | None, array: np.ndarray
+) -> None:
+    """Buffer the array and note that ``row`` gave its value for this period.
+
+    An array gets no note, because nothing says whose values it holds, if
+    something else buffered it or ``row`` is ``None``.
+    """
+    before = builder.input_buffer[name].get(key)
+    builder.input_buffer[name][key] = array
+    noted = builder.input_rows.setdefault(name, {})
+    known, rows = noted.pop(key, (None, set()))
+    if row is None:
+        return
+    if before is None:
+        noted[key] = array, {row}
+    elif before is known:
+        rows.add(row)
+        noted[key] = array, rows
+
+
 class _BuilderState:
     """Declare the attributes ``SimulationBuilder``'s parts use, and read them."""
 
@@ -170,6 +191,7 @@ class _BuilderState:
     entity_ids: dict[Any, list[int]]
     has_axes: bool
     input_buffer: dict[str, dict[str, np.ndarray]]
+    input_rows: dict[str, dict[str, tuple[np.ndarray, set[int]]]]
     memberships: dict[Any, list[int]]
     persons_plural: str
     populations: dict[Any, Population]
@@ -505,9 +527,9 @@ class _EntityDeclaration(_BuilderState):
             try:
                 entity.check_variable_defined_for_entity(variable_name)
             except ValueError as e:  # The variable is defined for another entity
-                raise SituationParsingError(path_in_json, e.args[0])
+                raise SituationParsingError(path_in_json, e.args[0]) from e
             except VariableNotFoundError as e:  # The variable doesn't exist
-                raise SituationParsingError(path_in_json, str(e), code=404)
+                raise SituationParsingError(path_in_json, str(e), code=404) from e
 
             instance_index = self.get_ids(entity.plural).index(instance_id)
 
@@ -527,7 +549,7 @@ class _EntityDeclaration(_BuilderState):
                 try:
                     _buffer_period(period_str)
                 except ValueError as e:
-                    raise SituationParsingError(path_in_json, e.args[0])
+                    raise SituationParsingError(path_in_json, e.args[0]) from e
                 variable = entity.get_variable(variable_name)
                 self.add_variable_value(
                     entity,
@@ -561,11 +583,11 @@ class _EntityDeclaration(_BuilderState):
             else:
                 value = check(value)
         except ValueError as error:
-            raise SituationParsingError(path_in_json, *error.args)
+            raise SituationParsingError(path_in_json, *error.args) from error
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][key] = array
+        _buffer_input(self, variable.name, key, instance_index, array)
 
     def place_people_in_no_group(
         self,

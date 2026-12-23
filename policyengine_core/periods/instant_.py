@@ -89,14 +89,16 @@ class Instant(tuple):
         >>> instant('2014-2-3').period('day', size = 2)
         Period(('day', Instant((2014, 2, 3)), 2))
         """
-        assert unit in (
+        if unit not in (
             config.DAY,
             config.MONTH,
             config.YEAR,
-        ), f"Invalid unit: {unit} of type {type(unit)}"
-        assert size >= 1 if isinstance(size, int) else False, (
-            f"Invalid size: {size} of type {type(size)}"
-        )
+        ):
+            msg = f"Invalid unit: {unit} of type {type(unit)}"
+            raise AssertionError(msg)
+        if not (size >= 1 if isinstance(size, int) else False):
+            msg = f"Invalid size: {size} of type {type(size)}"
+            raise AssertionError(msg)
         return periods.Period((unit, self, size))
 
     def offset(
@@ -182,11 +184,13 @@ class Instant(tuple):
         Instant((2014, 12, 31))
         """
         year, month, day = self
-        assert unit in (
+        if unit not in (
             config.DAY,
             config.MONTH,
             config.YEAR,
-        ), f"Invalid unit: {unit} of type {type(unit)}"
+        ):
+            msg = f"Invalid unit: {unit} of type {type(unit)}"
+            raise AssertionError(msg)
         if offset == "first-of":
             if unit == config.MONTH:
                 day = 1
@@ -200,9 +204,9 @@ class Instant(tuple):
                 month = 12
                 day = 31
         else:
-            assert isinstance(offset, int), (
-                f"Invalid offset: {offset} of type {type(offset)}"
-            )
+            if not isinstance(offset, int):
+                msg = f"Invalid offset: {offset} of type {type(offset)}"
+                raise AssertionError(msg)
             if unit == config.DAY:
                 day += offset
                 if offset < 0:

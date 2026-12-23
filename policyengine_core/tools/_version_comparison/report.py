@@ -17,7 +17,11 @@ DETAIL_CHARACTERS = 300
 
 
 def _versions(output: Path, side: str) -> dict:
-    """The package versions a side imported, from its recorder metadata."""
+    """Return the package versions a side imported, from its recorder metadata.
+
+    They are read from the first ``meta-*.json`` file that can be read; the
+    result is empty if there is none.
+    """
     for path in sorted((output / side).glob("*/meta-*.json")):
         try:
             return json.loads(path.read_text()).get("versions") or {}

@@ -1,3 +1,5 @@
+"""The ``build_entity`` function, which makes a person entity or a group entity."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any, List, Union, cast
 
@@ -14,6 +16,10 @@ def build_entity(
     is_person: bool = False,
     containing_entities: Sequence[str] = (),
 ) -> Entity:
+    """Return an ``Entity`` if ``is_person`` is true, else a ``GroupEntity``.
+
+    ``roles`` and ``containing_entities`` are passed only to the ``GroupEntity``.
+    """
     if is_person:
         return entities.Entity(key, plural, label, doc)
     return entities.GroupEntity(

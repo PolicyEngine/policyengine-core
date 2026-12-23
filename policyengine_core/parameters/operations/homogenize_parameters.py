@@ -1,3 +1,5 @@
+"""Adding a child to parameter nodes for each value of their breakdown metadata."""
+
 import ast
 import logging
 from typing import Any, Dict, List, Type
@@ -37,7 +39,7 @@ def homogenize_parameter_structures(
 
 
 def get_breakdown_variables(node: ParameterNode) -> list[str]:
-    """Returns the list of variables that are used to break down the parameter."""
+    """Return the list of variables that are used to break down the parameter."""
     breakdown = node.metadata.get("breakdown")
     if breakdown is not None:
         if isinstance(breakdown, str):
@@ -66,6 +68,18 @@ def homogenize_parameter_node(
     variables: dict[str, Variable],
     default_value: Any,
 ) -> ParameterNode:
+    """Give ``node`` a child for each value of each breakdown in ``breakdown``.
+
+    The first breakdown is a literal list of values, the name of an Enum or bool
+    variable in ``variables`` (whose item names, or ``True`` and ``False``, are the
+    values) or an expression that ``evaluate_dynamic_breakdown`` reads. A
+    ``Parameter`` given as ``node`` is replaced by a ``ParameterNode``. Each missing
+    child is a ``Parameter`` set to ``default_value`` from 0000-01-01. The rest of
+    ``breakdown`` is applied to each child in turn. Returns ``node``, or the node
+    that replaces it; returns ``node`` unchanged when ``breakdown`` is ``None``.
+    Raises ``ValueError`` for a variable of another value type, or for a child
+    that is not one of the values.
+    """
     if breakdown is None:
         return node
     first_breakdown = breakdown[0]
@@ -168,6 +182,10 @@ def evaluate_dynamic_breakdown(expression: str) -> list[Any]:
 
 
 def validate_dynamic_breakdown_cardinality(count: int, expression: str) -> None:
+    """Raise ``ValueError`` if ``count`` is over ``MAX_DYNAMIC_BREAKDOWN_VALUES``.
+
+    ``count`` is the number of values the breakdown ``expression`` gives.
+    """
     if count > MAX_DYNAMIC_BREAKDOWN_VALUES:
         msg = (
             f"Dynamic breakdown expression '{expression}' produces {count} values, "
@@ -179,6 +197,11 @@ def validate_dynamic_breakdown_cardinality(count: int, expression: str) -> None:
 def validate_dynamic_breakdown_range_cardinality(
     values: range, expression: str
 ) -> None:
+    """Raise ``ValueError`` if the range ``values`` is too long for a breakdown.
+
+    That is, longer than ``MAX_DYNAMIC_BREAKDOWN_VALUES``, or too long for ``len``.
+    ``expression`` is the breakdown expression, for the message.
+    """
     try:
         count = len(values)
     except OverflowError as exc:
@@ -188,6 +211,16 @@ def validate_dynamic_breakdown_range_cardinality(
 
 
 def evaluate_dynamic_breakdown_node(node: ast.AST) -> Any:
+    """Return the value of ``node``, a node of a parsed breakdown expression.
+
+    Allows constants; lists, tuples and sets of allowed nodes; a sign (``+`` or
+    ``-``) in front of an allowed node; ``range(...)`` with positional arguments;
+    and ``list(...)`` around a range or a literal collection, which it returns
+    unchanged. Raises ``ValueError`` for anything else, and for a collection or
+    range with more than ``MAX_DYNAMIC_BREAKDOWN_VALUES`` values. An allowed form
+    with values of the wrong type raises Python's own ``TypeError`` instead, as
+    ``-[1]`` and ``range(1.5)`` do.
+    """
     if isinstance(node, ast.Constant):
         return node.value
     if isinstance(node, ast.List):

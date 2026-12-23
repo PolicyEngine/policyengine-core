@@ -1,3 +1,5 @@
+"""Average and marginal rates of a net income against a varying gross income."""
+
 from collections.abc import Sequence
 from typing import Any, Optional
 
@@ -10,7 +12,7 @@ def average_rate(
     varying: ArrayLike,
     trim: Sequence[float] | None = None,
 ) -> NDArray[Any]:
-    """Computes the average rate of a target net income.
+    """Compute the average rate of a target net income.
 
     Given a ``target`` net income, and according to the ``varying`` gross
     income. Optionally, a ``trim`` can be applied consisting of the lower and
@@ -65,7 +67,7 @@ def marginal_rate(
     varying: NDArray[Any],
     trim: Sequence[float] | None = None,
 ) -> NDArray[Any]:
-    """Computes the marginal rate of a target net income.
+    """Compute the marginal rate of a target net income.
 
     Given a ``target`` net income, and according to the ``varying`` gross
     income. Optionally, a ``trim`` can be applied consisting of the lower and

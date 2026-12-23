@@ -610,8 +610,9 @@ def test_main_measure_writes_the_record_measure_stage_returns(
     record_path = tmp_path / "record.json"
     calls = []
 
-    def measure_stage(plan, stage, sample_path, counted_run):
-        calls.append((plan, stage, sample_path, counted_run))
+    # ``counted`` is keyword-only, as in ``_benchmark_measurement.measure_stage``.
+    def measure_stage(plan, stage, sample_path, *, counted):
+        calls.append((plan, stage, sample_path, counted))
         return {"stage": stage, "value": "measured \u2713"}
 
     monkeypatch.setattr(benchmark, "measure_stage", measure_stage)

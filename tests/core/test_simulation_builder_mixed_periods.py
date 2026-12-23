@@ -2,8 +2,6 @@ from datetime import date
 
 import numpy as np
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.enums import Enum, EnumArray
@@ -21,6 +19,10 @@ from policyengine_core.populations import Population
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 from policyengine_core.variables.helpers import get_neutralized_variable
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
 
 
 class Choice(Enum):
@@ -543,8 +545,8 @@ def test_only_joined_inputs_remain():
         holder.set_input(at("2026-01"), np.array([1, 2]))
 
 
-@settings(max_examples=40, deadline=None)
-@given(
+@hypothesis.settings(max_examples=40, deadline=None)
+@hypothesis.given(
     st.lists(
         st.dictionaries(
             st.sampled_from(["2026", *months]), st.integers(-500, 500), max_size=6
@@ -707,8 +709,8 @@ def test_parallel_axes():
     assert february[2::3] == [6, 6, 6]
 
 
-@settings(max_examples=60, deadline=None)
-@given(
+@hypothesis.settings(max_examples=60, deadline=None)
+@hypothesis.given(
     st.integers(-500, 500),
     st.dictionaries(
         st.sampled_from(["2026", *months]), st.integers(-500, 500), max_size=6

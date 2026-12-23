@@ -30,7 +30,11 @@ def parameter_reads(trees):
 
 
 def assert_untraced(parameters, instant="2017-01-01"):
-    """The parameter tree is as no simulation had ever traced it."""
+    """Assert that the parameter tree is as if no simulation had ever traced it.
+
+    Its root has tracing off, no tracer and no branch name, and the root and
+    its cache give plain ``ParameterNodeAtInstant`` nodes.
+    """
     assert parameters.trace is False
     assert parameters.tracer is None
     assert parameters.branch_name is None

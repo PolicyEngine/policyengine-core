@@ -1,3 +1,5 @@
+"""The ``ParameterNode`` class: a node of the parameter tree, with named children."""
+
 import copy
 import functools
 import os
@@ -93,8 +95,7 @@ def _clear_at_instant_caches_upward(node) -> None:
 
 
 def change_counting_nodes(parameters) -> tuple:
-    """The nodes whose ``_change_count`` count the changes made in the tree
-    under ``parameters``.
+    """Return the nodes whose ``_change_count`` counts the changes under ``parameters``.
 
     ``mark_as_modified`` adds one to the count of every node it passes on its
     way up the ``parent`` links, so the node at the top of those links counts
@@ -309,10 +310,11 @@ class ParameterNode(AtInstantLike):
         self.modified: bool = False
 
     def merge(self, other: "ParameterNode") -> None:
-        """Merges another ParameterNode into the current node.
+        """Merge another ParameterNode into the current node.
 
-        In case of child name conflict, the other node child will replace the current
-        node child.
+        Each child of ``other`` is added with ``add_child``, which raises
+        ``ValueError`` for a name the current node already has a child with; the
+        children added before it stay.
         """
         for child_name, child in other.children.items():
             self.add_child(child_name, child)
@@ -394,6 +396,10 @@ class ParameterNode(AtInstantLike):
         child.parent = self
 
     def __repr__(self) -> str:
+        """Return each child's name, followed by its indented representation.
+
+        The children come in order of name.
+        """
         return os.linesep.join(
             [
                 os.linesep.join(["{}:", "{}"]).format(
@@ -404,7 +410,10 @@ class ParameterNode(AtInstantLike):
         )
 
     def get_descendants(self) -> Iterable[Union["ParameterNode", Parameter]]:
-        """Return a generator of every parameter and node under this `ParameterNode`"""
+        """Return a generator of every parameter and node under this `ParameterNode`.
+
+        Each child comes before its own descendants, recursively.
+        """
         for child in self.children.values():
             yield child
             yield from child.get_descendants()
@@ -465,20 +474,32 @@ class ParameterNode(AtInstantLike):
         return at_instant
 
     def attach_to_parent(self, parent: "ParameterNode"):
+        """Set ``parent`` as this node's parent, without adding it to its children."""
         self.parent = parent
 
     def clear_parent_cache(self):
+        """Clear the cached nodes at instant of this node and of each node above it."""
         self._at_instant_cache.clear()
         if self.parent is not None:
             self.parent.clear_parent_cache()
 
     def mark_as_modified(self):
+        """Record a change: set ``modified`` on this node and on each node above it.
+
+        Each ``ParameterNode`` among them, brackets included, also adds one to
+        its ``_change_count``; a ``ParameterScale`` in the chain has no count.
+        """
         self.modified = True
         self._change_count += 1
         if self.parent is not None:
             self.parent.mark_as_modified()
 
     def get_child(self, path: str) -> "ParameterNode":
+        """Return the descendant at ``path``, such as ``tax.brackets[3].rate``.
+
+        Raises ``ValueError`` when no descendant has that path, or when a bracket
+        index is malformed.
+        """
         node = self
         for name in path.split("."):
             if "[" in name and not name.endswith("]"):

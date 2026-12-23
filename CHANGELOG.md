@@ -1,3 +1,10 @@
+## [3.49.46] - 2026-12-23
+
+### Changed
+
+- Document every module, class and function Ruff's docstring rules check, and every public member of `Simulation`, `Holder`, `SimulationBuilder` and `TaxBenefitSystem`.
+
+
 ## [3.49.45] - 2026-12-23
 
 ### Changed

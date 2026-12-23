@@ -1,3 +1,5 @@
+"""Helpers that check test results, and tools for tests, data files and comparisons."""
+
 from policyengine_core._text_helpers import eval_expression as eval_expression
 from policyengine_core._text_helpers import indent as indent
 from policyengine_core.enums import EnumArray
@@ -12,7 +14,16 @@ def assert_near(
     message="",
     relative_error_margin=None,
 ):
-    """:param value: Value returned by the test
+    """Assert that ``value`` is within the error margins of ``target_value``.
+
+    With neither margin given, the absolute margin is 0. An ``EnumArray`` is
+    compared by item name (``assert_enum_equals``), datetime values must also
+    be equal (``assert_datetime_equals``), and a string ``target_value`` is
+    first evaluated with ``eval_expression``. Values are compared as float32
+    when ``value`` is float32, and as float64 otherwise. A value outside a
+    margin raises ``AssertionError``.
+
+    :param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails
@@ -73,12 +84,20 @@ def assert_near(
 
 
 def assert_datetime_equals(value, target_value, message=""):
+    """Assert that every element of ``value`` equals ``target_value``.
+
+    The ``AssertionError`` message starts with ``message``.
+    """
     if not (value == target_value).all():
         msg = f"{message}{value} differs from {target_value}."
         raise AssertionError(msg)
 
 
 def assert_enum_equals(value, target_value, message=""):
+    """Assert that the item names of the ``EnumArray`` ``value`` equal ``target_value``.
+
+    The ``AssertionError`` message starts with ``message``.
+    """
     value = value.decode_to_str()
     if not (value == target_value).all():
         msg = f"{message}{value} differs from {target_value}."
@@ -86,6 +105,13 @@ def assert_enum_equals(value, target_value, message=""):
 
 
 def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
+    """Build a link to a trace tool for ``scenario`` and ``variables``.
+
+    The link is ``trace_tool_url`` with a query string holding the scenario
+    and variables as JSON (``simulation``) and ``api_url``. The function calls
+    ``urllib.urlencode``, which Python 3 does not have, so a call raises
+    ``AttributeError``.
+    """
     import json
     import urllib
 

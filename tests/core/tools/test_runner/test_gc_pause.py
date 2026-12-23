@@ -34,8 +34,10 @@ class BuildFailed(Exception):
 
 
 class RecordingSystem:
-    """A stand-in system that records whether collection was enabled at each
-    build step, and can be told to raise at one of them.
+    """A stand-in system recording whether collection was enabled at each build step.
+
+    Each step appends its name and ``gc.isenabled()`` to ``log``, and the
+    step named by ``fail_at`` raises ``BuildFailed``.
     """
 
     def __init__(self, log, fail_at=None, reforms=(), extensions=()):
@@ -83,8 +85,10 @@ def restore_gc():
 
 @pytest.fixture(autouse=True)
 def empty_cache(monkeypatch):
-    """Give each test its own empty system cache, so systems other tests
-    cached do not count toward the full-collection bound.
+    """Give each test its own empty system cache.
+
+    Systems other tests cached then do not count toward the full-collection
+    bound.
     """
     monkeypatch.setattr(
         test_runner, "_tax_benefit_system_cache", weakref.WeakKeyDictionary()
@@ -98,10 +102,12 @@ LIMIT = test_runner._FULL_COLLECTION_CACHE_LIMIT
 
 @pytest.fixture
 def gc_calls(restore_gc, monkeypatch):
-    """Every call to gc.disable, gc.enable and gc.collect, in order, with the
-    generation each collection asked for: ``FULL`` for ``gc.collect()``.
-    Disabling and enabling take effect; a recorded collection does not run,
-    to keep hundreds of builds fast.
+    """Record every call to gc.disable, gc.enable and gc.collect, in order.
+
+    The returned list fills as the test runs, each collection with the
+    generation it asked for: ``FULL`` for ``gc.collect()``. Disabling and
+    enabling take effect; a recorded collection does not run, to keep
+    hundreds of builds fast.
     """
     calls = []
     for name in ("disable", "enable"):
@@ -223,7 +229,12 @@ def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
 
 
 def miss(baseline, number):
-    """A cache miss: a parameter key the cache has not seen."""
+    """Return the system the cache gives for the reform key ``gov.rate:<number>``.
+
+    It is built when the cache doesn't hold that key (a cache miss), and the
+    cached system is returned when it does, as for ``miss(baseline, 0)``
+    called a second time.
+    """
     return _get_tax_benefit_system(baseline, [], [], reform_key=f"gov.rate:{number}")
 
 

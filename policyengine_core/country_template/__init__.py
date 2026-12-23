@@ -1,4 +1,8 @@
-"""A template for a country model.
+"""Country template: a small example country model built on policyengine-core.
+
+The package defines a tax-benefit system from its own ``variables`` and
+``parameters`` folders, ``Simulation`` and ``Microsimulation`` classes that use
+it by default, and one example dataset.
 
 ``system``, ``Simulation``, ``Microsimulation`` and ``DATASETS`` are built in
 ``_first_use.py`` when one of them is first read, not when this package is
@@ -48,6 +52,14 @@ _BUILT_ON_FIRST_USE = ("DATASETS", "Microsimulation", "Simulation", "system")
 
 
 class CountryTaxBenefitSystem(TaxBenefitSystem):
+    """Tax-benefit system of the country template.
+
+    It uses the template's entities, loads its variables and parameters from the
+    package's ``variables`` and ``parameters`` folders, reads its modelled
+    policies from ``modelled_policies.yaml``, and does not carry input values
+    over to other periods.
+    """
+
     entities = entities.entities
     variables_dir = COUNTRY_DIR / "variables"
     parameters_dir = COUNTRY_DIR / "parameters"
@@ -55,7 +67,7 @@ class CountryTaxBenefitSystem(TaxBenefitSystem):
     modelled_policies = COUNTRY_DIR / "modelled_policies.yaml"
 
     def structural_reform_report(self) -> StructuralReformReport:
-        """The country template applies no structural reforms."""
+        """Return an empty report: the country template has no structural reforms."""
         return StructuralReformReport()
 
 

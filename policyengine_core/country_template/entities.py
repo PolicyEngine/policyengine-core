@@ -1,4 +1,4 @@
-"""This file defines the entities needed by our legislation.
+"""Entities of the country template's legislation: the household and the person.
 
 Taxes and benefits can be calculated for different entities: persons, household,
 companies, etc.

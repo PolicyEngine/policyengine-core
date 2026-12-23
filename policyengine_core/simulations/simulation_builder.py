@@ -1,3 +1,5 @@
+"""The ``SimulationBuilder`` class, which builds a simulation from a situation."""
+
 from __future__ import annotations
 
 import copy
@@ -28,6 +30,7 @@ from policyengine_core.simulations._builder_entities import (
     _input_key,
     group_positions,
 )
+from policyengine_core.simulations._builder_mixed_inputs import set_mixed_inputs
 from policyengine_core.simulations.helpers import (
     _get_person_count,
     check_type,
@@ -127,9 +130,12 @@ def _snapshot_build_state(builder: SimulationBuilder) -> dict[str, object]:
     """Copy the builder's mutable buffers, keeping model and population identities."""
     # Country tests also bind the build methods to builders with fewer fields.
     state: dict[str, object] = {}
+    # ``input_rows`` refers to the arrays in ``input_buffer``, so one memo
+    # copies both.
+    memo: dict[int, object] = {}
     for name, value in vars(builder).items():
-        if name in {"input_buffer", "axes"}:
-            state[name] = copy.deepcopy(value)
+        if name in {"input_buffer", "input_rows", "axes"}:
+            state[name] = copy.deepcopy(value, memo)
         elif name in {
             "entity_ids",
             "memberships",
@@ -211,7 +217,18 @@ def _read_boolean_text(
 
 
 class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
+    """Builds a ``Simulation`` from a situation dictionary.
+
+    A situation lists entities and their inputs (:meth:`build_from_entities`)
+    or only variables' inputs (:meth:`build_from_variables`);
+    :meth:`build_from_dict` takes either kind. A situation with entities may
+    have axes, which repeat it with inputs spaced evenly over ranges. Its
+    inputs are kept in ``input_buffer`` and set on the populations once all
+    are read.
+    """
+
     def __init__(self):
+        """Make a builder with no inputs, no entities and one empty group of axes."""
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
         )
@@ -221,6 +238,8 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
         self.input_buffer: dict[str, dict[str, np.ndarray]] = {}
+        # Which rows gave a value for each period, beside the array they are in.
+        self.input_rows = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural
         # names. Should be consistent with ``entity_ids``, including axes.
@@ -328,10 +347,11 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             input_dict, self.default_period
         )
         if not isinstance(input_dict, dict):
-            raise TypeError(
+            msg = (
                 f"{type(tax_benefit_system).__name__}.preprocess_situation must "
                 f"return a dict, not {type(input_dict).__name__}."
             )
+            raise TypeError(msg)
         axes = input_dict.pop("axes", None)
 
         unexpected_entities = [
@@ -449,10 +469,20 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         count: int = 1,
         simulation: Simulation = None,
     ) -> Simulation:
-        """Build a simulation where:
+        """Build a simulation of ``count`` persons, each in groups of their own.
+
+        Given ``simulation``, its populations are resized instead of building a
+        new simulation. In the simulation:
+
             - There are ``count`` persons
             - There are ``count`` instances of each group entity, containing one person
-            - Every person has, in each entity, the first role
+
+        Roles are not set. In a new simulation, every person gets, in each
+        entity, the default ``GroupPopulation.members_role`` gives on first read:
+        ``flattened_roles[0]`` (``first_parent`` in the country template). A
+        ``simulation`` passed in keeps any ``members_role`` array it already has:
+        persons keep their earlier roles, and when ``count`` differs from the
+        earlier number of persons, the array keeps the earlier length.
 
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``
@@ -486,22 +516,40 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         return simulation
 
     def create_entities(self, tax_benefit_system: TaxBenefitSystem) -> None:
+        """Set ``populations`` to new populations of the system's entities."""
         self.populations = tax_benefit_system.instantiate_entities()
 
     def build(self, tax_benefit_system: TaxBenefitSystem) -> Simulation:
+        """Return a new simulation of ``tax_benefit_system`` over ``populations``."""
         return Simulation(
             tax_benefit_system=tax_benefit_system, populations=self.populations
         )
 
     def set_default_period(self, period_str: str) -> None:
+        """Set ``default_period``, the period of inputs given without one.
+
+        Without ``period_str``, the current calendar year is used.
+        """
         if period_str:
             self.default_period = _input_key(period_str)
         else:
             # If at absolute worst, no period is specified anywhere,
             # use current year
-            self.default_period = periods.period(datetime.now().year)
+            self.default_period = periods.period(datetime.now().astimezone().year)
 
     def finalize_variables_init(self, population):
+        """Set ``population``'s size, IDs, memberships, roles and buffered inputs.
+
+        The count and IDs (and a group's memberships and roles) come from the
+        builder, axes copies included. Each buffered input of the
+        population's entity is set on its holder, months before years,
+        repeated to fill the population if it has fewer rows; an input for a
+        period that starts after the variable's ``end`` is skipped. Where records
+        gave a variable for different periods, ``set_mixed_inputs`` sets each
+        group of records with the same periods on its own. Raises
+        ``ReadOnlySimulationError`` if the population's simulation is
+        read-only.
+        """
         # Due to set_input mechanism, we must bufferize all inputs, then actually set
         # them,
         # so that the months are set first and the years last.
@@ -525,7 +573,11 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                 continue
             buffer = self.input_buffer[variable_name]
             input_periods = [_buffer_period(key) for key in buffer]
-            for period_value in sorted(input_periods, key=periods.key_period_size):
+            input_periods.sort(key=periods.key_period_size)
+            stride = self.entity_counts.get(plural_key, population.count)
+            if set_mixed_inputs(self, holder, input_periods, stride):
+                continue
+            for period_value in input_periods:
                 values = buffer[str(period_value)]
                 # Replicates the values in the persons entity when an axis runs
                 # along a group entity but not along persons.
@@ -558,4 +610,5 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         raise SituationParsingError([entity.plural], e.message) from e
 
     def register_variable(self, variable_name, entity):
+        """Record that ``variable_name`` belongs to ``entity``."""
         self.variable_entities[variable_name] = entity

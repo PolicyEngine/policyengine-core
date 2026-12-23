@@ -1,3 +1,11 @@
+"""Define the ``Variable`` base class that country models subclass for each variable.
+
+A subclass declares a variable in its class attributes: its value type,
+entity, definition period, label, formulas and metadata. ``Variable.__init__``
+reads and checks them. The module also holds the string constants for the
+``quantity_type`` and ``category`` attributes.
+"""
+
 import datetime
 import inspect
 import textwrap
@@ -22,17 +30,38 @@ from .formula_randomness import check_formula_determinism
 
 
 class QuantityType:
+    """String values of ``Variable.quantity_type``: a stock or a flow.
+
+    ``Variable`` makes ``bool``, ``int``, Enum, ``str`` and date variables, and
+    variables whose unit is ``"/1"``, stocks by default, and other variables
+    flows. Unless a variable sets ``set_input``, an input for a longer period
+    is copied to each of a stock's own periods in it, and divided between a
+    flow's.
+    """
+
     STOCK = "stock"
     FLOW = "flow"
 
 
 class VariableStage:
+    """String names of a variable's stage: input, intermediate or output.
+
+    No ``Variable`` attribute takes these values, and nothing in Core reads
+    them.
+    """
+
     INPUT = "input"
     INTERMEDIATE = "intermediate"
     OUTPUT = "output"
 
 
 class VariableCategory:
+    """String values for ``Variable.category``, such as tax, benefit or income.
+
+    ``model_api`` exports each as a constant. ``Variable`` accepts any string
+    as its ``category``, not only these.
+    """
+
     TAX = "tax"
     BENEFIT = "benefit"
     INCOME = "income"
@@ -72,6 +101,23 @@ class Variable(_VariableAttributes):
     """
 
     def __init__(self, baseline_variable=None):
+        """Read the variable's definition from its class attributes and check it.
+
+        The variable's ``name`` is its class's name. ``baseline_variable`` is
+        the variable that a reform's ``update_variable`` replaces, or ``None``:
+        an attribute the class doesn't set takes the baseline variable's value.
+        ``label``, ``value_type``, ``entity`` and ``definition_period`` can also
+        come from a parent class. Methods whose names start with ``formula``
+        become the formulas, keyed by start date.
+
+        Raises ``ValueError`` when a required attribute is missing
+        (``value_type``, ``entity``, ``definition_period``, the label, and for
+        an Enum ``possible_values`` and ``default_value``), when a value has
+        the wrong type or isn't allowed, when the class mixes computation
+        modes or sets ``uprating`` on a non-numeric variable, and when the
+        class has an attribute ``Variable`` doesn't know. Raises
+        ``NonDeterministicFormulaError`` when a formula references randomness.
+        """
         self.name = self.__class__.__name__
         attr = {
             name: value
@@ -146,7 +192,8 @@ class Variable(_VariableAttributes):
         self.label = self.set(attr, "label", allowed_type=str, setter=self.set_label)
 
         if self.label is None:
-            raise ValueError(f'Variable "{self.name}" has no label')
+            msg = f'Variable "{self.name}" has no label'
+            raise ValueError(msg)
 
         self.end = self.set(attr, "end", allowed_type=str, setter=self.set_end)
         self.reference = self.set(attr, "reference", setter=self.set_reference)
@@ -265,11 +312,10 @@ class Variable(_VariableAttributes):
         check_formula_determinism(self)
 
         if unexpected_attrs:
-            raise ValueError(
-                'Unexpected attributes in definition of variable "{}": {!r}'.format(
-                    self.name, ", ".join(sorted(unexpected_attrs.keys()))
-                )
+            msg = 'Unexpected attributes in definition of variable "{}": {!r}'.format(
+                self.name, ", ".join(sorted(unexpected_attrs.keys()))
             )
+            raise ValueError(msg)
 
         self.is_neutralized = False
 
@@ -277,7 +323,7 @@ class Variable(_VariableAttributes):
 
     @property
     def uprating(self):
-        """Name of a parameter used to uprate the variable.
+        """Name of the parameter that uprates the variable, or ``None``.
 
         Only ``bool``, ``int`` and ``float`` variables can be uprated; ``uprating`` on
         an Enum, ``str`` or date variable raises a ``ValueError`` when the variable is
@@ -289,6 +335,11 @@ class Variable(_VariableAttributes):
         value it is held flat: before its first value it takes that first value, and
         after an explicit null it keeps the last value before the null. The variable
         therefore carries over unchanged across any span the parameter does not cover.
+
+        Assigning it after the variable is built checks the variable again with
+        ``check_computation_modes`` and ``check_uprating_value_type``, and
+        restores the earlier value if either raises ``ValueError``. An assigned
+        value other than ``None`` then counts as declared by the class itself.
         """
         return getattr(self, "_uprating", None)
 
@@ -312,6 +363,12 @@ class Variable(_VariableAttributes):
                 raise
 
     def get_computation_modes(self):
+        """Return the computation modes the variable uses, inherited ones included.
+
+        Lists ``"formula"`` when it has formulas, ``"adds/subtracts"`` when it
+        sets ``adds`` or ``subtracts``, and ``"uprating"`` when it sets
+        ``uprating``.
+        """
         computation_modes = []
         if self.formulas:
             computation_modes.append("formula")
@@ -322,13 +379,14 @@ class Variable(_VariableAttributes):
         return computation_modes
 
     def get_explicit_computation_modes(self):
-        """Computation modes the class declares itself.
+        """Return the computation modes the class declares itself.
 
         Excludes attributes inherited from a baseline variable when a
         reform updates it: a reform may, for example, redeclare a formula
         variable with ``adds``, and the inherited baseline formulas keep
         their runtime precedence rather than constituting a mixed-mode
-        authoring error.
+        authoring error. When the variable has no record of the attributes
+        its class declared, returns ``get_computation_modes()``.
         """
         explicit = getattr(self, "_explicit_attribute_names", None)
         if explicit is None:
@@ -343,14 +401,20 @@ class Variable(_VariableAttributes):
         return computation_modes
 
     def check_computation_modes(self):
+        """Raise ``ValueError`` if the class declares more than one computation mode.
+
+        Reads them with ``get_explicit_computation_modes``: a variable may use at
+        most one of formulas, ``adds``/``subtracts`` and ``uprating``.
+        """
         computation_modes = self.get_explicit_computation_modes()
         if len(computation_modes) > 1:
-            raise ValueError(
+            msg = (
                 f'Variable "{self.name}" mixes computation modes: '
                 f"{' and '.join(computation_modes)}. Variables must use at "
                 "most one of formula, adds/subtracts, or uprating; plain "
                 "input or constant variables should use none."
             )
+            raise ValueError(msg)
 
     def check_uprating_value_type(self):
         """Reject ``uprating`` on a variable whose values cannot be multiplied.
@@ -386,12 +450,13 @@ class Variable(_VariableAttributes):
                 "Remove uprating: with auto_carry_over_input_variables, an "
                 "input without it carries over to later periods unchanged."
             )
-        raise ValueError(
+        msg = (
             f'Variable "{self.name}" has uprating "{self.uprating}", but its '
             f"value_type is {_value_type_name(value_type)}. Uprating "
             "multiplies the latest earlier input by an index ratio, so only "
             f"bool, int and float variables can be uprated. {advice}"
         )
+        raise ValueError(msg)
 
     def check_defined_for_variable(self, defined_for_variable: "Variable") -> None:
         """Reject a ``defined_for`` variable that cannot be compared with zero.
@@ -408,7 +473,7 @@ class Variable(_VariableAttributes):
         value_type = getattr(defined_for_variable, "value_type", None)
         if value_type is None or value_type in NUMERIC_VALUE_TYPES:
             return
-        raise ValueError(
+        msg = (
             f'Variable "{self.name}" is defined_for "{defined_for_variable.name}", '
             f"whose value_type is {_value_type_name(value_type)}. defined_for "
             "keeps values where that variable is greater than zero, so it must "
@@ -416,11 +481,16 @@ class Variable(_VariableAttributes):
             "a bool variable that compares it with a member (for example "
             "`state == State.present`) and name that variable instead."
         )
+        raise ValueError(msg)
 
     # ----- Methods ----- #
 
     def is_input_variable(self):
-        """Returns True if the variable is an input variable."""
+        """Return True if the variable is an input variable.
+
+        A variable is an input variable when it has no formulas and sets neither
+        ``adds`` nor ``subtracts``. A variable with ``uprating`` counts as one.
+        """
         no_specified_formulas = len(self.formulas) == 0
         no_adds_or_subtracts = self.adds is None and self.subtracts is None
         return no_specified_formulas and no_adds_or_subtracts
@@ -454,10 +524,12 @@ class Variable(_VariableAttributes):
         return comments, source_file_path, source_code, start_line_number
 
     def get_formula(self, period=None):
-        """Returns the formula used to compute the variable at the given period.
+        """Return the formula used to compute the variable at the given period.
 
         If no period is given and the variable has several formula, return the oldest
-        formula.
+        formula. Otherwise returns the formula with the latest start on or before the
+        period's start. Returns ``None`` when the variable has no formula, when the
+        period starts after the variable's ``end``, or when every formula starts later.
 
         :returns: Formula used to compute the variable
 
@@ -513,28 +585,38 @@ class Variable(_VariableAttributes):
         return read_boolean_input(self.name, value)
 
     def check_set_value(self, value, *, dtype: np.dtype | None = None):
+        """Convert one input value to the variable's value type and return it.
+
+        A ``bool`` variable returns the value read by ``parse_boolean_input``.
+        For an Enum variable, a string is the name of a member and becomes its
+        index; for an ``int`` or ``float`` variable, a string is evaluated as a
+        numeric expression. The value is then converted to ``dtype``, or to the
+        variable's own dtype when ``dtype`` is ``None``. Raises ``ValueError``
+        for an unknown member name, an expression that can't be evaluated, or
+        a value that can't be converted or is too large for the type.
+        """
         if self.value_type is bool:
             return self.parse_boolean_input([value])[0]
         if self.value_type == Enum and isinstance(value, str):
             try:
                 value = self.possible_values[value].index
-            except KeyError:
+            except KeyError as error:
                 possible_values = [item.name for item in self.possible_values]
-                raise ValueError(
+                msg = (
                     "'{}' is not a known value for '{}'. Possible values "
                     "are ['{}'].".format(value, self.name, "', '".join(possible_values))
                 )
+                raise ValueError(msg) from error
         if self.value_type in (float, int) and isinstance(value, str):
             try:
                 value = tools.eval_expression(value)
-            except (SyntaxError, ArithmeticError):
-                raise ValueError(
-                    f"I couldn't understand '{value}' as a value for '{self.name}'"
-                )
+            except (SyntaxError, ArithmeticError) as error:
+                msg = f"I couldn't understand '{value}' as a value for '{self.name}'"
+                raise ValueError(msg) from error
 
         try:
             value = np.array([value], dtype=dtype or self.dtype)[0]
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as error:
             if self.value_type == datetime.date:
                 error_message = f"Can't deal with date: '{value}'."
             else:
@@ -542,17 +624,22 @@ class Variable(_VariableAttributes):
                     f"Can't deal with value: expected type {self.json_type}, "
                     f"received '{value}'."
                 )
-            raise ValueError(error_message)
-        except OverflowError:
+            raise ValueError(error_message) from error
+        except OverflowError as error:
             error_message = (
                 f"Can't deal with value: '{value}', it's too large for type "
                 f"'{self.json_type}'."
             )
-            raise ValueError(error_message)
+            raise ValueError(error_message) from error
 
         return value
 
     def default_array(self, array_size):
+        """Return an array of ``array_size`` copies of the variable's default value.
+
+        For an Enum variable, returns an ``EnumArray`` filled with the default
+        member's index.
+        """
         array = np.empty(array_size, dtype=self.dtype)
         if self.value_type == Enum:
             array.fill(self.default_value.index)

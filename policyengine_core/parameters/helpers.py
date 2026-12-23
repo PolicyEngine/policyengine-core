@@ -1,7 +1,9 @@
-import os
+"""Loading parameter files into parameter objects, and checking what they hold."""
+
 import re
 import traceback
 import warnings
+from pathlib import Path
 
 import numpy as np
 
@@ -12,6 +14,7 @@ from policyengine_core.warnings import ParameterKeyWarning
 
 
 def contains_nan(vector):
+    """Return whether the NumPy array ``vector`` holds a NaN, in any of its fields."""
     if np.issubdtype(vector.dtype, np.record) or np.issubdtype(vector.dtype, np.void):
         return any(contains_nan(vector[name]) for name in vector.dtype.names)
     return np.isnan(vector).any()
@@ -23,9 +26,11 @@ def load_parameter_file(file_path, name=""):
     :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or
         :class:`.Parameter`.
     """
-    if not os.path.exists(file_path):
-        raise ValueError(f"{file_path} does not exist")
-    if os.path.isdir(file_path):
+    # Path("") is the current folder; os.path.exists("") was False.
+    if file_path == "" or not Path(file_path).exists():
+        msg = f"{file_path} does not exist"
+        raise ValueError(msg)
+    if Path(file_path).is_dir():
         return parameters.ParameterNode(name, directory_path=file_path)
     data = _load_yaml_file(file_path)
     return _parse_child(name, data, file_path)
@@ -42,27 +47,31 @@ def _compose_name(path, child_name=None, item_name=None):
 
 
 def _load_yaml_file(file_path):
-    with open(file_path, encoding="utf-8") as f:
+    with Path(file_path).open(encoding="utf-8") as f:
         try:
             return config.yaml.load(f, Loader=config.Loader)
         except (
             config.yaml.scanner.ScannerError,
             config.yaml.parser.ParserError,
-        ):
+        ) as error:
             stack_trace = traceback.format_exc()
+            msg = "Invalid YAML. Check the traceback above for more details."
             raise ParameterParsingError(
-                "Invalid YAML. Check the traceback above for more details.",
+                msg,
                 file_path,
                 stack_trace,
-            )
-        except Exception:
+            ) from error
+        except Exception as error:
             stack_trace = traceback.format_exc()
-            raise ParameterParsingError(
+            msg = (
                 "Invalid parameter file content. Check the traceback above "
-                "for more details.",
+                "for more details."
+            )
+            raise ParameterParsingError(
+                msg,
                 file_path,
                 stack_trace,
-            )
+            ) from error
 
 
 def _parse_child(child_name, child, child_path):
@@ -85,8 +94,9 @@ def _validate_parameter(parameter, data, data_type=None, allowed_keys=None):
     }
 
     if data_type is not None and not isinstance(data, data_type):
+        msg = f"'{parameter.name}' must be of type {type_map[data_type]}."
         raise ParameterParsingError(
-            f"'{parameter.name}' must be of type {type_map[data_type]}.",
+            msg,
             parameter.file_path,
         )
 
@@ -103,11 +113,14 @@ def _validate_uprating_rounding_metadata(parameter, metadata):
     if "uprating" not in metadata or "rounding" not in metadata:
         return
 
-    raise ParameterParsingError(
+    msg = (
         f"Invalid uprating metadata for '{parameter.name}': `rounding` "
         "must be nested inside "
         "`uprating`; placing both keys at the same level causes the rounding "
-        "rule to be ignored.",
+        "rule to be ignored."
+    )
+    raise ParameterParsingError(
+        msg,
         parameter.file_path,
     )
 

@@ -1,3 +1,12 @@
+"""Shared engine that country packages use to define and compute tax-benefit models.
+
+The package's top level exports the names an application imports, which
+``__all__`` lists: the simulation and system classes, ``Dataset``, ``Reform``,
+``Variable``, ``Enum``, ``Population``, ``ArrayLike``, the period and parameter
+names, the error classes, ``get_runtime_metadata``, the two download functions
+and the step-timing tools.
+"""
+
 from policyengine_core._step_timings import (
     StepTiming,
     StepTimings,

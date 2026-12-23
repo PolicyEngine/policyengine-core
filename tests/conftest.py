@@ -1,4 +1,12 @@
-"""This module directs PyTest to include certain global fixtures when running tests."""
+"""Global pytest set-up: the fixture modules to load, and fixtures for every test.
+
+``pytest_plugins`` loads three of the fixture modules in ``tests.fixtures``:
+``entities``, ``simulations`` and ``taxbenefitsystems``. It does not load the
+others, such as ``appclient``, the fixtures for the web API client. The two
+autouse fixtures reset ``_CachedCalculation._macro_writes_stopped`` before each
+test, and keep a test without the smoke mark off other hosts and away from
+credentials.
+"""
 
 from __future__ import annotations
 

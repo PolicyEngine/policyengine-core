@@ -28,6 +28,7 @@ with examples.
 import os
 import tempfile
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -74,7 +75,9 @@ def period_strategy(draw):
 
 
 def storable(branch_name, period):
-    """The model of which keys a storage holds: those whose branch name has no
+    """Return whether a storage holds this key, by the test's model.
+
+    The model of which keys a storage holds: those whose branch name has no
     ``:`` and whose period's string form names a period starting the same
     day.
     """
@@ -88,8 +91,9 @@ def storable(branch_name, period):
 def put_both(
     memory, disk, value, period, branch_name, *, derived=False, sequence_number=None
 ):
-    """Put ``value`` in both storages; whether both stored it. Both store it,
-    or both raise the same ``ValueError``, as the model says.
+    """Put ``value`` in both storages, and return whether both stored it.
+
+    Both store it, or both raise the same ``ValueError``, as the model says.
     """
     errors = []
     for storage in (memory, disk):
@@ -262,7 +266,7 @@ def test_restore_reads_back_the_keys_and_only_the_keys(
         for _, period, branch_name, value, derived in puts:
             put_both(memory, disk, value, period, branch_name, derived=derived)
         for name in not_keys:
-            np.save(os.path.join(directory, name), np.array([-1.0]))
+            np.save(str(Path(directory) / name), np.array([-1.0]))
 
         restored = OnDiskStorage(
             directory, is_eternal=is_eternal, preserve_storage_dir=True

@@ -1,4 +1,4 @@
-"""Measure a country package's time and memory under two versions side by side.
+r"""Measure a country package's time and memory under two versions side by side.
 
 A change to core or to a country package shows what it costs with this
 command. It runs one country package in two Python environments, a
@@ -22,8 +22,8 @@ command. It runs one country package in two Python environments, a
 
 Run it from the repository root:
 
-    make benchmark-country-packages ARGS="--country-package policyengine_us \\
-        --baseline-python ../before/.venv/bin/python \\
+    make benchmark-country-packages ARGS="--country-package policyengine_us \
+        --baseline-python ../before/.venv/bin/python \
         --candidate-python ../after/.venv/bin/python"
 
 or with ``python scripts/benchmark_country_packages.py run ...``. Each side is
@@ -212,7 +212,7 @@ def _machine_description() -> dict:
         import psutil
 
         memory_bytes = int(psutil.virtual_memory().total)
-    except Exception:
+    except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
         memory_bytes = None
     return {
         "cpu": cpu,
@@ -231,17 +231,22 @@ def _load_average():
 
 
 def _prepare_output(output: Path) -> None:
-    """Make the output folder, or clear an earlier run's files from one this
-    command made. Refuses a non-empty folder it did not make.
+    """Make the output folder, or clear an earlier run's files from it.
+
+    Clears them only from a folder this command made. Refuses a non-empty
+    folder it did not make, and a path that isn't a folder, with ``PlanError``.
+    Then writes the file that marks the folder as this command's.
     """
     if output.exists():
         if not output.is_dir():
-            raise PlanError(f"{output} is not a folder")
+            msg = f"{output} is not a folder"
+            raise PlanError(msg)
         if any(output.iterdir()) and not (output / OUTPUT_MARK).exists():
-            raise PlanError(
+            msg = (
                 f"{output} is not empty and was not made by this command; "
                 "pass another --output"
             )
+            raise PlanError(msg)
         for name in OUTPUT_NAMES:
             path = output / name
             if path.is_dir():
@@ -260,10 +265,11 @@ def _tail(text: str, lines: int = 20) -> str:
 
 
 def _run_in_side(python: str, arguments: list, workdir: Path):
-    """Run one subcommand of this file with a side's Python. ``-I`` keeps
-    ``PYTHONPATH``, user site-packages and this file's folder out of it, so
-    the side imports only its own environment's packages. Its input is
-    empty, so nothing in it can wait for an answer at a prompt nobody sees
+    """Run one subcommand of this file with a side's Python.
+
+    ``-I`` keeps ``PYTHONPATH``, user site-packages and this file's folder out
+    of it, so the side imports only its own environment's packages. Its input
+    is empty, so nothing in it can wait for an answer at a prompt nobody sees
     (core asks for a Hugging Face token only when its input is interactive).
     """
     return subprocess.run(
@@ -276,7 +282,7 @@ def _run_in_side(python: str, arguments: list, workdir: Path):
 
 
 def _read_record(path: Path, completed, description: dict) -> dict:
-    """The record a subcommand wrote, or one describing why it wrote none."""
+    """Return the record a subcommand wrote, or one describing why it wrote none."""
     if completed.returncode == 0 and path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
     return {
@@ -298,11 +304,12 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
             resolve_python,
         )
     except ImportError as error:
-        raise SideError(
+        msg = (
             f"{side}: building environments needs a core with "
             "policyengine_core.tools._version_comparison; run this command "
             "from this repository's environment"
-        ) from error
+        )
+        raise SideError(msg) from error
     try:
         return resolve_python(side, python, install, output, python_version)
     except EnvironmentError_ as error:
@@ -310,8 +317,11 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
 
 
 def _with_text_dates(value):
-    """The value with every date YAML read (an unquoted ``2026-01-01``) as
-    ISO text, as ``Simulation`` reads a period; JSON cannot hold a date.
+    """Return the value with every date YAML read written as ISO text.
+
+    A date YAML read is an unquoted ``2026-01-01``. ISO text is how
+    ``Simulation`` reads a period, and JSON cannot hold a date. The dates in
+    dict keys and values and in lists are converted at every depth.
     """
     if isinstance(value, dict):
         return {
@@ -330,7 +340,8 @@ def _read_mapping_file(path: str, option: str) -> dict:
     try:
         file_text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        raise PlanError(f"{option} {path}: {error}") from error
+        msg = f"{option} {path}: {error}"
+        raise PlanError(msg) from error
     try:
         # JSON first: YAML forbids the tabs JSON allows as indentation.
         contents = json.loads(file_text)
@@ -338,23 +349,26 @@ def _read_mapping_file(path: str, option: str) -> dict:
         try:
             contents = yaml.safe_load(file_text)
         except yaml.YAMLError as error:
-            raise PlanError(f"{option} {path}: {error}") from error
+            msg = f"{option} {path}: {error}"
+            raise PlanError(msg) from error
     if not isinstance(contents, dict):
-        raise PlanError(f"{option} {path}: expected a mapping at the top level")
+        msg = f"{option} {path}: expected a mapping at the top level"
+        raise PlanError(msg)
     contents = _with_text_dates(contents)
     try:
         json.dumps(contents)
     except (TypeError, ValueError) as error:
-        raise PlanError(
-            f"{option} {path}: holds a value that cannot be passed on: {error}"
-        ) from error
+        msg = f"{option} {path}: holds a value that cannot be passed on: {error}"
+        raise PlanError(msg) from error
     return contents
 
 
 def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
-    """Refuse a side's ``--*-python`` inside the environment that the other
-    side's ``--*-install`` makes again, in place, in the output folder: both
-    sides would then run the new environment.
+    """Refuse a side's ``--*-python`` inside an environment the other side rebuilds.
+
+    The other side's ``--*-install`` makes that environment again, in place, in
+    the output folder: both sides would then run the new environment. Raises
+    ``PlanError`` naming the interpreter and the environment.
     """
     for installed in SIDES:
         if not getattr(arguments, f"{installed}_install"):
@@ -366,19 +380,21 @@ def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
                 continue
             # The interpreter's folder is resolved, not the interpreter: an
             # environment's python is a link to another environment's.
-            folder = os.path.realpath(os.path.dirname(os.path.abspath(python)))
+            folder = os.path.realpath(Path(os.path.abspath(python)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
             if folder == environment or folder.startswith(environment + os.sep):
-                raise PlanError(
+                msg = (
                     f"--{side}-python {python} is in {environment}, the "
                     f"environment --{installed}-install makes again; copy it "
                     "elsewhere or pass another --output"
                 )
+                raise PlanError(msg)
 
 
 def run(arguments) -> int:
     stages = list(dict.fromkeys(arguments.stages or STAGES))
     if arguments.repeats < 1:
-        raise PlanError("--repeats must be at least 1")
+        msg = "--repeats must be at least 1"
+        raise PlanError(msg)
     plan = build_plan(
         arguments.country_package,
         variable=arguments.variable,
@@ -431,17 +447,19 @@ def run(arguments) -> int:
             side_folder,
         )
         if completed.returncode != 0 or not record_path.is_file():
-            raise SideError(
+            msg = (
                 f"{side}: {pythons[side]} could not run this script:\n"
                 f"{_tail(completed.stderr or completed.stdout)}"
             )
+            raise SideError(msg)
         descriptions[side] = json.loads(record_path.read_text(encoding="utf-8"))
         if descriptions[side].get("error"):
             error = descriptions[side]["error"]
-            raise SideError(
+            msg = (
                 f"{side}: {pythons[side]} cannot import "
                 f"{plan['country_package']}: {error['type']}: {error['message']}"
             )
+            raise SideError(msg)
     samples = {}
     if "population" in stages:
         for side in SIDES:
@@ -626,7 +644,7 @@ def main(argv=None) -> int:
             plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
             try:
                 record = write_population_sample(plan, arguments.output)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # records any error as the run's result
                 record = {"error": _describe_error(error)}
             Path(arguments.record).write_text(
                 json.dumps(record, indent=2), encoding="utf-8"
@@ -635,7 +653,7 @@ def main(argv=None) -> int:
         if arguments.command == "describe":
             try:
                 record = describe_environment(arguments.country_package)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # records any error as the run's result
                 record = {"error": _describe_error(error)}
             Path(arguments.record).write_text(
                 json.dumps(record, indent=2), encoding="utf-8"
@@ -647,7 +665,7 @@ def main(argv=None) -> int:
     except SideError as error:
         print(f"error: {error}", file=sys.stderr)
         return 3
-    except Exception:
+    except Exception:  # noqa: BLE001  # prints the traceback of any fault and exits with code 4
         traceback.print_exc()
         return 4
     return 4

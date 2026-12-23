@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime
 import pathlib
 import tempfile
+from functools import partial
 
 import numpy as np
 import pytest
@@ -116,7 +117,11 @@ def _simulations(draw):
 
 
 def _build(person_count, household_count, memberships, roles, id_kind):
-    """A simulation with this structure, set as ``SimulationBuilder`` sets one."""
+    """Build a simulation with this structure.
+
+    The person and household IDs, memberships and roles are set as
+    ``SimulationBuilder`` sets them.
+    """
     simulation = SimulationBuilder().build_default_simulation(
         SYSTEM, count=person_count
     )
@@ -140,7 +145,7 @@ def _build(person_count, household_count, memberships, roles, id_kind):
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if isinstance(value, EnumArray):
         value = value.view(np.ndarray)
@@ -205,7 +210,7 @@ def test_dump_then_restore_keeps_structure_and_values(case, without_counts):
     for name, period, values in inputs:
         dumped.set_input(name, period, values)
     for request in calculations:
-        _result(lambda: dumped.calculate(*request))
+        _result(partial(dumped.calculate, *request))
 
     with tempfile.TemporaryDirectory(prefix="core-dump-") as directory:
         dump_directory = pathlib.Path(directory) / "dump"
@@ -226,6 +231,6 @@ def test_dump_then_restore_keeps_structure_and_values(case, without_counts):
     # 4. Same answers.
     for name in CALCULATIONS:
         for period in MONTHS:
-            assert _result(lambda: restored.calculate(name, period)) == _result(
-                lambda: dumped.calculate(name, period)
+            assert _result(partial(restored.calculate, name, period)) == _result(
+                partial(dumped.calculate, name, period)
             ), (name, period)

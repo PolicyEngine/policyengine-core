@@ -53,8 +53,10 @@ def _one_person_simulation(tax_benefit_system):
 
 
 def _formula_record(counts, variable, period, branch="default", parent_branches=None):
-    """The one record for a variable, period and branch; ``parent_branches``
-    also picks the branches it was made from, outermost first.
+    """Return the one formula record for a variable, period and branch.
+
+    ``parent_branches`` also picks the branches it was made from, outermost
+    first. The test fails unless exactly one record matches.
     """
     matching = [
         record
@@ -320,7 +322,7 @@ def test_a_clone_or_a_restored_copy_does_not_count():
     with simulation.count_calculations() as counts:
         simulation.calculate("income_tax", "2017-01")
         simulation.clone().calculate("income_tax", "2017-02")
-        pickle.loads(pickle.dumps(simulation)).calculate("income_tax", "2017-03")
+        pickle.loads(pickle.dumps(simulation)).calculate("income_tax", "2017-03")  # noqa: S301  # reads a pickle this test wrote itself
         copy.deepcopy(simulation).calculate("income_tax", "2017-04")
 
     assert _formula_record(counts, "income_tax", "2017-01")["formula_runs"] == 1
@@ -362,7 +364,8 @@ def test_a_second_block_on_a_counted_simulation_or_its_branch_is_refused():
 
 def test_a_formula_that_raises_leaves_no_calculation_open():
     def raises(person, period):
-        raise ValueError("cc_raises")
+        msg = "cc_raises"
+        raise ValueError(msg)
 
     simulation = _one_person_simulation(
         _system_with(_person_variable("cc_raises", raises))
@@ -456,7 +459,7 @@ def test_a_calculation_still_running_when_the_block_ends_is_not_counted():
     def calculate_in_thread():
         try:
             simulation.calculate("cc_waits", "2017-01")
-        except BaseException as error:  # pragma: no cover - reported below
+        except BaseException as error:  # noqa: BLE001  # reported below  # pragma: no cover
             errors.append(error)
 
     worker = threading.Thread(target=calculate_in_thread)
@@ -477,7 +480,8 @@ def test_a_failing_counter_leaves_the_calculation_cleaned_up(monkeypatch):
     from policyengine_core._calculation_counts import CalculationCounts
 
     def fails(*arguments):
-        raise RuntimeError("counter failed")
+        msg = "counter failed"
+        raise RuntimeError(msg)
 
     # The failing end calls leave their entries in this thread's list of
     # counted calculations in progress; a list of its own keeps them out of
@@ -548,7 +552,7 @@ def test_a_report_copied_during_the_block_keeps_the_period_cache_figures():
     with simulation.count_calculations() as counts:
         for _ in range(3):
             periods.period("2011-08")
-        copied = pickle.loads(pickle.dumps(counts))
+        copied = pickle.loads(pickle.dumps(counts))  # noqa: S301  # reads a pickle this test wrote itself
         periods.period("2011-08")
 
     hits, misses = _cache_figures(copied, "period_from_string", branch=None)

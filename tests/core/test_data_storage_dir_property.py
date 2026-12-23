@@ -71,7 +71,7 @@ from tests.fixtures.data_storage_dir import (
 )
 
 COPIERS = {
-    "pickle": lambda storage: pickle.loads(pickle.dumps(storage)),
+    "pickle": lambda storage: pickle.loads(pickle.dumps(storage)),  # noqa: S301  # reads a pickle this test wrote itself
     "deepcopy": copy.deepcopy,
     "copy": copy.copy,
 }
@@ -109,7 +109,7 @@ OPERATIONS = st.lists(
 
 
 def _contents(storage) -> dict:
-    """What ``storage`` reads: ``{storage key: values}``."""
+    """Return what ``storage`` reads: ``{storage key: values}``."""
     return {
         key: np.asarray(storage.get(*reversed(key.rsplit("_", 1))))
         for key in storage._files
@@ -151,9 +151,7 @@ class _Simulation:
 
 @dataclass
 class _Storage:
-    """A disk storage on its own, and what it must read: ``{storage key:
-    values}``.
-    """
+    """A disk storage on its own, and what it must read: ``{storage key: values}``."""
 
     storage: object
     expected: dict
@@ -184,9 +182,10 @@ class _Storage:
 
 
 class _Run:
-    """Operations applied to what they made, which only ``live`` holds, so
-    that dropping an item from it is all that keeps the item from being
-    collected.
+    """Operations applied to what they made, which only ``live`` holds.
+
+    Only ``live`` holds what the operations made, so that dropping an item from
+    it is all that keeps the item from being collected.
     """
 
     def __init__(self, chosen_folder):
@@ -237,10 +236,10 @@ class _Run:
         elif kind == "make":
             _, _, preserve = operation
             self.made += 1
-            storage_dir = os.path.join(
-                target.simulation.data_storage_dir, f"made_{self.made}"
+            storage_dir = str(
+                Path(target.simulation.data_storage_dir) / f"made_{self.made}"
             )
-            os.mkdir(storage_dir)
+            Path(storage_dir).mkdir()
             storage = OnDiskStorage(storage_dir, preserve_storage_dir=preserve)
             stored = values(VARIABLES[0], self.made)
             storage.put(stored, YEARS[0])
@@ -257,8 +256,8 @@ class _Run:
             folder = target.simulation.data_storage_dir
             if inside:
                 self.made += 1
-                folder = os.path.join(folder, f"nested_{self.made}")
-                os.mkdir(folder)
+                folder = str(Path(folder) / f"nested_{self.made}")
+                Path(folder).mkdir()
                 self.given.append(folder)
                 nested = disk_simulation(folder)
             else:
@@ -280,9 +279,10 @@ class _Run:
 
 
 def _run(operations, chosen_folder) -> tuple:
-    """Apply ``operations``, check what is left reads its values, and return
-    the files preserved storages last read, and the folders ``nest`` gave
-    simulations.
+    """Apply ``operations``, and check that what is left reads its values.
+
+    Return the files preserved storages last read, and the folders ``nest``
+    gave simulations.
     """
     run = _Run(chosen_folder)
     for operation in operations:
@@ -295,7 +295,9 @@ def _run(operations, chosen_folder) -> tuple:
 
 
 def _check_left(root, given, preserved):
-    """Only the folders given to simulations that are in no folder a
+    """Check which folders and files are left in ``root``.
+
+    Only the folders given to simulations that are in no folder a
     simulation made, the preserved folders, and the folders leading to them
     are left in ``root``; the preserved folders hold the files their storages
     last read.
@@ -307,7 +309,7 @@ def _check_left(root, given, preserved):
             part.startswith("openfisca_")
             for part in Path(os.path.relpath(folder, root)).parts
         ):
-            assert os.path.isdir(folder), f"{folder}, given, is removed"
+            assert Path(folder).is_dir(), f"{folder}, given, is removed"
             leading.add(os.path.realpath(folder))
     for folder, _, files in os.walk(root):
         real = os.path.realpath(folder)
@@ -355,13 +357,13 @@ def test_storage_folders_keep_what_is_read_and_leave_only_what_is_preserved(
     with temporary_folders() as root:
         chosen = None
         if caller_chooses_the_folder:
-            chosen = os.path.join(root, "chosen")
-            os.mkdir(chosen)
+            chosen = str(Path(root) / "chosen")
+            Path(chosen).mkdir()
 
         preserved, given = _run(operations, chosen)
         gc.collect()
 
         if chosen is not None:
-            assert os.path.isdir(chosen)
+            assert Path(chosen).is_dir()
             given.append(chosen)
         _check_left(root, given, preserved)

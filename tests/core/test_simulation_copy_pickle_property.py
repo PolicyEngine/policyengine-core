@@ -73,9 +73,11 @@ def situations(draw):
 def test_copy_calculates_like_a_fresh_simulation_and_stays_independent(
     situation, copier_name
 ):
-    """For any situation and warm cache, a copy matches a freshly built
-    simulation on every variable, and writing to the copy leaves the original
-    unchanged.
+    """Check that a copy calculates like a fresh simulation and stays independent.
+
+    For any situation and warm cache (values calculated before copying), a
+    copy matches a freshly built simulation on every variable, and writing to
+    the copy leaves the original unchanged.
     """
     salaries, households, occupancy, warmed, branch_salary = situation
     tax_benefit_system = CountryTaxBenefitSystem()
@@ -131,7 +133,7 @@ def test_enum_array_copy_and_pickle_preserve_numpy_values(
     for restored in (
         copy.copy(original),
         copy.deepcopy(original),
-        pickle.loads(pickle.dumps(original, protocol=protocol)),
+        pickle.loads(pickle.dumps(original, protocol=protocol)),  # noqa: S301  # reads a pickle this test wrote itself
     ):
         assert type(restored) is array_class
         assert restored.possible_values is CopyEnum

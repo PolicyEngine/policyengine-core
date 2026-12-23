@@ -233,7 +233,7 @@ def _declared_simulation(reform=REFORM, **options):
 
 
 def _current_law_values(entity_key, variable, period):
-    """What a simulation without a reform calculates."""
+    """Return what a simulation without a reform calculates."""
     plain = _declared_simulation(reform=None)
     return plain.populations[entity_key](variable, period)
 
@@ -735,7 +735,8 @@ def test_an_attribute_error_while_building_is_not_read_as_no_baseline():
 
     class FailingSimulation(simulation_class):
         def _build_current_law_simulation(self):
-            raise AttributeError("a country package's builder failed")
+            msg = "a country package's builder failed"
+            raise AttributeError(msg)
 
     simulation = FailingSimulation(situation=SITUATION, reform=REFORM)
 

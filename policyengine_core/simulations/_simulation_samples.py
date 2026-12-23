@@ -123,6 +123,8 @@ class _Samples(_Branches):
 
         Args:
             index (int): The index of the person to extract.
+            exclude_entities (tuple, optional): The keys of the group entities
+                to leave out of the situation. Defaults to ("state",).
 
         Returns:
             dict: A dictionary containing the person's values.
@@ -248,10 +250,11 @@ class _Samples(_Branches):
         )
         if dataset_period in inputs:
             return dataset_period
-        raise ValueError(
+        msg = (
             f"No household_weight source is available for {requested}, "
             f"and no input weights exist for dataset period {dataset_period}."
         )
+        raise ValueError(msg)
 
     def subsample(
         self,
@@ -279,13 +282,20 @@ class _Samples(_Branches):
         retains its metadata. Ordinary flat files number groups from zero.
 
         Args:
-            n (int, optional): The number of households to sample. Defaults to 10_000.
+            n (int, optional): The number of households to sample. Defaults to
+                None; ``ValueError`` is raised if neither ``n`` nor ``frac`` is given.
             frac (float, optional): The fraction of households to sample. Defaults to
                 None.
             seed (int, optional): The key used to seed the random number generator.
                 Defaults to the dataset name.
             time_period (str, optional): Sample households based on their weight in this
                 time period. Defaults to the default calculation period.
+            quantize_weights (bool, optional): If True, draw households with
+                probability proportional to their weight, and set each weight
+                to the number of times its household was drawn; if False, draw
+                households with equal probability, and multiply each weight by
+                that number. Either way, each weight column is then rescaled
+                to keep its entity's total. Defaults to True.
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`).
@@ -376,7 +386,8 @@ class _Samples(_Branches):
         h_df = sampling_df.groupby(df_household_id_column).first()
         h_ids = pd.Series(h_df.index)
         if n is None and frac is None:
-            raise ValueError("Either n or frac must be provided.")
+            msg = "Either n or frac must be provided."
+            raise ValueError(msg)
         if n is None:
             n = int(len(h_ids) * frac)
         h_weights = pd.Series(h_df["household_weight"].values)
@@ -385,7 +396,7 @@ class _Samples(_Branches):
 
         # Seed the random number generators for reproducibility
         random.seed(str(seed))
-        state = random.randint(0, 2**32 - 1)
+        state = random.randint(0, 2**32 - 1)  # noqa: S311  # a seeded draw for a reproducible sample, not for security
         np.random.seed(state)  # noqa: NPY002  # a Generator would draw other values for the same seed
 
         h_ids = h_ids[h_weights > 0]
@@ -452,10 +463,11 @@ class _Samples(_Branches):
                     _, first_retained = np.unique(memberships, return_index=True)
                     selected_total = subset_df[col].to_numpy()[first_retained].sum()
                 if selected_total == 0:
-                    raise ValueError(
+                    msg = (
                         f"Cannot preserve {col} total: the retained entities have "
                         "zero weight. Use quantize_weights=True or a different sample."
                     )
+                    raise ValueError(msg)
                 subset_df[col] *= target_total_weight / selected_total
 
         df = subset_df

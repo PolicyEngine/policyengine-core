@@ -1,3 +1,11 @@
+"""The ``Microsimulation`` class, a simulation whose entities carry weights.
+
+Its ``calculate``, ``calculate_add`` and ``calculate_divide`` methods return values
+with entity weights (a weighted ``MicroSeries``) to a caller outside a calculation.
+``calculate_dataframe`` returns a weighted ``MicroDataFrame`` wherever it is called
+from, unless ``use_weights`` is false.
+"""
+
 from contextvars import ContextVar, Token
 from typing import Dict, Optional, Tuple, Type
 
@@ -278,7 +286,8 @@ class Microsimulation(Simulation):
 
         for variable_name in variable_names:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
         entities = [
             self.tax_benefit_system.get_variable(variable_name).entity.key
             for variable_name in variable_names

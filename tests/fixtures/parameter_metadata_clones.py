@@ -42,7 +42,10 @@ def reference(label):
 
 
 def tree_data():
-    """A tree with metadata, nested where it can be, on every kind of object."""
+    """Return the data of a tree with metadata on every kind of object.
+
+    The metadata is nested where it can be.
+    """
     return {
         "metadata": {"label": "Root", "reference": reference("root")},
         "benefit": {
@@ -124,7 +127,10 @@ def deep_clone(item):
 
 
 def interpolate_in_place(root):
-    """The values ``interpolate_parameters`` should give, worked out apart from it.
+    """Fill ``root`` in place with the values ``interpolate_parameters`` should give.
+
+    The values are worked out apart from ``interpolate_parameters``, and
+    ``root`` is returned.
 
     Each gap between two consecutive numeric values is filled at every
     interval before the later value, on a straight line between the two. A
@@ -199,7 +205,7 @@ def snapshot(item):
 
 
 def replaced(value):
-    """A new value in place of a metadata value, leaving the old one alone."""
+    """Return a new value in place of a metadata value, leaving the old one alone."""
     if isinstance(value, dict):
         return {**value, "replaced": True}
     if isinstance(value, list):
@@ -249,4 +255,5 @@ def apply_edit(root, edit):
         for key, value in list(metadata.items()):
             metadata[key] = replaced(value)
     else:
-        raise ValueError(f"Unknown edit {edit!r}")
+        msg = f"Unknown edit {edit!r}"
+        raise ValueError(msg)

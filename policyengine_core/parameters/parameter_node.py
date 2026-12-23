@@ -1,8 +1,11 @@
+"""The ``ParameterNode`` class: a node of the parameter tree, with named children."""
+
 import copy
 import functools
 import os
 import typing
 from collections.abc import Iterable
+from pathlib import Path
 from typing import List, Type, Union
 
 from policyengine_core import _calculation_counts, commons, parameters, tools
@@ -65,10 +68,11 @@ def _can_expose_child_as_attribute(node: "ParameterNode", child_name: str) -> bo
 
 def _check_child_type(child) -> None:
     if not (isinstance(child, (ParameterNode, Parameter, parameters.ParameterScale))):
-        raise TypeError(
+        msg = (
             "child must be of type ParameterNode, Parameter, or Scale. "
             f"Instead got {type(child)}"
         )
+        raise TypeError(msg)
 
 
 def _clear_at_instant_caches_upward(node) -> None:
@@ -91,8 +95,7 @@ def _clear_at_instant_caches_upward(node) -> None:
 
 
 def change_counting_nodes(parameters) -> tuple:
-    """The nodes whose ``_change_count`` count the changes made in the tree
-    under ``parameters``.
+    """Return the nodes whose ``_change_count`` counts the changes under ``parameters``.
 
     ``mark_as_modified`` adds one to the count of every node it passes on its
     way up the ``parent`` links, so the node at the top of those links counts
@@ -238,17 +241,20 @@ class ParameterNode(AtInstantLike):
 
         if directory_path:
             self.file_path = directory_path
-            for child_name in sorted(os.listdir(directory_path)):
-                child_path = os.path.join(directory_path, child_name)
-                if os.path.isfile(child_path):
-                    child_name, ext = os.path.splitext(child_name)
+            for child_name in sorted(
+                child.name for child in Path(directory_path).iterdir()
+            ):
+                child_path = os.path.join(directory_path, child_name)  # noqa: PTH118  # stored as each child's file_path
+                child_file = Path(child_path)
+                if child_file.is_file():
+                    child_name, ext = os.path.splitext(child_name)  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
 
                     # We ignore non-YAML files
                     if child_name.upper() == "README":
                         data = {}
                         metadata = {}
 
-                        with open(child_path) as f:
+                        with child_file.open() as f:
                             # Get the header as the label (making sure to remove the
                             # leading hash), and the rest as the description
                             lines = f.readlines()
@@ -271,8 +277,8 @@ class ParameterNode(AtInstantLike):
                         child = load_parameter_file(child_path, child_name_expanded)
                         self.add_child(child_name, child)
 
-                elif os.path.isdir(child_path):
-                    child_name = os.path.basename(child_path)
+                elif child_file.is_dir():
+                    child_name = child_file.name
                     if not _is_parameter_directory(child_name):
                         continue
                     child_name_expanded = _compose_name(name, child_name)
@@ -304,10 +310,11 @@ class ParameterNode(AtInstantLike):
         self.modified: bool = False
 
     def merge(self, other: "ParameterNode") -> None:
-        """Merges another ParameterNode into the current node.
+        """Merge another ParameterNode into the current node.
 
-        In case of child name conflict, the other node child will replace the current
-        node child.
+        Each child of ``other`` is added with ``add_child``, which raises
+        ``ValueError`` for a name the current node already has a child with; the
+        children added before it stay.
         """
         for child_name, child in other.children.items():
             self.add_child(child_name, child)
@@ -328,7 +335,8 @@ class ParameterNode(AtInstantLike):
         built without the new child, so they are cleared.
         """
         if name in self.children:
-            raise ValueError(f"{self.name} has already a child named {name}")
+            msg = f"{self.name} has already a child named {name}"
+            raise ValueError(msg)
         _check_child_type(child)
         # Nodes at instant cached here and above were built without the child.
         _clear_at_instant_caches_upward(self)
@@ -356,18 +364,21 @@ class ParameterNode(AtInstantLike):
         # Check every argument before changing anything, so a rejected call
         # leaves the tree as it was.
         if name not in self.children:
-            raise KeyError(f"{self.name} has no child named {name} to replace")
+            msg = f"{self.name} has no child named {name} to replace"
+            raise KeyError(msg)
         if not isinstance(name, str):
-            raise TypeError(f"Child names must be strings. {self.name} got {name!r}")
+            msg = f"Child names must be strings. {self.name} got {name!r}"
+            raise TypeError(msg)
         _check_child_type(child)
         node_or_ancestor = self
         while node_or_ancestor is not None:
             if node_or_ancestor is child:
-                raise ValueError(
+                msg = (
                     f"{self.name} cannot hold itself or one of its "
                     f"ancestors ({child.name}) as a "
                     "child"
                 )
+                raise ValueError(msg)
             node_or_ancestor = getattr(node_or_ancestor, "parent", None)
 
         self._link_child(name, child)
@@ -385,6 +396,10 @@ class ParameterNode(AtInstantLike):
         child.parent = self
 
     def __repr__(self) -> str:
+        """Return each child's name, followed by its indented representation.
+
+        The children come in order of name.
+        """
         return os.linesep.join(
             [
                 os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
@@ -393,7 +408,10 @@ class ParameterNode(AtInstantLike):
         )
 
     def get_descendants(self) -> Iterable[Union["ParameterNode", Parameter]]:
-        """Return a generator of every parameter and node under this `ParameterNode`"""
+        """Return a generator of every parameter and node under this `ParameterNode`.
+
+        Each child comes before its own descendants, recursively.
+        """
         for child in self.children.values():
             yield child
             yield from child.get_descendants()
@@ -454,20 +472,32 @@ class ParameterNode(AtInstantLike):
         return at_instant
 
     def attach_to_parent(self, parent: "ParameterNode"):
+        """Set ``parent`` as this node's parent, without adding it to its children."""
         self.parent = parent
 
     def clear_parent_cache(self):
+        """Clear the cached nodes at instant of this node and of each node above it."""
         self._at_instant_cache.clear()
         if self.parent is not None:
             self.parent.clear_parent_cache()
 
     def mark_as_modified(self):
+        """Record a change: set ``modified`` on this node and on each node above it.
+
+        Each ``ParameterNode`` among them, brackets included, also adds one to
+        its ``_change_count``; a ``ParameterScale`` in the chain has no count.
+        """
         self.modified = True
         self._change_count += 1
         if self.parent is not None:
             self.parent.mark_as_modified()
 
     def get_child(self, path: str) -> "ParameterNode":
+        """Return the descendant at ``path``, such as ``tax.brackets[3].rate``.
+
+        Raises ``ValueError`` when no descendant has that path, or when a bracket
+        index is malformed.
+        """
         node = self
         for name in path.split("."):
             if "[" in name and not name.endswith("]"):
@@ -482,12 +512,12 @@ class ParameterNode(AtInstantLike):
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
                     except Exception as error:
-                        raise ValueError(
+                        msg = (
                             "Invalid bracket syntax (should be e.g. "
                             "tax.brackets[3].rate"
-                        ) from error
+                        )
+                        raise ValueError(msg) from error
             except Exception as error:
-                raise ValueError(
-                    f"Could not find the parameter {path} (failed at {name})."
-                ) from error
+                msg = f"Could not find the parameter {path} (failed at {name})."
+                raise ValueError(msg) from error
         return node

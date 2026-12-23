@@ -1,3 +1,11 @@
+"""Uprating: adding values to parameters past their last one, from an index's growth.
+
+``uprate_parameters`` uprates only the parameters with their own ``uprating``
+metadata. When an index is one of them, it is uprated before the parameters that use
+it; an index without that metadata isn't uprated. The module also re-exports the
+helpers of ``_base_mode_uprating`` and ``_cadence_uprating``.
+"""
+
 import math
 from typing import TYPE_CHECKING, Optional, Union
 
@@ -102,6 +110,11 @@ def uprate_parameters(root: ParameterNode) -> ParameterNode:
 
 
 def normalize_uprating_metadata(meta: dict | str) -> dict:
+    """Return uprating metadata as a dictionary.
+
+    A string, such as ``"self"`` or an index's name, becomes
+    ``{"parameter": meta}``; anything else is returned unchanged.
+    """
     if meta == "self":
         return {"parameter": "self"}
     if isinstance(meta, str):
@@ -110,22 +123,36 @@ def normalize_uprating_metadata(meta: dict | str) -> dict:
 
 
 def get_uprating_dependency_name(parameter: Parameter) -> str | None:
+    """Return the name of the index that ``parameter``'s uprating metadata names.
+
+    Returns ``None`` when the parameter has no uprating metadata or is uprated by
+    its own values (``"self"``), and raises ``ValueError`` when the metadata names
+    no index.
+    """
     meta = parameter.metadata.get("uprating")
     if meta is None:
         return None
     meta = normalize_uprating_metadata(meta)
     dependency_name = meta.get("parameter") if isinstance(meta, dict) else None
     if not isinstance(dependency_name, str):
-        raise ValueError(
+        msg = (
             f"Failed to uprate {parameter.name}: its uprating metadata "
             f"{meta!r} has no `parameter` that names an index."
         )
+        raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
     if dependency_name == "self":
         return None
     return dependency_name
 
 
 def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
+    """Return the dotted path from ``root`` of each parameter under it.
+
+    The dictionary's keys are the parameters' ``id`` values. The paths of a scale's
+    bracket's parameters start ``<scale path>[<index>]``. A parameter's path differs
+    from its ``name`` when its subtree was cloned to another place, as the
+    ``baseline`` copy of a tax-benefit system's parameters is.
+    """
     paths = {}
 
     def visit_parameter_node(node: ParameterNode, path: str) -> None:
@@ -149,6 +176,7 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
 
 
 def join_parameter_path(prefix: str, suffix: str) -> str:
+    """Join two dotted paths with a dot, or return one of them if the other is empty."""
     if not prefix:
         return suffix
     if not suffix:
@@ -160,6 +188,13 @@ def get_parameter_scope_prefixes(
     parameter: Parameter,
     parameter_paths: dict[int, str],
 ) -> tuple[str, str] | None:
+    """Return the different starts of a parameter's name and of its path.
+
+    The parameter's ``name`` and its path in ``parameter_paths`` lose their
+    longest common ending: a parameter named ``a.b.rate`` at the path ``x.b.rate``
+    gives ``("a", "x")``. Returns ``None`` when the parameter has no path, its path
+    is its name, or the two have different last parts.
+    """
     parameter_path = parameter_paths.get(id(parameter))
     if parameter_path is None or parameter_path == parameter.name:
         return None
@@ -188,6 +223,11 @@ def map_original_parameter_path(
     original_prefix: str,
     current_prefix: str,
 ) -> str | None:
+    """Move ``parameter_path`` from under ``original_prefix`` to ``current_prefix``.
+
+    Returns ``None`` when the path is neither ``original_prefix`` nor under it. An
+    empty ``original_prefix`` puts ``current_prefix`` in front of any path.
+    """
     if not original_prefix:
         return join_parameter_path(current_prefix, parameter_path)
     if parameter_path == original_prefix:
@@ -206,6 +246,13 @@ def get_scoped_uprating_dependency_names(
     dependency_name: str,
     parameter_paths: dict[int, str],
 ) -> list[str]:
+    """Return the names to look the index ``dependency_name`` up by, in order.
+
+    For a parameter whose path differs from its name, as in a cloned subtree, the
+    first name is ``dependency_name`` moved the way the parameter's name was (see
+    ``get_parameter_scope_prefixes``), when that applies. The last name is
+    ``dependency_name`` itself.
+    """
     parameter_path = parameter_paths.get(id(parameter))
     if parameter_path is None or parameter_path == parameter.name:
         return [dependency_name]
@@ -235,6 +282,11 @@ def get_parameter_lookup_names(
     parameter: Parameter,
     parameter_paths: dict[int, str],
 ) -> set[str]:
+    """Return the set of names that ``parameter`` is found by as another's index.
+
+    The set holds one name: the parameter's path in ``parameter_paths``, or its
+    ``name`` when it has no path.
+    """
     parameter_path = parameter_paths.get(id(parameter))
     if parameter_path is None:
         return {parameter.name}
@@ -247,6 +299,12 @@ def get_uprating_parameter(
     dependency_name: str,
     parameter_paths: dict[int, str],
 ) -> Parameter:
+    """Return the index parameter that ``parameter`` is uprated by.
+
+    Tries the names ``get_scoped_uprating_dependency_names`` gives, in order. If
+    none is found, looks ``dependency_name`` up once more, so that ``get_parameter``
+    raises its ``ValueError``.
+    """
     for scoped_dependency_name in get_scoped_uprating_dependency_names(
         parameter,
         dependency_name,
@@ -263,6 +321,12 @@ def sort_parameters_by_uprating_dependencies(
     parameters: list[Parameter],
     parameter_paths: dict[int, str] | None = None,
 ) -> list[Parameter]:
+    """Return the parameters with uprating metadata, each after the index it uses.
+
+    An index that is itself one of these parameters comes before the parameters
+    uprated by it. Otherwise the order follows the parameters' names. Raises
+    ``ValueError`` naming the parameters of a cycle of dependencies.
+    """
     if parameter_paths is None:
         parameter_paths = {}
     parameters_to_uprate = [
@@ -327,6 +391,43 @@ class _Projection(ParameterAtInstant):
     """A generated index-date value, never a new anchor, even after cloning."""
 
 
+def _cadence_options_checked(
+    cadence_meta: dict, parameter: Parameter, uprating_parameter: Parameter
+) -> dict:
+    """Check a parameter's cadence settings and return its cadence options."""
+    cadence_options_test = [
+        cadence_meta.get("start"),
+        cadence_meta.get("end"),
+        cadence_meta.get("enactment"),
+    ]
+
+    # Ensure that all options are properly defined
+    if not all(cadence_options_test):
+        msg = (
+            f"Failed to uprate {parameter.name} using cadence; start, "
+            "end, and enactment must all be provided"
+        )
+        raise SyntaxError(msg)
+
+    # Construct cadence options object
+    cadence_options = construct_cadence_options(cadence_meta, parameter)
+
+    # Ensure that end comes after start and enactment comes after end
+    if cadence_options["end"] <= cadence_options["start"]:
+        msg = (
+            f"Failed to uprate {parameter.name} using "
+            f"{uprating_parameter.name}: end must come after start"
+        )
+        raise ValueError(msg)
+    if cadence_options["enactment"] <= cadence_options["end"]:
+        msg = (
+            f"Failed to uprate {parameter.name} using "
+            f"{uprating_parameter.name}: enactment must come after end"
+        )
+        raise ValueError(msg)
+    return cadence_options
+
+
 def uprate_parameter(
     parameter: Parameter,
     root: ParameterNode,
@@ -381,33 +482,9 @@ def uprate_parameter(
     # required values are present
     cadence_meta = meta.get("at_defined_interval")
     if cadence_meta:
-        cadence_options_test = [
-            cadence_meta.get("start"),
-            cadence_meta.get("end"),
-            cadence_meta.get("enactment"),
-        ]
-
-        # Ensure that all options are properly defined
-        if not all(cadence_options_test):
-            raise SyntaxError(
-                f"Failed to uprate {parameter.name} using cadence; start, "
-                "end, and enactment must all be provided"
-            )
-
-        # Construct cadence options object
-        cadence_options = construct_cadence_options(cadence_meta, parameter)
-
-        # Ensure that end comes after start and enactment comes after end
-        if cadence_options["end"] <= cadence_options["start"]:
-            raise ValueError(
-                f"Failed to uprate {parameter.name} using "
-                f"{uprating_parameter.name}: end must come after start"
-            )
-        if cadence_options["enactment"] <= cadence_options["end"]:
-            raise ValueError(
-                f"Failed to uprate {parameter.name} using "
-                f"{uprating_parameter.name}: enactment must come after end"
-            )
+        cadence_options = _cadence_options_checked(
+            cadence_meta, parameter, uprating_parameter
+        )
 
         # Determine the first date from which to start uprating -
         # this should be the first application date (month, day)
@@ -439,11 +516,12 @@ def uprate_parameter(
         uprater_at_start = uprating_parameter(last_instant)
 
         if uprater_at_start is None:
-            raise ValueError(
+            msg = (
                 f"Failed to uprate using {uprating_parameter.name} at "
                 f"{last_instant} for {parameter.name} because the uprating "
                 f"parameter is not defined at {last_instant}."
             )
+            raise ValueError(msg)
 
         occupied = {v.instant_str for v in parameter.values_list}
 

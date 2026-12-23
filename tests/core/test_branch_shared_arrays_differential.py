@@ -8,6 +8,8 @@ behaviour with examples.
 
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pytest
 
@@ -126,7 +128,7 @@ class _Tree:
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if value is None:
         return ("none",)
@@ -136,7 +138,10 @@ def _result(function):
 
 
 def _same_bytes(left, right):
-    """Same dtype, shape and bytes (values, for object arrays)."""
+    """Return whether two arrays have the same dtype, shape and bytes.
+
+    Object arrays are compared by their values instead of their bytes.
+    """
     if left.dtype != right.dtype or left.shape != right.shape:
         return False
     if left.dtype.kind == "O":
@@ -215,7 +220,12 @@ def _apply(tree, operation):
 
 
 def _assert_arrays_shared_with_the_parent_are_views(tree):
-    """A branch can only write into an array once it has copied it."""
+    """Check that a branch can only write into an array once it has copied it.
+
+    An array a branch stores that shares memory with one of its parent
+    branch's arrays must be one of the branch's shared keys, and must not be
+    writeable.
+    """
     for simulation in tree.nodes[1:]:
         parent_arrays = list(stored_arrays(simulation.parent_branch).values())
         shared = shared_keys(simulation)
@@ -252,10 +262,12 @@ def test_shared_array_branches_match_copied_branches(tax_benefit_system, operati
         _assert_arrays_shared_with_the_parent_are_views(shared)
 
     # Every simulation in both trees reads the same value for everything.
-    for shared_simulation, copied_simulation in zip(shared.nodes, copied.nodes):
+    for shared_simulation, copied_simulation in zip(
+        shared.nodes, copied.nodes, strict=False
+    ):
         for variable, unit in READ_VARIABLES:
             for period in MONTHS if unit == "month" else YEARS:
                 assert _same(
-                    _result(lambda: shared_simulation.calculate(variable, period)),
-                    _result(lambda: copied_simulation.calculate(variable, period)),
+                    _result(partial(shared_simulation.calculate, variable, period)),
+                    _result(partial(copied_simulation.calculate, variable, period)),
                 ), (shared_simulation.branch_name, variable, period)

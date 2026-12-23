@@ -1,5 +1,8 @@
 """The attributes ``Holder``'s parts read, and how a holder finds its stored values."""
 
+import os
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from policyengine_core import periods
@@ -42,8 +45,10 @@ class _HolderStorage(_HolderState):
             recorder._note_store(self, period)
 
     def _stores(self, period: Period, branch_name: str) -> bool:
-        """Whether a value is stored for ``period`` under ``branch_name``,
-        without reading or copying it.
+        """Return whether a value is stored for ``period`` under ``branch_name``.
+
+        Check memory storage, then disk storage, without reading or copying the
+        value.
         """
         return self._memory_storage.has(period, branch_name) or (
             self._disk_storage is not None
@@ -51,8 +56,10 @@ class _HolderStorage(_HolderState):
         )
 
     def _readable_branches(self, branch_name: str = "default") -> list[str]:
-        """``get_array``'s lookup order: the branch, its ``parent_branch``
-        ancestors, then ``default``.
+        """Return the names of the branches ``get_array`` reads, in lookup order.
+
+        The order is the branch, its ``parent_branch`` ancestors, then
+        ``default``, with no name repeated.
         """
         names = [branch_name]
         if branch_name != "default":
@@ -68,8 +75,10 @@ class _HolderStorage(_HolderState):
         return list(dict.fromkeys(names))
 
     def _branch_storing(self, period: Period, branch_name: str = "default") -> str:
-        """The branch whose stored value ``get_array(period, branch_name)``
-        reads, or ``None`` if none stores one.
+        """Return the branch whose stored value ``get_array`` reads.
+
+        That is the value ``get_array(period, branch_name)`` reads. Return
+        ``None`` if no branch it reads stores one.
         """
         for name in self._readable_branches(branch_name):
             if self._stores(period, name):
@@ -77,8 +86,11 @@ class _HolderStorage(_HolderState):
         return None
 
     def is_derived(self, period: Period, branch_name: str = "default") -> bool:
-        """Whether the value ``get_array(period, branch_name)`` reads was
-        calculated by the simulation rather than set as an input.
+        """Return whether the value ``get_array`` reads was calculated.
+
+        The value is the one ``get_array(period, branch_name)`` reads, and
+        ``True`` means the simulation calculated it rather than it being set
+        as an input.
 
         The answer comes from the branch that stores the value read: the
         branch itself, else its ``parent_branch`` ancestors, else
@@ -92,8 +104,10 @@ class _HolderStorage(_HolderState):
         return self._disk_storage.is_derived(period, storing)
 
     def get_input_periods(self, branch_name: str = "default") -> list[Period]:
-        """The periods for which the value ``get_array(period, branch_name)``
-        reads is an input rather than a value the simulation calculated (see
+        """Return the periods for which the value ``get_array`` reads is an input.
+
+        The value is the one ``get_array(period, branch_name)`` reads, and an
+        input is a value set rather than one the simulation calculated (see
         ``put_in_cache``). Periods stored only under branches this one cannot
         read are left out.
 
@@ -172,3 +186,32 @@ class _HolderStorage(_HolderState):
         ]
         for key in stale_keys:
             del fast_cache[key]
+
+    def create_disk_storage(
+        self, directory: str | None = None, preserve: bool = False
+    ) -> OnDiskStorage:
+        """Create storage for this holder, or a named directory for a dump.
+
+        Independently created temporary storages have distinct directories,
+        even when a clone still reads an earlier holder for this variable.
+        Explicit or preserved storages keep the ``directory/variable`` layout.
+        """
+        if directory is None and not preserve:
+            storage_dir = tempfile.mkdtemp(
+                prefix=f"{self.variable.name}_",
+                dir=self.simulation.data_storage_dir,
+            )
+        else:
+            if directory is None:
+                directory = self.simulation.data_storage_dir
+            storage_dir = os.path.join(directory, self.variable.name)  # noqa: PTH118  # stored as the disk storage's folder
+            Path(storage_dir).mkdir(parents=True, exist_ok=True)
+        # In the temporary folder the simulation made, the storage (and every
+        # clone or copy of it) keeps the folder until it is collected, so the
+        # folder outlives the simulation while a clone still reads it (see
+        # ``OnDiskStorage``).
+        return OnDiskStorage(
+            storage_dir,
+            is_eternal=(self.variable.definition_period == periods.ETERNITY),
+            preserve_storage_dir=preserve,
+        )

@@ -200,8 +200,10 @@ def _versions(country_package: str) -> dict:
 
 
 def run_jobs(plan: dict, job_ids, output_dir, worker: int = 0) -> None:
-    """Run the plan's jobs named in ``job_ids``, writing one record each, and
-    ``meta-<worker>.json`` with the versions imported and each job's time.
+    """Run the plan's jobs named in ``job_ids``, writing one record each.
+
+    Also write ``meta-<worker>.json``, with the versions imported and each
+    job's time.
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -242,7 +244,8 @@ def run_jobs(plan: dict, job_ids, output_dir, worker: int = 0) -> None:
                 ),
             }
         else:
-            raise ValueError(f"unknown job kind {job['kind']!r}")
+            msg = f"unknown job kind {job['kind']!r}"
+            raise ValueError(msg)
         write_record(output_dir, job_id, data)
         meta["seconds"][job_id] = round(time.perf_counter() - started, 1)
     (output_dir / f"meta-{worker}.json").write_text(json.dumps(meta, indent=2))

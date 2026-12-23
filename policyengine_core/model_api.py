@@ -1,3 +1,13 @@
+"""Names that country packages import to write variables, formulas and reforms.
+
+It gathers core's classes for variables, parameters, periods, enums and
+reforms; the helpers that set inputs and calculate outputs over other periods;
+the period-conversion options ``ADD`` and ``DIVIDE``; short names for quantity
+types and variable categories; the formula helpers of ``commons.formulas``;
+and some NumPy functions under short names (``max_``, ``min_``, ``not_``,
+``round_``, ``select``, ``where``).
+"""
+
 from datetime import date
 
 from numpy import logical_not as not_

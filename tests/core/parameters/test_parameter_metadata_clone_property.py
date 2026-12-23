@@ -85,7 +85,7 @@ EDITS = st.one_of(
 
 @st.composite
 def chains(draw):
-    """Steps on a growing list of trees, the first being the source.
+    """Draw steps on a growing list of trees, the first being the source.
 
     A step either clones a tree in the list (appending the clone) or edits
     one. Each step names its tree by position in the list.
@@ -131,7 +131,7 @@ _SETTINGS = {"max_examples": 300, "deadline": None, "derandomize": True}
 def test_every_tree_in_a_clone_chain_reads_as_a_fresh_tree(steps):
     trees, histories = _run(steps, lambda tree: tree.clone())
 
-    for tree, history in zip(trees, histories):
+    for tree, history in zip(trees, histories, strict=False):
         assert snapshot(tree) == snapshot(_fresh(history))
 
 
@@ -211,7 +211,7 @@ def test_interpolated_values_match_the_in_place_reference(
     reference = interpolate_in_place(_tree(interval, values_by_parameter))
 
     for parameter, expected in zip(
-        interpolated.children.values(), reference.children.values()
+        interpolated.children.values(), reference.children.values(), strict=False
     ):
         assert [(item.instant_str, item.value) for item in parameter.values_list] == [
             (item.instant_str, item.value) for item in expected.values_list

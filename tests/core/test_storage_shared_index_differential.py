@@ -33,8 +33,10 @@ st = hypothesis.strategies
 
 
 class _EagerIndexStorage:
-    """The storage with an empty set of shared keys and an empty set of
-    derived keys in every instance.
+    """``InMemoryStorage`` as it was when every instance owned both key sets.
+
+    Every instance starts with an empty set of shared keys and an empty set
+    of derived keys.
     """
 
     def __init__(self, is_eternal):
@@ -198,7 +200,7 @@ def _apply(storages, operation):
 
 def _assert_same_state(tested, reference):
     assert len(tested) == len(reference)
-    for index, (storage, expected) in enumerate(zip(tested, reference)):
+    for index, (storage, expected) in enumerate(zip(tested, reference, strict=False)):
         assert storage._arrays.keys() == expected._arrays.keys(), index
         for key, array in storage._arrays.items():
             assert _same_array(array, expected._arrays[key]), (index, key)
@@ -265,7 +267,7 @@ def test_storage_without_its_own_set_matches_storage_with_one(is_eternal, operat
         _assert_index_invariants(tested, cleared)
 
     # Every storage reads the same value for everything.
-    for index, (storage, expected) in enumerate(zip(tested, reference)):
+    for index, (storage, expected) in enumerate(zip(tested, reference, strict=False)):
         for branch in BRANCHES:
             for period in PERIODS:
                 assert storage.is_derived(period, branch) == expected.is_derived(

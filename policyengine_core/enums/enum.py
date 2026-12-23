@@ -1,3 +1,5 @@
+"""The ``Enum`` class, whose items have an index and encode into ``EnumArray``."""
+
 from __future__ import annotations
 
 import enum
@@ -14,8 +16,10 @@ log = logging.getLogger(__name__)
 
 
 class Enum(enum.Enum):
-    """Enum based on `enum34 <https://pypi.python.org/pypi/enum34/>`_, whose items
-    have an index.
+    """Enum whose items have an index.
+
+    Based on `enum34 <https://pypi.python.org/pypi/enum34/>`_. Each item's index is
+    its position in the order the items are defined.
     """
 
     def __init__(self, name: str) -> None:
@@ -100,14 +104,16 @@ class Enum(enum.Enum):
             if np.any(invalid_mask):
                 invalid_values = np.unique(array[invalid_mask])
                 valid_names = [item.name for item in cls]
-                raise ValueError(
+                msg = (
                     f"Invalid value(s) {invalid_values.tolist()} for enum "
                     f"{cls.__name__}. Valid values are: {valid_names}"
                 )
+                raise ValueError(msg)
         elif array.dtype.kind in {"i", "u"}:
             # Integer array - already indices
             indices = array
         else:
-            raise ValueError(f"Unsupported array dtype: {array.dtype}")
+            msg = f"Unsupported array dtype: {array.dtype}"
+            raise ValueError(msg)
 
         return EnumArray(indices.astype(ENUM_ARRAY_DTYPE), cls)

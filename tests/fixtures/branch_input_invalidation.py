@@ -40,7 +40,11 @@ def _inner_branch_formula(person, period):
 
 
 def _imported_uprating_formula(person, period):
-    """An uprated value, calculated in a branch that exists only while this runs."""
+    """Return an uprated value calculated in a temporary branch.
+
+    The value is ``p_up`` doubled, calculated in a branch that exists only
+    while this runs.
+    """
     simulation = person.simulation
     temporary = simulation.get_branch("temporary_uprating")
     try:
@@ -147,7 +151,7 @@ _RUN_DIRECTORY = None
 
 
 def _run_directory():
-    """A directory for this process's simulation directories, removed at exit.
+    """Return a directory for this process's simulation directories, removed at exit.
 
     A run killed before it can remove them leaves this one directory behind,
     not one for each simulation still alive.
@@ -162,7 +166,7 @@ def _run_directory():
 def synthetic_simulation(
     inputs, memory_config=None, system=SYNTHETIC_SYSTEM, opt_out_cache=False
 ):
-    """A simulation of ``PEOPLE`` people given ``inputs`` before anything else."""
+    """Build a simulation of ``PEOPLE`` people given ``inputs`` before anything else."""
     simulation = SimulationBuilder().build_default_simulation(system, count=PEOPLE)
     simulation.opt_out_cache = opt_out_cache
     if memory_config is not None:
@@ -317,7 +321,7 @@ def _build(tax_benefit_system, situation=SITUATION):
 
 
 def _with_salary(tax_benefit_system, salary, period=JANUARY):
-    """A new simulation given ``salary`` before calculating anything."""
+    """Build a new simulation given ``salary`` before calculating anything."""
     simulation = _build(tax_benefit_system)
     simulation.set_input("salary", period, np.asarray(salary, dtype=float))
     return simulation

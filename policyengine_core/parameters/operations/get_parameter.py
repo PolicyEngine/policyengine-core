@@ -1,9 +1,11 @@
+"""Looking up a parameter in a parameter tree by its dotted name."""
+
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
 
 
 def get_parameter(root: ParameterNode, parameter: str) -> Parameter:
-    """Gets a parameter from the tree by name.
+    """Get a parameter from the tree by name.
 
     Args:
         root (ParameterNode): The root of the parameter tree.
@@ -24,11 +26,9 @@ def get_parameter(root: ParameterNode, parameter: str) -> Parameter:
                     index = int(index[:-1])
                     node = node.children[name].brackets[index]
                 except Exception as error:
-                    raise ValueError(
-                        "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
-                    ) from error
+                    msg = "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
+                    raise ValueError(msg) from error
         except Exception as error:
-            raise ValueError(
-                f"Could not find the parameter {parameter} (failed at {name})."
-            ) from error
+            msg = f"Could not find the parameter {parameter} (failed at {name})."
+            raise ValueError(msg) from error
     return node

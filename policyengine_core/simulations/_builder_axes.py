@@ -8,6 +8,7 @@ import numpy as np
 
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.simulations._builder_entities import (
+    _buffer_input,
     _BuilderState,
     _input_key,
 )
@@ -65,15 +66,29 @@ def _axis_values(
     return _axis_flags(variable, values) if variable.value_type is bool else values
 
 
+def _axis_row(index: int | None, size: int, count: int) -> int | None:
+    """Return the record that an axis changes in every cell, if there is one.
+
+    An index such as -1 changes only the last cell, or none.
+    """
+    first = slice(index, None).indices(size)[0]
+    return first if first < count else None
+
+
 class _AxisExpansion(_BuilderState):
     """Add axes, and repeat the situation's entities and inputs along them."""
 
     def add_parallel_axis(self, axis):
+        """Append ``axis`` to the first group of axes, which change in step.
+
+        Axes in one group share the count of the group's first axis.
+        """
         # Parallel axes move in step, so they share a count. Each one changes a
         # variable of its own entity.
         self.axes[0].append(axis)
 
     def add_perpendicular_axis(self, axis):
+        """Add ``axis`` as a new group of axes, a dimension of its own."""
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
@@ -98,6 +113,21 @@ class _AxisExpansion(_BuilderState):
         return in_cells
 
     def expand_axes(self):
+        """Repeat the situation once per cell of the axes, and set the axis inputs.
+
+        The number of cells is the product of the groups' counts. Each
+        entity's count, IDs, roles and memberships are repeated once per cell
+        (into ``axes_entity_counts``, ``axes_entity_ids``, ``axes_roles`` and
+        ``axes_memberships``). Each axis's variable gets an input array with
+        values spaced evenly from the axis's ``min`` to its ``max``, at the
+        axis's ``index`` within each cell; with several groups, the cells form
+        a grid and each group's values change along its own dimension. Sets
+        ``has_axes``.
+
+        Raise ``ValueError`` if two axes set the same variable, period and
+        index, and ``SituationParsingError`` if a bound of a boolean axis
+        can't be read as a boolean.
+        """
         # This method should be idempotent & allow change in axes
         axes = [[axis.copy() for axis in group] for group in self.axes]
 
@@ -173,7 +203,8 @@ class _AxisExpansion(_BuilderState):
                     variable, axis, axis_count
                 )
                 # Set input
-                self.input_buffer[axis_name][key] = array
+                row = _axis_row(axis_index, array.size, axis_entity_step_size)
+                _buffer_input(self, axis_name, key, row, array)
         else:
             first_axes_count: list[int] = [
                 parallel_axes[0]["count"] for parallel_axes in axes
@@ -183,7 +214,7 @@ class _AxisExpansion(_BuilderState):
                 for axis_count in first_axes_count
             ]
             axes_meshes = np.meshgrid(*axes_linspaces)
-            for parallel_axes, mesh in zip(axes, axes_meshes):
+            for parallel_axes, mesh in zip(axes, axes_meshes, strict=False):
                 first_axis = parallel_axes[0]
                 axis_count = first_axis["count"]
                 first_entity = self.get_variable_entity(first_axis["name"])
@@ -200,6 +231,7 @@ class _AxisExpansion(_BuilderState):
                     array[axis_index::axis_entity_step_size] = _axis_values(
                         variable, axis, axis_count, mesh
                     )
-                    self.input_buffer[axis_name][key] = array
+                    row = _axis_row(axis_index, array.size, axis_entity_step_size)
+                    _buffer_input(self, axis_name, key, row, array)
 
         self.has_axes = True

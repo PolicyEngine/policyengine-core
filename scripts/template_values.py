@@ -225,7 +225,7 @@ def calculate_entry(simulation: Any, variable_name: str, period: str) -> dict[st
 def _encode_calculation(calculate: Callable[[], Any]) -> dict[str, Any]:
     try:
         result = calculate()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records the error's type as the value compared between versions
         return {"error": type(error).__name__}
     return encode_values(result)
 
@@ -266,7 +266,7 @@ def record_scenario(
     """
     try:
         simulation = build()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records the error's type as the value compared between versions
         values[f"{scenario}/{CONSTRUCTION_KEY}"] = {"error": type(error).__name__}
         return
     for variable_name in sorted(simulation.tax_benefit_system.variables):
@@ -277,7 +277,8 @@ def record_scenario(
             except Exception as error:
                 # A calculation's own errors are recorded by calculate; this
                 # is a result the command cannot write, which it must not skip.
-                raise CommandError(f"Could not write {key}: {error!r}") from error
+                msg = f"Could not write {key}: {error!r}"
+                raise CommandError(msg) from error
 
 
 def _calculate_microsimulation_entry(
@@ -477,32 +478,43 @@ def _describe(entry: dict[str, Any] | None) -> str:
 
 
 def write_document(document: dict[str, Any], path: Path) -> None:
+    """Write ``document`` to ``path`` as indented JSON with sorted keys.
+
+    Raises ``CommandError`` when the file can't be written.
+    """
     try:
         path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
     except OSError as error:
-        raise CommandError(f"Could not write {path}: {error}") from error
+        msg = f"Could not write {path}: {error}"
+        raise CommandError(msg) from error
 
 
 def read_document(path: Path) -> dict[str, Any]:
+    """Read a values document from the JSON file at ``path``.
+
+    Raises ``CommandError`` when the file can't be read or parsed, or when it
+    isn't a JSON object of format ``FORMAT_VERSION``.
+    """
     try:
         document = json.loads(path.read_text())
     except (OSError, ValueError) as error:
-        raise CommandError(f"Could not read {path}: {error}") from error
+        msg = f"Could not read {path}: {error}"
+        raise CommandError(msg) from error
     if not isinstance(document, dict) or document.get("format") != FORMAT_VERSION:
         found = document.get("format") if isinstance(document, dict) else None
-        raise CommandError(
-            f"{path} has format {found}; this command reads format {FORMAT_VERSION}."
-        )
+        msg = f"{path} has format {found}; this command reads format {FORMAT_VERSION}."
+        raise CommandError(msg)
     return document
 
 
 def run(base: str | None, output_directory: Path | None) -> int:
     """Install the base and this working tree, calculate in each, compare."""
     if shutil.which("uv") is None:
-        raise CommandError(
+        msg = (
             "This command installs core with uv; install it first "
             "(https://docs.astral.sh/uv/)."
         )
+        raise CommandError(msg)
     reference = base or default_base()
     if output_directory is not None:
         prepare_output_directory(output_directory)
@@ -567,6 +579,14 @@ def run(base: str | None, output_directory: Path | None) -> int:
 
 
 def main(arguments: list[str] | None = None) -> int:
+    """Run the ``write``, ``compare`` or ``run`` subcommand and return its exit status.
+
+    Parses ``arguments``, or the command-line arguments when it is ``None``.
+    ``compare`` and ``run`` return 1 when a value differs and 0 otherwise.
+    A failure of the command itself (a ``CommandError``, a failed git or uv
+    command, a file error, a missing package or an archive that can't be
+    unpacked) is printed to stderr and returns 2.
+    """
     parser = argparse.ArgumentParser(
         description=(
             "Compare the country template's calculated values between two "

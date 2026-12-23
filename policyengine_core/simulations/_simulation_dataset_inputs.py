@@ -91,11 +91,12 @@ class _DatasetInputs(_Calculation):
         try:
             data = self.dataset.load()
         except FileNotFoundError as e:
-            raise FileNotFoundError(
+            msg = (
                 f"The dataset file {self.dataset.name} could not be found. "
                 "Make sure you have downloaded or built it using the "
                 "`policyengine-core data` command."
-            ) from e
+            )
+            raise FileNotFoundError(msg) from e
 
         preserve_group_ids = (
             isinstance(data, pd.DataFrame)
@@ -123,10 +124,12 @@ class _DatasetInputs(_Calculation):
             return data[name]
 
         if self.dataset.data_format != Dataset.FLAT_FILE:
-            assert entity_id_field in data, (
-                f"Missing {entity_id_field} column in the dataset. Each "
-                "person entity must have an ID array defined for ETERNITY."
-            )
+            if entity_id_field not in data:
+                msg = (
+                    f"Missing {entity_id_field} column in the dataset. Each "
+                    "person entity must have an ID array defined for ETERNITY."
+                )
+                raise AssertionError(msg)
         elif entity_id_field not in data:
             data[entity_id_field] = np.arange(len(get_eternity_array("person_id")))
 
@@ -137,17 +140,19 @@ class _DatasetInputs(_Calculation):
             entity_id_field = f"{group_entity.key}_id"
             person_membership_id_field = f"{person_entity.key}_{group_entity.key}_id"
             if self.dataset.data_format != Dataset.FLAT_FILE:
-                assert entity_id_field in data, (
+                assert entity_id_field in data, (  # noqa: S101  # rewriting it makes Pyright report two more errors in this function
                     f"Missing {entity_id_field} column in the dataset. "
                     "Each group entity must have an ID array defined for "
                     "ETERNITY."
                 )
                 entity_ids = get_eternity_array(entity_id_field)
-                assert person_membership_id_field in data, (
-                    f"Missing {person_membership_id_field} column in the "
-                    "dataset. Each group entity must have a person "
-                    "membership array defined for ETERNITY."
-                )
+                if person_membership_id_field not in data:
+                    msg = (
+                        f"Missing {person_membership_id_field} column in the "
+                        "dataset. Each group entity must have a person "
+                        "membership array defined for ETERNITY."
+                    )
+                    raise AssertionError(msg)
                 person_membership_ids = get_eternity_array(person_membership_id_field)
             else:
                 # A flat file has one row per person, so it declares each
@@ -167,10 +172,11 @@ class _DatasetInputs(_Calculation):
                 if pd.isna(membership_values).any():
                     # np.unique would merge every missing membership into one
                     # group.
-                    raise ValueError(
+                    msg = (
                         f"{int(pd.isna(membership_values).sum())} person(s) "
                         f"have no {membership_field} in the dataset."
                     )
+                    raise ValueError(msg)
                 distinct_ids, person_membership_ids = np.unique(
                     membership_values, return_inverse=True
                 )
@@ -201,22 +207,24 @@ class _DatasetInputs(_Calculation):
                         person_membership_ids, return_counts=True
                     )[1]
                     if np.any(membership_counts > default_role.max):
-                        raise ValueError(
+                        msg = (
                             f"Cannot assign default role {self.default_role!r} "
                             f"to every person in {group_entity.key}: at most "
                             f"{default_role.max} member(s) per group may hold it; "
                             f"provide an explicit {person_role_field} column."
                         )
+                        raise ValueError(msg)
                 # Preserve master's one literal default key per declared person.
                 person_roles = np.full(
                     builder.populations[person_entity.key].count, self.default_role
                 )
             else:
-                raise ValueError(
+                msg = (
                     f"Missing {person_role_field} column in the dataset. "
                     "Each group entity must have a person role array "
                     "defined for ETERNITY."
                 )
+                raise ValueError(msg)
             builder.join_with_persons(
                 builder.populations[group_entity.key],
                 person_membership_ids,
@@ -295,9 +303,11 @@ class _DatasetInputs(_Calculation):
             if len(unknown_columns) > 10:
                 shown += f", … ({len(unknown_columns) - 10} more)"
             log.warning(
-                f"The dataset contains {len(unknown_columns)} column(s) that "
-                f"do not match any variable in the tax-benefit system and "
-                f"were ignored: {shown}"
+                "The dataset contains %s column(s) that "
+                "do not match any variable in the tax-benefit system and "
+                "were ignored: %s",
+                len(unknown_columns),
+                shown,
             )
 
         self.default_calculation_period = (
@@ -407,7 +417,7 @@ class _DatasetInputs(_Calculation):
         self,
         include_computed_variables: bool = False,
     ) -> pd.DataFrame:
-        """Exports a DataFrame that can be loaded back into a new Simulation.
+        """Export a DataFrame that can be loaded back into a new Simulation.
 
         By default, only structurally input variables populated through
         ``set_input`` are exported from their recorded storage tiers. This
@@ -455,7 +465,7 @@ class _DatasetInputs(_Calculation):
         return df
 
     def to_input_dict(self, include_computed_variables: bool = False) -> dict:
-        """Exports a dictionary that can be loaded back into a new Simulation.
+        """Export a dictionary that can be loaded back into a new Simulation.
 
         By default, only structurally input variables populated through
         ``set_input`` are exported from their recorded storage tiers. This

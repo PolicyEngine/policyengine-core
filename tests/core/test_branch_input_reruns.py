@@ -588,7 +588,12 @@ def test_caller_in_the_same_family_runs_again_after_the_change():
 
 
 def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
-    """A worker family whose ``worker_outer`` calls a consumer's ``from_worker``."""
+    """Return ``run``, which builds a worker family that calls into a consumer.
+
+    The worker family's ``worker_outer`` calls back into the consumer's
+    ``from_worker``. ``run(input_first)`` builds both, calculates the
+    consumer's ``result`` for 2020 twice, and returns both results as lists.
+    """
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
@@ -670,7 +675,8 @@ def test_caller_that_catches_an_error_after_an_input_change_runs_again():
     def leaf(person, period):
         if np.any(person("source", period) != 3):
             person.simulation.set_input("source", period, np.full(person.count, 3.0))
-            raise ValueError("changed")
+            msg = "changed"
+            raise ValueError(msg)
         return np.full(person.count, 6.0)
 
     worker_root = SimulationBuilder().build_default_simulation(
@@ -850,7 +856,8 @@ def test_input_handler_that_fails_after_calculating():
         holder._set(period.first_month, array)
         holder.simulation.calculate("total", period)
         holder._set(period.first_month.offset(1), array)
-        raise RuntimeError("handler failed")
+        msg = "handler failed"
+        raise RuntimeError(msg)
 
     class source(Variable):
         value_type = float
@@ -1026,7 +1033,8 @@ def test_macro_cache_read_counts_as_depending_on_every_input(monkeypatch):
 
 def test_history_hand_back_failure_still_ends_the_calculation(monkeypatch):
     def fail(self):
-        raise RuntimeError("hand-back failed")
+        msg = "hand-back failed"
+        raise RuntimeError(msg)
 
     system = _one_person_system(
         _yearly_variable("source", lambda person, period: np.ones(person.count))
@@ -1047,7 +1055,8 @@ def test_failed_calculation_in_another_simulation_hands_its_history_back():
     def checked(person, period):
         source = person("source", period)
         if (source == 0).any():
-            raise ValueError("source is zero")
+            msg = "source is zero"
+            raise ValueError(msg)
         return source * 2
 
     def result(person, period):
@@ -1191,7 +1200,7 @@ def test_history_pickled_before_journals_still_records():
     history = StoreHistory()
     history.record_store("v", periods.period("2020"), 1)
     del history._journal, history._generation  # as pickled before journals
-    restored = pickle.loads(pickle.dumps(history))
+    restored = pickle.loads(pickle.dumps(history))  # noqa: S301  # reads a pickle this test wrote itself
 
     restored.record_store("w", periods.period("2020"), 2)
 

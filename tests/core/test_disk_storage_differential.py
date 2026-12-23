@@ -8,9 +8,9 @@ disk-backed and a memory-backed simulation family side by side.
 from __future__ import annotations
 
 import gc
-import os
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -129,14 +129,14 @@ class _Family:
             for holder in population._holders.values()
             if holder._disk_storage is not None
             for path in holder._disk_storage._files.values()
-            if not os.path.isfile(path)
+            if not Path(path).is_file()
         ]
 
 
 def _outcome(calculate):
     try:
         return np.asarray(calculate()).tolist()
-    except Exception as error:  # Both storages must fail the same way.
+    except Exception as error:  # noqa: BLE001  # Both storages must fail the same way.
         return type(error).__name__
 
 
@@ -193,7 +193,9 @@ _operations = st.lists(
 )
 @hypothesis.given(operations=_operations)
 def test_disk_storage_gives_the_results_memory_storage_gives(operations):
-    """For any sequence of branching, cloning, inputs, calculations,
+    """Check that disk storage gives the results memory storage gives.
+
+    For any sequence of branching, cloning, inputs, calculations,
     derivatives, reforms and drops:
 
     - every calculation returns what it returns with values held in memory;
@@ -209,7 +211,9 @@ def test_disk_storage_gives_the_results_memory_storage_gives(operations):
             assert on_disk.apply(operation) == expected, operation
             assert on_disk.missing_files() == [], operation
 
-        for member_in_memory, member_on_disk in zip(in_memory.members, on_disk.members):
+        for member_in_memory, member_on_disk in zip(
+            in_memory.members, on_disk.members, strict=False
+        ):
             for variable in CALCULATED:
                 for period in MONTHS:
                     assert _outcome(
@@ -227,4 +231,4 @@ def test_disk_storage_gives_the_results_memory_storage_gives(operations):
         gc.collect()
 
     assert errors == []
-    assert [directory for directory in directories if os.path.exists(directory)] == []
+    assert [directory for directory in directories if Path(directory).exists()] == []

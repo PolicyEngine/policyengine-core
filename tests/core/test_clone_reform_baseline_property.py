@@ -67,14 +67,14 @@ def _situation(salary):
     """``salary`` for each person, or, with ``None``, no one's salary."""
     persons = {person: {} for person in PEOPLE}
     if salary is not None:
-        for person, amount in zip(PEOPLE, salary):
+        for person, amount in zip(PEOPLE, salary, strict=False):
             persons[person]["salary"] = {PERIOD: amount}
     return {"persons": persons, "households": {"h": {"parents": PEOPLE}}}
 
 
 @st.composite
 def steps(draw):
-    """Steps on a growing list of members, the first being the source.
+    """Draw steps on a growing list of members, the first being the source.
 
     Each step names the member it acts on by its position in the list, and
     whether it acts on the member or on the member's baseline.
@@ -111,8 +111,9 @@ def steps(draw):
 
 
 def _stored(simulation):
-    """Every value ``simulation``'s holders store, by variable, branch and
-    period.
+    """Return a copy of every value ``simulation``'s holders store in memory.
+
+    The keys are (variable, branch, period string) tuples.
     """
     stored = {}
     for population in simulation.populations.values():
@@ -258,7 +259,9 @@ def test_every_clone_has_a_baseline_of_its_own(reform, salary, steps_):
     sets = [id(s.invalidated_caches) for s in simulations]
     assert len(set(sets)) == len(sets)
 
-    for member, parent, made_by in zip(family.members, family.parents, family.made_by):
+    for member, parent, made_by in zip(
+        family.members, family.parents, family.made_by, strict=False
+    ):
         baseline = member.baseline
         if made_by == "branch":
             assert baseline is parent.baseline

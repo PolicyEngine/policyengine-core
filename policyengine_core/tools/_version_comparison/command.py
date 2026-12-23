@@ -1,5 +1,7 @@
-"""``policyengine-core compare-versions``: compare a country package under
-two environments, such as two versions of core or of the country package.
+"""The ``policyengine-core compare-versions`` command.
+
+It compares a country package under two environments, such as two versions
+of core or of the country package.
 
 Each side records its results in its own Python process
 (``recorder.py``), since two versions of a package cannot be imported in
@@ -201,8 +203,10 @@ def _estimated_seconds(job: dict) -> float:
 
 
 def _job_groups(jobs: list, workers: int) -> list:
-    """Share the jobs between at most ``workers`` processes: longest first,
-    each to the process with the least estimated time so far.
+    """Share the jobs between at most ``workers`` processes, longest first.
+
+    Each job goes to the process with the least estimated time so far. The
+    result lists each process's job IDs, sorted.
     """
     count = max(1, min(workers, len(jobs)))
     groups = [[] for _ in range(count)]
@@ -238,7 +242,7 @@ def run_side_processes(
         log_path = log_directory / f"worker-{worker}.log"
         log = log_path.open("w")
         try:
-            process = subprocess.Popen(
+            process = subprocess.Popen(  # noqa: S603  # runs the recorder script with arguments built here, without a shell
                 [
                     python,
                     "-I",
@@ -262,9 +266,8 @@ def run_side_processes(
                 started.kill()
                 started.wait()
                 started_log.close()
-            raise environments.SideError(
-                f"{side}: {python} could not be run: {error}"
-            ) from error
+            msg = f"{side}: {python} could not be run: {error}"
+            raise environments.SideError(msg) from error
         running.append((process, log, log_path))
     failures = []
     for process, log, log_path in running:
@@ -311,8 +314,9 @@ def _household_groups(names: list, count: int) -> list:
 
 
 def _record_jobs(parts, reform_names, household_names, workers) -> list:
-    """The record stage's jobs. Each reform's households are split into
-    jobs the workers share.
+    """Return the record stage's jobs.
+
+    Each reform's households are split into jobs the workers share.
     """
     jobs = []
     if "systems" in parts:
@@ -351,23 +355,33 @@ def _record_jobs(parts, reform_names, household_names, workers) -> list:
 
 
 def _read_inputs(arguments) -> tuple:
-    """The households file's contents and the reforms, or a UsageError."""
+    """Return the households file's path and contents, and the reforms.
+
+    Raises ``UsageError`` for an invalid option, or for a file that cannot be
+    read. With no households file, and none needed, the path is ``None`` and
+    the contents are empty.
+    """
     parts = set(arguments.parts)
     if "tests" in parts and not parts & {"households", "population"}:
-        raise UsageError(
+        msg = (
             "--parts tests needs households or population too: it lists the "
             "test cases that check a variable whose values differ there"
         )
+        raise UsageError(msg)
     if arguments.population_size < 1:
-        raise UsageError("--population-size must be at least 1")
+        msg = "--population-size must be at least 1"
+        raise UsageError(msg)
     if arguments.workers < 1:
-        raise UsageError("--workers must be at least 1")
+        msg = "--workers must be at least 1"
+        raise UsageError(msg)
     if arguments.max_test_cases < 0:
-        raise UsageError("--max-test-cases must be 0 or more")
+        msg = "--max-test-cases must be 0 or more"
+        raise UsageError(msg)
     try:
         reform_definitions = reforms.read_reform_files(arguments.reform or [])
     except (OSError, ValueError) as error:
-        raise UsageError(f"--reform: {error}")
+        msg = f"--reform: {error}"
+        raise UsageError(msg) from error
     path = arguments.households or households.default_households_file(
         arguments.country_package
     )
@@ -378,15 +392,17 @@ def _read_inputs(arguments) -> tuple:
     )
     if path is None:
         if needs_households:
-            raise UsageError(
+            msg = (
                 f"core has no households file for {arguments.country_package}; "
                 "pass --households"
             )
+            raise UsageError(msg)
         return None, {"household_variables": [], "households": []}, reform_definitions
     try:
         household_contents = households.read_households(path)
     except (OSError, ValueError) as error:
-        raise UsageError(f"--households: {error}")
+        msg = f"--households: {error}"
+        raise UsageError(msg) from error
     return Path(path), household_contents, reform_definitions
 
 
@@ -400,7 +416,7 @@ def _write_plan(output: Path, stage: str, base: dict, jobs: list) -> Path:
 
 
 def _say(message: str) -> None:
-    print(message, flush=True)
+    print(message, flush=True)  # noqa: T201  # compare-versions' output, which users read
 
 
 def _run_stage(
@@ -429,8 +445,10 @@ def _case_order(seed: str, case: dict) -> str:
 def _run_tests_part(
     arguments, base, comparison, pythons, output, run_side, timings
 ) -> dict:
-    """List the baseline's YAML test cases that check a variable whose values
-    differ, run them on both sides and add their differences.
+    """List the baseline's YAML test cases that check a variable whose values differ.
+
+    Then run them (at most ``--max-test-cases`` of them) on both sides, add
+    their differences to ``comparison``, and return a summary of the cases.
     """
     summary = {"variables": [], "tests_root": None, "listed": 0, "run": 0, "cases": []}
     changed = sorted(comparison.changed_variables)
@@ -538,10 +556,11 @@ def _prepare_output(output: Path) -> None:
                 or (path.name.startswith("plan-") and path.suffix == ".json")
             )
             if theirs:
-                raise UsageError(
+                msg = (
                     f"--output {output} holds {', '.join(theirs)}, which "
                     "compare-versions did not write; choose another folder"
                 )
+                raise UsageError(msg)
         output.mkdir(parents=True, exist_ok=True)
         marker.write_text("Written by policyengine-core compare-versions.\n")
         for side in SIDES:
@@ -555,7 +574,8 @@ def _prepare_output(output: Path) -> None:
             if path.exists():
                 path.unlink()
     except OSError as error:
-        raise UsageError(f"--output {output} cannot be used: {error}")
+        msg = f"--output {output} cannot be used: {error}"
+        raise UsageError(msg) from error
 
 
 def run_comparison(arguments, run_side=None) -> int:
@@ -569,7 +589,7 @@ def run_comparison(arguments, run_side=None) -> int:
             arguments
         )
     except UsageError as error:
-        print(f"compare-versions: {error}", file=sys.stderr)
+        print(f"compare-versions: {error}", file=sys.stderr)  # noqa: T201  # compare-versions' output, which users read
         return 2
     base = _plan_base(arguments, household_contents, reform_definitions)
     timings: dict = {}
@@ -640,11 +660,11 @@ def run_comparison(arguments, run_side=None) -> int:
         )
         write_report(comparison, context, output)
     except environments.SideError as error:
-        print(f"compare-versions: {error}", file=sys.stderr)
+        print(f"compare-versions: {error}", file=sys.stderr)  # noqa: T201  # compare-versions' output, which users read
         return 3
-    except Exception:
+    except Exception:  # noqa: BLE001  # prints the traceback of any fault and stops with an error code
         traceback.print_exc()
-        print(
+        print(  # noqa: T201  # compare-versions' output, which users read
             "compare-versions: stopped on the error above, a fault in "
             "compare-versions itself rather than a difference between the "
             "versions",

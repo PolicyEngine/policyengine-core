@@ -1,5 +1,8 @@
+"""The ``Simulation`` class, which calculates a country model's variables."""
+
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -108,6 +111,17 @@ __all__ = [
 ]
 
 
+def _make_folders(path: str) -> None:
+    """Make ``path`` and its parents, as ``os.makedirs(path, exist_ok=True)`` does.
+
+    ``Path("")`` names the current folder, so an empty path is refused
+    here with the error ``os.makedirs`` gives for it.
+    """
+    if path == "":
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path)
+    Path(path).mkdir(parents=True, exist_ok=True)
+
+
 def _stable_hash_to_seed(value: str) -> int:
     """Deterministically hash a string to an int suitable for numpy.random.seed.
 
@@ -120,7 +134,7 @@ def _stable_hash_to_seed(value: str) -> int:
 
 
 class Simulation(_Samples):
-    """Represents a simulation, and handles the calculation logic"""
+    """Represents a simulation, and handles the calculation logic."""
 
     default_tax_benefit_system: type[TaxBenefitSystem] = None
     """The default tax-benefit system class to use if none is provided."""
@@ -189,10 +203,11 @@ class Simulation(_Samples):
 
     @property
     def read_only(self) -> bool:
-        """Whether the simulation refuses changes to its inputs, stored values
-        and tax-benefit system. Only :meth:`make_read_only` sets it, and it is
-        copied to nothing else: a clone or branch of a read-only simulation is
-        not read-only.
+        """Whether the simulation refuses changes (see :meth:`make_read_only`).
+
+        A read-only simulation refuses changes to its inputs, stored values and
+        tax-benefit system. Only :meth:`make_read_only` sets it, and it is copied to
+        nothing else: a clone or branch of a read-only simulation is not read-only.
         """
         return self._read_only
 
@@ -214,8 +229,9 @@ class Simulation(_Samples):
 
     @property
     def _data_storage_dir(self) -> str | None:
-        """The folder this simulation stores values on disk in, once it has
-        one. Set it to choose the folder (see ``data_storage_dir``).
+        """The folder this simulation stores values on disk in, once it has one.
+
+        Set it to choose the folder (see ``data_storage_dir``).
         """
         # Kept in the instance's ``__dict__`` under the same name, which
         # this property takes precedence over.
@@ -243,9 +259,10 @@ class Simulation(_Samples):
         try:
             return self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError(
+            msg = (
                 f"{type(self).__name__!r} object has no attribute 'tax_benefit_system'"
-            ) from None
+            )
+            raise AttributeError(msg) from None
 
     @tax_benefit_system.setter
     def tax_benefit_system(self, system: TaxBenefitSystem) -> None:
@@ -261,7 +278,8 @@ class Simulation(_Samples):
         try:
             del self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError("tax_benefit_system") from None
+            msg = "tax_benefit_system"
+            raise AttributeError(msg) from None
 
     def __init__(
         self,
@@ -275,6 +293,22 @@ class Simulation(_Samples):
         default_calculation_period: str | None = None,
         current_law_values: CurrentLawValues | None = None,
     ):
+        """Build a simulation from a situation, populations or a dataset.
+
+        Without ``tax_benefit_system``, the class's
+        ``default_tax_benefit_system_instance`` is used if it is set and there is no
+        ``reform``; otherwise a new ``default_tax_benefit_system`` is built with
+        ``reform``. ``situation`` is a situation dictionary, read by
+        ``SimulationBuilder``. ``populations`` are populations already built.
+        ``dataset`` is a ``Dataset`` class or instance, a data frame, or a dataset name,
+        file path, ``hf://`` URL or ``gs://`` URL; without one, the class's
+        ``default_dataset`` is used. A situation together with a dataset (given, or the
+        class's default) raises ``ValueError``. ``reform`` is applied to the system
+        (``apply_reform_set``) and makes the simulation compare with current law.
+        ``trace`` turns on a ``FullTracer``, ``default_input_period`` and
+        ``default_calculation_period`` replace the class's defaults, and
+        ``current_law_values`` are supplied with :meth:`supply_current_law_values`.
+        """
         self.default_input_period = default_input_period or self.default_input_period
         self.default_calculation_period = (
             default_calculation_period or self.default_calculation_period
@@ -330,10 +364,11 @@ class Simulation(_Samples):
 
         if situation is not None:
             if dataset is not None:
-                raise ValueError(
+                msg = (
                     "You provided both a situation and a dataset. Only one "
                     "input method is allowed."
                 )
+                raise ValueError(msg)
             self.build_from_populations(self.tax_benefit_system.instantiate_entities())
             from policyengine_core.simulations.simulation_builder import (
                 SimulationBuilder,
@@ -443,20 +478,17 @@ class Simulation(_Samples):
     def _build_current_law_simulation(self) -> Simulation:
         """Build the simulation that calculates this one's current-law values.
 
-        Called the first time a simulation that compares with current law
-        needs current-law values (see :meth:`current_law_simulation`), which
-        may be in the middle of a calculation, and by :meth:`subsample` to
-        build a copy it built again from the new sample. Country packages may
-        override it to give the copy their own state; an override must not
-        read current-law values or ``baseline`` itself.
+        Called the first time a simulation that compares with current law needs
+        current-law values (see :meth:`current_law_simulation`), which may be in the
+        middle of a calculation, and by :meth:`subsample` to build a copy it built again
+        from the new sample. Country packages may override it to give the copy their own
+        state; an override must not read current-law values or ``baseline`` itself.
 
-        The copy is a branch of this simulation named ``baseline``, traced in
-        this simulation, under the class's
-        ``default_tax_benefit_system_instance``. It keeps the inputs this
-        simulation holds now and none of the values it has calculated, which
-        were calculated under the reform: so an input set on this simulation
-        before the copy is built reaches the copy, and one set afterwards
-        does not.
+        The copy is a branch of this simulation named ``baseline``, traced in this
+        simulation, under the class's ``default_tax_benefit_system_instance``. It keeps
+        the inputs this simulation holds now and none of the values it has calculated,
+        which were calculated under the reform: so an input set on this simulation
+        before the copy is built reaches the copy, and one set afterwards does not.
         """
         # A branch registered under the name, by code that ran before the copy
         # was needed, may hold the reform's values; the copy replaces it.
@@ -477,6 +509,12 @@ class Simulation(_Samples):
 
     @property
     def trace(self) -> bool:
+        """Whether the simulation traces its calculations.
+
+        Assigning it replaces ``tracer``: with a new ``FullTracer`` when true, a new
+        ``SimpleTracer`` when false. While :meth:`record_dependencies` runs, the
+        simulation stays traced and keeps its recording tracer, whatever is assigned.
+        """
         return self._trace
 
     @trace.setter
@@ -496,28 +534,26 @@ class Simulation(_Samples):
             self.tracer = SimpleTracer()
 
     def create_shortcuts(self) -> None:
+        """Make each population an attribute named by its entity's key (``person``)."""
         for population in self.populations.values():
             # create shortcut simulation.person and simulation.household (for instance)
             setattr(self, population.entity.key, population)
 
     @property
     def data_storage_dir(self) -> str:
-        """Folder in which this simulation stores values on disk when memory is
-        short (see ``MemoryConfig``).
+        """The folder this simulation stores values on disk in when memory is short.
 
-        Set ``_data_storage_dir`` to choose the folder: it is created on first
-        use if it does not exist. Nothing removes it,
-        unless it is in a temporary folder a simulation made, which this
-        simulation then keeps alive, and which removes it with everything else
-        in it once nothing keeps it. Otherwise this is a new temporary folder,
-        removed once this simulation, every disk storage in the folder (those
-        its clones and branches copied included), every simulation given a
-        folder in it and every temporary folder made in it are
-        garbage-collected in this process, or at interpreter exit, except the
-        subfolders of disk storages that preserve theirs. In a process forked
-        from the one the folder is for, this is a new folder for that process,
-        made inside that one. See the ``storage_directory`` module for what
-        this guarantees.
+        See ``MemoryConfig``. Set ``_data_storage_dir`` to choose the folder: it is
+        created on first use if it does not exist. Nothing removes it, unless it is in a
+        temporary folder a simulation made, which this simulation then keeps alive, and
+        which removes it with everything else in it once nothing keeps it. Otherwise
+        this is a new temporary folder, removed once this simulation, every disk storage
+        in the folder (those its clones and branches copied included), every simulation
+        given a folder in it and every temporary folder made in it are garbage-collected
+        in this process, or at interpreter exit, except the subfolders of disk storages
+        that preserve theirs. In a process forked from the one the folder is for, this
+        is a new folder for that process, made inside that one. See the
+        ``storage_directory`` module for what this guarantees.
         """
         pid = os.getpid()
         if self._data_storage_dir is not None and self._storage_dir_pid not in (
@@ -535,17 +571,17 @@ class Simulation(_Samples):
             inherited = self._data_storage_dir
             self._data_storage_dir = None
             self._storage_directory = None
-            if os.path.isdir(inherited):
+            if inherited != "" and Path(inherited).is_dir():
                 self._storage_dir_parent = inherited
         if self._data_storage_dir is None:
             if self._storage_dir_parent is not None:
-                os.makedirs(self._storage_dir_parent, exist_ok=True)
+                _make_folders(self._storage_dir_parent)
             self._storage_directory = TemporaryStorageDirectory(
                 self._storage_dir_parent
             )
             self._data_storage_dir = self._storage_directory.path
         elif not self._made_data_storage_dir():
-            os.makedirs(self._data_storage_dir, exist_ok=True)
+            _make_folders(self._data_storage_dir)
         self._storage_dir_pid = pid
         return self._data_storage_dir
 
@@ -573,15 +609,14 @@ class Simulation(_Samples):
         nothing done through the branch changes this simulation's values.
         What this simulation stores after branching stays out of the branch.
 
-        The one difference from copying every array up front: code that
-        writes in place into one of this simulation's cached arrays
-        (``array[mask] = 0`` or ``array += 1``, instead of storing a new
-        array with ``set_input``) after branching also changes the value the
-        branch reads, if the branch has not read that array yet.
+        The one difference from copying every array up front: code that writes in place
+        into one of this simulation's cached arrays (``array[mask] = 0`` or
+        ``array += 1``, instead of storing a new array with ``set_input``) after
+        branching also changes the value the branch reads, if the branch has not read
+        that array yet.
 
-        As with the rest of a simulation, a branch is not safe to read from
-        several threads at once: two first reads of the same array can each
-        make a copy.
+        As with the rest of a simulation, a branch is not safe to read from several
+        threads at once: two first reads of the same array can each make a copy.
 
         A new branch starts with the values this simulation holds; asked for
         a name it already has, this returns that branch as it is. An input
@@ -590,11 +625,10 @@ class Simulation(_Samples):
         tax-benefit system or parameters are changed should call
         :meth:`drop_computed_arrays` before calculating.
 
-        On a read-only simulation (see :meth:`make_read_only`), a name it has
-        not registered gives a new branch every time, which is not kept in
-        ``branches``: nothing done through it stays in this simulation. The
-        branch is not read-only. A name registered before ``make_read_only``
-        gives that branch, as it is.
+        On a read-only simulation (see :meth:`make_read_only`), a name it has not
+        registered gives a new branch every time, which is not kept in ``branches``:
+        nothing done through it stays in this simulation. The branch is not read-only. A
+        name registered before ``make_read_only`` gives that branch, as it is.
 
         On a simulation built with a reform (not on its branches, which get a
         new branch under the name), ``"baseline"`` gives its current-law copy
@@ -695,15 +729,14 @@ class Simulation(_Samples):
                 branch.set_input("earnings", period, raised_earnings)
                 raised = branch.calculate("net_income", period)
 
-        The branch is made by :meth:`get_branch`, so it is part of this
-        simulation as any other branch is. A simulation that keeps its
-        branches holds it in ``branches`` only while the block runs: when the
-        block ends, normally or by raising, the branch is removed, unless
-        the block already removed it or put another branch under its name,
-        which then stays. If making the branch fails, nothing is left under
-        its name. A read-only simulation (see :meth:`make_read_only`)
-        never keeps it, so there is nothing to remove, and each block gets a
-        new branch.
+        The branch is made by :meth:`get_branch`, so it is part of this simulation as
+        any other branch is. A simulation that keeps its branches holds it in
+        ``branches`` only while the block runs: when the block ends, normally or by
+        raising, the branch is removed, unless the block already removed it or put
+        another branch under its name, which then stays. If making the branch fails,
+        nothing is left under its name. A read-only simulation (see
+        :meth:`make_read_only`) never keeps it, so there is nothing to remove, and each
+        block gets a new branch.
 
         Without ``clone_system`` the branch shares this simulation's
         tax-benefit system, so a change to the system or its parameters made
@@ -735,17 +768,19 @@ class Simulation(_Samples):
 
         """
         if name == self.branch_name:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: that is this "
                 "simulation's own branch name, so get_branch would return "
                 "the simulation itself."
             )
+            raise ValueError(msg)
         if name in self.branches:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: this simulation "
                 "already holds a branch with that name, which the block would "
                 "change and remove."
             )
+            raise ValueError(msg)
         try:
             branch = self.get_branch(name, clone_system=clone_system)
         except BaseException:

@@ -229,7 +229,8 @@ def test_a_failed_calculation_is_recorded_by_its_error_type():
 
     class SimulationThatRefuses:
         def calculate(self, *args, **kwargs):
-            raise ValueError("refused")
+            msg = "refused"
+            raise ValueError(msg)
 
     entry = template_values.calculate_entry(
         SimulationThatRefuses(), "salary", "2017-01"
@@ -284,7 +285,8 @@ def test_a_simulation_that_cannot_be_built_is_recorded_by_its_error_type():
     values = {}
 
     def build_simulation_that_fails():
-        raise KeyError("refused")
+        msg = "refused"
+        raise KeyError(msg)
 
     template_values.record_scenario(
         values, "couple", build_simulation_that_fails, ["2017-01"]
@@ -478,7 +480,8 @@ def test_every_failure_of_run_exits_with_2(monkeypatch, capsys):
         raise subprocess.CalledProcessError(128, ["git", "archive"], stderr=b"broken")
 
     def run_that_fails_on_disk(base, output_directory):
-        raise PermissionError("no access to the output folder")
+        msg = "no access to the output folder"
+        raise PermissionError(msg)
 
     monkeypatch.setattr(template_values, "run", run_that_fails_in_git)
     assert template_values.main(["run"]) == 2
@@ -514,7 +517,8 @@ def test_a_base_that_refuses_the_pins_is_installed_with_its_own_versions(tmp_pat
         attempts.append(constraints)
         environment.mkdir()
         if constraints is not None:
-            raise template_values.CommandError("pytest==9.2.0 conflicts with pytest<9")
+            msg = "pytest==9.2.0 conflicts with pytest<9"
+            raise template_values.CommandError(msg)
         return environment / "bin" / "python"
 
     constraints = tmp_path / "constraints.txt"
@@ -570,7 +574,8 @@ def test_a_failure_to_import_core_exits_with_2(monkeypatch, capsys):
     template_values = load_template_values_script()
 
     def calculate_without_core():
-        raise ImportError("No module named 'policyengine_core'")
+        msg = "No module named 'policyengine_core'"
+        raise ImportError(msg)
 
     monkeypatch.setattr(
         template_values, "calculate_template_values", calculate_without_core

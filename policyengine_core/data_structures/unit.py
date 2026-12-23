@@ -1,3 +1,6 @@
+"""Names of the units a parameter's or variable's values can have."""
+
+
 class Unit:
     """The real-world meaning of a particular value."""
 

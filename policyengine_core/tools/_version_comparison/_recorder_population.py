@@ -20,19 +20,26 @@ from ._recorder_values import canonical, describe_array, describe_error
 
 
 def household_id_column(frame) -> str:
-    """The column of an input frame that holds each person's household."""
+    """Return the column of an input frame that holds each person's household.
+
+    That is the first column whose name starts with ``household_id__``, or,
+    only when no name does, the first that starts with ``person_household_id__``.
+    ``LookupError`` is raised if there is none, even when the frame has a bare
+    ``household_id`` column.
+    """
     for prefix in ("household_id__", "person_household_id__"):
         for column in frame.columns:
             if str(column).startswith(prefix):
                 return column
-    raise LookupError(
-        "the input frame has no household_id or person_household_id column"
-    )
+    msg = "the input frame has no household_id or person_household_id column"
+    raise LookupError(msg)
 
 
 def _household_id_text(household_id) -> str:
-    """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
-    data type does not change which households are chosen.
+    """Return the same text for 7, 7.0 and numpy's 7.
+
+    So a change of the ID column's data type does not change which households
+    are chosen.
     """
     if isinstance(household_id, np.generic):
         household_id = household_id.item()
@@ -48,7 +55,9 @@ def _household_order_key(seed: str, household_id) -> str:
 
 
 def select_households(frame, size: int, seed: str):
-    """The rows of ``size`` households, chosen by a hash of the seed and each
+    """Return the rows of ``size`` households, chosen by a hash of the seed and ID.
+
+    Households are taken in the order of the SHA-256 hash of the seed and each
     household's ID, so the choice depends on neither row order nor a random
     draw.
     """
@@ -62,7 +71,7 @@ def select_households(frame, size: int, seed: str):
 
 
 def with_person_ids(frame, person_key: str):
-    """The frame with a person ID column, numbering its rows, if it has none.
+    """Return the frame with a person ID column, numbering its rows, if it has none.
 
     Core sets person IDs while building a simulation rather than as inputs,
     so some country packages export no person ID column, and core cannot
@@ -108,9 +117,11 @@ def _population_sample(plan: dict, package):
 
 
 def describe_export(frame, system) -> dict:
-    """Describe each column of an input frame. A column of an enum variable
-    holds member indices; it is described by member name, as stored arrays
-    are, so reordering an enum's members does not read as changed inputs.
+    """Describe each column of an input frame.
+
+    A column of an enum variable holds member indices; it is described by
+    member name, as stored arrays are, so reordering an enum's members does
+    not read as changed inputs.
     """
     descriptions = {}
     for column in frame.columns:
@@ -126,8 +137,9 @@ def describe_export(frame, system) -> dict:
 
 
 def weighted_total(values, weights):
-    """The weighted sum of a numeric array, or ``None`` for an enum, text or
-    other array, which has none.
+    """Return the weighted sum of a numeric array, or ``None`` for another array.
+
+    An enum, text or other array that is not numeric has no weighted sum.
     """
     if getattr(values, "possible_values", None) is not None:
         return None
@@ -194,7 +206,7 @@ def _run_population(plan: dict, package, reform_name) -> dict:
                         weights[entity.key] = np.asarray(
                             _calculate(simulation, weight_name, year), dtype=np.float64
                         )
-                    except Exception as error:
+                    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                         record["errors"][f"{weight_name}|{year}"] = describe_error(
                             error
                         )
@@ -208,7 +220,7 @@ def _run_population(plan: dict, package, reform_name) -> dict:
                             if entity_key in weights
                             else None
                         )
-                    except Exception as error:
+                    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                         record["errors"][key] = describe_error(error)
             arrays = record_simulation_arrays(simulation, log.clones)
         # Arrays the calculation left as they were loaded are already in
@@ -218,6 +230,6 @@ def _run_population(plan: dict, package, reform_name) -> dict:
             for key, description in arrays.items()
             if inputs.get(key, {}).get("digest") != description["digest"]
         }
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
         record["error"] = describe_error(error)
     return record

@@ -1,3 +1,9 @@
+"""The YAML loader for parameter files, and the types and keys those files may use.
+
+The loader is libyaml's when it is installed, and warns otherwise. It loads dates as
+strings and refuses mappings with a duplicate key.
+"""
+
 import os
 import typing
 import warnings
@@ -18,7 +24,7 @@ except ImportError:
         ),
         "so that it is used in your Python environment." + os.linesep,
     ]
-    warnings.warn(" ".join(message), LibYAMLWarning)
+    warnings.warn(" ".join(message), LibYAMLWarning, stacklevel=1)
     from yaml import (
         SafeLoader as Loader,
     )
@@ -34,6 +40,7 @@ FILE_EXTENSIONS = {".yaml", ".yml"}
 
 
 def date_constructor(_loader, node):
+    """Return the text of the YAML timestamp ``node``, so dates load as strings."""
     return node.value
 
 
@@ -41,6 +48,12 @@ yaml.add_constructor("tag:yaml.org,2002:timestamp", date_constructor, Loader=Loa
 
 
 def dict_no_duplicate_constructor(loader, node, deep=False):
+    """Build a dictionary from the YAML mapping ``node``, refusing duplicate keys.
+
+    Raises ``yaml.parser.ParserError`` for a key given twice, and
+    ``yaml.constructor.ConstructorError`` for a key that can't be hashed. Merge keys
+    (``<<``) are not counted as keys; the mapping is flattened to apply them first.
+    """
     explicit_keys = {}
     for key_node, _value_node in node.value:
         if key_node.tag == "tag:yaml.org,2002:merge":
@@ -48,12 +61,14 @@ def dict_no_duplicate_constructor(loader, node, deep=False):
         key = loader.construct_object(key_node, deep=deep)
         try:
             if key in explicit_keys:
+                context = ""
                 raise yaml.parser.ParserError(
-                    "", node.start_mark, f"Found duplicate key '{key}'"
+                    context, node.start_mark, f"Found duplicate key '{key}'"
                 )
         except TypeError as exc:
+            context = ""
             raise yaml.constructor.ConstructorError(
-                "", node.start_mark, f"Found unhashable key '{key}'"
+                context, node.start_mark, f"Found unhashable key '{key}'"
             ) from exc
         explicit_keys[key] = True
 

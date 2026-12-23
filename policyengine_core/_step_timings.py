@@ -132,7 +132,7 @@ class StepTimings:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        """The record as plain values, ready to write as JSON."""
+        """Return the record as plain values, ready to write as JSON."""
         return {
             "wall_seconds": self.wall_seconds,
             "cpu_seconds": self.cpu_seconds,
@@ -247,7 +247,11 @@ _active_recorders: contextvars.ContextVar[tuple[_Recorder, ...]] = (
 
 
 def _count_parameter_tree(root: Any) -> dict[str, int] | None:
-    """The size of a parameter tree, or None for anything else."""
+    """Return the size of a parameter tree, or None for anything else.
+
+    The size is a dictionary of the tree's numbers of parameter nodes (the root
+    included), parameters and parameter values.
+    """
     # Imported here: the parameters package imports this module.
     from policyengine_core.parameters import Parameter, ParameterNode
 
@@ -266,12 +270,12 @@ def _count_parameter_tree(root: Any) -> dict[str, int] | None:
 
 
 def _returned_tree(arguments: tuple[Any, ...], result: Any) -> Any:
-    """The tree a step returns."""
+    """Return the tree a step returns: its result."""
     return result
 
 
 def _system_tree(arguments: tuple[Any, ...], result: Any) -> Any:
-    """The parameters of the system a method step ran on, after the step."""
+    """Return the parameters of the system a method step ran on, after the step."""
     return getattr(arguments[0], "parameters", None)
 
 
@@ -320,7 +324,7 @@ def _run_step(
             counting_token = _active_recorders.set(())
             try:
                 counts = _count_parameter_tree(counted_tree(arguments, result))
-            except Exception:
+            except Exception:  # noqa: BLE001  # any error while counting leaves the step's size unknown
                 # The step itself completed; only its size is unknown.
                 counts = None
             finally:

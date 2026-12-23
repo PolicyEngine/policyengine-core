@@ -1,15 +1,39 @@
+"""Functions that simulation building and variables' ``calculate_output`` use.
+
+``check_type`` and ``transform_to_strict_syntax`` check and normalise parts of
+a situation dictionary, and the ``calculate_output_*`` functions are values a
+variable can give as its ``calculate_output``.
+"""
+
 from policyengine_core.errors import SituationParsingError
 
 
 def calculate_output_add(simulation, variable_name, period):
+    """Return ``simulation.calculate_add`` of ``variable_name`` over ``period``.
+
+    A variable that gives this function as its ``calculate_output`` returns
+    the sum of its values over the periods of its definition period that make
+    up ``period``.
+    """
     return simulation.calculate_add(variable_name, period)
 
 
 def calculate_output_divide(simulation, variable_name, period):
+    """Return ``simulation.calculate_divide`` of ``variable_name`` over ``period``.
+
+    A yearly variable that gives this function as its ``calculate_output``
+    returns, for a month, a twelfth of its value for the year.
+    """
     return simulation.calculate_divide(variable_name, period)
 
 
 def check_type(input, input_type, path=None):
+    """Raise ``SituationParsingError`` if ``input`` isn't an ``input_type``.
+
+    ``input_type`` is ``dict``, ``list`` or ``str``, and the error names it by
+    its JSON type (Object, Array or String). ``path`` is the list of keys that
+    leads to ``input`` in the situation, which the error reports.
+    """
     json_type_map = {
         dict: "Object",
         list: "Array",
@@ -28,6 +52,11 @@ def check_type(input, input_type, path=None):
 
 
 def transform_to_strict_syntax(data):
+    """Return ``data`` as a list of IDs, with integers turned into strings.
+
+    A single string or integer becomes a one-item list. A value that is
+    neither a string, an integer nor a list is returned unchanged.
+    """
     if isinstance(data, (str, int)):
         data = [data]
     if isinstance(data, list):
@@ -44,5 +73,5 @@ def _get_person_count(input_dict):
             return 1
 
         return len(first_value)
-    except Exception:
+    except Exception:  # noqa: BLE001  # an input it can't read counts as one person
         return 1

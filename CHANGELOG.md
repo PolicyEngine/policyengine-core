@@ -1,3 +1,38 @@
+## [3.49.46] - 2026-12-23
+
+### Changed
+
+- Document every module, class and function Ruff's docstring rules check, and every public member of `Simulation`, `Holder`, `SimulationBuilder` and `TaxBenefitSystem`.
+
+
+## [3.49.45] - 2026-12-23
+
+### Changed
+
+- Fix Ruff's exception-catching, bug-risk, path, time-zone and security findings in core, keeping behaviour.
+
+
+## [3.49.44] - 2026-12-23
+
+### Fixed
+
+- Fix monthly inputs so that one person's yearly amount or flag is unaffected by another person's monthly input. The same fix applies to households and other groups.
+
+
+## [3.49.43] - 2026-12-23
+
+### Fixed
+
+- Fixed reforms that close a tax band, such as setting the UK basic rate limit to £0. The next rate now applies from that threshold, and the scale keeps every bracket in its place. `combine_bracket` now treats an upper limit of 0 as a limit; before, 0 meant no limit.
+
+
+## [3.49.42] - 2026-12-22
+
+### Changed
+
+- Build each exception message before raising it, and pass log values to logging as arguments, so that a record's values are formatted only when it is emitted; the text of every message and log record is unchanged. Ruff now reports print calls (its T20 rules).
+
+
 ## [3.49.41] - 2026-12-22
 
 ### Changed

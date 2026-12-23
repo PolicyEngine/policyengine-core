@@ -235,7 +235,11 @@ def _system_class(band_class):
 
 
 def _values_module():
-    """The new module; fail on an assertion, not an error, while it is missing."""
+    """Import and return the new ``current_law_values`` module.
+
+    Fail on an assertion, not an error, while the module, or the names it adds
+    to ``errors`` and ``Simulation``, are missing.
+    """
     try:
         module = importlib.import_module(
             "policyengine_core.simulations.current_law_values"
@@ -711,14 +715,14 @@ def test_a_subsampled_reform_simulation_drops_its_supplied_values_and_logs_it(
 def _result_or_error(action):
     try:
         return action(), None
-    except Exception as error:  # reported by the assertion that follows
+    except Exception as error:  # noqa: BLE001  # reported by the assertion that follows
         return None, error
 
 
 def test_pickled_values_stay_equal_and_read_only():
     exported = _exported()
 
-    restored, error = _result_or_error(lambda: pickle.loads(pickle.dumps(exported)))
+    restored, error = _result_or_error(lambda: pickle.loads(pickle.dumps(exported)))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert error is None, f"pickling CurrentLawValues raised {error!r}"
     assert restored.source_run_id == exported.source_run_id
@@ -942,7 +946,7 @@ def test_the_saved_file_has_the_mode_a_new_file_gets(tmp_path):
 
     _exported().save(path)
 
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o666 & ~_current_umask()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o666 & ~_current_umask()
     assert [item.name for item in tmp_path.iterdir()] == ["values.h5"]
 
 
@@ -992,11 +996,12 @@ def test_saving_never_changes_the_process_umask(tmp_path, monkeypatch):
     expected_mode = 0o666 & ~_current_umask()
 
     def refuse_umask(mask):
-        raise AssertionError("save changed the process umask")
+        msg = "save changed the process umask"
+        raise AssertionError(msg)
 
     monkeypatch.setattr(os, "umask", refuse_umask)
     _, error = _result_or_error(lambda: exported.save(path))
     monkeypatch.undo()
 
     assert error is None, repr(error)
-    assert stat.S_IMODE(os.stat(path).st_mode) == expected_mode
+    assert stat.S_IMODE(path.stat().st_mode) == expected_mode

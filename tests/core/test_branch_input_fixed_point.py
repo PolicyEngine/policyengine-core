@@ -47,7 +47,7 @@ def _in_thread(call):
     def target():
         try:
             values.append(call())
-        except BaseException as error:
+        except BaseException as error:  # noqa: BLE001  # passes any error from the other context to the test
             errors.append(error)
 
     context = contextvars.Context()
@@ -171,7 +171,16 @@ def _input_first_result(values):
 
 
 def _fallback_simulation(cache_mode="memory", definition_period=periods.YEAR):
-    """The review's branch reset, whose formula selects cross-period fallback."""
+    """Build a simulation whose ``carried`` formula resets a branch's input.
+
+    This is the review's branch reset, whose formula selects cross-period
+    fallback. The formula of ``carried`` reads ``cap``, deletes ``cap`` on the
+    ``worker`` branch, sets it there as an input equal to ``work``, and returns
+    ``None``, which selects the default or a real input to carry. Return the
+    simulation and the list of periods the formula ran for. ``cache_mode``
+    chooses how values are stored: in memory, on disk, with ``carried``
+    dropped, or with ``carried`` kept out of the cache.
+    """
     calls = []
 
     def cap(person, period):
@@ -730,7 +739,7 @@ def test_distinct_clones_with_the_same_branch_path_do_not_prove_a_fixed_point():
     simulation.set_input("fp_clone_x", "2020", np.array([0.0]))
     original = simulation.get_branch("same_path")
     clones.extend([original, original.clone(), original.clone()])
-    for clone, value in zip(clones, (1.0, 2.0, 3.0)):
+    for clone, value in zip(clones, (1.0, 2.0, 3.0), strict=False):
         clone.set_input("fp_clone_x", "2020", np.array([value]))
 
     assert simulation.calculate("fp_clone_outer", "2020").tolist() == [0.0]
@@ -767,7 +776,9 @@ def test_rotating_same_path_clones_do_not_prove_a_fixed_point_between_attempts()
     simulation.set_input("fp_rotate_x", "2020", np.array([0.0]))
     original = simulation.get_branch("same_path")
     clones.extend([original, original.clone(), original.clone()])
-    for next_clone, (clone, value) in enumerate(zip(clones, (1.0, 2.0, 0.0)), 1):
+    for next_clone, (clone, value) in enumerate(
+        zip(clones, (1.0, 2.0, 0.0), strict=False), 1
+    ):
         clone.set_input("fp_rotate_x", "2020", np.array([value]))
         clone.set_input("fp_rotate_next", "2020", np.array([next_clone % 3]))
 
@@ -842,7 +853,9 @@ def test_rotating_read_only_clones_do_not_prove_a_fixed_point_between_attempts(
             clones.append(simulation.get_branch("same_path"))
         else:
             clones.append(original.clone())
-    for next_clone, (clone, value) in enumerate(zip(clones, (1.0, 2.0, 0.0)), 1):
+    for next_clone, (clone, value) in enumerate(
+        zip(clones, (1.0, 2.0, 0.0), strict=False), 1
+    ):
         clone.set_input("fp_rotate_x", "2020", np.array([value]))
         clone.set_input("fp_rotate_next", "2020", np.array([min(next_clone, 2)]))
     simulation.branches["same_path"] = original

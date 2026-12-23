@@ -86,9 +86,9 @@ def test_a_read_child_is_resolved_once():
 def test_children_are_in_parameter_order_whatever_was_read_first():
     tree = build_tree()
     at_instant = tree.get_at_instant("2030-01-01")
-    at_instant.by_zone
+    _ = at_instant.by_zone
     at_instant["late"]
-    at_instant.group
+    _ = at_instant.group
     assert list(at_instant) == list(snapshot(tree, "2030-01-01"))
     assert list(at_instant._children) == list(snapshot(tree, "2030-01-01"))
 
@@ -96,9 +96,9 @@ def test_children_are_in_parameter_order_whatever_was_read_first():
 def test_child_without_a_value_yet_is_absent():
     at_instant = build_tree().get_at_instant("2017-03-01")
     with pytest.raises(ParameterNotFoundError):
-        at_instant.late
+        _ = at_instant.late
     with pytest.raises(ParameterNotFoundError) as error:
-        at_instant.group.y
+        _ = at_instant.group.y
     assert str(error.value) == (
         "The parameter 'group[y]' was not found in the 2017-03-01 "
         "tax and benefit system."
@@ -115,9 +115,9 @@ def test_unknown_names_raise_as_before():
     at_instant = build_tree().get_at_instant("2017-03-01")
     for read_first in (False, True):
         if read_first:
-            at_instant._children
+            _ = at_instant._children
         with pytest.raises(ParameterNotFoundError) as error:
-            at_instant.group.nope
+            _ = at_instant.group.nope
         assert str(error.value) == (
             "The parameter 'group[nope]' was not found in the 2017-03-01 "
             "tax and benefit system."
@@ -176,9 +176,11 @@ def test_a_child_read_before_an_update_keeps_what_was_read():
 
 
 def test_a_child_not_read_before_an_update_reads_the_update():
-    """Intended difference from the up-front build, which held 0.1 here: a
-    node held across a change to its parameters reads, for each child, the
-    value at the time that child is first read.
+    """Check that a child first read after an update reads the updated value.
+
+    This is an intended difference from the up-front build, which held 0.1
+    here: a node held across a change to its parameters reads, for each child,
+    the value at the time that child is first read.
     """
     tree = build_tree()
     held = tree.get_at_instant("2017-03-01")
@@ -188,7 +190,7 @@ def test_a_child_not_read_before_an_update_reads_the_update():
 
 def test_deep_copied_tree_keeps_its_own_nodes_at_instant():
     tree = build_tree()
-    tree.get_at_instant("2017-03-01").group.x  # cache a partly read node
+    _ = tree.get_at_instant("2017-03-01").group.x  # cache a partly read node
     clone = copy.deepcopy(tree)
     cached = clone._at_instant_cache["2017-03-01"]
     clone.group.y.update(value=0.9, period="year:2010:30")
@@ -205,7 +207,7 @@ def test_deep_copied_tree_keeps_its_own_nodes_at_instant():
 
 def test_copy_of_a_node_at_instant_reads_the_same_values():
     at_instant = build_tree().get_at_instant("2017-03-01")
-    at_instant.group
+    _ = at_instant.group
     for duplicate in (copy.copy(at_instant), copy.deepcopy(at_instant)):
         assert materialise(duplicate) == materialise(at_instant)
 
@@ -226,7 +228,9 @@ def test_copy_of_a_node_at_instant_reads_the_same_values():
     ],
 )
 def test_children_named_like_the_nodes_own_attributes(child_name):
-    """Such a child reads as its value whatever the read order, as when every
+    """Check that a child named like a node's own attribute reads as its value.
+
+    Such a child reads as its value whatever the read order, as when every
     child was set up front, and leaves its siblings readable.
     """
     tree = ParameterNode(
@@ -319,13 +323,14 @@ def test_shallow_copies_read_the_same_children():
     assert duplicate.scale is original_scale
     assert duplicate["scale"] is original_scale
     assert held["scale"] is original_scale
-    duplicate._children
+    _ = duplicate._children
     assert held._children["scale"] is original_scale
     assert held.by_zone is duplicate["by_zone"]
 
 
 @pytest.mark.parametrize(
-    "duplicate", [copy.deepcopy, lambda n: pickle.loads(pickle.dumps(n))]
+    "duplicate",
+    [copy.deepcopy, lambda n: pickle.loads(pickle.dumps(n))],  # noqa: S301  # reads a pickle this test wrote itself
 )
 def test_traced_nodes_copy_and_pickle(duplicate):
     tree = build_tree()
@@ -333,7 +338,7 @@ def test_traced_nodes_copy_and_pickle(duplicate):
     tree.tracer = FullTracer()
     tree.branch_name = "default"
     traced = tree.get_at_instant("2017-03-01")
-    traced.group.x  # partly resolved, through the tracing wrapper
+    _ = traced.group.x  # partly resolved, through the tracing wrapper
     raw = traced.parameter_node_at_instant
     for node in (raw, traced):
         assert duplicate(node).flat_rate == 0.1
@@ -353,7 +358,7 @@ def test_a_child_without_a_value_is_resolved_once():
     tree.children["late"]._get_at_instant = counting
     for _ in range(3):
         with pytest.raises(ParameterNotFoundError):
-            held.late
+            _ = held.late
         with pytest.raises(KeyError):
             held["late"]
     assert list(held) == []
@@ -385,7 +390,7 @@ def test_a_node_lets_go_of_its_parameter_node_once_every_child_is_read():
     assert tree_ref() is not None
     assert group.x == 1
     with pytest.raises(ParameterNotFoundError):
-        group.late
+        _ = group.late
     gc.collect()
     assert tree_ref() is None
     assert group.x == 1
@@ -446,7 +451,7 @@ def test_add_child_on_a_copy_changes_only_shared_items_as_before():
     )
     held = tree.get_at_instant("2017-01-01")
     with pytest.raises(ParameterNotFoundError):
-        held.late
+        _ = held.late
     duplicate = copy.copy(held)
     duplicate.add_child("x", 99)
     duplicate.add_child("late", 88)
@@ -456,10 +461,10 @@ def test_add_child_on_a_copy_changes_only_shared_items_as_before():
     assert held.x == 10
     assert held["late"] == 88
     with pytest.raises(ParameterNotFoundError):
-        held.late
+        _ = held.late
     assert held["extra"] == 77
     with pytest.raises(ParameterNotFoundError):
-        held.extra
+        _ = held.extra
     assert duplicate.x == 99
     assert duplicate.late == 88
     assert duplicate.extra == 77
@@ -550,8 +555,10 @@ def test_a_node_pickled_when_every_child_was_built_up_front_loads():
 
 
 class _AddChildLikeTheUpFrontBuild(ParameterNodeAtInstant):
-    """Writes ``_children`` and sets the attribute, as the up-front build's
-    ``add_child`` did, without calling it.
+    """A node at instant whose ``add_child`` does what the up-front build's did.
+
+    It writes ``_children`` and sets the attribute, as the up-front build's
+    ``add_child`` did, without calling the inherited ``add_child``.
     """
 
     def add_child(self, child_name, child_at_instant):
@@ -582,7 +589,7 @@ def test_subclass_add_child_builds_items_and_iteration_as_before(node_class):
     assert node["later"] == 3
     assert list(node) == ["x", "y", "later"]
     with pytest.raises(ParameterNotFoundError):
-        node.absent
+        _ = node.absent
 
 
 @pytest.mark.parametrize("instant", ["2015-02-29", "2015-02-30", "0000-01-01"])
@@ -619,12 +626,15 @@ def test_children_are_the_ones_children_items_gives_as_before():
 
     assert list(node) == ["shown"]
     with pytest.raises(ParameterNotFoundError):
-        node.hidden
+        _ = node.hidden
 
 
 class _FallbackAttributes(ParameterNodeAtInstant):
-    """Answers names that are not children, as the up-front build let a
+    """A node at instant that answers 0 for names that are not children.
+
+    It answers names that are not children, as the up-front build let a
     subclass do: ``__getattr__`` ran only for names that were not children.
+    Names that start with ``_`` go to the inherited ``__getattr__``.
     """
 
     def __getattr__(self, key):

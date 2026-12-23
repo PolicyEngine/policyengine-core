@@ -243,15 +243,19 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">textwrap</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.entities.role</span><span class="w"> </span><span class="kn">import</span> <span class="n">Role</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.taxbenefitsystems</span><span class="w"> </span><span class="kn">import</span> <span class="n">TaxBenefitSystem</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.variables</span><span class="w"> </span><span class="kn">import</span> <span class="n">Variable</span>
 
 
 <div class="viewcode-block" id="Entity"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">Entity</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;Represents an entity (e.g. a person or a household) on which calculations run.&quot;&quot;&quot;</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">plural</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">label</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">doc</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">plural</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">label</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">doc</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Store the entity&#39;s key, plural, label and documentation.</span>
 
 <span class="sd">        ``doc`` is stored without its common indentation. The entity is a person</span>
@@ -265,11 +269,11 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">is_person</span> <span class="o">=</span> <span class="kc">True</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_tax_benefit_system</span> <span class="o">=</span> <span class="kc">None</span>
 
-<div class="viewcode-block" id="Entity.set_tax_benefit_system"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.set_tax_benefit_system">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">set_tax_benefit_system</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tax_benefit_system</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<div class="viewcode-block" id="Entity.set_tax_benefit_system"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.set_tax_benefit_system">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">set_tax_benefit_system</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tax_benefit_system</span><span class="p">:</span> <span class="s2">&quot;TaxBenefitSystem&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Store the tax-benefit system that ``get_variable`` looks variables up in.&quot;&quot;&quot;</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_tax_benefit_system</span> <span class="o">=</span> <span class="n">tax_benefit_system</span></div>
 
-<div class="viewcode-block" id="Entity.check_role_validity"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.check_role_validity">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">check_role_validity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<div class="viewcode-block" id="Entity.check_role_validity"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.check_role_validity">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">check_role_validity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Raise ``ValueError`` unless ``role`` is ``None`` or exactly a ``Role``.</span>
 
 <span class="sd">        The type must be ``Role`` itself, so an instance of a subclass raises.</span>
@@ -278,7 +282,9 @@
             <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2"> is not a valid role&quot;</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span></div>
 
-<div class="viewcode-block" id="Entity.get_variable"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.get_variable">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_variable</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">variable_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">check_existence</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
+<div class="viewcode-block" id="Entity.get_variable"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.get_variable">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_variable</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">variable_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">check_existence</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;Variable&quot;</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Return the variable named ``variable_name`` from the tax-benefit system.</span>
 
 <span class="sd">        Returns ``None`` when no variable has that name, or raises</span>

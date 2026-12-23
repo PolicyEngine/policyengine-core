@@ -241,13 +241,23 @@
           <h1>Source code for policyengine_core.projectors.unique_role_to_entity_projector</h1><div class="highlight"><pre>
 <span></span><span class="sd">&quot;&quot;&quot;A projector that gives each group the value of its one member in a given role.&quot;&quot;&quot;</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">numpy.typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArrayLike</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.entities</span><span class="w"> </span><span class="kn">import</span> <span class="n">Role</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.projectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">Projector</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.populations</span><span class="w"> </span><span class="kn">import</span> <span class="n">GroupPopulation</span>
 
 
 <div class="viewcode-block" id="UniqueRoleToEntityProjector"><a class="viewcode-back" href="../../../python_api/projectors.html#policyengine_core.projectors.UniqueRoleToEntityProjector">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">UniqueRoleToEntityProjector</span><span class="p">(</span><span class="n">Projector</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;For instance famille.declarant_principal.&quot;&quot;&quot;</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">,</span> <span class="n">role</span><span class="p">,</span> <span class="n">parent</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="s2">&quot;GroupPopulation&quot;</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span><span class="p">,</span> <span class="n">parent</span><span class="p">:</span> <span class="n">Projector</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Project values of ``entity``&#39;s members onto ``entity``, by ``role``.</span>
 
 <span class="sd">        ``role`` is a role at most one member of each group has. ``parent`` is</span>
@@ -259,7 +269,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">parent</span> <span class="o">=</span> <span class="n">parent</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">role</span> <span class="o">=</span> <span class="n">role</span>
 
-<div class="viewcode-block" id="UniqueRoleToEntityProjector.transform"><a class="viewcode-back" href="../../../python_api/projectors.html#policyengine_core.projectors.UniqueRoleToEntityProjector.transform">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">result</span><span class="p">):</span>
+<div class="viewcode-block" id="UniqueRoleToEntityProjector.transform"><a class="viewcode-back" href="../../../python_api/projectors.html#policyengine_core.projectors.UniqueRoleToEntityProjector.transform">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">result</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Return, for each group, the value in ``result`` of its member in the role.</span>
 
 <span class="sd">        A group with no member in the role gets 0.</span>

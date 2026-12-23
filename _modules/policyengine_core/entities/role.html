@@ -242,12 +242,17 @@
 <span></span><span class="sd">&quot;&quot;&quot;The ``Role`` class: a role, such as parent or child, in a group entity.&quot;&quot;&quot;</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">textwrap</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Mapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.entities.group_entity</span><span class="w"> </span><span class="kn">import</span> <span class="n">GroupEntity</span>
 
 
 <div class="viewcode-block" id="Role"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.role.Role">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">Role</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">&quot;&quot;&quot;The type of relation between an entity instance and a group entity instance.&quot;&quot;&quot;</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">description</span><span class="p">,</span> <span class="n">entity</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">description</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">entity</span><span class="p">:</span> <span class="s2">&quot;GroupEntity&quot;</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Read the role from its ``description`` dictionary, for the group ``entity``.</span>
 
 <span class="sd">        ``description`` needs a ``key``, and may give a ``label``, ``plural``,</span>

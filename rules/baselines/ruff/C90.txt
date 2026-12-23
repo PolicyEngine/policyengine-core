@@ -14,13 +14,6 @@ policyengine_core/parameters/operations/homogenize_parameters.py: C901
 policyengine_core/parameters/operations/homogenize_parameters.py: C901
 policyengine_core/parameters/operations/uprate_parameters.py: C901
 policyengine_core/parameters/operations/uprate_parameters.py: C901
-policyengine_core/parameters/parameter.py: C901
-policyengine_core/parameters/parameter_node.py: C901
-policyengine_core/parameters/parameter_scale.py: C901
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: C901
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: C901
-policyengine_core/periods/helpers.py: C901
-policyengine_core/periods/instant_.py: C901
 policyengine_core/reforms/reform.py: C901
 policyengine_core/simulations/_builder_axes.py: C901
 policyengine_core/simulations/_parameter_trees.py: C901
@@ -67,5 +60,4 @@ tests/core/test_holder_write_fast_cache_property.py: C901
 tests/core/test_restore_input_registry_property.py: C901
 tests/core/test_stale_frame_cache.py: C901
 tests/core/test_user_input_keys_property.py: C901
-tests/core/test_variable_code_sharing.py: C901
 tests/fixtures/parameter_metadata_clones.py: C901

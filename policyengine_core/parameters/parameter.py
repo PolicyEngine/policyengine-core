@@ -4,7 +4,7 @@ from typing import Dict, List, Optional
 
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.errors import ParameterParsingError
-from policyengine_core.periods import Instant
+from policyengine_core.periods import Instant, Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.helpers import _instant_from_string
 
@@ -19,7 +19,39 @@ def _history_date(key: str) -> str:
     return key if key == "0000-01-01" else str(_instant_from_string(key))
 
 
-class Parameter(AtInstantLike):
+def _update_bounds(
+    period: str | Period | None,
+    start: str | Instant | None,
+    stop: Instant | None,
+) -> tuple[str, str | None]:
+    """Return the first date ``update`` changes and the day after its last.
+
+    The first is ``0000-01-01`` when neither ``period`` nor ``start`` gives
+    one; the second is None when the change has no end.
+    """
+    if period is not None:
+        if start is not None or stop is not None:
+            msg = (
+                "Wrong input for 'update' method: use either "
+                "'update(period, value = value)' or 'update(start = "
+                "start, stop = stop, value = value)'. You cannot both "
+                "use 'period' and 'start' or 'stop'."
+            )
+            raise TypeError(msg)
+        if isinstance(period, str):
+            period = get_period(period)
+        start = period.start
+        stop = period.stop
+    if start is None:
+        start = "0000-01-01"
+    start_str = _history_date(start) if isinstance(start, str) else str(start)
+    if isinstance(stop, Instant) and stop == Instant((9999, 12, 31)):
+        stop = None  # There is no next day to restore the old value.
+    stop_str = str(stop.offset(1, "day")) if stop else None
+    return start_str, stop_str
+
+
+class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values, so unhashable on purpose
     """A parameter of the legislation.
 
     Parameters can change over time.
@@ -171,25 +203,7 @@ class Parameter(AtInstantLike):
             the parameter history (uprating will apply on the next interval if only
             `start` given, or after the period if `period` given).
         """
-        if period is not None:
-            if start is not None or stop is not None:
-                msg = (
-                    "Wrong input for 'update' method: use either "
-                    "'update(period, value = value)' or 'update(start = "
-                    "start, stop = stop, value = value)'. You cannot both "
-                    "use 'period' and 'start' or 'stop'."
-                )
-                raise TypeError(msg)
-            if isinstance(period, str):
-                period = get_period(period)
-            start = period.start
-            stop = period.stop
-        if start is None:
-            start = "0000-01-01"
-        start_str = _history_date(start) if isinstance(start, str) else str(start)
-        if isinstance(stop, Instant) and stop == Instant((9999, 12, 31)):
-            stop = None  # There is no next day to restore the old value.
-        stop_str = str(stop.offset(1, "day")) if stop else None
+        start_str, stop_str = _update_bounds(period, start, stop)
 
         old_values = self.values_list
         new_values = []
@@ -207,19 +221,7 @@ class Parameter(AtInstantLike):
             if new_values and (stop_str == new_values[-1].instant_str):
                 pass  # such interval is empty
             elif not remove_after:
-                if i < n:
-                    overlapped_value = old_values[i].value
-                    value_name = _compose_name(self.name, item_name=stop_str)
-                    new_interval = ParameterAtInstant(
-                        value_name, stop_str, data={"value": overlapped_value}
-                    )
-                    new_values.append(new_interval)
-                else:
-                    value_name = _compose_name(self.name, item_name=stop_str)
-                    new_interval = ParameterAtInstant(
-                        value_name, stop_str, data={"value": None}
-                    )
-                    new_values.append(new_interval)
+                new_values.append(self._restored_value(old_values, i, stop_str))
 
         # Insert new interval
         value_name = _compose_name(self.name, item_name=start_str)
@@ -244,6 +246,20 @@ class Parameter(AtInstantLike):
         self.mark_as_modified()
 
         return self
+
+    def _restored_value(
+        self, old_values: list[ParameterAtInstant], index: int, stop_str: str
+    ) -> ParameterAtInstant:
+        """Return the value that ``update`` restores from the day after its change.
+
+        That is the old value at ``index``, the one in effect on that day, or
+        None when no old value starts before then.
+        """
+        overlapped_value = old_values[index].value if index < len(old_values) else None
+        value_name = _compose_name(self.name, item_name=stop_str)
+        return ParameterAtInstant(
+            value_name, stop_str, data={"value": overlapped_value}
+        )
 
     def mark_as_modified(self):
         self.modified = True

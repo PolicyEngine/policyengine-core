@@ -238,71 +238,90 @@ class ParameterNode(AtInstantLike):
         self.parent = None
 
         if directory_path:
-            self.file_path = directory_path
-            for child_name in sorted(os.listdir(directory_path)):
-                child_path = os.path.join(directory_path, child_name)
-                if os.path.isfile(child_path):
-                    child_name, ext = os.path.splitext(child_name)
-
-                    # We ignore non-YAML files
-                    if child_name.upper() == "README":
-                        data = {}
-                        metadata = {}
-
-                        with open(child_path) as f:
-                            # Get the header as the label (making sure to remove the
-                            # leading hash), and the rest as the description
-                            lines = f.readlines()
-                            metadata["label"] = lines[0].replace("# ", "").strip()
-                            metadata["description"] = "".join(lines[1:]).strip()
-
-                        self.metadata.update(metadata)
-
-                    if ext not in FILE_EXTENSIONS:
-                        continue
-
-                    if child_name == "index":
-                        index_data = _load_yaml_file(child_path) or {}
-                        _validate_parameter(self, index_data, allowed_keys=COMMON_KEYS)
-                        self.description = index_data.get("description")
-                        self.documentation = index_data.get("documentation")
-                        self.metadata.update(index_data.get("metadata", {}))
-                    elif child_name not in EXCLUDED_PARAMETER_CHILD_NAMES:
-                        child_name_expanded = _compose_name(name, child_name)
-                        child = load_parameter_file(child_path, child_name_expanded)
-                        self.add_child(child_name, child)
-
-                elif os.path.isdir(child_path):
-                    child_name = os.path.basename(child_path)
-                    if not _is_parameter_directory(child_name):
-                        continue
-                    child_name_expanded = _compose_name(name, child_name)
-                    child = ParameterNode(
-                        child_name_expanded, directory_path=child_path
-                    )
-                    self.add_child(child_name, child)
-
+            self._load_directory(name, directory_path)
         else:
-            self.file_path = file_path
-            _validate_parameter(
-                self, data, data_type=dict, allowed_keys=self._allowed_keys
-            )
-            self.description = data.get("description")
-            self.documentation = data.get("documentation")
-            self.metadata.update(data.get("metadata", {}))
-            for child_name, child in data.items():
-                if (
-                    child_name in COMMON_KEYS
-                    or child_name in EXCLUDED_PARAMETER_CHILD_NAMES
-                ):
-                    continue  # do not treat reserved keys as subparameters.
-
-                child_name = str(child_name)
-                child_name_expanded = _compose_name(name, child_name)
-                child = _parse_child(child_name_expanded, child, file_path)
-                self.add_child(child_name, child)
+            self._load_data(name, data, file_path)
 
         self.modified: bool = False
+
+    def _load_directory(self, name: str, directory_path: str) -> None:
+        """Read the node from a directory: its files, then its subdirectories."""
+        self.file_path = directory_path
+        for entry_name in sorted(os.listdir(directory_path)):
+            child_path = os.path.join(directory_path, entry_name)
+            if os.path.isfile(child_path):
+                self._load_directory_file(name, entry_name, child_path)
+            elif os.path.isdir(child_path):
+                self._load_subdirectory(name, child_path)
+
+    def _load_directory_file(self, name: str, file_name: str, file_path: str) -> None:
+        """Read one file of the node's directory.
+
+        A README sets the label and description, an index file the node's
+        own description, documentation and metadata, and any other YAML
+        file a child. Other files are skipped.
+        """
+        child_name, ext = os.path.splitext(file_name)
+
+        # We ignore non-YAML files
+        if child_name.upper() == "README":
+            self._read_readme(file_path)
+
+        if ext not in FILE_EXTENSIONS:
+            return
+
+        if child_name == "index":
+            self._read_index(file_path)
+        elif child_name not in EXCLUDED_PARAMETER_CHILD_NAMES:
+            child_name_expanded = _compose_name(name, child_name)
+            child = load_parameter_file(file_path, child_name_expanded)
+            self.add_child(child_name, child)
+
+    def _read_readme(self, readme_path: str) -> None:
+        """Set the label and description in the metadata from a README."""
+        metadata = {}
+
+        with open(readme_path) as readme_file:
+            # Get the header as the label (making sure to remove the
+            # leading hash), and the rest as the description
+            lines = readme_file.readlines()
+            metadata["label"] = lines[0].replace("# ", "").strip()
+            metadata["description"] = "".join(lines[1:]).strip()
+
+        self.metadata.update(metadata)
+
+    def _read_index(self, index_path: str) -> None:
+        """Set the description, documentation and metadata from an index file."""
+        index_data = _load_yaml_file(index_path) or {}
+        _validate_parameter(self, index_data, allowed_keys=COMMON_KEYS)
+        self.description = index_data.get("description")
+        self.documentation = index_data.get("documentation")
+        self.metadata.update(index_data.get("metadata", {}))
+
+    def _load_subdirectory(self, name: str, subdirectory_path: str) -> None:
+        """Add a subdirectory that can hold parameters as a child node."""
+        child_name = os.path.basename(subdirectory_path)
+        if not _is_parameter_directory(child_name):
+            return
+        child_name_expanded = _compose_name(name, child_name)
+        child = ParameterNode(child_name_expanded, directory_path=subdirectory_path)
+        self.add_child(child_name, child)
+
+    def _load_data(self, name: str, data: dict | None, file_path: str | None) -> None:
+        """Read the node from a dictionary, such as one loaded from a YAML file."""
+        self.file_path = file_path
+        _validate_parameter(self, data, data_type=dict, allowed_keys=self._allowed_keys)
+        self.description = data.get("description")
+        self.documentation = data.get("documentation")
+        self.metadata.update(data.get("metadata", {}))
+        for key, child_data in data.items():
+            if key in COMMON_KEYS or key in EXCLUDED_PARAMETER_CHILD_NAMES:
+                continue  # do not treat reserved keys as subparameters.
+
+            child_name = str(key)
+            child_name_expanded = _compose_name(name, child_name)
+            child = _parse_child(child_name_expanded, child_data, file_path)
+            self.add_child(child_name, child)
 
     def merge(self, other: "ParameterNode") -> None:
         """Merges another ParameterNode into the current node.
@@ -430,12 +449,12 @@ class ParameterNode(AtInstantLike):
     def _get_at_instant(self, instant: Instant) -> ParameterNodeAtInstant:
         cache = self._at_instant_cache
         if instant in cache:
-            if _calculation_counts.open_blocks:
+            if _calculation_counts.calculation_count_state.open_blocks:
                 _calculation_counts.count_parameter_cache(
                     _calculation_counts.PARAMETER_NODE_AT_DATE, True
                 )
             return cache[instant]
-        if _calculation_counts.open_blocks:
+        if _calculation_counts.calculation_count_state.open_blocks:
             _calculation_counts.count_parameter_cache(
                 _calculation_counts.PARAMETER_NODE_AT_DATE, False
             )
@@ -474,7 +493,10 @@ class ParameterNode(AtInstantLike):
 
     def get_child(self, path: str) -> "ParameterNode":
         node = self
-        for name in path.split("."):
+        for path_part in path.split("."):
+            # The error below names the part without its index once that has
+            # been split off.
+            name = path_part
             if "[" in name and not name.endswith("]"):
                 message = f"Missing closing bracket in parameter path '{path}'."
                 raise ValueError(message)

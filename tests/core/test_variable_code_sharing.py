@@ -239,6 +239,13 @@ def test_a_changed_file_is_compiled_again(tmp_path):
     assert not any(code is old for _, code in tbs_module._variable_file_code.values())
 
 
+def _start_and_join(workers: list[threading.Thread]) -> None:
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=15)
+
+
 def test_concurrent_loads_compile_once_and_share_the_code(tmp_path, monkeypatch):
     path = tmp_path / "probe.py"
     path.write_text(VARIABLE_FILE.format(value=3))
@@ -257,7 +264,7 @@ def test_concurrent_loads_compile_once_and_share_the_code(tmp_path, monkeypatch)
             if len(attempted) == threads:
                 all_attempted.set()
 
-    real_lock = tbs_module._variable_file_code_lock
+    real_lock = tbs_module.variable_file_code_state.lock
 
     class ObservedLock:
         def __enter__(self):
@@ -287,7 +294,7 @@ def test_concurrent_loads_compile_once_and_share_the_code(tmp_path, monkeypatch)
         assert all_attempted.wait(10), "not all workers reached the cache"
         return source_to_code(*args, **kwargs)
 
-    monkeypatch.setattr(tbs_module, "_variable_file_code_lock", ObservedLock())
+    monkeypatch.setattr(tbs_module.variable_file_code_state, "lock", ObservedLock())
     monkeypatch.setattr(tbs_module, "_variable_file_code", ObservedCache())
     monkeypatch.setattr(loader, "source_to_code", compile_when_all_attempted)
 
@@ -299,10 +306,7 @@ def test_concurrent_loads_compile_once_and_share_the_code(tmp_path, monkeypatch)
             errors.append(error)
 
     workers = [threading.Thread(target=load, args=(i,)) for i in range(threads)]
-    for worker in workers:
-        worker.start()
-    for worker in workers:
-        worker.join(timeout=15)
+    _start_and_join(workers)
 
     assert not any(worker.is_alive() for worker in workers)
     assert not errors
@@ -316,12 +320,12 @@ def test_concurrent_loads_compile_once_and_share_the_code(tmp_path, monkeypatch)
 def test_a_forked_child_gets_a_free_lock():
     # A child forked while another thread held the lock would deadlock on its
     # first variable file unless the lock is re-created after fork.
-    with tbs_module._variable_file_code_lock:
+    with tbs_module.variable_file_code_state.lock:
         pid = os.fork()
         if pid == 0:
             status = 2
             try:
-                status = 1 if tbs_module._variable_file_code_lock.locked() else 0
+                status = 1 if tbs_module.variable_file_code_state.lock.locked() else 0
             finally:
                 os._exit(status)
         _, status = os.waitpid(pid, 0)

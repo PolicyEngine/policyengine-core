@@ -1,13 +1,16 @@
 """The ``SituationParsingError`` exception, for a situation that cannot be parsed."""
 
 import os
+from collections.abc import Iterable
 from typing import Any
 
 
 class SituationParsingError(Exception):
     """Exception raised when a simulation's input situation cannot be parsed."""
 
-    def __init__(self, path, message, code=None):
+    def __init__(
+        self, path: Iterable[object], message: object, code: int | None = None
+    ) -> None:
         """Store the message in ``error``, nested under the names in ``path``.
 
         ``os.linesep`` is stripped from the message's ends and replaced with a
@@ -26,6 +29,6 @@ class SituationParsingError(Exception):
         self.code = code
         Exception.__init__(self, str(self.error))
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Return the nested ``error`` dictionary as a string."""
         return str(self.error)

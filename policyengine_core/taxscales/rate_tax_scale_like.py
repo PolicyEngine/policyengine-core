@@ -25,8 +25,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
     def __init__(
         self,
         name: str | None = None,
-        option: typing.Any = None,
-        unit: typing.Any = None,
+        option: object = None,
+        unit: object = None,
     ) -> None:
         """Store the name, option and unit, and start with no thresholds or rates."""
         super().__init__(name, option, unit)
@@ -117,7 +117,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         decimals: int | None = None,
         inplace: bool = True,
         new_name: str | None = None,
-    ) -> RateTaxScaleLike:
+    ) -> typing.Self:
         """Multiply every threshold by ``factor``, in this scale or in a new one.
 
         With ``decimals``, each new threshold is rounded to that many decimals.

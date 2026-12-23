@@ -20,13 +20,13 @@ class WindowsAtomicFileManager:
     - If the replacement fails, the temporary file is removed.
     """
 
-    def __init__(self, file: Path):
+    def __init__(self, file: Path) -> None:
         """Manage the file at the path ``file``, with a new lock of its own."""
         self.logical_name = file.name
         self.target_path = file
         self.lock = Lock()
 
-    def write(self, content: bytes):
+    def write(self, content: bytes) -> None:
         """Replace the target file's contents with ``content``, atomically.
 
         While holding the lock, write ``content`` to a temporary file in the

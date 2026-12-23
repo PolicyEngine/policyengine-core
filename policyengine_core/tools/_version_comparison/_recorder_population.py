@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -16,10 +17,18 @@ from ._recorder_simulations import (
 )
 from ._recorder_values import canonical, describe_array, describe_error
 
+if TYPE_CHECKING:
+    from types import ModuleType
+
+    import pandas as pd
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
 # The population sample
 
 
-def household_id_column(frame) -> str:
+def household_id_column(frame: pd.DataFrame) -> str:
     """Return the column of an input frame that holds each person's household.
 
     That is the first column whose name starts with ``household_id__``, or,
@@ -35,7 +44,7 @@ def household_id_column(frame) -> str:
     raise LookupError(msg)
 
 
-def _household_id_text(household_id) -> str:
+def _household_id_text(household_id: object) -> str:
     """Return the same text for 7, 7.0 and numpy's 7.
 
     So a change of the ID column's data type does not change which households
@@ -48,7 +57,7 @@ def _household_id_text(household_id) -> str:
     return str(household_id)
 
 
-def _household_order_key(seed: str, household_id) -> str:
+def _household_order_key(seed: str, household_id: object) -> str:
     return hashlib.sha256(
         f"{seed}|{_household_id_text(household_id)}".encode()
     ).hexdigest()
@@ -70,7 +79,7 @@ def select_households(frame, size: int, seed: str):
     return frame[frame[column].isin(chosen)]
 
 
-def with_person_ids(frame, person_key: str):
+def with_person_ids(frame: pd.DataFrame, person_key: str) -> pd.DataFrame:
     """Return the frame with a person ID column, numbering its rows, if it has none.
 
     Core sets person IDs while building a simulation rather than as inputs,
@@ -87,7 +96,7 @@ def with_person_ids(frame, person_key: str):
 _population_samples: dict = {}
 
 
-def _population_sample(plan: dict, package):
+def _population_sample(plan: dict, package: ModuleType) -> tuple:
     population = plan.get("population") or {}
     source = population.get("dataset")
     key = (
@@ -116,7 +125,7 @@ def _population_sample(plan: dict, package):
     return _population_samples[key]
 
 
-def describe_export(frame, system) -> dict:
+def describe_export(frame, system: TaxBenefitSystem) -> dict:
     """Describe each column of an input frame.
 
     A column of an enum variable holds member indices; it is described by
@@ -136,7 +145,7 @@ def describe_export(frame, system) -> dict:
     return descriptions
 
 
-def weighted_total(values, weights):
+def weighted_total(values: ArrayLike, weights: ArrayLike) -> float | None:
     """Return the weighted sum of a numeric array, or ``None`` for another array.
 
     An enum, text or other array that is not numeric has no weighted sum.
@@ -151,12 +160,12 @@ def weighted_total(values, weights):
     )
 
 
-def _weight_variable(system, entity_key: str):
+def _weight_variable(system: TaxBenefitSystem, entity_key: str) -> str | None:
     name = f"{entity_key}_weight"
     return name if system.variables.get(name) is not None else None
 
 
-def _run_population(plan: dict, package, reform_name) -> dict:
+def _run_population(plan: dict, package: ModuleType, reform_name: str | None) -> dict:
     record = {
         "kind": "population",
         "reform": reform_name,

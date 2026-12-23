@@ -4,6 +4,10 @@ import os
 import tempfile
 from getpass import getpass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from google.auth.credentials import Credentials
 
 
 def parse_gs_url(url: str) -> tuple[str, str, str | None]:
@@ -50,7 +54,7 @@ def download_gcs_file(
     file_path: str,
     version: str | None = None,
     local_path: str | None = None,
-):
+) -> str:
     """Download a file from Google Cloud Storage.
 
     Args:
@@ -98,7 +102,7 @@ def upload_gcs_file(
     file_path: str,
     local_path: str,
     version_metadata: str | None = None,
-):
+) -> str:
     """Upload a file to Google Cloud Storage.
 
     Args:
@@ -133,7 +137,7 @@ def upload_gcs_file(
     return f"gs://{bucket}/{file_path}"
 
 
-def _get_gcs_credentials():
+def _get_gcs_credentials() -> tuple["Credentials", str | None]:
     """Get GCS credentials, prompting for service account key path if needed.
 
     Returns:

@@ -18,6 +18,9 @@ from policyengine_core import parameters, periods
 from policyengine_core.taxscales import TaxScaleLike
 
 if typing.TYPE_CHECKING:
+    import datetime
+    from typing import Any
+
     from numpy.typing import ArrayLike
 
     from policyengine_core import tracers
@@ -25,6 +28,7 @@ if typing.TYPE_CHECKING:
         ParameterNodeAtInstant,
         VectorialParameterNodeAtInstant,
     )
+    from policyengine_core.periods import Instant, Period
 
     ParameterNode = ParameterNodeAtInstant | VectorialParameterNodeAtInstant
 
@@ -150,11 +154,15 @@ class TracingParameterNode:
         self.tracer = tracer
         self.branch_name = branch_name
 
-    def __call__(self, instant) -> object:
+    def __call__(
+        self, instant: Instant | Period | datetime.date | str | int | tuple
+    ) -> Any:  # noqa: ANN401  # node at instant, tax scale or value, by wrapped node
         """Return the node's value at ``instant`` (see ``get_at_instant``)."""
         return self.get_at_instant(instant)
 
-    def get_at_instant(self, instant) -> object:
+    def get_at_instant(
+        self, instant: Instant | Period | datetime.date | str | int | tuple
+    ) -> Any:  # noqa: ANN401  # node at instant, tax scale or value, by wrapped node
         """Return the node's value at ``instant``, recording the read.
 
         A parameter value or a tax scale is recorded at this node's name and
@@ -193,7 +201,7 @@ class TracingParameterNode:
             self.parameter_node.name, periods.ETERNITY, self.branch_name, None
         )
 
-    def __getattr__(self, key: str):
+    def __getattr__(self, key: str) -> Any:  # noqa: ANN401  # wrapped node's attribute
         """Return the wrapped node's attribute ``key``.
 
         A child parameter or node is returned as a ``TracingParameterNode``.

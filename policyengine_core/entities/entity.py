@@ -2,15 +2,19 @@
 
 import os
 import textwrap
-from typing import Any
+from typing import TYPE_CHECKING
 
 from policyengine_core.entities.role import Role
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.variables import Variable
 
 
 class Entity:
     """Represents an entity (e.g. a person or a household) on which calculations run."""
 
-    def __init__(self, key: str, plural: str, label: str, doc: str):
+    def __init__(self, key: str, plural: str, label: str, doc: str) -> None:
         """Store the entity's key, plural, label and documentation.
 
         ``doc`` is stored without its common indentation. The entity is a person
@@ -24,11 +28,11 @@ class Entity:
         self.is_person = True
         self._tax_benefit_system = None
 
-    def set_tax_benefit_system(self, tax_benefit_system) -> None:
+    def set_tax_benefit_system(self, tax_benefit_system: "TaxBenefitSystem") -> None:
         """Store the tax-benefit system that ``get_variable`` looks variables up in."""
         self._tax_benefit_system = tax_benefit_system
 
-    def check_role_validity(self, role: Any) -> None:
+    def check_role_validity(self, role: object) -> None:
         """Raise ``ValueError`` unless ``role`` is ``None`` or exactly a ``Role``.
 
         The type must be ``Role`` itself, so an instance of a subclass raises.
@@ -37,7 +41,9 @@ class Entity:
             msg = f"{role} is not a valid role"
             raise ValueError(msg)
 
-    def get_variable(self, variable_name: str, check_existence: bool = False):
+    def get_variable(
+        self, variable_name: str, check_existence: bool = False
+    ) -> "Variable":
         """Return the variable named ``variable_name`` from the tax-benefit system.
 
         Returns ``None`` when no variable has that name, or raises

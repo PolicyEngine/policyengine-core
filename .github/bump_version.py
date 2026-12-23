@@ -87,7 +87,7 @@ def bump_version(version: str, bump: str) -> str:
     return f"{major}.{minor}.{patch + 1}"
 
 
-def update_file(path: Path, old_version: str, new_version: str):
+def update_file(path: Path, old_version: str, new_version: str) -> None:
     """Replace ``old_version`` with ``new_version`` in the file at ``path``.
 
     Replaces every ``version = "<old_version>"`` in the file's text. Writes the
@@ -116,7 +116,7 @@ def fill_first_release(record: Path, version: str) -> None:
         print(f"  Updated {record}")
 
 
-def main(root: Path | None = None):
+def main(root: Path | None = None) -> None:
     """Bump the version in the repository's pyproject.toml from its changelog fragments.
 
     Reads the current version and the bump the fragments in changelog.d ask for,

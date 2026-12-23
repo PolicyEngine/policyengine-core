@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -224,7 +224,7 @@ class _FormulaRuns(_ReformApplication):
             )
             raise ValueError(msg)
 
-    def _cast_formula_result(self, value: Any, variable: str) -> ArrayLike:
+    def _cast_formula_result(self, value: object, variable: str) -> ArrayLike:
         if variable.value_type == Enum and not isinstance(value, EnumArray):
             return variable.possible_values.encode(value)
 

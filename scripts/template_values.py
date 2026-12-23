@@ -55,6 +55,7 @@ import tempfile
 import types
 import warnings
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -444,10 +445,6 @@ def calculate_template_values() -> dict[str, Any]:
 
 
 def _installed_version(distribution: str) -> str | None:
-    from importlib import (  # noqa: PLC0415  # only the write subcommand needs it
-        metadata,
-    )
-
     try:
         return metadata.version(distribution)
     except metadata.PackageNotFoundError:

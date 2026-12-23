@@ -101,7 +101,6 @@ scripts/template_values.py: PLC0415
 scripts/template_values.py: PLC0415
 scripts/template_values.py: PLC0415
 scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
 tests/core/parameters/operations/test_base_uprating_property.py: BLE001
 tests/core/parameters/test_parameter_node_at_instant_lazy.py: BLE001
 tests/core/simulations/test_formula_randomness_concurrency.py: BLE001

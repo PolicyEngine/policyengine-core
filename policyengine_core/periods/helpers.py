@@ -59,10 +59,13 @@ def _instant_cache_key(instant: object) -> tuple | None:
 def _instant_from_other_value(instant: object) -> "periods.Instant":
     """Build the instant of a value that has no cache key.
 
-    Each value that reaches it fails one of its assertions.
+    Each value that reaches it fails one of its checks, which raise
+    AssertionError.
     """
-    assert isinstance(instant, tuple), instant
-    assert 1 <= len(instant) <= _YEAR_MONTH_AND_DAY_PARTS
+    if not isinstance(instant, tuple):
+        raise AssertionError(instant)  # noqa: TRY004  # keeps the AssertionError the assert raised
+    if not (1 <= len(instant) <= _YEAR_MONTH_AND_DAY_PARTS):
+        raise AssertionError
     if len(instant) == 1:
         return periods.Instant((instant[0], 1, 1))
     if len(instant) == _YEAR_AND_MONTH_PARTS:
@@ -122,13 +125,17 @@ def instant_date(instant):
 def _parse_simple_period(value: str):
     """Cached parsing of simple periods respecting the ISO format."""
     try:
-        date = datetime.datetime.strptime(value, "%Y")
+        date = datetime.datetime.strptime(value, "%Y").replace(tzinfo=datetime.UTC)
     except ValueError:
         try:
-            date = datetime.datetime.strptime(value, "%Y-%m")
+            date = datetime.datetime.strptime(value, "%Y-%m").replace(
+                tzinfo=datetime.UTC
+            )
         except ValueError:
             try:
-                date = datetime.datetime.strptime(value, "%Y-%m-%d")
+                date = datetime.datetime.strptime(value, "%Y-%m-%d").replace(
+                    tzinfo=datetime.UTC
+                )
             except ValueError:
                 return None
             else:

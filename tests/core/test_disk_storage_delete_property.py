@@ -29,6 +29,7 @@ import os
 import tempfile
 import warnings
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -280,7 +281,7 @@ def test_restore_reads_back_the_keys_and_only_the_keys(
         for _, period, branch_name, value, derived in puts:
             put_both(memory, disk, _Put(value, period, branch_name, derived=derived))
         for name in not_keys:
-            np.save(os.path.join(directory, name), np.array([-1.0]))
+            np.save(str(Path(directory) / name), np.array([-1.0]))
 
         restored = OnDiskStorage(
             directory, is_eternal=is_eternal, preserve_storage_dir=True

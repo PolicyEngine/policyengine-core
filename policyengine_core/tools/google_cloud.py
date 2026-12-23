@@ -68,12 +68,12 @@ def download_gcs_file(
     try:
         import google.auth  # noqa: PLC0415  # the optional gcs extra
         from google.cloud import storage  # noqa: PLC0415  # the optional gcs extra
-    except ImportError:
+    except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
-        raise ImportError(msg)
+        raise ImportError(msg) from error
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -88,7 +88,7 @@ def download_gcs_file(
     if local_path is None:
         # Download to a temp directory, preserving the filename
         filename = Path(file_path).name
-        local_path = os.path.join(tempfile.gettempdir(), filename)
+        local_path = str(Path(tempfile.gettempdir()) / filename)
 
     blob.download_to_filename(local_path)
     return local_path
@@ -112,12 +112,12 @@ def upload_gcs_file(
     try:
         import google.auth  # noqa: PLC0415  # the optional gcs extra
         from google.cloud import storage  # noqa: PLC0415  # the optional gcs extra
-    except ImportError:
+    except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
-        raise ImportError(msg)
+        raise ImportError(msg) from error
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -146,12 +146,12 @@ def _get_gcs_credentials():
         from google.auth import (  # noqa: PLC0415  # the optional gcs extra
             exceptions as auth_exceptions,
         )
-    except ImportError:
+    except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
-        raise ImportError(msg)
+        raise ImportError(msg) from error
 
     # First try default credentials (e.g., from gcloud auth, service account, etc.)
     try:

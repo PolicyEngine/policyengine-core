@@ -1200,7 +1200,7 @@ def test_history_pickled_before_journals_still_records():
     history = StoreHistory()
     history.record_store("v", periods.period("2020"), 1)
     del history._journal, history._generation  # as pickled before journals
-    restored = pickle.loads(pickle.dumps(history))
+    restored = pickle.loads(pickle.dumps(history))  # noqa: S301  # reads a pickle this test wrote itself
 
     restored.record_store("w", periods.period("2020"), 2)
 

@@ -1,9 +1,9 @@
 import csv
 import itertools
 import json
-import os
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -353,7 +353,7 @@ def test_generate_performance_tables(tracer_calc_time, tmpdir):
     )
     tracer_calc_time.generate_performance_tables(str(tmpdir))
 
-    with open(os.path.join(tmpdir, "performance_table.csv")) as csv_file:
+    with (Path(tmpdir) / "performance_table.csv").open() as csv_file:
         per_calculation_reader = csv.DictReader(csv_file)
         per_calculation_rows = list(per_calculation_reader)
     assert per_calculation_reader.fieldnames == [
@@ -372,7 +372,7 @@ def test_generate_performance_tables(tracer_calc_time, tmpdir):
     assert float(a_2019_row["calculation_time"]) == 1000
     assert float(a_2019_row["formula_time"]) == 190
 
-    with open(os.path.join(tmpdir, "aggregated_performance_table.csv")) as csv_file:
+    with (Path(tmpdir) / "aggregated_performance_table.csv").open() as csv_file:
         aggregated_reader = csv.DictReader(csv_file)
         aggregated_rows = list(aggregated_reader)
     assert aggregated_reader.fieldnames == [

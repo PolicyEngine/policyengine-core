@@ -128,7 +128,7 @@ def test_registered_deletion_matches_set_input_for_period_aliases(alias_case):
             storage.put(np.array([42.0]), period, branch)
         with pytest.raises(ValueError, match="string form cannot be parsed"):
             tracked.get_holder(variable_type.__name__).set_input(period, [42.0], branch)
-        for simulation, before in zip(simulations, input_keys):
+        for simulation, before in zip(simulations, input_keys, strict=False):
             current = simulation.get_holder(variable_type.__name__)
             tier = current._disk_storage if on_disk else current._memory_storage
             assert not tier.has(period, branch)

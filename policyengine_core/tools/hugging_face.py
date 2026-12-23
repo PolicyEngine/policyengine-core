@@ -105,7 +105,7 @@ def download_huggingface_dataset(
                 "is private, the URL is malformed, or the dataset does "
                 f"not exist. The full error is {traceback.format_exc()}"
             )
-            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
+            raise Exception(msg) from error  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         requires_authentication = True
 
     authentication_token: str | None = None

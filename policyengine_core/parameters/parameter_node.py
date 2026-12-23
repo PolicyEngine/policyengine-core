@@ -3,6 +3,7 @@ import functools
 import os
 import typing
 from collections.abc import Iterable
+from pathlib import Path
 from typing import List, Type, Union
 
 from policyengine_core import _calculation_counts, commons, parameters, tools
@@ -247,11 +248,14 @@ class ParameterNode(AtInstantLike):
     def _load_directory(self, name: str, directory_path: str) -> None:
         """Read the node from a directory: its files, then its subdirectories."""
         self.file_path = directory_path
-        for entry_name in sorted(os.listdir(directory_path)):
-            child_path = os.path.join(directory_path, entry_name)
-            if os.path.isfile(child_path):
+        for entry_name in sorted(
+            entry.name for entry in Path(directory_path).iterdir()
+        ):
+            child_path = os.path.join(directory_path, entry_name)  # noqa: PTH118  # stored as each child's file_path
+            child_file = Path(child_path)
+            if child_file.is_file():
                 self._load_directory_file(name, entry_name, child_path)
-            elif os.path.isdir(child_path):
+            elif child_file.is_dir():
                 self._load_subdirectory(name, child_path)
 
     def _load_directory_file(self, name: str, file_name: str, file_path: str) -> None:
@@ -261,7 +265,7 @@ class ParameterNode(AtInstantLike):
         own description, documentation and metadata, and any other YAML
         file a child. Other files are skipped.
         """
-        child_name, ext = os.path.splitext(file_name)
+        child_name, ext = os.path.splitext(file_name)  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
 
         # We ignore non-YAML files
         if child_name.upper() == "README":
@@ -281,7 +285,7 @@ class ParameterNode(AtInstantLike):
         """Set the label and description in the metadata from a README."""
         metadata = {}
 
-        with open(readme_path) as readme_file:
+        with Path(readme_path).open() as readme_file:
             # Get the header as the label (making sure to remove the
             # leading hash), and the rest as the description
             lines = readme_file.readlines()
@@ -300,7 +304,7 @@ class ParameterNode(AtInstantLike):
 
     def _load_subdirectory(self, name: str, subdirectory_path: str) -> None:
         """Add a subdirectory that can hold parameters as a child node."""
-        child_name = os.path.basename(subdirectory_path)
+        child_name = Path(subdirectory_path).name
         if not _is_parameter_directory(child_name):
             return
         child_name_expanded = _compose_name(name, child_name)

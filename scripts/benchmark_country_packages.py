@@ -215,7 +215,7 @@ def _machine_description() -> dict:
         import psutil  # noqa: PLC0415  # a side may not have psutil
 
         memory_bytes = int(psutil.virtual_memory().total)
-    except Exception:
+    except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
         memory_bytes = None
     return {
         "cpu": cpu,
@@ -378,7 +378,7 @@ def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
                 continue
             # The interpreter's folder is resolved, not the interpreter: an
             # environment's python is a link to another environment's.
-            folder = os.path.realpath(os.path.dirname(os.path.abspath(python)))
+            folder = os.path.realpath(Path(os.path.abspath(python)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
             if folder == environment or folder.startswith(environment + os.sep):
                 msg = (
                     f"--{side}-python {python} is in {environment}, the "
@@ -700,7 +700,7 @@ def _sample_command(arguments: argparse.Namespace) -> int:
     plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
     try:
         record = write_population_sample(plan, arguments.output)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error as the run's result
         record = {"error": _describe_error(error)}
     _write_record(record, arguments.record)
     return 0
@@ -709,7 +709,7 @@ def _sample_command(arguments: argparse.Namespace) -> int:
 def _describe_command(arguments: argparse.Namespace) -> int:
     try:
         record = describe_environment(arguments.country_package)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error as the run's result
         record = {"error": _describe_error(error)}
     _write_record(record, arguments.record)
     return 0
@@ -738,7 +738,7 @@ def main(argv=None) -> int:
     except SideError as error:
         print(f"error: {error}", file=sys.stderr)
         return 3
-    except Exception:
+    except Exception:  # noqa: BLE001  # prints the traceback of any fault and exits with code 4
         traceback.print_exc()
         return 4
 

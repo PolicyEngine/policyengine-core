@@ -44,12 +44,12 @@ class ParameterAtInstant:  # noqa: PLW1641  # compared by name, date and value, 
         _validate_parameter(self, data, data_type=dict, allowed_keys=self._allowed_keys)
         try:
             value = data["value"]
-        except KeyError:
+        except KeyError as error:
             msg = f"Missing 'value' property for {self.name}"
             raise ParameterParsingError(
                 msg,
                 self.file_path,
-            )
+            ) from error
         self.validate_value(self.name, value, self.file_path)
 
     @staticmethod

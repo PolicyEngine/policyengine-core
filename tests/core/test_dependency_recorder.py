@@ -364,7 +364,7 @@ def test_recorded_run_matches_an_unrecorded_run_and_leaves_nothing_behind():
     with _recording(recorded) as recorder:
         recorded_values = [recorded.calculate(name, JANUARY) for name in variables]
 
-    for name, value in zip(variables, recorded_values):
+    for name, value in zip(variables, recorded_values, strict=False):
         assert np.array_equal(value, unrecorded.calculate(name, JANUARY)), name
     assert recorder.record().keys
     # Afterwards the simulation is as it was: untraced, with a plain tracer
@@ -404,7 +404,7 @@ def test_simulation_copied_or_pickled_while_recorded_is_not_recorded():
         simulation.calculate("income_tax", JANUARY)
         pickled = pickle.dumps(simulation)
         copied = copy.deepcopy(simulation)
-    for other in (copied, pickle.loads(pickled)):
+    for other in (copied, pickle.loads(pickled)):  # noqa: S301  # reads a pickle this test wrote itself
         assert other.__dict__.get("_dependency_recorder") is None
         other.trace = False
         assert not other.trace

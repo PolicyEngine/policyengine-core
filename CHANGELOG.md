@@ -1,3 +1,10 @@
+## [3.49.45] - 2026-12-23
+
+### Changed
+
+- Fix Ruff's exception-catching, bug-risk, path, time-zone and security findings in core, keeping behaviour.
+
+
 ## [3.49.44] - 2026-12-23
 
 ### Fixed

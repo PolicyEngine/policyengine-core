@@ -20,5 +20,5 @@ def generate_test_from_situation(situation: dict, file_path: str):
         }
     ]
 
-    with open(Path(file_path), "w+") as f:
+    with Path(file_path).open("w+") as f:
         yaml.dump(yaml_contents, f)

@@ -41,7 +41,7 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
         country_package_name = detect_country_package()
     try:
         country_package = importlib.import_module(country_package_name)
-    except ImportError:
+    except ImportError as error:
         message = linesep.join(
             [
                 traceback.format_exc(),
@@ -55,7 +55,7 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
             ]
         )
 
-        raise ImportError(message)
+        raise ImportError(message) from error
     if not hasattr(country_package, "CountryTaxBenefitSystem"):
         msg = (
             f"`{country_package_name}` does not seem to be a valid "

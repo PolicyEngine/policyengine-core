@@ -39,6 +39,7 @@ calculated values when applying an input, as master requires.
 from __future__ import annotations
 
 import tempfile
+from functools import partial
 from unittest.mock import patch
 
 import numpy as np
@@ -125,7 +126,7 @@ def system():
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if isinstance(value, EnumArray):
         value = value.view(np.ndarray)
@@ -266,7 +267,7 @@ def _assert_same_answers_after_reform(
     """Check each request on the reformed simulations, labelled by name."""
     for request in requests:
         answers = {
-            label: _result(lambda: simulation.calculate(*request))
+            label: _result(partial(simulation.calculate, *request))
             for label, simulation in simulations.items()
         }
         assert answers["restored"] == answers["snapshot"], (request, answers)
@@ -331,14 +332,14 @@ def test_restored_simulation_keeps_and_drops_what_the_dumped_one_would(
 
     # 2. Same answers.
     for request in requests:
-        assert _result(lambda: restored.calculate(*request)) == _result(
-            lambda: dumped.calculate(*request)
+        assert _result(partial(restored.calculate, *request)) == _result(
+            partial(dumped.calculate, *request)
         ), request
 
     # 3. Every case checks both reform contracts, including cache overwrites.
     fresh = build_simulation(system)
     for step in run.inputs:
-        _result(lambda: fresh.set_input(*step))
+        _result(partial(fresh.set_input, *step))
     compare_with_fresh = all(
         kind in ("input", "calculate", "branch_input") for kind, _ in steps
     )

@@ -67,7 +67,7 @@ def _situation(salary):
     """``salary`` for each person, or, with ``None``, no one's salary."""
     persons = {person: {} for person in PEOPLE}
     if salary is not None:
-        for person, amount in zip(PEOPLE, salary):
+        for person, amount in zip(PEOPLE, salary, strict=False):
             persons[person]["salary"] = {PERIOD: amount}
     return {"persons": persons, "households": {"h": {"parents": PEOPLE}}}
 
@@ -207,7 +207,9 @@ def _run_and_check_independence(reform, salary, steps_):
 
 
 def _assert_each_baseline_is_owned_or_shared(family):
-    for member, parent, made_by in zip(family.members, family.parents, family.made_by):
+    for member, parent, made_by in zip(
+        family.members, family.parents, family.made_by, strict=False
+    ):
         baseline = member.baseline
         if made_by == "branch":
             assert baseline is parent.baseline

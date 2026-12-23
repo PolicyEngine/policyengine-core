@@ -76,7 +76,7 @@ def test_gets_a_fresh_fixture(system):
 
 def _outcomes(junit_xml):
     outcomes = {}
-    for case in ET.parse(junit_xml).iter("testcase"):
+    for case in ET.parse(junit_xml).iter("testcase"):  # noqa: S314  # parses the JUnit report this test's own pytest run wrote
         name = f"{case.get('classname')}.{case.get('name')}"
         failed = case.find("failure") is not None or case.find("error") is not None
         outcomes[name] = "failed" if failed else "passed"

@@ -247,7 +247,7 @@ class _Family:
             self._assert_only_inputs_stored(branch, model.branches[name])
 
     def assert_records_match(self):
-        for simulation, model in zip(self.simulations, self.models):
+        for simulation, model in zip(self.simulations, self.models, strict=False):
             assert set(simulation._user_input_keys) == set(model.inputs)
             for key, expected in model.inputs.items():
                 variable, storage_key = _slot(key)

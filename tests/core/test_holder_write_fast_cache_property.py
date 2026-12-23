@@ -30,6 +30,7 @@ their parent's arrays (policyengine-core#578) either way.
 from __future__ import annotations
 
 import warnings
+from functools import partial
 
 import numpy as np
 import pytest
@@ -123,7 +124,7 @@ def _values(name, seed):
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if value is None:
         return ("none",)
@@ -311,7 +312,9 @@ def _check(system, operations, on_disk):
         # 2. A holder write or delete drops only what it changes.
         if drop is not None:
             node_index, may_drop = drop
-            for index, (keys_before, keys_after) in enumerate(zip(before, after)):
+            for index, (keys_before, keys_after) in enumerate(
+                zip(before, after, strict=False)
+            ):
                 removed = keys_before - keys_after
                 if index != node_index:
                     assert not removed, (step, operation, index, removed)
@@ -324,7 +327,7 @@ def _check(system, operations, on_disk):
         twin._fast_cache.clear()
         for name, (calculate_periods, _) in VARIABLES.items():
             for period in calculate_periods:
-                assert _result(lambda: simulation.calculate(name, period)) == _result(
-                    lambda: twin.calculate(name, period)
+                assert _result(partial(simulation.calculate, name, period)) == _result(
+                    partial(twin.calculate, name, period)
                 ), (index, name, period)
                 twin._fast_cache.clear()

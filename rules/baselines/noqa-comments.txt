@@ -13,6 +13,9 @@ policyengine_core/data/dataset.py: T201
 policyengine_core/data/dataset.py: T201
 policyengine_core/data/dataset.py: T201
 policyengine_core/data/dataset.py: T201
+policyengine_core/holders/_holder_inputs.py: PLC0415
+policyengine_core/holders/_holder_inputs.py: PLC0415
+policyengine_core/holders/holder.py: PLC0415
 policyengine_core/parameters/operations/uprate_parameters.py: TRY004
 policyengine_core/populations/population.py: PLC0415
 policyengine_core/populations/population.py: TRY002

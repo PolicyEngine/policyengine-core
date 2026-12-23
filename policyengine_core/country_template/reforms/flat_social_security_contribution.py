@@ -6,10 +6,10 @@ to carry out experiments.
 See https://openfisca.org/doc/key-concepts/reforms.html
 """
 
-# Import from openfisca-core the Python objects used to code the legislation in
-# OpenFisca
 import numpy as np
 
+# Import from openfisca-core the Python objects used to code the legislation in
+# OpenFisca
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import Period
 from policyengine_core.reforms import Reform

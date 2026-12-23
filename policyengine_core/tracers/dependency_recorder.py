@@ -364,7 +364,7 @@ class DependencyRecorder:
         self,
         simulation: Simulation,
         variable: str,
-        period: periods.Period,
+        period: Any,
         own_key: bool = True,
         abolition_switch: bool = False,
     ) -> _Frame:

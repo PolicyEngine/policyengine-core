@@ -9,7 +9,7 @@ import numpy as np
 
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import next_sequence_number
-from policyengine_core.errors import PeriodMismatchError
+from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.holders.helpers import (
     PERIOD_HANDLERS,
     _drop_calculated_over_own_period,
@@ -63,6 +63,8 @@ def set_mixed_inputs(
     ):
         return False  # No helper runs, so no row's value reaches another's.
     rows = _rows_by_period(builder, variable, stride)
+    if rows:
+        _refuse_null(builder, population, variable)
     joined: dict[tuple[str, str, Period], _Joined] = {}
     for keys, positions in _positions_by_periods(
         rows, population.count, stride
@@ -102,6 +104,34 @@ def set_mixed_inputs(
         if target.variable.definition_period != periods.ETERNITY:
             _drop_calculated_over_own_period(target, when, branch)
     return bool(rows)
+
+
+def _refuse_null(
+    builder: _BuilderState, population: Population, variable: Variable
+) -> None:
+    """Refuse a record's ``null`` for the variable, before anything is stored.
+
+    Set together, the rows keep no record of who gave ``null`` (see
+    ``SimulationBuilder.supplied_records``), so a ``null`` would be read as the
+    default. Any ``null`` for the variable is refused, also for a period no
+    other record gives.
+    """
+    recorded = getattr(builder, "supplied_records", None) or {}
+    for period_key, by_index in recorded.get(variable.name, {}).items():
+        for index, given in by_index.items():
+            if given:
+                continue
+            plural = population.entity.plural
+            record_id = builder.get_ids(plural)[index]
+            msg = (
+                f"{variable.name} is null here, but other {plural} give it for "
+                "different periods. A null is read only when every record gives "
+                "the variable for the same periods: give it for the same "
+                "periods, or give a value."
+            )
+            raise SituationParsingError(
+                [plural, record_id, variable.name, period_key], msg
+            )
 
 
 def _rows_by_period(

@@ -41,7 +41,8 @@
     "get_memory_usage": "function",
     "is_derived": "function",
     "put_in_cache": "function",
-    "set_input": "function"
+    "set_input": "function",
+    "stored_after": "function"
   },
   "policyengine_core.simulations.simulation_builder.SimulationBuilder": {
     "__init__": "function",
@@ -186,6 +187,7 @@
     "describe_entities": "function",
     "drop_computed_arrays": "function",
     "extract_person": "function",
+    "forget_store": "function",
     "get_array": "function",
     "get_branch": "function",
     "get_entity": "function",

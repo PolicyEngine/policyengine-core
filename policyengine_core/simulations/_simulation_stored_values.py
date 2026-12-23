@@ -364,6 +364,10 @@ class _StoredValues(_SimulationState):
             history = self._store_history = StoreHistory()
         return history
 
+    def forget_store(self, variable_name: str, period: Period, since: int) -> None:
+        """Forget the variable's first store for ``period`` if made after ``since``."""
+        self._get_store_history().forget_store(variable_name, period, since)
+
     def _get_requested_variables(self) -> set:
         requested = self._requested_variables
         if requested is None:

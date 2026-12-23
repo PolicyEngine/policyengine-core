@@ -1,3 +1,10 @@
+## [3.49.48] - 2026-12-23
+
+### Changed
+
+- Added type annotations to core's functions and scripts; ten private parameters are now keyword-only.
+
+
 ## [3.49.47] - 2026-12-23
 
 ### Fixed

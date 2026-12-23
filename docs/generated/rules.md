@@ -75,9 +75,9 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.pyright`: 8192 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 3 remaining in `rules/baselines/ruff/S.txt`
-- `core.quality.ruff-baseline-flake8-boolean-trap`: 283 remaining in `rules/baselines/ruff/FBT.txt`
+- `core.quality.ruff-baseline-flake8-boolean-trap`: 173 remaining in `rules/baselines/ruff/FBT.txt`
 - `core.quality.ruff-baseline-flake8-bugbear`: 6 remaining in `rules/baselines/ruff/B.txt`
-- `core.quality.ruff-baseline-flake8-builtins`: 14 remaining in `rules/baselines/ruff/A.txt`
+- `core.quality.ruff-baseline-flake8-builtins`: 7 remaining in `rules/baselines/ruff/A.txt`
 - `core.quality.ruff-baseline-flake8-comprehensions`: 8 remaining in `rules/baselines/ruff/C4.txt`
 - `core.quality.ruff-baseline-flake8-errmsg`: 7 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-import-conventions`: 5 remaining in `rules/baselines/ruff/ICN.txt`
@@ -86,11 +86,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-return`: 4 remaining in `rules/baselines/ruff/RET.txt`
 - `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
 - `core.quality.ruff-baseline-flake8-simplify`: 2 remaining in `rules/baselines/ruff/SIM.txt`
-- `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`
+- `core.quality.ruff-baseline-flake8-unused-arguments`: 16 remaining in `rules/baselines/ruff/ARG.txt`
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 40 remaining in `rules/baselines/ruff/PTH.txt`
 - `core.quality.ruff-baseline-mccabe`: 66 remaining in `rules/baselines/ruff/C90.txt`
 - `core.quality.ruff-baseline-pandas-vet`: 1 remaining in `rules/baselines/ruff/PD.txt`
-- `core.quality.ruff-baseline-pep8-naming`: 603 remaining in `rules/baselines/ruff/N.txt`
+- `core.quality.ruff-baseline-pep8-naming`: 57 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 17 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pydocstyle`: 64 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 388 remaining in `rules/baselines/ruff/F.txt`
@@ -150,7 +150,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.rules-tool-tests-pass` | The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH. | mechanical | enforced | yes | CI job `quality` | `pr.yaml:quality` | — |
 | `core.quality.suppressions-explained` | Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists. | mechanical | ratcheted | yes | quality guard `suppressions` | `pr.yaml:quality` | yes |
 | `core.quality.tests-assert` | Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and collects the tests under scripts/rules/tests and scripts/ruff_baselines/tests by unittest's rules. It lists no tolerated tests. | mechanical | enforced | yes | quality guard `asserting-tests` | `pr.yaml:quality` | yes |
-| `core.quality.tests-country-package-conventions` | Test files set list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar`, as country packages do, because core's base classes declare them as instance attributes (RUF012). | mechanical | enforced | yes | ruff per-file ignore of RUF012 for `tests/**` | `pr.yaml:quality` | — |
+| `core.quality.tests-country-package-conventions` | Test files define variables, formulas, reforms, enums and tax-benefit systems as country packages do: classes named after what they define, formulas and reform `apply` functions whose first parameter is what core passes, and list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar` (N801, N805, RUF012). | mechanical | enforced | yes | ruff per-file ignore of N801, N805, RUF012 for `tests/**` | `pr.yaml:quality` | — |
 | `core.quality.tests-pass` | The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
 | `core.quality.tests-ruff-exemptions` | Test files may use pytest's bare assert, need no docstrings, annotations or named constants for magic numbers, and may reach into private members, live outside packages and import inside a test (S101, D1, ANN, PLR2004, SLF001, INP001, PLC0415). Their fakes may name methods after the interface they replace (N802). They may also use fake credentials, naive datetimes, subprocess calls to repository scripts, SQL built from strings and prints (S105, S106, DTZ001, DTZ011, S603, S607, S608, T201), may import the lazily loaded packages at module level (TID253), and may leave a stand-in's arguments unused (ARG001, ARG002, ARG005). Every other Ruff rule applies to tests. These are API v1's exemptions. | mechanical | enforced | yes | ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for `**/tests/**` | `pr.yaml:quality` | — |
 | `core.quality.tests-stay-off-the-network` | A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, HUGGING_FACE_HUB_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set. | mechanical | enforced | yes | pytest `tests/core/test_no_network.py` | `pr.yaml:Test` | **unproven** |
@@ -266,7 +266,7 @@ flowchart LR
   r_core_quality_tests_assert("core.quality.tests-assert (enforced)")
   e_quality_guard_asserting_tests["quality guard asserting-tests"]
   r_core_quality_tests_country_package_conventions("core.quality.tests-country-package-conventions (enforced)")
-  e_ruff_per_file_ignore_of_RUF012_for_tests___["ruff per-file ignore of RUF012 for tests/**"]
+  e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___["ruff per-file ignore of N801, N805, RUF012 for tests/**"]
   r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
   e_CI_job_Test["CI job Test"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
@@ -291,8 +291,8 @@ flowchart LR
   e_quality_guard_suppressions --> j_CI_pr_yaml_quality
   r_core_quality_tests_assert --> e_quality_guard_asserting_tests
   e_quality_guard_asserting_tests --> j_CI_pr_yaml_quality
-  r_core_quality_tests_country_package_conventions --> e_ruff_per_file_ignore_of_RUF012_for_tests___
-  e_ruff_per_file_ignore_of_RUF012_for_tests___ --> j_CI_pr_yaml_quality
+  r_core_quality_tests_country_package_conventions --> e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___
+  e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___ --> j_CI_pr_yaml_quality
   r_core_quality_tests_pass --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
   r_core_quality_tests_ruff_exemptions --> e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___

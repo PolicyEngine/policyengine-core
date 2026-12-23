@@ -24,7 +24,7 @@ REQUESTS = st.tuples(st.sampled_from(VARIABLES), st.sampled_from(YEARS))
 
 
 def subsampled(carry_over, prior, n, seed):
-    simulation = build(carry_over)
+    simulation = build(carry_over=carry_over)
     for variable, period in prior:
         simulation.calculate(variable, period)
     simulation.subsample(n=n, seed=seed, time_period=DATASET_YEAR)

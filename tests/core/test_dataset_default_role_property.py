@@ -335,8 +335,10 @@ def test_join_requires_a_one_dimensional_role_per_person(persons, shape):
     st.booleans(),
     st.sampled_from(["2024", "eternity"]),
 )
-@example([0, 2, 2], False, False, "2024")
-@example([0, 0, 0], True, True, "eternity")
+@example(role_indices=[0, 2, 2], generic_role=False, literal_keys=False, suffix="2024")
+@example(
+    role_indices=[0, 0, 0], generic_role=True, literal_keys=True, suffix="eternity"
+)
 def test_suffixed_entity_roles_preserve_explicit_assignment(
     role_indices, generic_role, literal_keys, suffix
 ):

@@ -41,7 +41,7 @@ class _Figures:
 
     __slots__ = ("_blocks", "nb_bytes", "reports_shared", "shared_nb_bytes")
 
-    def __init__(self, reports_shared: bool = True) -> None:
+    def __init__(self, *, reports_shared: bool = True) -> None:
         self.nb_bytes = 0
         self.shared_nb_bytes = 0
         # Whether ``shared_nb_bytes`` is wanted. Without it, the objects an

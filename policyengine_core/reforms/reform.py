@@ -176,7 +176,7 @@ class Reform(TaxBenefitSystem):
         _call_step(
             "Reform.apply",
             self.apply,
-            lambda arguments, result: self.parameters,
+            lambda _arguments, _result: self.parameters,
         )
 
     def __getattr__(self, attribute):

@@ -72,7 +72,7 @@ def test_clone_input_leaves_the_source_input():
 @pytest.mark.parametrize("on_disk", [False, True])
 def test_derivative_leaves_the_simulation_inputs(on_disk):
     """``derivative`` perturbs a clone's input, not the simulation's own."""
-    simulation = build_simulation(on_disk)
+    simulation = build_simulation(on_disk=on_disk)
     simulation.set_input("salary", PERIOD, np.array([3_000.0]))
 
     derivative = simulation.derivative("income_tax", "salary", PERIOD, delta=100)
@@ -98,7 +98,7 @@ def test_branches_with_the_same_name_keep_their_own_values():
 @pytest.mark.parametrize("on_disk", [False, True])
 def test_branch_keeps_the_values_it_started_with(on_disk):
     """A parent replacing a value after branching leaves the branch's value."""
-    simulation = build_simulation(on_disk)
+    simulation = build_simulation(on_disk=on_disk)
     simulation.set_input("salary", PERIOD, np.array([1_000.0]))
     branch = simulation.get_branch("branch")
 

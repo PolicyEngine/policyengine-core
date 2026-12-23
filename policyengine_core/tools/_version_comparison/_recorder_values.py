@@ -67,7 +67,7 @@ def _digest(*parts) -> str:
     return digest.hexdigest()
 
 
-def describe_array(values, keep_values: bool = False) -> dict:
+def describe_array(values, *, keep_values: bool = False) -> dict:
     """Describe an array for the comparison.
 
     ``digest`` decides equality: it covers the data type, the shape and the

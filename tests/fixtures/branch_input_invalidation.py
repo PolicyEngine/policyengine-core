@@ -164,7 +164,7 @@ def _run_directory():
 
 
 def synthetic_simulation(
-    inputs, memory_config=None, system=SYNTHETIC_SYSTEM, opt_out_cache=False
+    inputs, memory_config=None, system=SYNTHETIC_SYSTEM, *, opt_out_cache=False
 ):
     """Build a simulation of ``PEOPLE`` people given ``inputs`` before anything else."""
     simulation = SimulationBuilder().build_default_simulation(system, count=PEOPLE)

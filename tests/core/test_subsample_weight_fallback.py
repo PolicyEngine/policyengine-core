@@ -94,7 +94,7 @@ def test_weight_fallback_is_independent_of_prior_default_calculation(
 
 
 def test_available_requested_input_takes_precedence_over_dataset_weights():
-    simulation = make_simulation(Simulation, False, False)
+    simulation = make_simulation(Simulation, uprated=False, carry_over=False)
     weights = np.arange(1, simulation.household.count + 1, dtype=float)[::-1]
     simulation.set_input("household_weight", "2023", weights)
     with patch("numpy.random.choice", wraps=np.random.choice) as choose:
@@ -103,14 +103,14 @@ def test_available_requested_input_takes_precedence_over_dataset_weights():
 
 
 def test_absent_weight_source_has_clear_error():
-    simulation = make_simulation(Simulation, False, False)
+    simulation = make_simulation(Simulation, uprated=False, carry_over=False)
     simulation.delete_arrays("household_weight")
     with pytest.raises(ValueError, match=r"household_weight.*2023.*2022"):
         simulation.subsample(n=1, seed="missing", time_period="2023")
 
 
 def test_annual_weight_fallback_normalizes_dataset_period():
-    simulation = make_simulation(Simulation, False, False)
+    simulation = make_simulation(Simulation, uprated=False, carry_over=False)
     simulation.dataset.time_period = "2022-01"
     weights = np.asarray(simulation.calculate("household_weight", DATASET_YEAR))
     with patch("numpy.random.choice", wraps=np.random.choice) as choose:

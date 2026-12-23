@@ -36,6 +36,7 @@ def make_probe(
     definition_period: str,
     quantity_type: str,
     value_type: type = float,
+    *,
     with_formula: bool = False,
     set_input: Any | None = "default",
 ) -> type:
@@ -67,6 +68,7 @@ def make_probe(
 def build(
     probe: type,
     inputs: dict[str, Any] | None = None,
+    *,
     carry_over: bool = False,
 ):
     """One-person simulation of ``probe`` with ``inputs`` ({period: value})."""

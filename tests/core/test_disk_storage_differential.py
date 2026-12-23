@@ -64,8 +64,10 @@ class _Member:
 class _Family:
     """A simulation and every branch or clone made from it, still in use."""
 
-    def __init__(self, on_disk: bool):
-        self.members = [_Member(build_simulation(on_disk, count=COUNT), None, None)]
+    def __init__(self, *, on_disk: bool):
+        self.members = [
+            _Member(build_simulation(on_disk=on_disk, count=COUNT), None, None)
+        ]
 
     def pick(self, index: int) -> _Member:
         return self.members[index % len(self.members)]

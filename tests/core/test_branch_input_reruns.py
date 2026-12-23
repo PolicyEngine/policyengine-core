@@ -587,7 +587,7 @@ def test_caller_in_the_same_family_runs_again_after_the_change():
     assert run(input_first=False) == run(input_first=True) == ([6.0], [6.0])
 
 
-def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
+def _worker_and_consumer(leaf, *, auto_carry_over=False, worker_inputs=()):
     """Return ``run``, which builds a worker family that calls into a consumer.
 
     The worker family's ``worker_outer`` calls back into the consumer's

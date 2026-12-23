@@ -539,7 +539,7 @@ class TaxBenefitSystem(_VariableLoading):
         if _calculation_counts.open_blocks:
             _calculation_counts.count_parameter_cache(
                 _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
-                parameters_at_instant is not None,
+                hit=parameters_at_instant is not None,
             )
         if parameters_at_instant is None and self.parameters is not None:
             parameters_at_instant = self.parameters.get_at_instant(str(instant))

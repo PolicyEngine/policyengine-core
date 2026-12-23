@@ -285,7 +285,7 @@ def test_the_summary_lists_at_most_a_set_number_of_tests_per_kind():
 class FakeGitHub:
     """Records API calls; GET returns the PR's comments."""
 
-    def __init__(self, comments=(), refuse=False):
+    def __init__(self, comments=(), *, refuse=False):
         self.comments = list(comments)
         self.refuse = refuse
         self.calls = []

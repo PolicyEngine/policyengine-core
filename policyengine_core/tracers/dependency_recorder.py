@@ -364,10 +364,11 @@ class DependencyRecorder:
         simulation: Simulation,
         variable: str,
         period: Any,
+        *,
         own_key: bool = True,
         abolition_switch: bool = False,
     ) -> _Frame:
-        frame = _Frame(simulation, variable, period, own_key)
+        frame = _Frame(simulation, variable, period, own_key=own_key)
         if abolition_switch:
             # ``_calculate`` reads the variable's abolition switch, if the
             # system has one, without tracing it.
@@ -590,13 +591,14 @@ class DependencyRecorder:
         self,
         parent: Simulation,
         branch: Simulation,
+        *,
         clone_system: bool,
         current_law_copy: bool,
     ) -> None:
         path = _branch_path(branch)
         self._branch_creations[path] = self._branch_creations.get(path, 0) + 1
         traced = self._traced_before(parent)
-        self._note_recorded(branch, traced, None)
+        self._note_recorded(branch, traced=traced, tracer=None)
         if not traced:
             # An untraced simulation's branch has a tracer, and a tracer
             # stack, of its own (``get_branch`` gave it the parent's because
@@ -626,7 +628,9 @@ class DependencyRecorder:
         change.data.take_reads_so_far(frame.data, None)
         frame.system_changes.append(path)
 
-    def _note_recorded(self, simulation: Simulation, traced: bool, tracer: Any) -> None:
+    def _note_recorded(
+        self, simulation: Simulation, *, traced: bool, tracer: Any
+    ) -> None:
         """Remember, weakly, that ``simulation`` is recorded.
 
         Also remember whether it was traced before, and the tracer it had

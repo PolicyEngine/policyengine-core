@@ -72,15 +72,15 @@ def get_neutralized_variable(variable):
     return result
 
 
-def _partition(dict, predicate):
-    """Split ``dict`` into the items ``predicate(key, value)`` accepts and the rest.
+def _partition(mapping, predicate):
+    """Split ``mapping`` into the items ``predicate(key, value)`` accepts and the rest.
 
     Returns the two new dicts, accepted items first.
     """
     true_dict = {}
     false_dict = {}
 
-    for key, value in dict.items():
+    for key, value in mapping.items():
         if predicate(key, value):
             true_dict[key] = value
         else:

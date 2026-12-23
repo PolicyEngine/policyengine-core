@@ -445,12 +445,12 @@ class ParameterNode(AtInstantLike):
         if instant in cache:
             if _calculation_counts.open_blocks:
                 _calculation_counts.count_parameter_cache(
-                    _calculation_counts.PARAMETER_NODE_AT_DATE, True
+                    _calculation_counts.PARAMETER_NODE_AT_DATE, hit=True
                 )
             return cache[instant]
         if _calculation_counts.open_blocks:
             _calculation_counts.count_parameter_cache(
-                _calculation_counts.PARAMETER_NODE_AT_DATE, False
+                _calculation_counts.PARAMETER_NODE_AT_DATE, hit=False
             )
         node_at_instant = ParameterNodeAtInstant(self.name, self, instant)
         if self.trace:

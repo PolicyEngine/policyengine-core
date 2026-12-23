@@ -121,7 +121,7 @@ class _Frame:
         "untracked_changes",
     )
 
-    def __init__(self, simulation: Simulation, stale_parent: bool = False):
+    def __init__(self, simulation: Simulation, *, stale_parent: bool = False):
         self.simulation = simulation
         self.created_branches = {}
         self.carried_branches = {}

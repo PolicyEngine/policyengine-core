@@ -137,7 +137,7 @@ def _result(function):
 class _Tree:
     """A root simulation and the branches made from it, in creation order."""
 
-    def __init__(self, system, empty_fast_caches, on_disk=False):
+    def __init__(self, system, empty_fast_caches, *, on_disk=False):
         root = build_simulation(system)
         if on_disk:
             with warnings.catch_warnings():

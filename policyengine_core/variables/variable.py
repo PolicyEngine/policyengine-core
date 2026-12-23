@@ -132,14 +132,14 @@ class Variable(_VariableAttributes):
         )
 
         # Allow inheritance for some properties
-        INHERITED_ALLOWED_PROPERTIES = (
+        inherited_allowed_properties = (
             "label",
             "value_type",
             "entity",
             "definition_period",
         )
 
-        for property_name in INHERITED_ALLOWED_PROPERTIES:
+        for property_name in inherited_allowed_properties:
             if not attr.get(property_name) and property_name in dir(self.__class__):
                 attr[property_name] = getattr(self, property_name)
 
@@ -303,7 +303,7 @@ class Variable(_VariableAttributes):
 
         formulas_attr, unexpected_attrs = helpers._partition(
             attr,
-            lambda name, value: name.startswith(config.FORMULA_NAME_PREFIX),
+            lambda name, _value: name.startswith(config.FORMULA_NAME_PREFIX),
         )
         self.formulas = self.set_formulas(formulas_attr)
 

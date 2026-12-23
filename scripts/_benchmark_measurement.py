@@ -333,7 +333,7 @@ def _memory_summary(usage: dict) -> dict:
     }
 
 
-def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
+def _calculate(simulation, plan: dict, record: dict, *, counted: bool) -> None:
     """Calculate the plan's variable as the stage's ``calculate`` part.
 
     In a counted run, calculate it with core's counters on, and read the memory
@@ -367,7 +367,7 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
 # has read the memory after the stage.
 
 
-def _run_import(plan, package, sample, record, counted):
+def _run_import(plan, _package, _sample, record, counted):
     with (
         _step_timings(record, counted),
         _timed_part(record, "total", collect=False),
@@ -375,7 +375,7 @@ def _run_import(plan, package, sample, record, counted):
         return importlib.import_module(plan["country_package"])
 
 
-def _run_system_build(plan, package, sample, record, counted):
+def _run_system_build(_plan, package, _sample, record, counted):
     with (
         _step_timings(record, counted),
         _timed_part(record, "total", collect=False),
@@ -383,7 +383,7 @@ def _run_system_build(plan, package, sample, record, counted):
         return package.CountryTaxBenefitSystem()
 
 
-def _run_reform(plan, package, sample, record, counted):
+def _run_reform(plan, package, _sample, record, counted):
     situation = copy.deepcopy(plan["situation"])
     reform = copy.deepcopy(plan["reform"])
     with (
@@ -393,18 +393,18 @@ def _run_reform(plan, package, sample, record, counted):
         return package.Simulation(situation=situation, reform=reform)
 
 
-def _run_household(plan, package, sample, record, counted):
+def _run_household(plan, package, _sample, record, counted):
     situation = copy.deepcopy(plan["situation"])
     with _timed_part(record, "construct"):
         simulation = package.Simulation(situation=situation)
-    _calculate(simulation, plan, record, counted)
+    _calculate(simulation, plan, record, counted=counted)
     return simulation
 
 
 def _run_population(plan, package, sample, record, counted):
     with _timed_part(record, "construct"):
         simulation = package.Microsimulation(dataset=sample)
-    _calculate(simulation, plan, record, counted)
+    _calculate(simulation, plan, record, counted=counted)
     return simulation
 
 

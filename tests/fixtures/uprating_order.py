@@ -211,7 +211,7 @@ VARIABLES = (
 )
 
 
-def build_system(auto_carry_over: bool = True) -> CountryTaxBenefitSystem:
+def build_system(*, auto_carry_over: bool = True) -> CountryTaxBenefitSystem:
     system = CountryTaxBenefitSystem()
     system.auto_carry_over_input_variables = auto_carry_over
     system.parameters.add_child(

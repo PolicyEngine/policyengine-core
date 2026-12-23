@@ -297,13 +297,13 @@ class YamlItem(pytest.Item):
         if unsafe_input is None:
             unsafe_input = {}
         period = self.test.get("period")
-        input = {}
+        inputs = {}
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
                 parametric_reform_items.append((key, value))
             else:
-                input[key] = value
+                inputs[key] = value
 
         inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
@@ -339,7 +339,7 @@ class YamlItem(pytest.Item):
 
         try:
             builder.set_default_period(period)
-            self.simulation = builder.build_from_dict(self.tax_benefit_system, input)
+            self.simulation = builder.build_from_dict(self.tax_benefit_system, inputs)
             self.simulation.default_calculation_period = builder.default_period
         except (VariableNotFoundError, SituationParsingError):
             raise

@@ -935,7 +935,9 @@ def test_a_value_that_is_not_a_number_does_not_hide_a_difference(
 
     def record_for(side, values):
         calculated = {"parts": {}, "unavailable": {}}
-        benchmark._calculate(CalculatedValues(values), template_plan, calculated, False)
+        benchmark._calculate(
+            CalculatedValues(values), template_plan, calculated, counted=False
+        )
         return {
             **measurement("population", side, 1, 1.0),
             "result_sum": calculated["result_sum"],

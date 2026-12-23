@@ -584,7 +584,7 @@ def test_sum_retains_fallback_status_if_a_later_term_recalculates_its_source(met
     assert simulation.get_array("carried", "2020").tolist() == [144.0]
 
 
-def _assert_settled(simulation, calls, expected, kept_in_holder=True):
+def _assert_settled(simulation, calls, expected, *, kept_in_holder=True):
     result = simulation.calculate("fp_outer", "2020")
     np.testing.assert_array_equal(result, expected)
     assert len(calls) == 2

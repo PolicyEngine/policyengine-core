@@ -16,19 +16,19 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
 def _build_system_with_parameter_subtracts():
-    Person = Entity("person", "people", "Person", "A person")
-    system = TaxBenefitSystem([Person])
+    person_entity = Entity("person", "people", "Person", "A person")
+    system = TaxBenefitSystem([person_entity])
 
     class base_income(Variable):
         value_type = float
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "Base income before subtraction"
         default_value = 1000.0
 
     class net_income(Variable):
         value_type = float
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "Net income"
         adds = ["base_income"]

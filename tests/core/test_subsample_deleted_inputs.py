@@ -33,7 +33,7 @@ class deleted_eternal(Variable):
         return person("person_id", period) * 2
 
 
-def prepare(variable, on_disk=False, branch=False):
+def prepare(variable, *, on_disk=False, branch=False):
     simulation = build()
     simulation.tax_benefit_system.add_variables(deleted_leaf, deleted_eternal)
     holder = simulation.get_holder(variable)
@@ -73,7 +73,7 @@ def delete_override(simulation, variable, through_holder):
 def test_deleted_input_recalculation_is_not_exportable(
     variable, on_disk, through_holder
 ):
-    simulation = prepare(variable, on_disk)
+    simulation = prepare(variable, on_disk=on_disk)
     delete_override(simulation, variable, through_holder)
     result = simulation.calculate(variable, DATASET_YEAR)
 
@@ -92,7 +92,7 @@ def test_deleted_input_recalculation_is_not_exportable(
 @pytest.mark.parametrize("on_disk", [False, True], ids=["memory", "disk"])
 @pytest.mark.parametrize("branch", [False, True], ids=["default", "child"])
 def test_deleted_formula_override_does_not_freeze_after_subsample(on_disk, branch):
-    simulation = prepare("doubled", on_disk, branch)
+    simulation = prepare("doubled", on_disk=on_disk, branch=branch)
     simulation.delete_arrays("doubled", DATASET_YEAR)
     simulation.calculate("doubled", DATASET_YEAR)
 
@@ -108,7 +108,7 @@ def test_deleted_formula_override_does_not_freeze_after_subsample(on_disk, branc
 @pytest.mark.parametrize("on_disk", [False, True], ids=["memory", "disk"])
 @pytest.mark.parametrize("branch", [False, True], ids=["default", "child"])
 def test_new_override_after_deletion_is_still_exportable(on_disk, branch):
-    simulation = prepare("doubled", on_disk, branch)
+    simulation = prepare("doubled", on_disk=on_disk, branch=branch)
     simulation.delete_arrays("doubled", DATASET_YEAR)
     simulation.calculate("doubled", DATASET_YEAR)
     simulation.set_input("doubled", DATASET_YEAR, np.full(simulation.persons.count, 7))
@@ -140,8 +140,8 @@ def test_reading_deleted_overrides_does_not_change_subsample():
         later_input=st.integers(-100, 100),
     )
     def check(override, on_disk, branch, through_holder, n, later_input):
-        fresh = prepare("doubled", on_disk, branch)
-        used = prepare("doubled", on_disk, branch)
+        fresh = prepare("doubled", on_disk=on_disk, branch=branch)
+        used = prepare("doubled", on_disk=on_disk, branch=branch)
         for simulation in (fresh, used):
             simulation.set_input(
                 "doubled", DATASET_YEAR, np.full(simulation.persons.count, override)

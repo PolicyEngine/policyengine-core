@@ -710,13 +710,16 @@ def test_us_households_give_social_security_only_under_the_reported_names():
     given_names = {
         name
         for household in contents["households"]
-        for group in household["situation"].values()
-        for member in group.values()
-        for name in member
+        for instances in household["situation"].values()
+        for instance_values in instances.values()
+        for name in instance_values
     }
     kinds = ("retirement", "disability", "survivors", "dependents")
     assert not given_names & {f"social_security_{kind}" for kind in kinds}
-    assert {f"social_security_{kind}_reported" for kind in kinds[:2]} <= given_names
+    assert {
+        "social_security_retirement_reported",
+        "social_security_disability_reported",
+    } <= given_names
 
 
 # Environments

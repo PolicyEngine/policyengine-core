@@ -29,7 +29,7 @@ UK_SETUP = ROOT / ".github" / "actions" / "policyengine-uk-main" / "action.yaml"
 
 
 def load(name, script):
-    """Load a script under .github as the module it imports it as."""
+    """Load a script under .github and register it in sys.modules as ``name``."""
     spec = importlib.util.spec_from_file_location(name, script)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module

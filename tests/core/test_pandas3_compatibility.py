@@ -17,8 +17,11 @@ class TestFilledArrayWithStringDtype:
     """Test that filled_array works with pandas StringDtype."""
 
     def test_filled_array_with_string_dtype(self):
-        """In pandas 3.0.0, string columns use StringDtype by default.
-        numpy.full() cannot handle StringDtype, so we need to handle this case.
+        """Check that ``Population.filled_array`` accepts pandas' ``StringDtype``.
+
+        In pandas 3.0.0, string columns use ``StringDtype`` by default.
+        ``numpy.full()`` cannot handle ``StringDtype``, so we need to handle
+        this case.
         """
         from policyengine_core.entities import Entity
         from policyengine_core.populations.population import Population
@@ -73,9 +76,12 @@ class TestParameterLookupWithStringArray:
     """Test that parameter lookup works with pandas StringArray."""
 
     def test_parameter_node_getitem_with_string_array(self):
-        """In pandas 3.0.0, series.values.astype(str) returns a StringArray
-        instead of a numpy array. ParameterNodeAtInstant.__getitem__ should
-        handle this.
+        """Check that ``np.asarray`` turns a pandas ``StringArray`` into a numpy array.
+
+        In pandas 3.0.0, ``series.values.astype(str)`` returns a ``StringArray``
+        instead of a numpy array. ``ParameterNodeAtInstant.__getitem__`` should
+        handle this. This test checks only the conversion such a fix uses, not
+        ``__getitem__`` itself.
         """
         # Create a pandas StringArray (what pandas 3 returns)
         string_array = pd.array(["value1", "value2", "value3"], dtype="string")
@@ -144,8 +150,10 @@ class TestParameterLookupWithStringArray:
             np.testing.assert_array_equal(result_numpy, result_string_array)
 
     def test_vectorial_parameter_node_with_string_array(self):
-        """VectorialParameterNodeAtInstant.__getitem__ should handle pandas
-        StringArray by converting it to numpy array.
+        """Check that a vectorial parameter node accepts a pandas ``StringArray`` key.
+
+        ``VectorialParameterNodeAtInstant.__getitem__`` should handle a pandas
+        ``StringArray`` by converting it to a numpy array.
         """
         from policyengine_core.parameters.vectorial_parameter_node_at_instant import (
             VectorialParameterNodeAtInstant,
@@ -180,8 +188,12 @@ class TestMicroSeriesCompatibility:
     """Test that MicroSeries operations work with pandas 3."""
 
     def test_series_subclass_preserved(self):
-        """Pandas 3.0.0 may change how Series subclasses are handled.
-        Operations should return the subclass, not plain Series.
+        """Check that operations on a ``DataFrame``'s columns return a ``pd.Series``.
+
+        Pandas 3.0.0 may change how ``Series`` subclasses are handled.
+        Operations should return the subclass, not plain ``Series``. This test
+        checks only that an addition and ``astype(str)`` on the columns of a
+        plain ``DataFrame`` return a ``pd.Series``.
         """
         # This test documents expected behavior that may break in pandas 3
         df = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
@@ -200,8 +212,10 @@ class TestStringDtypeConversion:
     """Test utilities for converting pandas StringDtype to numpy-compatible types."""
 
     def test_convert_string_dtype_to_object(self):
-        """When pandas StringDtype is passed to numpy functions,
-        we should convert it to object dtype.
+        """Check that ``np.full`` rejects ``StringDtype`` but accepts object dtype.
+
+        When pandas ``StringDtype`` is passed to numpy functions, we should
+        convert it to object dtype.
         """
         string_dtype = pd.StringDtype()
 

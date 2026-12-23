@@ -81,9 +81,9 @@ policyengine_core/tools/test_runner.py: PTH122
 policyengine_core/tools/test_runner.py: T201
 policyengine_core/tools/test_runner.py: TRY004
 policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/tracers/_recorder_records.py: BLE001
+policyengine_core/tracers/_recorder_records.py: BLE001
 policyengine_core/tracers/computation_log.py: T201
-policyengine_core/tracers/dependency_recorder.py: BLE001
-policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/variables/_variable_attributes.py: TRY004

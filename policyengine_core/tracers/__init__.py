@@ -1,3 +1,9 @@
+"""Record what a simulation calculates, and report it as traces and logs.
+
+``DependencyRecorder``, ``RecordingTracer`` and ``order_only_check`` are
+imported from ``dependency_recorder`` on first use.
+"""
+
 from .computation_log import ComputationLog
 from .flat_trace import FlatTrace
 from .full_tracer import FullTracer

@@ -102,12 +102,18 @@ SETTINGS = {
 
 
 def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):
-    """Run the example; return the simulation the later inputs were set on,
-    each later input's outcome, and the model's.
+    """Run the example and return its simulation and the later inputs' outcomes.
 
-    ``depth`` branches are created one inside the other, and each list of
-    ``requests_by_level`` is calculated before the next branch is created
-    (the last one on the simulation the later inputs are set on).
+    The return value holds the simulation the later inputs were set on, each
+    later input's outcome, the reference model's outcome for each, the
+    reference model, and the name of the branch the later inputs were set on.
+
+    ``depth`` branches are created one inside the other. The first
+    ``depth + 1`` lists of ``requests_by_level`` are calculated, each before
+    the next branch is created (the last on the simulation the later inputs
+    are set on). Any further list is not calculated, and with storage on
+    disk, nor is a request whose period has a colon (see
+    ``storable_on_disk``).
     """
     simulation = build_simulation(SYSTEM, on_disk=on_disk)
     reference = Reference()
@@ -189,10 +195,13 @@ def test_inputs_do_not_depend_on_what_was_calculated_before(
     data=st.data(),
 )
 def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name, data):
-    """Conservation: a divided input is accepted while a sub-period is left
-    without an input, the variable's inputs over the period then add up to
-    it, and a plain read of the period returns that sum, whatever was
-    calculated before.
+    """Check that a divided input adds up to the value given (conservation).
+
+    A divided input is accepted while a sub-period is left without an input,
+    and the variable's inputs over the period then add up to it, whatever was
+    calculated before. Only for a flow whose period is one of its
+    ``OTHER_READS`` does the test also check that a plain read of the period
+    returns that sum.
     """
     period = data.draw(st.sampled_from(HELPER_PERIODS[name]))
     values = data.draw(_values(name))
@@ -237,7 +246,9 @@ def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name
 def test_a_helper_leaves_the_inputs_it_finds_unchanged(
     first_inputs, requests, later_input
 ):
-    """An input already set for one of the variable's own periods is never
+    """Check that an input set over a longer period leaves existing inputs alone.
+
+    An input already set for one of the variable's own periods is never
     changed by an input set over a longer period, and every sub-period of
     that longer period holds an input afterwards.
     """

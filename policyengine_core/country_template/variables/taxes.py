@@ -1,4 +1,4 @@
-"""This file defines variables for the modelled legislation.
+"""Tax variables of the country template: income tax, social security and housing tax.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -17,6 +17,8 @@ from policyengine_core.variables import Variable
 
 
 class income_tax(Variable):
+    """Person's monthly income tax: the salary times the income tax rate."""
+
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -34,6 +36,11 @@ class income_tax(Variable):
 
 
 class social_security_contribution(Variable):
+    """Person's monthly social security contribution: the salary taxed by a scale.
+
+    The scale is the ``taxes.social_security_contribution`` parameter.
+    """
+
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -53,6 +60,13 @@ class social_security_contribution(Variable):
 
 
 class housing_tax(Variable):
+    """Yearly tax on a household that owns or rents its main residence.
+
+    It is the accommodation size times the rate, or the minimal amount if that is
+    higher. The size and the occupancy status are read for the period's first
+    month (``period.first_month``), which is January only for a calendar year.
+    """
+
     value_type = float
     entity = Household
     definition_period = YEAR  # This housing tax is defined for a year.

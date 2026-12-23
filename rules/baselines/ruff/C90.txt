@@ -11,17 +11,11 @@ policyengine_core/parameters/vectorial_parameter_node_at_instant.py: C901
 policyengine_core/periods/helpers.py: C901
 policyengine_core/periods/instant_.py: C901
 policyengine_core/reforms/reform.py: C901
-policyengine_core/simulations/_builder_axes.py: C901
 policyengine_core/simulations/_simulation_cached_calculation.py: C901
 policyengine_core/simulations/_simulation_calculation.py: C901
 policyengine_core/simulations/_simulation_dataset_inputs.py: C901
 policyengine_core/simulations/_simulation_formula_runs.py: C901
-policyengine_core/simulations/_simulation_samples.py: C901
-policyengine_core/simulations/_simulation_samples.py: C901
 policyengine_core/simulations/individual_sim.py: C901
-policyengine_core/simulations/simulation.py: C901
-policyengine_core/simulations/simulation.py: C901
-policyengine_core/simulations/simulation_builder.py: C901
 policyengine_core/tools/_version_comparison/_recorder_population.py: C901
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: C901
 policyengine_core/tools/_version_comparison/report.py: C901

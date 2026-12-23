@@ -13,6 +13,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from typing import NamedTuple
 
 STAGES = ["import", "system_build", "reform", "household", "population"]
 SIDES = ["baseline", "candidate"]
@@ -122,31 +123,61 @@ def _dataset_argument(dataset):
     return dataset
 
 
+class _PlanOptions(NamedTuple):
+    """The plan's values given in place of its defaults.
+
+    ``None`` leaves the package's default variable, period, situation or
+    reform. It is a named tuple, not a dataclass, because each side's
+    processes load this module before they time the import: on Python 3.13
+    nothing loaded before then imports ``dataclasses``, so importing it here
+    would take its loading out of the timed import.
+    """
+
+    variable: str | None = None
+    period: str | None = None
+    situation: dict | None = None
+    reform: dict | None = None
+    population_size: int = 1_000
+    population_seed: str = "0"
+
+
 def build_plan(
     country_package: str,
-    variable=None,
-    period=None,
-    situation=None,
-    reform=None,
-    dataset=None,
-    population_size: int = 1_000,
-    population_seed: str = "0",
-    stages=None,
+    *,
+    options: _PlanOptions | None = None,
+    dataset: str | None = None,
+    stages: list[str] | None = None,
 ) -> dict:
     """What each measurement runs: the package's defaults, overridden by the
     values given. Raises ``PlanError`` naming each value a package without
     defaults still needs.
     """
+    if options is None:
+        options = _PlanOptions()
     defaults = PACKAGE_DEFAULTS.get(country_package, {})
     plan = {
         "country_package": country_package,
-        "variable": variable if variable is not None else defaults.get("variable"),
-        "period": str(period) if period is not None else defaults.get("period"),
-        "situation": situation if situation is not None else defaults.get("situation"),
-        "reform": reform if reform is not None else defaults.get("reform"),
+        "variable": (
+            options.variable
+            if options.variable is not None
+            else defaults.get("variable")
+        ),
+        "period": (
+            str(options.period)
+            if options.period is not None
+            else defaults.get("period")
+        ),
+        "situation": (
+            options.situation
+            if options.situation is not None
+            else defaults.get("situation")
+        ),
+        "reform": (
+            options.reform if options.reform is not None else defaults.get("reform")
+        ),
         "dataset": _dataset_argument(dataset),
-        "population_size": int(population_size),
-        "population_seed": str(population_seed),
+        "population_size": int(options.population_size),
+        "population_seed": str(options.population_seed),
     }
     missing = [
         option
@@ -207,7 +238,7 @@ def measurement_order(stages, repeats: int) -> list:
 def _resident_bytes():
     """The process's resident memory now, or ``None`` if it can't be read."""
     try:
-        import psutil
+        import psutil  # noqa: PLC0415  # a side may not have psutil
 
         return int(psutil.Process().memory_info().rss)
     except Exception:
@@ -225,11 +256,11 @@ def _peak_resident_bytes():
     except (OSError, ValueError, IndexError):
         pass
     try:
-        import resource
+        import resource  # noqa: PLC0415  # Windows has no resource module
     except ImportError:
         # Windows has no ``resource``; psutil reports the peak working set.
         try:
-            import psutil
+            import psutil  # noqa: PLC0415  # a side may not have psutil
 
             peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
             return None if peak is None else int(peak)
@@ -267,7 +298,7 @@ def _step_timings(record: dict, counted: bool):
     """
     recorder = None
     if counted:
-        import policyengine_core
+        import policyengine_core  # noqa: PLC0415  # would load before the timed import
 
         recorder = getattr(policyengine_core, "record_step_timings", None)
         if recorder is None:
@@ -289,7 +320,7 @@ def _result_figures(values) -> dict:
     sum over a value that is not a number would hide every other
     difference); ``None`` for both for any other result.
     """
-    import numpy as np
+    import numpy as np  # noqa: PLC0415  # would load before the timed import
 
     array = np.asarray(values)
     if array.dtype.kind not in "biuf":
@@ -462,7 +493,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         sample = None
         if stage == "population":
             given_sample_path = _sample_path_given(sample_path)
-            import pandas as pd
+            import pandas as pd  # noqa: PLC0415  # would load before the timed import
 
             sample = pd.read_pickle(given_sample_path)
         gc.collect()
@@ -537,7 +568,7 @@ def _with_person_ids(frame, person_key: str):
     some country packages export none, and core cannot build a simulation
     from a frame without one.
     """
-    import numpy as np
+    import numpy as np  # noqa: PLC0415  # would load before the timed import
 
     id_column = f"{person_key}_id"
     if any(str(column).split("__")[0] == id_column for column in frame.columns):
@@ -584,7 +615,9 @@ def describe_environment(country_package: str) -> dict:
     package first: that shows the side can import it, and writes its
     bytecode, which the first timed import would otherwise pay for.
     """
-    from importlib import metadata
+    from importlib import (  # noqa: PLC0415  # would load before the timed import
+        metadata,
+    )
 
     importlib.import_module(country_package)
 

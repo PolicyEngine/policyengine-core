@@ -1021,12 +1021,6 @@ scripts/_benchmark_measurement.py: ANN001
 scripts/_benchmark_measurement.py: ANN001
 scripts/_benchmark_measurement.py: ANN001
 scripts/_benchmark_measurement.py: ANN001
-scripts/_benchmark_measurement.py: ANN001
-scripts/_benchmark_measurement.py: ANN001
-scripts/_benchmark_measurement.py: ANN001
-scripts/_benchmark_measurement.py: ANN001
-scripts/_benchmark_measurement.py: ANN001
-scripts/_benchmark_measurement.py: ANN001
 scripts/_benchmark_measurement.py: ANN202
 scripts/_benchmark_measurement.py: ANN202
 scripts/_benchmark_measurement.py: ANN202

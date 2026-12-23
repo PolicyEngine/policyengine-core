@@ -3,8 +3,6 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-.github/country_main_tests.py: C901
-.github/country_main_tests.py: C901
 policyengine_core/_step_timings.py: C901
 policyengine_core/data/dataset.py: C901
 policyengine_core/holders/holder.py: C901
@@ -48,9 +46,6 @@ policyengine_core/tools/dependency_map.py: C901
 policyengine_core/tools/test_runner.py: C901
 policyengine_core/tracers/dependency_recorder.py: C901
 policyengine_core/variables/variable.py: C901
-scripts/_benchmark_report.py: C901
-scripts/benchmark_country_packages.py: C901
-scripts/template_values.py: C901
 tests/core/parameters/test_parameter_node_at_instant_property.py: C901
 tests/core/test_branch_helper_invalidation.py: C901
 tests/core/test_branch_input_fixed_point.py: C901

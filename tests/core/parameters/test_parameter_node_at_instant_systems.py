@@ -1,11 +1,10 @@
-"""Nodes at instant that resolve children on first read, as reforms and
-country packages use them.
+"""Nodes at instant used as reforms and country packages use them.
 
-The sharing tests follow how policyengine-us's ``spm.py`` handles parameter
-trees and their caches: a shallow copy of the root with its own cache for a
-traced request, systems that share one ``_parameters_at_instant_cache``, path
-copies that share parameter values, and resetting every cache after editing
-values in place.
+The nodes resolve their children on first read. The sharing tests follow how
+policyengine-us's ``spm.py`` handles parameter trees and their caches: a
+shallow copy of the root with its own cache for a traced request, systems that
+share one ``_parameters_at_instant_cache``, path copies that share parameter
+values, and resetting every cache after editing values in place.
 """
 
 import copy
@@ -171,8 +170,12 @@ def test_systems_sharing_one_cache_read_the_same_nodes(
 
 
 def path_copy(node, parent=None):
-    """Copy the parameter nodes and share the dated values, as policyengine-us's
-    ``copy_parameter_nodes`` does.
+    """Copy the parameter nodes and share the dated values.
+
+    It copies as policyengine-us's ``copy_parameter_nodes`` does. A copied
+    parameter gets a new ``values_list`` holding the same value objects, and a
+    copied parameter node gets an empty ``_at_instant_cache``. Return the copy
+    of ``node``, with ``parent`` as its parent.
     """
     copied = object.__new__(type(node))
     copied.__dict__.update(node.__dict__)

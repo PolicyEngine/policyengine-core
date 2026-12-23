@@ -1,4 +1,4 @@
-"""Measure a country package's time and memory under two versions side by side.
+r"""Measure a country package's time and memory under two versions side by side.
 
 A change to core or to a country package shows what it costs with this
 command. It runs one country package in two Python environments, a
@@ -22,8 +22,8 @@ command. It runs one country package in two Python environments, a
 
 Run it from the repository root:
 
-    make benchmark-country-packages ARGS="--country-package policyengine_us \\
-        --baseline-python ../before/.venv/bin/python \\
+    make benchmark-country-packages ARGS="--country-package policyengine_us \
+        --baseline-python ../before/.venv/bin/python \
         --candidate-python ../after/.venv/bin/python"
 
 or with ``python scripts/benchmark_country_packages.py run ...``. Each side is
@@ -231,8 +231,11 @@ def _load_average():
 
 
 def _prepare_output(output: Path) -> None:
-    """Make the output folder, or clear an earlier run's files from one this
-    command made. Refuses a non-empty folder it did not make.
+    """Make the output folder, or clear an earlier run's files from it.
+
+    Clears them only from a folder this command made. Refuses a non-empty
+    folder it did not make, and a path that isn't a folder, with ``PlanError``.
+    Then writes the file that marks the folder as this command's.
     """
     if output.exists():
         if not output.is_dir():
@@ -262,10 +265,11 @@ def _tail(text: str, lines: int = 20) -> str:
 
 
 def _run_in_side(python: str, arguments: list, workdir: Path):
-    """Run one subcommand of this file with a side's Python. ``-I`` keeps
-    ``PYTHONPATH``, user site-packages and this file's folder out of it, so
-    the side imports only its own environment's packages. Its input is
-    empty, so nothing in it can wait for an answer at a prompt nobody sees
+    """Run one subcommand of this file with a side's Python.
+
+    ``-I`` keeps ``PYTHONPATH``, user site-packages and this file's folder out
+    of it, so the side imports only its own environment's packages. Its input
+    is empty, so nothing in it can wait for an answer at a prompt nobody sees
     (core asks for a Hugging Face token only when its input is interactive).
     """
     return subprocess.run(
@@ -278,7 +282,7 @@ def _run_in_side(python: str, arguments: list, workdir: Path):
 
 
 def _read_record(path: Path, completed, description: dict) -> dict:
-    """The record a subcommand wrote, or one describing why it wrote none."""
+    """Return the record a subcommand wrote, or one describing why it wrote none."""
     if completed.returncode == 0 and path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
     return {
@@ -313,8 +317,11 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
 
 
 def _with_text_dates(value):
-    """The value with every date YAML read (an unquoted ``2026-01-01``) as
-    ISO text, as ``Simulation`` reads a period; JSON cannot hold a date.
+    """Return the value with every date YAML read written as ISO text.
+
+    A date YAML read is an unquoted ``2026-01-01``. ISO text is how
+    ``Simulation`` reads a period, and JSON cannot hold a date. The dates in
+    dict keys and values and in lists are converted at every depth.
     """
     if isinstance(value, dict):
         return {
@@ -357,9 +364,11 @@ def _read_mapping_file(path: str, option: str) -> dict:
 
 
 def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
-    """Refuse a side's ``--*-python`` inside the environment that the other
-    side's ``--*-install`` makes again, in place, in the output folder: both
-    sides would then run the new environment.
+    """Refuse a side's ``--*-python`` inside an environment the other side rebuilds.
+
+    The other side's ``--*-install`` makes that environment again, in place, in
+    the output folder: both sides would then run the new environment. Raises
+    ``PlanError`` naming the interpreter and the environment.
     """
     for installed in SIDES:
         if not getattr(arguments, f"{installed}_install"):

@@ -271,7 +271,7 @@ policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/test_runner.py: SLF001
-policyengine_core/tracers/dependency_recorder.py: SLF001
+policyengine_core/tracers/_recorder_records.py: SLF001
 policyengine_core/tracers/dependency_recorder.py: SLF001
 policyengine_core/tracers/dependency_recorder.py: SLF001
 policyengine_core/tracers/dependency_recorder.py: SLF001

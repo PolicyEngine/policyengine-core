@@ -1,3 +1,11 @@
+"""A helper meant to build a simulation of people spread at random among groups.
+
+``make_simulation`` fails today: without a ``situation`` it raises
+``AttributeError`` because the simulation has no ``persons`` attribute, and with
+one it raises ``AttributeError`` because a population has no ``is_person``
+attribute.
+"""
+
 import random
 
 import numpy as np
@@ -7,6 +15,8 @@ from policyengine_core.simulations import Simulation
 
 def make_simulation(tax_benefit_system, nb_persons, nb_groups, **kwargs):
     """Generate a simulation containing nb_persons persons spread in nb_groups groups.
+
+    It fails today with ``AttributeError``, as the module docstring describes.
 
     Example:
     >>> from policyengine_core.scripts.simulation_generator import make_simulation

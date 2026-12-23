@@ -395,7 +395,9 @@ def test_trace_set_true_inside_the_block_keeps_the_recorder():
 
 
 def test_simulation_copied_or_pickled_while_recorded_is_not_recorded():
-    """A copy or pickle of a simulation made during the block is not
+    """Check that a simulation copied or pickled while recorded is not recorded.
+
+    A copy or pickle of a simulation made during the block is not
     recorded, as a clone is not: it pickles, and afterwards it can be
     untraced and recorded by a recorder of its own.
     """
@@ -415,7 +417,9 @@ def test_simulation_copied_or_pickled_while_recorded_is_not_recorded():
 
 
 def test_recorder_keeps_no_simulation_alive():
-    """The recorder keeps keys and edges only: a branch dropped during the
+    """Check that the recorder keeps no simulation alive.
+
+    The recorder keeps keys and edges only: a branch dropped during the
     block, and the simulation once the block has ended, can be freed while
     the recorder is still held.
     """
@@ -438,7 +442,9 @@ def test_recorder_keeps_no_simulation_alive():
 
 
 def test_tracers_after_the_block_are_shared_as_in_an_unrecorded_run():
-    """An untraced simulation's current-law copy shares its tracer, and a
+    """Check that tracers after the block are shared as in a run without recording.
+
+    An untraced simulation's current-law copy shares its tracer, and a
     branch ``get_branch`` makes has its own: after the block too.
     """
     reform = {"taxes.income_tax_rate": {"2022-01-01": 0.4}}
@@ -601,7 +607,9 @@ def test_add_and_divide_results_keyed():
 
 
 def test_inputs_recorded_again_after_a_branch_drop_get_no_keys():
-    """Setting an input on a branch drops what the branch calculated and
+    """Check that inputs recorded again after a branch drops its values get no keys.
+
+    Setting an input on a branch drops what the branch calculated and
     records again the inputs its storage holds, those of its parent
     included (``Holder._record_inputs``). No value is stored: no key.
     """
@@ -629,7 +637,9 @@ def test_inputs_recorded_again_after_a_branch_drop_get_no_keys():
 
 
 def test_store_history_record_for_another_variable_gets_no_key():
-    """A formula may record a store for another variable without storing a
+    """Check that a formula's store record for another variable gets no key.
+
+    A formula may record a store for another variable without storing a
     value (policyengine-us does, so that a monthly budget is calculated
     again when an annual input appears). No value is stored: no key.
     """
@@ -660,7 +670,9 @@ def test_store_history_record_for_another_variable_gets_no_key():
 
 
 def test_value_stored_under_another_branch_name_gets_one_key_with_the_formula_reads():
-    """A value a formula stores under a name that is not its simulation's
+    """Check that a value stored under another branch name gets one key.
+
+    A value a formula stores under a name that is not its simulation's
     (policyengine-us stores Social Security sources under such names) has
     one key, under that name, reading what the formula had read.
     """
@@ -688,7 +700,9 @@ def test_value_stored_under_another_branch_name_gets_one_key_with_the_formula_re
 
 
 def test_record_store_replacement_that_stores_first_leaves_no_mark(monkeypatch):
-    """A replacement of ``Holder._record_store`` that stores another value
+    """Check that a ``_record_store`` replacement that stores first leaves no mark.
+
+    A replacement of ``Holder._record_store`` that stores another value
     before calling core's leaves no ``store_record`` mark for the value
     ``_set`` stores: that value's own record is filed with it.
     """

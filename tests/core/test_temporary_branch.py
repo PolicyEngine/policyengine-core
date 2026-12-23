@@ -44,7 +44,7 @@ class FailureInsideTheBlock(Exception):
 
 @pytest.fixture(scope="module")
 def shared_system():
-    """A system the tests in this module read but never change."""
+    """Return a system the tests in this module read but never change."""
     return CountryTaxBenefitSystem()
 
 
@@ -207,7 +207,7 @@ class income_tax_after_a_salary_rise(Variable):
 
 @pytest.fixture(scope="module")
 def system_with_a_branching_formula():
-    """A system the tests in this module read but never change."""
+    """Return a system the tests in this module read but never change."""
     system = CountryTaxBenefitSystem()
     system.add_variable(income_tax_after_a_salary_rise)
     return system

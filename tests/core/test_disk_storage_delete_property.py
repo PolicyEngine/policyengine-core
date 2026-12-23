@@ -75,7 +75,9 @@ def period_strategy(draw):
 
 
 def storable(branch_name, period):
-    """The model of which keys a storage holds: those whose branch name has no
+    """Return whether a storage holds this key, by the test's model.
+
+    The model of which keys a storage holds: those whose branch name has no
     ``:`` and whose period's string form names a period starting the same
     day.
     """
@@ -89,8 +91,9 @@ def storable(branch_name, period):
 def put_both(
     memory, disk, value, period, branch_name, *, derived=False, sequence_number=None
 ):
-    """Put ``value`` in both storages; whether both stored it. Both store it,
-    or both raise the same ``ValueError``, as the model says.
+    """Put ``value`` in both storages, and return whether both stored it.
+
+    Both store it, or both raise the same ``ValueError``, as the model says.
     """
     errors = []
     for storage in (memory, disk):

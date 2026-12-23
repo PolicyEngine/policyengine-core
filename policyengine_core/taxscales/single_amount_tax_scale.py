@@ -1,3 +1,5 @@
+"""Tax scale that returns the amount of the bracket a tax base falls in."""
+
 from __future__ import annotations
 
 import typing
@@ -11,13 +13,19 @@ if typing.TYPE_CHECKING:
 
 
 class SingleAmountTaxScale(AmountTaxScaleLike):
+    """Tax scale whose result is the amount of the one bracket a base falls in."""
+
     def calc(
         self,
         tax_base: NumericalArray,
         right: bool = False,
     ) -> np.float64:
-        """Matches the input amount to a set of brackets and returns the single
-        cell value that fits within that bracket.
+        """Return each base's bracket amount, or 0 for a base below every threshold.
+
+        Matches the input amount to a set of brackets and returns the single
+        cell value that fits within that bracket. ``right`` is passed to
+        ``numpy.digitize``: if true, a base equal to a threshold falls in the
+        bracket below that threshold.
 
         The returned array preserves the dtype of the bracket amounts. In
         particular, a scale whose amounts are booleans (``amount_unit: bool``

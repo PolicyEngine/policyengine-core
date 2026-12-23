@@ -1,3 +1,5 @@
+"""The ``Instant`` class: a date, as a (year, month, day) tuple."""
+
 import calendar
 import datetime
 
@@ -6,6 +8,11 @@ from policyengine_core.periods import config
 
 
 class Instant(tuple):
+    """A date, as a tuple of three integers: (year, month, day).
+
+    As a tuple, it compares in date order and can be a dictionary key.
+    """
+
     __slots__ = ()
 
     def __repr__(self) -> str:

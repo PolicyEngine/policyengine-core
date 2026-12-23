@@ -1,6 +1,11 @@
+"""The ``ParameterKeyWarning`` warning, for an unknown key in a parameter YAML node."""
+
+
 class ParameterKeyWarning(UserWarning):
-    """Warning raised when a parameter YAML node carries an unknown key beside
-    ``values:`` (or beside a scale bracket's components).
+    """Warning raised when a parameter YAML node carries an unknown key.
+
+    The unknown key is beside ``values:`` (or beside a scale bracket's
+    components).
 
     The most damaging case is an ``uprating:`` block written as a sibling of
     ``values:`` instead of nested under ``metadata:``: the file looks like it

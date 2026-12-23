@@ -49,7 +49,7 @@ def stored_arrays(simulation):
 
 
 def shared_keys(simulation):
-    """The (variable, storage key) entries a simulation has not copied yet."""
+    """Return the (variable, storage key) entries a simulation has not copied yet."""
     return {
         (name, key)
         for name, storage in _storages(simulation).items()

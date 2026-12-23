@@ -203,8 +203,9 @@ operations = st.lists(
 
 
 def _stored_inputs(own_inputs, variable, period, value):
-    """What ``set_input(variable, period, value)`` stores on a branch, by its own rule.
+    """Return what ``set_input(variable, period, value)`` stores on a branch.
 
+    The test computes it by its own rule, not by calling ``set_input``.
     Monthly ``p_m`` divides a yearly value between the months the branch has
     not set as inputs itself (what is left after the months it has set).
     Returns ``None`` when every month is already set (an error unless the

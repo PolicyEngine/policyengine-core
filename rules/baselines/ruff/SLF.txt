@@ -46,6 +46,8 @@ policyengine_core/holders/_holder_inputs.py: SLF001
 policyengine_core/holders/_holder_inputs.py: SLF001
 policyengine_core/holders/_holder_inputs.py: SLF001
 policyengine_core/holders/_holder_inputs.py: SLF001
+policyengine_core/holders/_holder_partial_inputs.py: SLF001
+policyengine_core/holders/_holder_partial_inputs.py: SLF001
 policyengine_core/holders/_holder_storage.py: SLF001
 policyengine_core/holders/_holder_storage.py: SLF001
 policyengine_core/holders/_holder_storage.py: SLF001
@@ -68,8 +70,6 @@ policyengine_core/holders/helpers.py: SLF001
 policyengine_core/holders/helpers.py: SLF001
 policyengine_core/holders/helpers.py: SLF001
 policyengine_core/holders/helpers.py: SLF001
-policyengine_core/holders/holder.py: SLF001
-policyengine_core/holders/holder.py: SLF001
 policyengine_core/holders/holder.py: SLF001
 policyengine_core/holders/holder.py: SLF001
 policyengine_core/holders/holder.py: SLF001

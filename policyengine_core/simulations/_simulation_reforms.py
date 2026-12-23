@@ -11,6 +11,7 @@ from policyengine_core.errors.read_only_simulation_error import refuse_on_read_o
 from policyengine_core.periods.config import ETERNITY
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.simulations._frames import _calculation_frames
+from policyengine_core.simulations._root_entities import _own_entities
 from policyengine_core.simulations._simulation_current_law import (
     _CurrentLawReads,
 )
@@ -249,10 +250,7 @@ class _ReformApplication(_CurrentLawReads):
             # A reform simulation of a class with no default system instance
             # gets a baseline without a system; there is nothing to bind to.
             return
-        entities = {
-            entity.key: entity
-            for entity in [system.person_entity, *system.group_entities]
-        }
+        entities = _own_entities(system)
         variables = system.variables
         dropped = set()
         for population in self.populations.values():

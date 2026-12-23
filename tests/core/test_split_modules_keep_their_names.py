@@ -36,6 +36,7 @@ REFORM_MATCHING = "policyengine_core.simulations.reform_matching"
 PARAMETER_TREES = "policyengine_core.simulations._parameter_trees"
 
 HOLDER = "policyengine_core.holders.holder"
+HOLDER_INPUT_CHECKS = "policyengine_core.holders._input_checks"
 SIMULATION_BUILDER = "policyengine_core.simulations.simulation_builder"
 BUILDER_ENTITIES = "policyengine_core.simulations._builder_entities"
 TAX_BENEFIT_SYSTEM = "policyengine_core.taxbenefitsystems.tax_benefit_system"
@@ -131,11 +132,11 @@ NAMES_KEPT = [
     (SIMULATION_BUILDER, "SimulationBuilder", SIMULATION_BUILDER),
     (SIMULATION_BUILDER, "group_positions", BUILDER_ENTITIES),
     (HOLDER, "Holder", HOLDER),
-    (HOLDER, "_check_input_length", HOLDER),
-    (HOLDER, "_input_period", HOLDER),
-    (HOLDER, "_selected_input_period", HOLDER),
-    (HOLDER, "boolean_from_text", HOLDER),
-    (HOLDER, "parse_boolean_input", HOLDER),
+    (HOLDER, "_check_input_length", HOLDER_INPUT_CHECKS),
+    (HOLDER, "_input_period", HOLDER_INPUT_CHECKS),
+    (HOLDER, "_selected_input_period", HOLDER_INPUT_CHECKS),
+    (HOLDER, "boolean_from_text", HOLDER_INPUT_CHECKS),
+    (HOLDER, "parse_boolean_input", HOLDER_INPUT_CHECKS),
     (TAX_BENEFIT_SYSTEM, "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
     # The packages most outside code imports the three classes from.
     ("policyengine_core.holders", "Holder", HOLDER),

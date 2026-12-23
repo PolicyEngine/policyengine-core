@@ -93,6 +93,21 @@ class Dataset:
     """The URL to download the dataset from. This is used to download the dataset if it
     does not exist.
     """
+    root_tables: dict[str, pd.DataFrame] | None = None
+    """For a `Dataset.FLAT_FILE` dataset, a table for each root entity.
+
+    Keyed by entity key (see `RootEntity`): one row per record, with an
+    optional `<key>_id` column. A flat file has one row per person, so it
+    holds no root entity's values itself.
+    """
+    missing: str = "error"
+    """What a missing value (`NaN`) in a root entity's data means.
+
+    `"error"` (the default) refuses it, as a fault in the data.
+    `"not_supplied"` marks the record as not supplying the variable, which its
+    formula then calculates, or which takes its default without one (see
+    `Simulation.set_inputs_from_table`).
+    """
 
     # Data formats
     TABLES = "tables"
@@ -524,8 +539,21 @@ class Dataset:
         )()
 
     @staticmethod
-    def from_dataframe(dataframe: pd.DataFrame, time_period: str | None = None):
+    def from_dataframe(
+        dataframe: pd.DataFrame,
+        time_period: str | None = None,
+        root_tables: dict[str, pd.DataFrame] | None = None,
+        missing: str = "error",
+    ):
         """Creates a dataset from a DataFrame.
+
+        Args:
+            dataframe: One row per person.
+            time_period: The period of columns that name none.
+            root_tables: A table for each root entity, by entity key (see
+                `Dataset.root_tables`).
+            missing: What a missing value in a root table means (see
+                `Dataset.missing`).
 
         Returns:
             Dataset: The dataset.
@@ -540,6 +568,8 @@ class Dataset:
                 "data_format": Dataset.FLAT_FILE,
                 "file_path": "dataframe",
                 "time_period": time_period,
+                "root_tables": root_tables,
+                "missing": missing,
                 "load": lambda self: dataframe,
             },
         )()

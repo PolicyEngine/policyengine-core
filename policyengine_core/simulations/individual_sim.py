@@ -44,7 +44,9 @@ class IndividualSim:
         self.varying = False
         self.num_points = None
         self.group_entity_names = [
-            entity.key for entity in self.system.entities if not entity.is_person
+            entity.key
+            for entity in self.system.entities
+            if not entity.is_person and not getattr(entity, "is_root", False)
         ]
 
         # Add add_entity functions
@@ -59,6 +61,9 @@ class IndividualSim:
             person_entity = list(filter(lambda x: x.is_person, entities.values()))[0]
             for entity in self.required_entities:
                 entity_metadata = entities[entity]
+                if getattr(entity_metadata, "is_root", False):
+                    # A root entity has no roles or members to fill in.
+                    continue
                 roles = {role.key: role for role in entities[entity].roles}
                 default_role = roles[self.default_roles[entity]]
                 no_entity_plural = entity_metadata.plural not in self.situation_data

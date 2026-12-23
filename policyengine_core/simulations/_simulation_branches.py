@@ -13,6 +13,10 @@ from policyengine_core.simulations._frames import (
     _dependency_recordings_open,
     _note_unrecorded_simulation,
 )
+from policyengine_core.simulations._root_entities import (
+    _own_entities,
+    _root_entity_keys,
+)
 from policyengine_core.simulations._simulation_dataset_inputs import _DatasetInputs
 
 if TYPE_CHECKING:
@@ -176,6 +180,14 @@ class _Branches(_DatasetInputs):
             setattr(
                 new, entity.key, population
             )  # create shortcut simulation.household (for instance)
+        # Root populations (see ``RootPopulation``) have no members.
+        for key in sorted(_root_entity_keys(self.tax_benefit_system)):
+            source = self.populations.get(key)
+            if source is None:
+                continue
+            population = source.clone(new, **sharing)
+            new.populations[key] = population
+            setattr(new, key, population)
         if clone_tax_benefit_system:
             system = self.tax_benefit_system.clone()
             new.tax_benefit_system = system
@@ -186,10 +198,7 @@ class _Branches(_DatasetInputs):
             # reform added to the clone's was not found, and the clone kept
             # this simulation alive through it.
             system.simulation = new
-            entities = {
-                entity.key: entity
-                for entity in [system.person_entity, *system.group_entities]
-            }
+            entities = _own_entities(system)
             for population in new.populations.values():
                 population.entity = entities[population.entity.key]
         else:

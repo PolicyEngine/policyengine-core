@@ -220,9 +220,9 @@ policyengine_core/extension_template/local_benefit.py: ANN001
 policyengine_core/extension_template/local_benefit.py: ANN001
 policyengine_core/extension_template/local_benefit.py: ANN201
 policyengine_core/holders/_holder_inputs.py: ANN001
+policyengine_core/holders/_holder_partial_inputs.py: ANN401
 policyengine_core/holders/helpers.py: ANN001
 policyengine_core/holders/holder.py: ANN204
-policyengine_core/holders/holder.py: ANN401
 policyengine_core/parameters/at_instant_like.py: ANN001
 policyengine_core/parameters/at_instant_like.py: ANN202
 policyengine_core/parameters/at_instant_like.py: ANN401

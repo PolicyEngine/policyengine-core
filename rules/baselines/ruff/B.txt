@@ -7,8 +7,7 @@ policyengine_core/charts/bar.py: B006
 policyengine_core/charts/bar.py: B905
 policyengine_core/commons/formulas.py: B028
 policyengine_core/experimental/memory_config.py: B028
-policyengine_core/holders/holder.py: B028
-policyengine_core/holders/holder.py: B904
+policyengine_core/holders/_holder_partial_inputs.py: B904
 policyengine_core/parameters/config.py: B028
 policyengine_core/parameters/helpers.py: B904
 policyengine_core/parameters/helpers.py: B904

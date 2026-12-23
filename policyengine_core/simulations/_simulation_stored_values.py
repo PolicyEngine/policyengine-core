@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, cast
 
+import numpy as np
+
 from policyengine_core import periods
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
@@ -12,6 +14,7 @@ from policyengine_core.data_storage._memory_usage import (
 )
 from policyengine_core.data_storage.store_history import StoreHistory
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import partial_inputs
 from policyengine_core.periods import Period
 from policyengine_core.simulations._frames import (
     _calculation_frames,
@@ -72,6 +75,9 @@ class _StoredValues(_SimulationState):
 
         Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does
         not* use any formula.
+
+        Raises ``PartialInputError`` if only some records supplied the value
+        and it has not been calculated (see ``Holder.get_array``).
         """
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
@@ -267,7 +273,13 @@ class _StoredValues(_SimulationState):
         """
         return self.get_holder(variable).get_known_periods()
 
-    def set_input(self, variable_name: str, period: Period, value: ArrayLike) -> None:
+    def set_input(
+        self,
+        variable_name: str,
+        period: Period,
+        value: ArrayLike,
+        supplied: ArrayLike | None = None,
+    ) -> None:
         """Set a variable's value for a given period
 
         :param variable: the variable to be set
@@ -338,6 +350,15 @@ class _StoredValues(_SimulationState):
         branch and kept stays when the branch's input changes after that
         calculation ended.
 
+        A partial input gives the value for some records only: ``supplied``
+        marks those that give it, and the variable's formula calculates it
+        for the others (see ``policyengine_core.holders.partial_inputs``).
+        Only a root entity's variable takes one: for people and their groups
+        a mask that leaves records out raises. A variable without a formula
+        takes the default for them instead, and ``Population.supplied``
+        reports which records supplied it. A missing value (``NaN`` or
+        ``None``) without a mask raises.
+
         Boolean inputs accept true, false, 1 and 0 as strings or bytes, ignoring
         case and surrounding whitespace. Other text raises ``ValueError``.
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
@@ -351,7 +372,25 @@ class _StoredValues(_SimulationState):
         )
         if (variable.end is not None) and (period.start.date > variable.end):
             return
-        self.get_holder(variable_name).set_input(period, value, self.branch_name)
+        holder = self.get_holder(variable_name)
+        mask = None if supplied is None else np.asarray(supplied, dtype=bool)
+        if mask is None or mask.all():
+            holder.set_input(period, value, self.branch_name)
+        else:
+            # The input first, through ``Holder.set_input`` as packages may
+            # replace it, then the records that did not supply it. Both are
+            # checked before either is stored, so a refused input changes
+            # nothing.
+            partial_inputs.check_takes_mask(variable)
+            holder.check_partial_input(period, value, mask)
+            filled = partial_inputs.fill_missing(variable, value, mask)
+            partial_inputs.set_supplied(
+                holder,
+                period,
+                (mask, filled),
+                lambda when, given: holder.set_input(when, given, self.branch_name),
+                self.branch_name,
+            )
         if self.start_instant is None or self.start_instant > period.start:
             self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)

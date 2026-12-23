@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
@@ -11,7 +12,8 @@ from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.errors import SpiralError
+from policyengine_core.errors import PartialInputError, SpiralError
+from policyengine_core.holders import partial_inputs
 from policyengine_core.parameters import get_parameter
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations._frames import (
@@ -19,10 +21,7 @@ from policyengine_core.simulations._frames import (
     _dependency_recordings_open,
     _formula_simulation,
 )
-from policyengine_core.simulations._input_periods import (
-    _latest_input_key,
-    _uprating_index_value,
-)
+from policyengine_core.simulations._input_periods import _uprating_index_value
 from policyengine_core.simulations._simulation_formula_runs import _FormulaRuns
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
@@ -37,6 +36,13 @@ if TYPE_CHECKING:
     from policyengine_core.periods import Period
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
+
+class UpratingIndexWarning(UserWarning):
+    """An uprating index read where it is zero or has no value.
+
+    The value it grows is then carried unchanged.
+    """
 
 
 def _untraced(parameters_at_instant: object) -> object:
@@ -132,7 +138,12 @@ class _CachedCalculation(_FormulaRuns):
             ):
                 return holder.default_array()
 
-            cached_array = holder.get_array(period, self.branch_name)
+            try:
+                cached_array = holder.get_array(period, self.branch_name)
+            except PartialInputError:
+                # The formula has yet to calculate the records that did not
+                # supply it.
+                cached_array = None
             if counts is not None:
                 counts._count_cache(self, STORED_VALUES, cached_array is not None)
             if cached_array is not None:
@@ -315,49 +326,22 @@ class _CachedCalculation(_FormulaRuns):
                     # what it calculates or caches (below, a later stored period
                     # leaves the default uncached).
                     known_periods = holder.get_known_periods(self.branch_name)
-                    earlier_known_periods = [
-                        known_period
-                        for known_period in known_periods
-                        if known_period.unit == variable.definition_period
-                        and known_period.start < period.start
-                    ]
-                    # Uprate only from an input this branch reads (see
-                    # ``Holder.get_input_periods``). Every value this simulation
-                    # calculated is marked derived when cached, and uprating from
-                    # one would make the result depend on which periods were
-                    # calculated first: an integer truncated, or a float32
-                    # rounded, at an intermediate period would compound, and a
-                    # value masked by ``defined_for``, a default, or a value
-                    # carried from another unit, cached there, would replace the
-                    # input. A period stored only under a branch this one cannot
-                    # read would read back as ``None``.
-                    earlier_input_periods = []
-                    if variable.uprating is not None:
-                        input_periods = set(holder.get_input_periods(self.branch_name))
-                        earlier_input_periods = [
-                            known_period
-                            for known_period in earlier_known_periods
-                            if known_period in input_periods
-                        ]
-                    if earlier_input_periods:
+                    # The input this value is uprated or carried from: see
+                    # ``Holder.fallback_input_period``, which
+                    # ``Holder.supplied`` also reads, so a carried or uprated
+                    # value is supplied by the records that supplied its
+                    # source.
+                    source_period, uprate = holder.fallback_input_period(
+                        period, self.branch_name
+                    )
+                    holder.warn_if_partial_input_not_carried(
+                        period, source_period, self.branch_name
+                    )
+                    if uprate and source_period is not None:
                         # Registration rejects these; an ``uprating`` assigned
                         # past the setter gets the same message here.
                         variable.check_uprating_value_type()
-                        # Take the latest period from the filtered list itself.
-                        # Indexing ``known_periods`` with a position in the
-                        # filtered list picked the wrong period whenever a later
-                        # one was stored first. Two inputs can start on the same
-                        # day: a yearly variable stores a ``year:2012:2`` input as
-                        # given, beside one for ``2012``. Break that tie as
-                        # auto-carry-over does (the one that ends last), so the
-                        # source never depends on which was stored first. The
-                        # factor below runs from the source's start either way.
-                        latest_known_period = max(
-                            earlier_input_periods,
-                            key=lambda p: _latest_input_key(
-                                p, variable.definition_period
-                            ),
-                        )
+                        latest_known_period = source_period
                         try:
                             uprating_parameter = get_parameter(
                                 self.tax_benefit_system.parameters,
@@ -392,6 +376,17 @@ class _CachedCalculation(_FormulaRuns):
                             or value_in_this_period is None
                             or value_in_last_period == 0
                         ):
+                            # Kept, so results do not change; said, because
+                            # the value is then carried unchanged.
+                            warnings.warn(
+                                f"{variable_name} for {period} is carried "
+                                f"from {latest_known_period} unchanged: its "
+                                f"uprating index {variable.uprating} has "
+                                f"{value_in_last_period!r} then and "
+                                f"{value_in_this_period!r} now.",
+                                UpratingIndexWarning,
+                                stacklevel=2,
+                            )
                             uprating_factor = 1
                         else:
                             uprating_factor = (
@@ -399,7 +394,7 @@ class _CachedCalculation(_FormulaRuns):
                             )
 
                         array = (
-                            holder.get_array(latest_known_period, self.branch_name)
+                            holder.get_array(source_period, self.branch_name)
                             * uprating_factor
                         )
                     elif (
@@ -407,37 +402,8 @@ class _CachedCalculation(_FormulaRuns):
                         and variable.calculate_output is None
                         and len(known_periods) > 0
                     ):
-                        # Carry over the latest input: of the stored periods that
-                        # start no later than ``period``, the one that starts last
-                        # (on a tie, the one that ends last, then the larger unit;
-                        # see ``_latest_input_key``), preferring periods at the
-                        # variable's own definition-period unit and using another
-                        # unit only when there is none, as for an input to a
-                        # variable with no ``set_input`` helper.
-                        #
-                        # Only inputs carry. Every value this simulation
-                        # calculated is marked derived when cached (formula
-                        # results, carried, uprated and default values, a twelfth
-                        # cached by ``calculate_divide``, a sum cached by
-                        # ``calculate_add``), and carrying one would make the
-                        # result depend on what was calculated first: a later
-                        # period's carried value would hide an earlier input, and
-                        # a value already masked by ``defined_for``, or given by a
-                        # formula that has since ended, would carry forward.
-                        # A later input does not carry backwards.
-                        last_known_period = max(
-                            (
-                                input_period
-                                for input_period in holder.get_input_periods(
-                                    self.branch_name
-                                )
-                                if input_period.start <= period.start
-                            ),
-                            key=lambda p: _latest_input_key(
-                                p, variable.definition_period
-                            ),
-                            default=None,
-                        )
+                        # Carry over the latest input (``fallback_input_period``).
+                        last_known_period = source_period
                         if last_known_period is not None:
                             # Pass branch_name through so auto-carry-over respects
                             # the active branch instead of reaching for the
@@ -484,7 +450,10 @@ class _CachedCalculation(_FormulaRuns):
 
             except SpiralError:
                 _CachedCalculation._macro_writes_stopped = True
-                array = holder.default_array()
+                # Values some records supplied are not part of the spiral.
+                array = partial_inputs.merge(
+                    holder, holder.default_array(), period, self.branch_name
+                )
                 # Not stored, but what reads it is (see ``set_input``).
                 holder._record_store(period, next_sequence_number())
             except RecursionError:
@@ -545,12 +514,18 @@ class _CachedCalculation(_FormulaRuns):
     def _uncached_fallback(
         self, holder: Holder, period: Period, input_state: tuple[int, int, int]
     ) -> ArrayLike:
-        """Return a default that must stay uncached even after convergence."""
+        """Return a default that must stay uncached even after convergence.
+
+        Values some records supplied for ``period`` stand over it (see
+        ``policyengine_core.holders.partial_inputs``).
+        """
         stored_input = self._input_set_meanwhile(holder, period, input_state[2])
         if stored_input is not None:
             return stored_input
         self._set_fallback_cache_status(holder.variable.name, period, uncached=True)
-        return holder.default_array()
+        return partial_inputs.merge(
+            holder, holder.default_array(), period, self.branch_name
+        )
 
     def _set_fallback_cache_status(
         self, variable_name: str, period: Period, *, uncached: bool
@@ -622,6 +597,9 @@ class _CachedCalculation(_FormulaRuns):
         is stored is: the caller, and the fast cache, may hold this array
         rather than the stored one (storing can convert it).
         """
+        # Values some records supplied (a partial input) stand over the
+        # formula's, as an input for every record would.
+        array = partial_inputs.merge(holder, array, period, self.branch_name)
         if self.read_only:
             make_non_writable(array)
         epoch, inputs_set, started_at = input_state

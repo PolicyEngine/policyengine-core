@@ -24,6 +24,7 @@ from policyengine_core.simulations._frames import (
     _hand_to_waiting_ancestors,
     _note_unrecorded_simulation,
 )
+from policyengine_core.simulations._root_entities import _root_entity_keys
 from policyengine_core.simulations._simulation_cached_calculation import (
     _CachedCalculation,
     _converts_period,
@@ -344,6 +345,17 @@ class _Calculation(_CachedCalculation):
             np.array: The mapped values.
 
         """
+        roots = _root_entity_keys(self.tax_benefit_system)
+        if source_entity != target_entity and (
+            source_entity in roots or target_entity in roots
+        ):
+            root = source_entity if source_entity in roots else target_entity
+            message = (
+                f"Cannot map values from {source_entity} to {target_entity}: "
+                f"a {root} has no members, so its values map to no other "
+                "entity, and no other entity's values map to it."
+            )
+            raise ValueError(message)
         entity_pop = self.populations[source_entity]
         target_pop = self.populations[target_entity]
         if (

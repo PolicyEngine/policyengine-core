@@ -253,6 +253,24 @@ class _BuilderState:
     def get_variable_entity(self, variable_name):
         return self.variable_entities[variable_name]
 
+    def _record_supplied(
+        self,
+        entity: Entity,
+        variable: Variable,
+        instance_index: int,
+        period_str: str,
+        *,
+        given: bool,
+    ) -> None:
+        # See ``supplied_records``. One year can be written two ways ("2024"
+        # and "year:2024"): a value under either stands over a ``null``.
+        records = getattr(self, "supplied_records", None)
+        if records is None or not getattr(entity, "takes_partial_inputs", False):
+            return
+        key = str(periods.period(period_str))
+        by_index = records.setdefault(variable.name, {}).setdefault(key, {})
+        by_index[instance_index] = given or by_index.get(instance_index, False)
+
 
 class _EntityDeclaration(_BuilderState):
     """Declare persons and groups, their memberships and roles, and their inputs."""
@@ -566,6 +584,9 @@ class _EntityDeclaration(_BuilderState):
         path_in_json = [entity.plural, instance_id, variable.name, period_str]
 
         if value is None:
+            self._record_supplied(
+                entity, variable, instance_index, period_str, given=False
+            )
             return
 
         try:
@@ -588,6 +609,7 @@ class _EntityDeclaration(_BuilderState):
         array[instance_index] = value
 
         _buffer_input(self, variable.name, key, instance_index, array)
+        self._record_supplied(entity, variable, instance_index, period_str, given=True)
 
     def place_people_in_no_group(
         self,

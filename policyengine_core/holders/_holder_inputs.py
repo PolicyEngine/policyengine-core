@@ -36,22 +36,29 @@ class _HolderInputs(_HolderStorage):
         """Purge the default cache and any visible input winning this conversion.
 
         A spiral can leave a branch-local result for later calculations.
-        Keep that behavior for values other than conversion inputs.
+        Keep that behavior for values other than conversion inputs. Partial
+        inputs stay: only what the formula gave the other records is wrong.
         """
-        self._delete_arrays(period)
+        self._delete_arrays(period, keep_partial_inputs=True)
         if self._conversion_inputs and period is not None:
             for branch in self._readable_branches(self.simulation.branch_name):
                 if self._conversion_input_wins(period, branch):
-                    self._delete_arrays(period, branch)
+                    self._delete_arrays(period, branch, keep_partial_inputs=True)
 
     def _delete_arrays(
-        self, period: Period = None, branch_name: str = "default"
+        self,
+        period: Period = None,
+        branch_name: str = "default",
+        *,
+        keep_partial_inputs: bool = False,
     ) -> None:
         """:meth:`delete_arrays`, for a read-only simulation too.
 
         Core calls this when the deletion is part of a calculation: after a
         spiral, it deletes the values calculated from the default the spiral
-        returned (``Simulation.purge_cache_of_invalid_values``).
+        returned (``Simulation.purge_cache_of_invalid_values``). It keeps the
+        partial inputs then (``keep_partial_inputs``): only what the formula
+        gave the other records is wrong.
         """
         simulation = getattr(self, "simulation", None)
         user_input_keys = getattr(simulation, "_user_input_keys", None)
@@ -67,9 +74,16 @@ class _HolderInputs(_HolderStorage):
         if self._disk_storage:
             self._disk_storage.delete(period, branch_name)
         self._evict_fast_cache(period, branch_name, contained=True)
+        if not keep_partial_inputs:
+            self._forget_partial_inputs(period, branch_name)
 
         if user_input_keys:
             self._forget_deleted_inputs(user_input_keys, stored_before)
+
+    def _forget_partial_inputs(
+        self, period: Period | None = None, branch_name: str = "default"
+    ) -> None:
+        """Forget partial inputs, which ``_HolderPartialInputs`` keeps."""
 
     def _stored_keys(self) -> tuple[set, set]:
         """The keys memory and disk storage hold values under."""

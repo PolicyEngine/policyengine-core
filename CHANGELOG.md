@@ -1,3 +1,10 @@
+## [3.49.43] - 2026-12-23
+
+### Fixed
+
+- Fixed reforms that close a tax band, such as setting the UK basic rate limit to £0. The next rate now applies from that threshold, and the scale keeps every bracket in its place. `combine_bracket` now treats an upper limit of 0 as a limit; before, 0 meant no limit.
+
+
 ## [3.49.42] - 2026-12-22
 
 ### Changed

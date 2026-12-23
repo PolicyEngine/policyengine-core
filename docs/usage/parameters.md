@@ -71,7 +71,7 @@ The same holds within one tree: a dated value written in dictionary form (`value
 
 A reform can close a band by moving one bracket's threshold onto another's. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The 40% rate then applies from the first pound of taxable income. Thresholds that meet through uprating or rounding follow the same rules.
 
-The bracket with the higher threshold in the file on that date applies. For a scale built in code, compare the thresholds it was built with. If both started with the same threshold, the one listed later applies. This holds for rates and for `single_amount`. Marginal amounts still add together. Average rates raise an error, because Core cannot interpolate between two rates at one threshold.
+The bracket with the higher threshold in the file on that date applies. For a scale built in code, compare the thresholds it was built with; if two brackets were built with the same threshold, the one listed later applies. The same goes for file brackets that both start at `.inf`. This holds for rates and for `single_amount`. Marginal amounts add together. Average rates raise an error, because Core cannot interpolate between two rates at one threshold.
 
 A closed band has no width, but it keeps its place. Code that reads thresholds and rates by position still finds every bracket:
 

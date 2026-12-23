@@ -155,19 +155,17 @@ def test_enum_encode_utf8_byte_string_array():
 
     The ñ mirrors values like DOÑA_ANA_COUNTY_NM. It is a non-ASCII
     character, so NumPy's default byte-string conversion cannot decode it
-    as ASCII.
+    as ASCII. The enum is defined with the functional API, so the non-ASCII
+    member name is a string rather than a Python identifier.
     """
-
-    class Sample(Enum):
-        DOÑA_ANA = "Doña Ana"
-        DWORKIN = "dworkin"
+    sample_enum = Enum("Sample", {"DOÑA_ANA": "Doña Ana", "DWORKIN": "dworkin"})
 
     byte_string_array = np.array(
         ["DOÑA_ANA".encode(), b"DWORKIN"],
         dtype="S10",
     )
 
-    encoded_array = Sample.encode(byte_string_array)
+    encoded_array = sample_enum.encode(byte_string_array)
 
     assert isinstance(encoded_array, EnumArray)
     assert list(encoded_array) == [0, 1]

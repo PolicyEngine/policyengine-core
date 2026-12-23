@@ -1,6 +1,7 @@
 """A synthetic system for derived values and branches inside formulas."""
 
 import atexit
+import functools
 import shutil
 import tempfile
 import weakref
@@ -143,20 +144,17 @@ PEOPLE = 3
 YEARS = ["2012", "2013", "2014", "2015"]
 
 
-_RUN_DIRECTORY = None
-
-
+@functools.cache
 def _run_directory():
     """A directory for this process's simulation directories, removed at exit.
 
     A run killed before it can remove them leaves this one directory behind,
-    not one for each simulation still alive.
+    not one for each simulation still alive. The cache makes the directory
+    once per process.
     """
-    global _RUN_DIRECTORY
-    if _RUN_DIRECTORY is None:
-        _RUN_DIRECTORY = tempfile.mkdtemp(prefix="policyengine-branch-tests-")
-        atexit.register(shutil.rmtree, _RUN_DIRECTORY, ignore_errors=True)
-    return _RUN_DIRECTORY
+    directory = tempfile.mkdtemp(prefix="policyengine-branch-tests-")
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    return directory
 
 
 def synthetic_simulation(

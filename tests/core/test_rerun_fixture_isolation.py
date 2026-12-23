@@ -124,6 +124,7 @@ def test_rerun_does_not_leak_module_fixture_into_later_modules(
         capture_output=True,
         text=True,
         timeout=120,
+        check=False,
     )
     output = completed.stdout + completed.stderr
 

@@ -254,8 +254,8 @@ def _stored_inputs(system, inputs, variable):
     """
     definition = system.get_variable(variable)
     stored = {}
-    for period, values in inputs.get(variable, {}).items():
-        period = periods.period(period)
+    for given_period, values in inputs.get(variable, {}).items():
+        period = periods.period(given_period)
         if period.unit != definition.definition_period and definition.set_input:
             msg = (
                 f"{variable}: an input for {period} goes through set_input, "

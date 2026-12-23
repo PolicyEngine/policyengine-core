@@ -179,6 +179,18 @@ def _registered_rule() -> dict[str, Any]:
     return rules[0]
 
 
+def _commit_where_the_branch_starts(repository: Path) -> None:
+    """Commit the files in ``repository``, and name that commit origin/master.
+
+    origin/master is the Makefile's default to compare with: the commit a
+    contributor's branch starts from, after git fetch origin master.
+    """
+    _git(repository, "init", "--quiet")
+    _git(repository, "add", ".")
+    _git(repository, "commit", "--quiet", "-m", "where the branch starts")
+    _git(repository, "update-ref", "refs/remotes/origin/master", "HEAD")
+
+
 def _run_proof(
     repository: Path, fixture: Path
 ) -> tuple[str, subprocess.CompletedProcess[str]]:
@@ -192,10 +204,7 @@ def _run_proof(
     changed, covered = described["changed_lines"], described["covered_lines"]
     module = repository / PACKAGE / "module.py"
     _write_lines(module, "VALUE = 0\n", 0)
-    _git(repository, "init", "--quiet")
-    _git(repository, "add", ".")
-    _git(repository, "commit", "--quiet", "-m", "where the branch starts")
-    _git(repository, "update-ref", "refs/remotes/origin/master", "HEAD")
+    _commit_where_the_branch_starts(repository)
     _write_lines(module, "VALUE = 0\n", changed)
     _git(repository, "commit", "--quiet", "-am", "the branch's change")
     hits = [1] + [1] * covered + [0] * (changed - covered)
@@ -338,6 +347,29 @@ def test_a_module_no_test_imports_counts_as_not_run(tmp_path: Path):
     ]
     not_imported = measured[f"{PACKAGE}/subpackage/not_imported.py"]
     assert not_imported["missing_lines"] == [1, 2, 3]
+
+
+def test_files_outside_the_package_are_not_counted(tmp_path: Path):
+    # coverage.py names each module relative to policyengine_core, and
+    # diff-cover also looks a changed file up by that name, so a changed
+    # scripts/run_test.py at the root would otherwise be counted with
+    # policyengine_core/scripts/run_test.py's figures: here, its ten new
+    # lines as not run.
+    repository = tmp_path / "repository"
+    outside = repository / "scripts" / "run_test.py"
+    _write_lines(repository / PACKAGE / "scripts" / "run_test.py", "VALUE = 0\n", 0)
+    _write_lines(outside, "VALUE = 0\n", 0)
+    _commit_where_the_branch_starts(repository)
+    _write_lines(outside, "VALUE = 0\n", 10)
+    _git(repository, "commit", "--quiet", "-am", "a change outside the package")
+    (repository / "coverage.xml").write_text(
+        _coverage_report({"scripts/run_test.py": [1] + [0] * 10}), encoding="utf-8"
+    )
+
+    result = _run_changed_line_coverage(repository, f"make {TARGET}")[1]
+
+    assert result.returncode == 0, result.stdout
+    assert "No lines with coverage information in this diff." in result.stdout
 
 
 def test_the_job_measures_only_the_lines_the_pull_request_changes(tmp_path: Path):

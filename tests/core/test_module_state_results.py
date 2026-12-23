@@ -102,7 +102,7 @@ def test_nested_blocks_count_until_the_last_one_ends(monkeypatch):
     monkeypatch.setattr(
         _calculation_counts,
         "count_parameter_cache",
-        lambda cache, _hit: lookups.append(cache),
+        lambda cache, *, hit: lookups.append((cache, hit)),
     )
     outer, inner = _simulation(), _simulation()
 

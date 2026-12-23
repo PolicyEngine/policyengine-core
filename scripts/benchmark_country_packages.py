@@ -332,7 +332,7 @@ def _with_text_dates(value):
 
 
 def _read_mapping_file(path: str, option: str) -> dict:
-    import yaml  # type: ignore[import-untyped]
+    import yaml  # type: ignore[import-untyped]  # noqa: PLC0415  # would load yaml before the timed import
 
     try:
         file_text = Path(path).read_text(encoding="utf-8")

@@ -299,6 +299,19 @@
 <p>The same holds within one tree: a dated value written in dictionary form (<code class="docutils literal notranslate"><span class="pre">value:</span></code>, with or without <code class="docutils literal notranslate"><span class="pre">metadata:</span></code>) holds its parameter’s metadata values, and <code class="docutils literal notranslate"><span class="pre">propagate_parameter_metadata</span></code> gives a node’s descendants the node’s values.</p>
 </section>
 </section>
+<section id="when-two-brackets-start-at-the-same-amount">
+<h2>When two brackets start at the same amount<a class="headerlink" href="#when-two-brackets-start-at-the-same-amount" title="Permalink to this heading">#</a></h2>
+<p>A reform can close a band by moving one bracket’s threshold onto another’s. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The 40% rate then applies from the first pound of taxable income. Thresholds that meet through uprating or rounding follow the same rules.</p>
+<p>The bracket with the higher threshold in the file on that date applies. For a scale built in code, compare the thresholds it was built with; if two brackets were built with the same threshold, the one listed later applies. The same goes for file brackets that both start at <code class="docutils literal notranslate"><span class="pre">.inf</span></code>. This holds for rates and for <code class="docutils literal notranslate"><span class="pre">single_amount</span></code>. Marginal amounts add together. Average rates raise an error, because Core cannot interpolate between two rates at one threshold.</p>
+<p>A closed band has no width, but it keeps its place. Code that reads thresholds and rates by position still finds every bracket:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">scale</span> <span class="o">=</span> <span class="n">parameters</span><span class="p">(</span><span class="s2">&quot;2026-01-01&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">gov</span><span class="o">.</span><span class="n">example</span><span class="o">.</span><span class="n">income_tax</span>  <span class="c1"># its second threshold is now 0</span>
+<span class="n">scale</span><span class="o">.</span><span class="n">thresholds</span>  <span class="c1"># [0, 0, 125_140]</span>
+<span class="n">scale</span><span class="o">.</span><span class="n">rates</span>  <span class="c1"># [0.2, 0.4, 0.45]</span>
+</pre></div>
+</div>
+<p>Thresholds of <code class="docutils literal notranslate"><span class="pre">-.inf</span></code> follow the same rules. Brackets at <code class="docutils literal notranslate"><span class="pre">.inf</span></code> are retired, so they need no order: Core merges them into one.</p>
+<p>If a parameter file itself repeats a threshold below <code class="docutils literal notranslate"><span class="pre">.inf</span></code>, and both brackets have a value on a date, reading the scale for that date raises an error.</p>
+</section>
 <section id="uprating">
 <h2>Uprating<a class="headerlink" href="#uprating" title="Permalink to this heading">#</a></h2>
 <p>A parameter’s <code class="docutils literal notranslate"><span class="pre">uprating</span></code> metadata extends its value history with another parameter, the index, such as a price index. When a tax-benefit system loads its parameters, <code class="docutils literal notranslate"><span class="pre">uprate_parameters</span></code> adds a value at each instant where the index has a value after the parameter’s last explicit value (or, in chained mode, after <code class="docutils literal notranslate"><span class="pre">start_instant</span></code> when the metadata sets one). Uprating never changes an explicit value, so a new explicit value always replaces a projection.</p>
@@ -541,6 +554,7 @@
 <li><a class="reference internal" href="#metadata-in-copies">Metadata in copies</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#when-two-brackets-start-at-the-same-amount">When two brackets start at the same amount</a></li>
 <li><a class="reference internal" href="#uprating">Uprating</a><ul>
 <li><a class="reference internal" href="#chained-mode">Chained mode</a></li>
 <li><a class="reference internal" href="#base-mode">Base mode</a></li>

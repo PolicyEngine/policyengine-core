@@ -291,6 +291,15 @@ bases.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.insert_bracket">
+<span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.insert_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Put a bracket after any others at its threshold.</p>
+<p>Those others then end where they start, so they cover no base and the
+last one’s rate applies alone. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the rates together
+instead.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.threshold_from_tax_base">
 <span class="sig-name descname"><span class="pre">threshold_from_tax_base</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NumericalArray</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.threshold_from_tax_base" title="Permalink to this definition">#</a></dt>
 <dd><p>Compute the relevant thresholds for the given tax bases.</p>
@@ -368,6 +377,15 @@ bases.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.insert_bracket">
+<span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Put a bracket after any others at its threshold.</p>
+<p>Those others then end where they start, so they cover no base and the
+last one’s rate applies alone. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the rates together
+instead.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.threshold_from_tax_base">
 <span class="sig-name descname"><span class="pre">threshold_from_tax_base</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NumericalArray</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.threshold_from_tax_base" title="Permalink to this definition">#</a></dt>
 <dd><p>Compute the relevant thresholds for the given tax bases.</p>
@@ -405,6 +423,14 @@ for the given tax bases.</p>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike" title="policyengine_core.taxscales.tax_scale_like.TaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">TaxScaleLike</span></code></a>, <code class="xref py py-class docutils literal notranslate"><span class="pre">ABC</span></code></p>
 <p>Base class for various types of amount-based tax scales: single amount,
 marginal amount…</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.insert_bracket">
+<span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.insert_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Put a bracket after any others at its threshold.</p>
+<p>Those others then end where they start. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the
+amounts together instead.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -427,6 +453,14 @@ keeps logical NOT (<code class="docutils literal notranslate"><span class="pre">
 is a bitwise negation (<code class="docutils literal notranslate"><span class="pre">~1</span> <span class="pre">==</span> <span class="pre">-2</span></code> and <code class="docutils literal notranslate"><span class="pre">~0</span> <span class="pre">==</span> <span class="pre">-1</span></code>, both truthy),
 whereas <code class="docutils literal notranslate"><span class="pre">~</span></code> on a bool array is the intended element-wise logical
 negation.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.insert_bracket">
+<span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Put a bracket after any others at its threshold.</p>
+<p>Those others then end where they start. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the
+amounts together instead.</p>
 </dd></dl>
 
 </dd></dl>
@@ -495,6 +529,15 @@ thresholds.</p></li>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.insert_bracket">
+<span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Put a bracket after any others at its threshold.</p>
+<p>Those others then end where they start, so they cover no base and the
+last one’s rate applies alone. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the rates together
+instead.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.inverse">
 <span class="sig-name descname"><span class="pre">inverse</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale" title="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale"><span class="pre">MarginalRateTaxScale</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.inverse" title="Permalink to this definition">#</a></dt>
 <dd><p>Returns a new instance of MarginalRateTaxScale.</p>
@@ -507,6 +550,7 @@ expressed in terms of net revenue.</p>
 <p>If net = gross_revenue - tax_scale.calc(gross_revenue)
 Then gross = tax_scale.inverse().calc(net)</p>
 </div></blockquote>
+<p>The inverse leaves out brackets that end where they start.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -638,7 +682,8 @@ average rate is the same at every base, so the two scales levy the
 same tax at every base. With two or more brackets,
 <code class="docutils literal notranslate"><span class="pre">LinearAverageRateTaxScale.calc</span></code> keeps the average rate of the last
 finite threshold above it. That matches this scale’s tax only when
-the top rate is that average rate.</p>
+the top rate is that average rate. Brackets that end where they start
+are left out.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>ValueError</strong> – if no average rate scale levies the tax at every
@@ -662,7 +707,22 @@ threshold of 0 at which the tax is not 0.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.calc">
 <span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.float64</span></span></span><a class="reference internal" href="../_modules/policyengine_core/taxscales/marginal_amount_tax_scale.html#MarginalAmountTaxScale.calc"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.calc" title="Permalink to this definition">#</a></dt>
 <dd><p>Matches the input amount to a set of brackets and returns the sum of
-cell values from the lowest bracket to the one containing the input.</p>
+cell values from the lowest bracket to the one containing the input.
+Brackets that share a threshold all count.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.insert_bracket">
+<span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Put a bracket after any others at its threshold.</p>
+<p>Those others then end where they start. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the
+amounts together instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="reference internal" href="../_modules/policyengine_core/taxscales/marginal_amount_tax_scale.html#MarginalAmountTaxScale.to_dict"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Map each threshold to its amount, or the sum if brackets share it.</p>
 </dd></dl>
 
 </dd></dl>
@@ -728,6 +788,15 @@ applies its rate to every tax base.</p>
 <span class="go">[2.5, 10.0, 15.0]</span>
 </pre></div>
 </div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.insert_bracket">
+<span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Put a bracket after any others at its threshold.</p>
+<p>Those others then end where they start, so they cover no base and the
+last one’s rate applies alone. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the rates together
+instead.</p>
 </dd></dl>
 
 <dl class="py method">

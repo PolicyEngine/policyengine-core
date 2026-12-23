@@ -6,6 +6,7 @@ import contextlib
 import dataclasses
 import gc
 import hashlib
+import math
 import operator
 import re
 import threading
@@ -24,6 +25,9 @@ ABOLITIONS_PATH = ("gov", "abolitions")
 """The components of the parameter node under which core adds a switch for
 each calculated numeric variable (``TaxBenefitSystem.add_abolition_parameters``).
 A changed ``gov.abolitions.<variable>`` changes every key of the variable."""
+
+_ABOLITION_SWITCH_COMPONENTS = len(ABOLITIONS_PATH) + 1
+"""The number of components in a switch's path, ``gov.abolitions.<variable>``."""
 
 
 _PATH_COMPONENT = re.compile(r"\[[^\]]*\]|[^.\[\]]+")
@@ -71,35 +75,56 @@ def _canonical_value(value: Any) -> Any:
         return None
     if isinstance(value, (bool, np.bool_)):
         return ("bool", bool(value))
-    if isinstance(value, (int, np.integer)):
-        return ("number", int(value))
-    if isinstance(value, (float, np.floating)):
-        number = float(value)
-        if number != number:
-            return ("nan",)
-        if number.is_integer():
-            return ("number", int(number))
-        return ("number", number)
+    if isinstance(value, (int, np.integer, float, np.floating)):
+        return _canonical_number(value)
     if isinstance(value, str):
         return ("str", value)
+    if isinstance(value, (np.ndarray, list, tuple, dict)):
+        return _canonical_container(value)
+    return ("other", type(value).__name__, repr(value))
+
+
+def _canonical_number(value: float | np.integer | np.floating) -> tuple[Any, ...]:
+    """Return the canonical form of a Python or numpy number.
+
+    An integer and a whole float are the same number, and every NaN is the
+    same value.
+    """
+    if isinstance(value, (int, np.integer)):
+        return ("number", int(value))
+    number = float(value)
+    if math.isnan(number):
+        return ("nan",)
+    if number.is_integer():
+        return ("number", int(number))
+    return ("number", number)
+
+
+def _canonical_container(
+    value: np.ndarray | list | tuple | dict,
+) -> tuple[Any, ...] | None:
+    """Return the canonical form of an array, list, tuple or dictionary.
+
+    An array, a list and a tuple with equal items are the same value, and a
+    zero-dimensional array gives its one item's form; a dictionary's items
+    are sorted, so their order makes no difference.
+    """
     if isinstance(value, np.ndarray):
         return _canonical_value(value.tolist())
     if isinstance(value, (list, tuple)):
         return ("list", tuple(_canonical_value(item) for item in value))
-    if isinstance(value, dict):
-        return (
-            "dict",
-            tuple(
-                sorted(
-                    (
-                        (_canonical_value(name), _canonical_value(item))
-                        for name, item in value.items()
-                    ),
-                    key=repr,
-                )
-            ),
-        )
-    return ("other", type(value).__name__, repr(value))
+    return (
+        "dict",
+        tuple(
+            sorted(
+                (
+                    (_canonical_value(name), _canonical_value(item))
+                    for name, item in value.items()
+                ),
+                key=repr,
+            )
+        ),
+    )
 
 
 def _read_entries(stored_values) -> list[tuple[Any, ...]]:
@@ -140,9 +165,24 @@ def _parameter_values(parameter: Parameter) -> tuple[tuple[str, Any], ...]:
     return tuple(pairs)
 
 
+@dataclasses.dataclass
+class _GarbageCollectionPauses:
+    """The walks that have paused the garbage collector, in every thread.
+
+    - ``pauses_running``: how many pauses have begun and not ended.
+    - ``enable_after_pauses``: whether the collector ran before the first of
+      them began, so the last to end turns it back on.
+    """
+
+    pauses_running: int = 0
+    enable_after_pauses: bool = False
+
+
+garbage_collection_pause_state = _GarbageCollectionPauses()
+"""The pauses running now; :func:`_garbage_collection_paused` changes it
+while it holds ``_pause_lock``."""
+
 _pause_lock = threading.Lock()
-_pauses_running = 0
-_enable_after_pauses = False
 
 
 @contextlib.contextmanager
@@ -154,18 +194,18 @@ def _garbage_collection_paused():
     (in two threads) keep it paused until the last ends, which turns it back
     on only if it ran before the first began.
     """
-    global _pauses_running, _enable_after_pauses
+    pauses = garbage_collection_pause_state
     with _pause_lock:
-        if _pauses_running == 0:
-            _enable_after_pauses = gc.isenabled()
+        if pauses.pauses_running == 0:
+            pauses.enable_after_pauses = gc.isenabled()
             gc.disable()
-        _pauses_running += 1
+        pauses.pauses_running += 1
     try:
         yield
     finally:
         with _pause_lock:
-            _pauses_running -= 1
-            if _pauses_running == 0 and _enable_after_pauses:
+            pauses.pauses_running -= 1
+            if pauses.pauses_running == 0 and pauses.enable_after_pauses:
                 gc.enable()
 
 
@@ -200,7 +240,7 @@ def _typed_form(value: Any) -> Any:
                 )
             ),
         )
-    if isinstance(value, (float, np.floating)) and value != value:
+    if isinstance(value, (float, np.floating)) and math.isnan(value):
         return (type(value).__name__, "nan")
     return (type(value).__name__, value)
 
@@ -283,8 +323,27 @@ def compare_parameter_trees(
     """
     if reform_parameters is current_law_parameters:
         return ParameterChanges()
-    reform_entries = _tree_entries(reform_parameters)
-    current_law_entries = _tree_entries(current_law_parameters)
+    changed, added = _changed_and_added_paths(
+        _tree_entries(reform_parameters), _tree_entries(current_law_parameters)
+    )
+    return ParameterChanges(
+        changed_paths=frozenset(changed),
+        added_paths=frozenset(added),
+        abolished_variables=frozenset(_abolished_variables(changed)),
+    )
+
+
+def _changed_and_added_paths(
+    reform_entries: dict[str, tuple[Any, str, Any]],
+    current_law_entries: dict[str, tuple[Any, str, Any]],
+) -> tuple[set[str], set[str]]:
+    """Return the changed paths and the added paths of two trees' entries.
+
+    A path is changed when a formula reading it gets something else in the
+    reform's tree, or when it is in one tree only (added, when that is the
+    reform's). A changed entry's names are changed paths too, when they
+    differ from its path.
+    """
     changed: set[str] = set()
     added: set[str] = set()
 
@@ -304,17 +363,20 @@ def compare_parameter_trees(
     for path, current_law_entry in current_law_entries.items():
         if path not in reform_entries:
             note_change(path, current_law_entry[1])
+    return changed, added
 
+
+def _abolished_variables(changed_paths: set[str]) -> set[str]:
+    """Return the variables whose ``gov.abolitions.<variable>`` switch changed."""
     abolished = set()
-    for path in changed:
+    for path in changed_paths:
         components = path_components(path)
-        if len(components) == 3 and components[:2] == ABOLITIONS_PATH:
+        if (
+            len(components) == _ABOLITION_SWITCH_COMPONENTS
+            and components[:2] == ABOLITIONS_PATH
+        ):
             abolished.add(components[2])
-    return ParameterChanges(
-        changed_paths=frozenset(changed),
-        added_paths=frozenset(added),
-        abolished_variables=frozenset(abolished),
-    )
+    return abolished
 
 
 def _equal(first: Any, second: Any) -> bool:
@@ -322,7 +384,7 @@ def _equal(first: Any, second: Any) -> bool:
     try:
         if first == second:
             return True
-        return bool(first != first and second != second)
+        return bool(first != first and second != second)  # noqa: PLR0124  # NaN test for any value type; math.isnan and numpy.isnan change results
     except (TypeError, ValueError):
         return False
 

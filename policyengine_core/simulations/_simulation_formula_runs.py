@@ -20,6 +20,9 @@ if TYPE_CHECKING:
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
 
+# A formula with this many arguments takes no parameters: (population, period).
+_FORMULA_ARGUMENTS_WITHOUT_PARAMETERS = 2
+
 
 class _FormulaRuns(_ReformApplication):
     """Run a variable's formula, check its result, and refuse circular definitions."""
@@ -169,7 +172,7 @@ class _FormulaRuns(_ReformApplication):
         # A rules-engine formula must be a pure, deterministic function of its
         # inputs. Randomness is forbidden statically at variable registration
         # (check_formula_determinism), so no runtime guard is needed here.
-        if formula.__code__.co_argcount == 2:
+        if formula.__code__.co_argcount == _FORMULA_ARGUMENTS_WITHOUT_PARAMETERS:
             array = formula(population, period)
         else:
             array = formula(population, period, parameters_at)

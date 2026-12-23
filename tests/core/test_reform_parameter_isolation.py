@@ -9,6 +9,7 @@ baseline's pre-reform view.
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,12 +18,12 @@ from policyengine_core.country_template.reforms.modify_social_security_taxation 
     modify_social_security_taxation,
 )
 from policyengine_core.model_api import Reform
-from policyengine_core.parameters import ParameterNodeAtInstant
+from policyengine_core.parameters import ParameterNode, ParameterNodeAtInstant
+from policyengine_core.parameters.parameter_node import deepcopy_without_reads
 from policyengine_core.periods import Instant
 from policyengine_core.taxscales import MarginalRateTaxScale
 
 if TYPE_CHECKING:
-    from policyengine_core.parameters import ParameterNode
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
@@ -86,6 +87,91 @@ def test_failed_modifier_refreshes_a_tree_with_a_cycle(
     assert system.parameters is not None
     del system.parameters.children["loop"]
     assert _social_security_scale(system).thresholds == [6000, 12400, 40000]
+
+
+def _cached_dates(parameters: ParameterNode) -> list[tuple[str, int]]:
+    """How many dates each parameter node of a tree holds a node at instant for."""
+    cached = [(parameters.name, len(parameters._at_instant_cache))]
+    for child in parameters.children.values():
+        if isinstance(child, ParameterNode):
+            cached.extend(_cached_dates(child))
+    return cached
+
+
+def test_modify_parameters_does_not_copy_the_dates_already_read(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    baseline = isolated_tax_benefit_system
+    for year in range(2010, 2030):
+        _social_security_scale(baseline, year)
+    read_before = _cached_dates(baseline.parameters)
+    assert ("taxes", 20) in read_before
+    received = []
+
+    def raise_income_tax(parameters: ParameterNode) -> ParameterNode:
+        received.extend(_cached_dates(parameters))
+        # The copy still resolves its own parameters while it is being changed.
+        assert parameters("2017-01-01").taxes.income_tax_rate == pytest.approx(0.15)
+        parameters.taxes.income_tax_rate.update(period="year:2017:1", value=0.3)
+        return parameters
+
+    class HigherIncomeTax(Reform):
+        def apply(self) -> None:
+            self.modify_parameters(raise_income_tax)
+
+    def refuse(node: ParameterNodeAtInstant, memo: dict) -> None:
+        message = f"copied {node._name}"
+        raise AssertionError(message)
+
+    monkeypatch.setattr(ParameterNodeAtInstant, "__deepcopy__", refuse, raising=False)
+    reform = HigherIncomeTax(baseline)
+
+    assert received == [(name, 0) for name, _ in read_before]
+    assert _cached_dates(baseline.parameters) == read_before
+    assert baseline.parameters("2017-01-01").taxes.income_tax_rate == pytest.approx(
+        0.15
+    )
+    assert reform.parameters("2017-01-01").taxes.income_tax_rate == pytest.approx(0.3)
+
+
+def test_modify_parameters_skips_the_dates_a_shallow_copy_shares(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    """A top node's shallow copy shares children whose parent is the original."""
+    original = isolated_tax_benefit_system.parameters
+    original("2017-01-01")
+    shared = copy.copy(original)
+    shared._at_instant_cache = {}
+    assert shared.taxes.parent is original
+
+    copied = deepcopy_without_reads(shared)
+
+    assert copied.taxes.parent is not original
+    assert not copied.taxes.parent._at_instant_cache
+    assert original._at_instant_cache
+
+
+class CountryCache(dict):
+    """A country package's own kind of cache, which holds more than the nodes."""
+
+    def __init__(self, label: str = "") -> None:
+        super().__init__()
+        self.label = label
+
+
+def test_modify_parameters_keeps_a_cache_of_another_kind(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    parameters = isolated_tax_benefit_system.parameters
+    parameters._at_instant_cache = CountryCache("kept")
+    parameters("2017-01-01")
+
+    copied = deepcopy_without_reads(parameters)._at_instant_cache
+
+    assert copied is not parameters._at_instant_cache
+    assert isinstance(copied, CountryCache)
+    assert copied.label == "kept"
 
 
 def test_reform_direct_parameter_mutation_does_not_leak_to_baseline(

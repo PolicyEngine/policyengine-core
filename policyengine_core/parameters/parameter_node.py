@@ -148,6 +148,46 @@ class _AtInstantCache(dict):
         return copied
 
 
+def deepcopy_without_reads(tree: "ParameterNode") -> "ParameterNode":
+    """A deep copy of a parameter tree, without the nodes at instant it has cached.
+
+    ``copy.deepcopy`` also copies every cached node at instant, so its time and
+    memory grow with the number of dates read from the tree. A caller that
+    changes the copy has no use for them: the copy resolves the parameters it
+    holds when they are next read. ``tree`` keeps its own caches.
+
+    :param tree: The top node of the tree to copy.
+    """
+    memo: dict = {}
+    # ``memo`` knows a cache only by its id, so hold each one until the copy is
+    # made: a read in another thread can replace a node's cache.
+    caches = []
+    pending: list = [tree]
+    seen = set()
+    while pending:
+        node = pending.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, parameters.ParameterScale):
+            # Each bracket is a parameter node with a cache of its own.
+            pending.extend(node.brackets)
+        elif isinstance(node, ParameterNode):
+            cache = node.__dict__.get("_at_instant_cache")
+            # A country package can set a cache of its own kind, which holds
+            # more than these nodes (policyengine-us has one that empties
+            # itself after an update), so that one is copied as it is.
+            if type(cache) in (dict, _AtInstantCache):
+                caches.append(cache)
+                # A deep copy looks an object up in ``memo`` before copying it.
+                memo[id(cache)] = _AtInstantCache()
+            pending.extend(node.children.values())
+            # A shallow copy of a top node shares children whose parent is the
+            # original, so a deep copy reaches the original, and its cache, too.
+            pending.append(node.parent)
+    return copy.deepcopy(tree, memo)
+
+
 def _is_parameter_directory(directory_name: str) -> bool:
     """Whether a subdirectory of a parameter directory can hold parameters.
 

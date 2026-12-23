@@ -883,6 +883,7 @@ def test_compare_versions_finds_no_difference_between_an_environment_and_itself(
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads((output / "report.json").read_text())

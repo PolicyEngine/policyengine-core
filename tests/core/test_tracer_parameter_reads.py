@@ -164,7 +164,7 @@ def test_listing_a_nodes_children_records_the_node_with_their_names(
 @pytest.mark.parametrize(
     "read_children",
     [
-        lambda children: len(children),
+        len,
         lambda children: "income_tax_rate" in children,
         lambda children: "no_such_child" in children,
         lambda children: list(children.keys()),

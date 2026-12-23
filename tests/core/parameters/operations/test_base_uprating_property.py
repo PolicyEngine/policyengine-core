@@ -53,6 +53,7 @@ import sys
 from dataclasses import dataclass, replace
 from decimal import Inexact, localcontext
 from fractions import Fraction
+from typing import NamedTuple
 
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
@@ -456,30 +457,53 @@ def test_a_large_base_does_not_erase_a_decimal_shortfall():
     assert case.uprate()("2021-01-01") == 10_000_000.01
 
 
+class _ComputedInputCase(NamedTuple):
+    """One uprating step from computed inputs, and the amount it rounds to."""
+
+    base: float
+    index_at_base: float
+    index_at_t: float
+    rounding_type: str
+    interval: float
+    expected: float
+
+
+def _computed_input_case_id(case: _ComputedInputCase) -> str:
+    """Name a case as pytest named its six values: joined with hyphens."""
+    return "-".join(str(value) for value in case)
+
+
 @pytest.mark.parametrize(
-    ("base", "index_at_base", "index_at_t", "rounding_type", "interval", "expected"),
+    "computed_input_case",
     [
         # Computed inputs use their recorded decimal, on either side of a
         # boundary or tie. Their intended precision cannot be inferred.
-        (100.0, 0.1, 0.1 + 0.2, "upwards", 100, 400.0),
-        (100.0, 0.4, 0.7 + 0.1, "downwards", 100, 100.0),
-        (100.0, 0.1, 0.35 + 0.1, "nearest", 100, 400.0),
-        (1_000.0, 100.0, 100.0 + 0.1 + 0.6, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 100.0 + 0.2 + 0.4, "upwards", 1, 1_007.0),
-        (1_000.0, 100.0, 100.699999999 + 1e-14, "downwards", 1, 1_006.0),
-        (100.0, 0.1 + 0.2, 0.6, "downwards", 100, 100.0),
-        (0.1 + 0.7, 1.0, 2.0, "downwards", 0.1, 1.5),
-        (300.0, 100.0, 103.0, "downwards", 0.1 + 0.2, 308.7),
-        (1_000.0, 100.0, 100.69999999999713, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 100.69999999999928, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 299.99999999999784, "downwards", 1, 2_999.0),
+        _ComputedInputCase(100.0, 0.1, 0.1 + 0.2, "upwards", 100, 400.0),
+        _ComputedInputCase(100.0, 0.4, 0.7 + 0.1, "downwards", 100, 100.0),
+        _ComputedInputCase(100.0, 0.1, 0.35 + 0.1, "nearest", 100, 400.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.0 + 0.1 + 0.6, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.0 + 0.2 + 0.4, "upwards", 1, 1_007.0),
+        _ComputedInputCase(
+            1_000.0, 100.0, 100.699999999 + 1e-14, "downwards", 1, 1_006.0
+        ),
+        _ComputedInputCase(100.0, 0.1 + 0.2, 0.6, "downwards", 100, 100.0),
+        _ComputedInputCase(0.1 + 0.7, 1.0, 2.0, "downwards", 0.1, 1.5),
+        _ComputedInputCase(300.0, 100.0, 103.0, "downwards", 0.1 + 0.2, 308.7),
+        _ComputedInputCase(1_000.0, 100.0, 100.69999999999713, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.69999999999928, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 299.99999999999784, "downwards", 1, 2_999.0),
     ],
+    ids=_computed_input_case_id,
 )
-def test_computed_inputs_round_their_recorded_decimal(
-    base, index_at_base, index_at_t, rounding_type, interval, expected
-):
-    case = one_step_case(base, index_at_base, index_at_t, rounding_type, interval)
-    assert case.uprate()("2021-01-01") == expected
+def test_computed_inputs_round_their_recorded_decimal(computed_input_case):
+    case = one_step_case(
+        computed_input_case.base,
+        computed_input_case.index_at_base,
+        computed_input_case.index_at_t,
+        computed_input_case.rounding_type,
+        computed_input_case.interval,
+    )
+    assert case.uprate()("2021-01-01") == computed_input_case.expected
 
 
 def test_exact_rounding_does_not_depend_on_the_decimal_context():

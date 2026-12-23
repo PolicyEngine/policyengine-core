@@ -7253,8 +7253,6 @@ tests/core/test_subsample_weight_fallback.py :: reportArgumentType :: Argument o
 tests/core/test_subsample_weight_fallback.py :: reportAssignmentType :: Type "Literal['weight_index']" is not assignable to declared type "property"
 tests/core/test_subsample_weight_fallback.py :: reportAttributeAccessIssue :: Cannot access attribute "filled_array" for class "monthly_weight*"
 tests/core/test_subsample_weight_fallback.py :: reportAttributeAccessIssue :: Cannot access attribute "household" for class "Simulation"
-tests/core/test_subsample_weight_fallback.py :: reportCallIssue :: Expected 6 positional arguments
-tests/core/test_subsample_weight_fallback.py :: reportCallIssue :: Expected 6 positional arguments
 tests/core/test_subsample_weight_fallback.py :: reportIncompatibleMethodOverride :: "uprating" incorrectly overrides property of same name in class "Variable"
 tests/core/test_subsample_weight_fallback.py :: reportOptionalMemberAccess :: "add_child" is not a known attribute of "None"
 tests/core/test_template_values.py :: reportArgumentType :: Argument of type "ModuleSpec | None" cannot be assigned to parameter "spec" of type "ModuleSpec" in function "module_from_spec"

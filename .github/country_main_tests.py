@@ -290,7 +290,7 @@ def report_paths(paths: Reports) -> list[Path]:
 
 def cases(report: Path) -> Iterator[ET.Element]:
     """Every testcase entry in one JUnit report."""
-    yield from ET.parse(report).getroot().iter("testcase")
+    yield from ET.parse(report).getroot().iter("testcase")  # noqa: S314  # parses JUnit reports pytest wrote in this workflow's policyengine-us jobs and in policyengine-us's latest successful release run
 
 
 def junit_collection(case: ET.Element) -> Collection | None:
@@ -582,7 +582,7 @@ def run_compare(package: CountryPackage, args: argparse.Namespace) -> int:
     text = summary(package, released, candidate, result, baseline)
     print(text)
     if args.summary:
-        with open(args.summary, "a") as output:
+        with Path(args.summary).open("a") as output:
             output.write(text)
     if args.json:
         Path(args.json).write_text(

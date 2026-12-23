@@ -604,7 +604,9 @@ def test_without_rounding_base_and_chained_mode_agree(case, explicit_path):
         instant for instant, _ in chained_pairs
     ]
     last = year_instant(last_explicit_year)
-    for (instant_str, base_value), (_, chained_value) in zip(base_pairs, chained_pairs):
+    for (instant_str, base_value), (_, chained_value) in zip(
+        base_pairs, chained_pairs, strict=False
+    ):
         if instant_str > last and last_explicit_year == case.base_year:
             assert base_value == chained_value
         else:
@@ -642,7 +644,9 @@ def test_floor_holds_the_index_ratio_at_one(case):
         instant_str for instant_str, _ in unfloored
     ]
     index_at_base = case.index[year_instant(case.base_year)]
-    for (instant_str, value), (_, unfloored_value) in zip(floored, unfloored):
+    for (instant_str, value), (_, unfloored_value) in zip(
+        floored, unfloored, strict=False
+    ):
         if case.index[instant_str] >= index_at_base:
             assert value == unfloored_value
         else:

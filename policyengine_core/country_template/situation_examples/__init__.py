@@ -2,14 +2,15 @@
 
 import json
 import os
+from pathlib import Path
 
-DIR_PATH = os.path.dirname(os.path.abspath(__file__))
+DIR_PATH = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 
 
 def parse(file_name):
     """Load json example situations."""
-    file_path = os.path.join(DIR_PATH, file_name)
-    with open(file_path, encoding="utf8") as file:
+    file_path = Path(DIR_PATH) / file_name
+    with file_path.open(encoding="utf8") as file:
         return json.loads(file.read())
 
 

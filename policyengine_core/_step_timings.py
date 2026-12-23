@@ -248,8 +248,10 @@ _active_recorders: contextvars.ContextVar[tuple[_Recorder, ...]] = (
 
 def _count_parameter_tree(root: Any) -> dict[str, int] | None:
     """The size of a parameter tree, or None for anything else."""
-    # Imported here: the parameters package imports this module.
-    from policyengine_core.parameters import Parameter, ParameterNode
+    from policyengine_core.parameters import (  # noqa: PLC0415  # import cycle: the parameters package imports this module
+        Parameter,
+        ParameterNode,
+    )
 
     if not isinstance(root, ParameterNode):
         return None
@@ -275,16 +277,14 @@ def _system_tree(arguments: tuple[Any, ...], result: Any) -> Any:
     return getattr(arguments[0], "parameters", None)
 
 
-def _run_step(
-    name: str,
-    function: Callable[..., Any],
-    arguments: tuple[Any, ...],
-    keyword_arguments: dict[str, Any],
-    counted_tree: _CountedTree | None,
-) -> Any:
-    recorders = _active_recorders.get()
-    if not recorders:
-        return function(*arguments, **keyword_arguments)
+def _open_steps(
+    recorders: tuple[_Recorder, ...], name: str
+) -> tuple[list[_Recorder], list[tuple[_Recorder, _OpenStep]]]:
+    """Open a step in each open block of this thread, and start its clocks.
+
+    Returns the blocks of this thread that are still open, and the steps
+    opened, with the block of each.
+    """
     thread_id = threading.get_ident()
     active_recorders = [
         recorder
@@ -296,47 +296,85 @@ def _run_step(
         step = recorder.begin(name)
         if step is not None:
             opened.append((recorder, step))
+    if opened:
+        wall_start = time.perf_counter()
+        cpu_start = time.process_time()
+        for _recorder, step in opened:
+            step.wall_start = wall_start
+            step.cpu_start = cpu_start
+    return active_recorders, opened
+
+
+def _end_steps(
+    opened: list[tuple[_Recorder, _OpenStep]],
+    wall_end: float,
+    cpu_end: float,
+    *,
+    completed: bool,
+    counts: dict[str, int] | None,
+) -> None:
+    """End the steps opened, innermost block first, each with its own counts."""
+    for recorder, step in reversed(opened):
+        recorder.end(
+            step,
+            wall_end,
+            cpu_end,
+            completed=completed,
+            counts=None if counts is None else dict(counts),
+        )
+
+
+def _count_step_tree(
+    counted_tree: _CountedTree, arguments: tuple[Any, ...], result: object
+) -> dict[str, int] | None:
+    """Count the parameter tree a step gives, or return None if that fails."""
+    # Record nothing run while counting, so the time left out is exact.
+    counting_token = _active_recorders.set(())
+    try:
+        counts = _count_parameter_tree(counted_tree(arguments, result))
+    except Exception:
+        # The step itself completed; only its size is unknown.
+        counts = None
+    finally:
+        _active_recorders.reset(counting_token)
+    return counts
+
+
+def _run_step(
+    name: str,
+    function: Callable[..., Any],
+    arguments: tuple[Any, ...],
+    keyword_arguments: dict[str, Any],
+    counted_tree: _CountedTree | None,
+) -> Any:
+    recorders = _active_recorders.get()
+    if not recorders:
+        return function(*arguments, **keyword_arguments)
+    active_recorders, opened = _open_steps(recorders, name)
     if not opened:
         return function(*arguments, **keyword_arguments)
-    wall_start = time.perf_counter()
-    cpu_start = time.process_time()
-    for _recorder, step in opened:
-        step.wall_start = wall_start
-        step.cpu_start = cpu_start
     try:
         result = function(*arguments, **keyword_arguments)
     except BaseException:
-        wall_end = time.perf_counter()
-        cpu_end = time.process_time()
-        for recorder, step in reversed(opened):
-            recorder.end(step, wall_end, cpu_end, completed=False, counts=None)
+        _end_steps(
+            opened,
+            time.perf_counter(),
+            time.process_time(),
+            completed=False,
+            counts=None,
+        )
         raise
     wall_end = time.perf_counter()
     cpu_end = time.process_time()
     counts = None
     try:
         if counted_tree is not None:
-            # Record nothing run while counting, so the time left out is exact.
-            counting_token = _active_recorders.set(())
-            try:
-                counts = _count_parameter_tree(counted_tree(arguments, result))
-            except Exception:
-                # The step itself completed; only its size is unknown.
-                counts = None
-            finally:
-                _active_recorders.reset(counting_token)
+            counts = _count_step_tree(counted_tree, arguments, result)
     finally:
         # Also on an interrupt while counting: the step itself completed.
         counting_wall = time.perf_counter() - wall_end
         counting_cpu = time.process_time() - cpu_end
-        for recorder, step in reversed(opened):
-            recorder.end(
-                step,
-                wall_end,
-                cpu_end,
-                completed=True,
-                counts=None if counts is None else dict(counts),
-            )
+        _end_steps(opened, wall_end, cpu_end, completed=True, counts=counts)
         if counted_tree is not None:
             # Every active block ran the counting inside its open steps,
             # including a block that took this call for a call of the step it

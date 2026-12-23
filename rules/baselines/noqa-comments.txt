@@ -5,6 +5,7 @@
 # on a directive not listed here and on an entry with no directive left, and
 # the total may not grow against the base branch. Remove an entry when its
 # directive goes, and lower the rule's baseline count.
+policyengine_core/_step_timings.py: PLC0415
 policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
@@ -13,6 +14,7 @@ policyengine_core/data/dataset.py: T201
 policyengine_core/data/dataset.py: T201
 policyengine_core/data/dataset.py: T201
 policyengine_core/parameters/operations/uprate_parameters.py: TRY004
+policyengine_core/populations/population.py: PLC0415
 policyengine_core/populations/population.py: TRY002
 policyengine_core/reforms/reform.py: TRY002
 policyengine_core/scripts/run_data.py: T201

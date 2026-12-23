@@ -87,6 +87,27 @@ def parse_uprating_base(
         ``floor`` keeps the index ratio at or above 1.
 
     """
+    _check_base_mode_keys(parameter, meta)
+    base = meta["base"]
+    _check_base_block(parameter, base)
+    base_instant = _base_period_instant(parameter, base["period"])
+    stated_value = base.get("value")
+    if stated_value is not None and not is_real_number(stated_value):
+        raise base_mode_error(
+            parameter,
+            f"`base.value` {stated_value!r} is not a finite number.",
+        )
+    floor_at_base = base.get("floor", False)
+    if not isinstance(floor_at_base, bool):
+        raise base_mode_error(
+            parameter,
+            f"`base.floor` {floor_at_base!r} is not `true` or `false`.",
+        )
+    return base_instant, stated_value, floor_at_base
+
+
+def _check_base_mode_keys(parameter: Parameter, meta: dict) -> None:
+    """Raise if the block holds a key base mode rejects or names no index."""
     unknown_keys = sorted(set(meta) - BASE_MODE_UPRATING_KEYS, key=str)
     if unknown_keys:
         raise base_mode_error(
@@ -102,7 +123,10 @@ def parse_uprating_base(
             parameter,
             "`parameter: self` names no index for base mode to read.",
         )
-    base = meta["base"]
+
+
+def _check_base_block(parameter: Parameter, base: object) -> None:
+    """Raise unless ``base`` is a mapping of known keys with a ``period``."""
     if not isinstance(base, dict):
         raise base_mode_error(
             parameter,
@@ -119,7 +143,10 @@ def parse_uprating_base(
         )
     if base.get("period") is None:
         raise base_mode_error(parameter, "`base` has no `period`.")
-    period = base["period"]
+
+
+def _base_period_instant(parameter: Parameter, period: object) -> Instant:
+    """Return the instant ``base.period`` names, or raise if it names none."""
     base_instant = None
     # YAML gives a year as an int and an unquoted date as a ``datetime.date``.
     if isinstance(period, (int, str, dt.date, Instant, Period)) and not isinstance(
@@ -139,19 +166,7 @@ def parse_uprating_base(
             f"`base.period` {period!r} is not a period or instant, such as "
             "2025 or 2025-01-01.",
         )
-    stated_value = base.get("value")
-    if stated_value is not None and not is_real_number(stated_value):
-        raise base_mode_error(
-            parameter,
-            f"`base.value` {stated_value!r} is not a finite number.",
-        )
-    floor_at_base = base.get("floor", False)
-    if not isinstance(floor_at_base, bool):
-        raise base_mode_error(
-            parameter,
-            f"`base.floor` {floor_at_base!r} is not `true` or `false`.",
-        )
-    return base_instant, stated_value, floor_at_base
+    return base_instant
 
 
 def parse_increase_rounding(parameter: Parameter, rounding_config) -> tuple[float, str]:

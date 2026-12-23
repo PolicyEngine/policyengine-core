@@ -20,6 +20,15 @@ from policyengine_core.parameters.parameter_at_instant import (
 )
 from policyengine_core.periods import instant
 
+# The form of a cadence date, YYYY-MM-DD: its parts, the digits in each part,
+# and the largest month and day numbers.
+_DATE_PARTS = 3
+_YEAR_DIGITS = 4
+_MONTH_DIGITS = 2
+_DAY_DIGITS = 2
+_MONTHS_PER_YEAR = 12
+_MAX_DAYS_PER_MONTH = 31
+
 
 def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
     """Find first value to uprate. This should be the same (month, day) as
@@ -303,12 +312,12 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
         # Ensure that date is YYYY-MM-DD
         date_test = cadence_settings[key].split("-")
         if (
-            len(date_test) != 3
-            or len(date_test[0]) != 4
-            or len(date_test[1]) != 2
-            or len(date_test[2]) != 2
-            or int(date_test[1]) > 12
-            or int(date_test[2]) > 31
+            len(date_test) != _DATE_PARTS
+            or len(date_test[0]) != _YEAR_DIGITS
+            or len(date_test[1]) != _MONTH_DIGITS
+            or len(date_test[2]) != _DAY_DIGITS
+            or int(date_test[1]) > _MONTHS_PER_YEAR
+            or int(date_test[2]) > _MAX_DAYS_PER_MONTH
         ):
             msg = (
                 f"Unable to uprate {parameter.name} using setting '{key}': "

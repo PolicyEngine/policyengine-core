@@ -73,6 +73,33 @@ class Variable(_VariableAttributes):
 
     def __init__(self, baseline_variable=None):
         self.name = self.__class__.__name__
+        attr = self._read_declared_attributes()
+        self.baseline_variable = baseline_variable
+        self._set_value_type_attributes(attr)
+        self._set_description_attributes(attr)
+        self._set_input_and_output_attributes(attr)
+        self._set_computation_attributes(attr)
+
+        formulas_attr, unexpected_attrs = helpers._partition(
+            attr,
+            lambda name, value: name.startswith(config.FORMULA_NAME_PREFIX),
+        )
+        self.formulas = self.set_formulas(formulas_attr)
+
+        self.check_computation_modes()
+        self.check_uprating_value_type()
+        check_formula_determinism(self)
+
+        if unexpected_attrs:
+            msg = 'Unexpected attributes in definition of variable "{}": {!r}'.format(
+                self.name, ", ".join(sorted(unexpected_attrs.keys()))
+            )
+            raise ValueError(msg)
+
+        self.is_neutralized = False
+
+    def _read_declared_attributes(self) -> dict:
+        """Return the attributes the class declares, with the ones it may inherit."""
         attr = {
             name: value
             for name, value in self.__class__.__dict__.items()
@@ -96,8 +123,10 @@ class Variable(_VariableAttributes):
         for property_name in INHERITED_ALLOWED_PROPERTIES:
             if not attr.get(property_name) and property_name in dir(self.__class__):
                 attr[property_name] = getattr(self, property_name)
+        return attr
 
-        self.baseline_variable = baseline_variable
+    def _set_value_type_attributes(self, attr: dict) -> None:
+        """Set the value type and the attributes that depend on it."""
         self.value_type = self.set(
             attr,
             "value_type",
@@ -131,6 +160,9 @@ class Variable(_VariableAttributes):
                 allowed_type=self.value_type,
                 default=config.VALUE_TYPES[self.value_type].get("default"),
             )
+
+    def _set_description_attributes(self, attr: dict) -> None:
+        """Set the entity, the period, the label and the other descriptions."""
         self.entity = self.set(attr, "entity", required=True, setter=self.set_entity)
         self.definition_period = self.set(
             attr,
@@ -173,6 +205,9 @@ class Variable(_VariableAttributes):
             allowed_type=str,
             setter=self.set_documentation,
         )
+
+    def _set_input_and_output_attributes(self, attr: dict) -> None:
+        """Set how inputs are stored and outputs computed, and the metadata."""
         self.set_input = self.set_set_input(
             attr.pop(
                 "set_input",
@@ -220,6 +255,8 @@ class Variable(_VariableAttributes):
             default=None,
         )
 
+    def _set_computation_attributes(self, attr: dict) -> None:
+        """Set how the variable is computed, apart from its formulas, and its bounds."""
         self.adds = self.set(attr, "adds")
         self.subtracts = self.set(attr, "subtracts")
         self.uprating = self.set(attr, "uprating", allowed_type=str)
@@ -254,24 +291,6 @@ class Variable(_VariableAttributes):
             allowed_type=(float, int),
             setter=self.set_max_value,
         )
-
-        formulas_attr, unexpected_attrs = helpers._partition(
-            attr,
-            lambda name, value: name.startswith(config.FORMULA_NAME_PREFIX),
-        )
-        self.formulas = self.set_formulas(formulas_attr)
-
-        self.check_computation_modes()
-        self.check_uprating_value_type()
-        check_formula_determinism(self)
-
-        if unexpected_attrs:
-            msg = 'Unexpected attributes in definition of variable "{}": {!r}'.format(
-                self.name, ", ".join(sorted(unexpected_attrs.keys()))
-            )
-            raise ValueError(msg)
-
-        self.is_neutralized = False
 
     # ----- Setters used to build the variable ----- #
 

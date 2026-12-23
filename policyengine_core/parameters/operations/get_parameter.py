@@ -14,7 +14,9 @@ def get_parameter(root: ParameterNode, parameter: str) -> Parameter:
 
     """
     node = root
-    for name in parameter.split("."):
+    for segment in parameter.split("."):
+        # The error below names the text before a bracket once it is split off.
+        name = segment
         try:
             if "[" not in name:
                 node = node.children[name]

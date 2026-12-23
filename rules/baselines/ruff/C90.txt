@@ -3,13 +3,6 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/parameters/parameter.py: C901
-policyengine_core/parameters/parameter_node.py: C901
-policyengine_core/parameters/parameter_scale.py: C901
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: C901
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: C901
-policyengine_core/periods/helpers.py: C901
-policyengine_core/periods/instant_.py: C901
 policyengine_core/reforms/reform.py: C901
 policyengine_core/simulations/_simulation_cached_calculation.py: C901
 policyengine_core/simulations/_simulation_calculation.py: C901
@@ -22,4 +15,3 @@ policyengine_core/tools/_version_comparison/report.py: C901
 policyengine_core/tools/dependency_map.py: C901
 policyengine_core/tools/test_runner.py: C901
 policyengine_core/tracers/dependency_recorder.py: C901
-tests/core/test_variable_code_sharing.py: C901

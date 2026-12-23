@@ -2,6 +2,7 @@ import os
 import sys
 import threading
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Union
 
 import numpy as np
@@ -24,11 +25,20 @@ _STATE = "_ParameterNodeAtInstant__state"
 _OWN_NAMES = frozenset({"_name", "_instant_str", "_children", "_vectorial_node"})
 _MISSING = object()
 
-# Held while a child is resolved for the first time, so that concurrent
-# readers never see a half-resolved node or resolve one child twice. Reads of
-# a resolved child never take it. Reentrant because resolving a child can
-# build that child's own node.
-_RESOLUTION_LOCK = threading.RLock()
+
+@dataclass
+class _ResolutionState:
+    """The lock held while a child is resolved for the first time.
+
+    It is held so that concurrent readers never see a half-resolved node or
+    resolve one child twice. Reads of a resolved child never take it.
+    Reentrant because resolving a child can build that child's own node.
+    """
+
+    lock: threading.RLock = field(default_factory=threading.RLock)
+
+
+_resolution_state = _ResolutionState()
 
 
 def _replace_resolution_lock() -> None:
@@ -37,8 +47,7 @@ def _replace_resolution_lock() -> None:
     so nothing there would release it, and the first resolution would wait for
     ever.
     """
-    global _RESOLUTION_LOCK
-    _RESOLUTION_LOCK = threading.RLock()
+    _resolution_state.lock = threading.RLock()
 
 
 if hasattr(os, "register_at_fork"):
@@ -111,7 +120,7 @@ class _LazyChildren:
         # are given as they are and keep their identities. Pickle protocols 0
         # and 1 also refuse a class with ``__slots__`` that does not define
         # this.
-        with _RESOLUTION_LOCK:
+        with _resolution_state.lock:
             _resolve_remaining(self)
             return {name: getattr(self, name) for name in self.__slots__}
 
@@ -172,7 +181,7 @@ class ParameterNodeAtInstant:
             # ``__getattr__`` or ``__getitem__`` runs, and ``_children`` is
             # also the mapping items are read from.
             children = {}
-            with _RESOLUTION_LOCK:
+            with _resolution_state.lock:
                 state.source = None
                 state.children = children
             self.__dict__["_children"] = children
@@ -200,7 +209,7 @@ class ParameterNodeAtInstant:
             msg = f"{_STATE!r} cannot name a parameter."
             raise ValueError(msg)
         state = self.__dict__[_STATE]
-        with _RESOLUTION_LOCK:
+        with _resolution_state.lock:
             state.added[child_name] = child_at_instant
             if state.children is not None:
                 state.children[child_name] = child_at_instant
@@ -303,7 +312,7 @@ def _resolve(state: _LazyChildren, child_name):
     ``_MISSING`` if the node has no such child or it has no value at the
     instant.
     """
-    with _RESOLUTION_LOCK:
+    with _resolution_state.lock:
         child_at_instant = state.resolved.get(child_name, _MISSING)
         if child_at_instant is not _MISSING or child_name in state.absent:
             return child_at_instant
@@ -332,7 +341,7 @@ def _resolve(state: _LazyChildren, child_name):
 
 def _complete(state: _LazyChildren):
     """Order every child once all of ``source`` is resolved; let go of the
-    parameter nodes. The caller holds ``_RESOLUTION_LOCK``.
+    parameter nodes. The caller holds ``_resolution_state.lock``.
     """
     resolved, added = state.resolved, state.added
     children = {
@@ -354,7 +363,7 @@ def _complete(state: _LazyChildren):
 
 def _resolve_remaining(state: _LazyChildren):
     """Resolve every child not read yet, and order every child."""
-    with _RESOLUTION_LOCK:
+    with _resolution_state.lock:
         if state.children is None:
             for child_name in list(state.source):
                 if state.children is not None:
@@ -366,7 +375,7 @@ def _resolve_remaining(state: _LazyChildren):
 
 def _materialise(node_at_instant: ParameterNodeAtInstant, state: _LazyChildren):
     """Resolve every child and set ``_children``."""
-    with _RESOLUTION_LOCK:
+    with _resolution_state.lock:
         _resolve_remaining(state)
         children = state.children
     if "_children" not in node_at_instant.__dict__:

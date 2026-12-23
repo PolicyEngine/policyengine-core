@@ -107,8 +107,6 @@ policyengine_core/parameters/parameter_scale.py: SLF001
 policyengine_core/parameters/parameter_scale.py: SLF001
 policyengine_core/parameters/parameter_scale.py: SLF001
 policyengine_core/parameters/parameter_scale.py: SLF001
-policyengine_core/parameters/parameter_scale.py: SLF001
-policyengine_core/parameters/parameter_scale.py: SLF001
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: SLF001
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: SLF001
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: SLF001

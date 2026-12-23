@@ -3,13 +3,6 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/_calculation_counts.py: PLC0415
-policyengine_core/_calculation_counts.py: PLW0603
-policyengine_core/_calculation_counts.py: PLW0603
-policyengine_core/_calculation_counts.py: PLW0603
-policyengine_core/_calculation_counts.py: PLW0603
-policyengine_core/_calculation_counts.py: PLW0603
-policyengine_core/_calculation_counts.py: PLW0603
 policyengine_core/charts/bar.py: PLR0913
 policyengine_core/charts/bar.py: PLR0913
 policyengine_core/charts/bar.py: PLR0917
@@ -28,39 +21,6 @@ policyengine_core/holders/helpers.py: PLR0913
 policyengine_core/holders/helpers.py: PLR0917
 policyengine_core/holders/holder.py: PLR0913
 policyengine_core/holders/holder.py: PLR0917
-policyengine_core/parameters/parameter.py: PLR0912
-policyengine_core/parameters/parameter.py: PLW1641
-policyengine_core/parameters/parameter_at_instant.py: PLW1641
-policyengine_core/parameters/parameter_node.py: PLR0915
-policyengine_core/parameters/parameter_node.py: PLW2901
-policyengine_core/parameters/parameter_node.py: PLW2901
-policyengine_core/parameters/parameter_node.py: PLW2901
-policyengine_core/parameters/parameter_node.py: PLW2901
-policyengine_core/parameters/parameter_node.py: PLW2901
-policyengine_core/parameters/parameter_node_at_instant.py: PLW0603
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: PLR0912
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: PLR0915
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: PLR1704
-policyengine_core/periods/helpers.py: PLR0911
-policyengine_core/periods/helpers.py: PLR0912
-policyengine_core/periods/helpers.py: PLR1714
-policyengine_core/periods/helpers.py: PLR2004
-policyengine_core/periods/helpers.py: PLR2004
-policyengine_core/periods/helpers.py: PLR2004
-policyengine_core/periods/helpers.py: PLR2004
-policyengine_core/periods/helpers.py: PLR2004
-policyengine_core/periods/helpers.py: PLR2004
-policyengine_core/periods/helpers.py: PLR2004
-policyengine_core/periods/instant_.py: PLR0912
-policyengine_core/periods/instant_.py: PLR0915
-policyengine_core/periods/instant_.py: PLR2004
-policyengine_core/periods/instant_.py: PLR2004
-policyengine_core/periods/period_.py: PLR0911
-policyengine_core/periods/period_.py: PLR2004
-policyengine_core/periods/period_.py: PLR2004
-policyengine_core/periods/period_.py: PLR2004
-policyengine_core/periods/period_.py: PLR2004
-policyengine_core/periods/period_.py: PLR2004
 policyengine_core/reforms/reform.py: PLR0913
 policyengine_core/reforms/reform.py: PLR0917
 policyengine_core/scripts/__init__.py: PLC0415
@@ -90,11 +50,6 @@ policyengine_core/simulations/individual_sim.py: PLR0917
 policyengine_core/simulations/individual_sim.py: PLR0917
 policyengine_core/simulations/simulation.py: PLR0913
 policyengine_core/simulations/simulation.py: PLR0917
-policyengine_core/taxbenefitsystems/_variable_loading.py: PLW0603
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
-policyengine_core/taxscales/tax_scale_like.py: PLW1641
 policyengine_core/tools/__init__.py: PLC0415
 policyengine_core/tools/__init__.py: PLC0415
 policyengine_core/tools/__init__.py: PLC0415

@@ -17,6 +17,8 @@ policyengine_core/holders/_holder_inputs.py: PLC0415
 policyengine_core/holders/_holder_inputs.py: PLC0415
 policyengine_core/holders/holder.py: PLC0415
 policyengine_core/parameters/operations/uprate_parameters.py: TRY004
+policyengine_core/parameters/parameter.py: PLW1641
+policyengine_core/parameters/parameter_at_instant.py: PLW1641
 policyengine_core/populations/population.py: PLC0415
 policyengine_core/populations/population.py: TRY002
 policyengine_core/reforms/reform.py: TRY002
@@ -38,8 +40,12 @@ policyengine_core/simulations/simulation.py: NPY002
 policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
 policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
 policyengine_core/taxbenefitsystems/_variable_loading.py: TRY401
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY002
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY004
+policyengine_core/taxscales/tax_scale_like.py: PLW1641
 policyengine_core/tools/_version_comparison/command.py: T201
 policyengine_core/tools/_version_comparison/command.py: T201
 policyengine_core/tools/_version_comparison/command.py: T201

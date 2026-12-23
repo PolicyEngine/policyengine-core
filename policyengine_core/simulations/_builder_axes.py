@@ -8,6 +8,7 @@ import numpy as np
 
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.simulations._builder_entities import (
+    _buffer_input,
     _BuilderState,
     _input_key,
 )
@@ -63,6 +64,15 @@ def _axis_values(
     else:
         values = start + mesh.ravel() * (stop - start) / (count - 1)
     return _axis_flags(variable, values) if variable.value_type is bool else values
+
+
+def _axis_row(index: int | None, size: int, count: int) -> int | None:
+    """Return the record that an axis changes in every cell, if there is one.
+
+    An index such as -1 changes only the last cell, or none.
+    """
+    first = slice(index, None).indices(size)[0]
+    return first if first < count else None
 
 
 class _AxisExpansion(_BuilderState):
@@ -193,7 +203,8 @@ class _AxisExpansion(_BuilderState):
                     variable, axis, axis_count
                 )
                 # Set input
-                self.input_buffer[axis_name][key] = array
+                row = _axis_row(axis_index, array.size, axis_entity_step_size)
+                _buffer_input(self, axis_name, key, row, array)
         else:
             first_axes_count: list[int] = [
                 parallel_axes[0]["count"] for parallel_axes in axes
@@ -220,6 +231,7 @@ class _AxisExpansion(_BuilderState):
                     array[axis_index::axis_entity_step_size] = _axis_values(
                         variable, axis, axis_count, mesh
                     )
-                    self.input_buffer[axis_name][key] = array
+                    row = _axis_row(axis_index, array.size, axis_entity_step_size)
+                    _buffer_input(self, axis_name, key, row, array)
 
         self.has_axes = True

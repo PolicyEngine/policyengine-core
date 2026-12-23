@@ -50,16 +50,30 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
     ) -> None:
         """Add ``rate`` to the bracket at ``threshold``, or insert a bracket there.
 
-        Thresholds stay in ascending order.
+        Where brackets share ``threshold``, ``rate`` goes to the last of them.
+        Thresholds stay in ascending order. ``insert_bracket`` adds a new bracket
+        at a threshold already in the scale instead.
         """
         if threshold in self.thresholds:
-            i = self.thresholds.index(threshold)
+            # The last bracket there: see insert_bracket.
+            i = self.thresholds.index(threshold) + self.thresholds.count(threshold) - 1
             self.rates[i] += rate
 
         else:
             i = bisect.bisect_left(self.thresholds, threshold)
             self.thresholds.insert(i, threshold)
             self.rates.insert(i, rate)
+
+    def insert_bracket(self, threshold: float, rate: float) -> None:
+        """Put a bracket after any others at its threshold.
+
+        Those others then end where they start, so they cover no base and the
+        last one's rate applies alone. ``add_bracket`` adds the rates together
+        instead.
+        """
+        i = bisect.bisect_right(self.thresholds, threshold)
+        self.thresholds.insert(i, threshold)
+        self.rates.insert(i, rate)
 
     def multiply_rates(
         self,
@@ -224,8 +238,13 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         return np.array(self.thresholds)[self.bracket_indices(tax_base)]
 
     def to_dict(self) -> dict:
-        """Return a dictionary from each threshold, as a string, to its rate."""
-        return {
-            str(threshold): self.rates[index]
+        """Return a dictionary from each threshold, as a string, to its rate.
+
+        Where brackets share a threshold, the last one's rate is kept.
+        """
+        # Where brackets share a threshold, the last one applies.
+        rates = {
+            threshold: self.rates[index]
             for index, threshold in enumerate(self.thresholds)
         }
+        return {str(threshold): rate for threshold, rate in rates.items()}

@@ -80,6 +80,17 @@ class Population:
             holder.get_known_branch_periods() for holder in self._holders.values()
         )
 
+    def stored_after(self, sequence: int) -> list[tuple[str, str, "Period"]]:
+        """List what was stored after this sequence number.
+
+        Each item is a variable's name, a branch and a period.
+        """
+        return [
+            (name, branch_name, period)
+            for name, holder in self._holders.items()
+            for branch_name, period in holder.stored_after(sequence)
+        ]
+
     def empty_array(self) -> np.ndarray:
         """Return a float array of zeros with one value per member."""
         return np.zeros(self.count)

@@ -86,3 +86,7 @@ class _SimulationState:
         ) -> ArrayLike: ...
 
         def get_branch(self, name: str = ...) -> Simulation: ...
+
+        # Simulation's class attributes, which _Construction reads.
+        default_tax_benefit_system: type[TaxBenefitSystem]
+        default_tax_benefit_system_instance: TaxBenefitSystem

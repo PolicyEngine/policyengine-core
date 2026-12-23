@@ -533,6 +533,7 @@ class _EntityDeclaration(_BuilderState):
 
             instance_index = self.get_ids(entity.plural).index(instance_id)
 
+            values_by_period = variable_values
             if not isinstance(variable_values, dict):
                 if self.default_period is None:
                     raise SituationParsingError(
@@ -543,9 +544,9 @@ class _EntityDeclaration(_BuilderState):
                         "2500}}, or {'birth_date': {'ETERNITY': "
                         "'1980-01-01'}}.",
                     )
-                variable_values = {self.default_period: variable_values}
+                values_by_period = {self.default_period: variable_values}
 
-            for period_str, value in variable_values.items():
+            for period_str, value in values_by_period.items():
                 try:
                     _buffer_period(period_str)
                 except ValueError as e:

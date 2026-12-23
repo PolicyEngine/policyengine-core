@@ -502,9 +502,6 @@ policyengine_core/simulations/_simulation_samples.py: ANN001
 policyengine_core/simulations/_simulation_samples.py: ANN001
 policyengine_core/simulations/_simulation_samples.py: ANN001
 policyengine_core/simulations/_simulation_samples.py: ANN001
-policyengine_core/simulations/_simulation_samples.py: ANN001
-policyengine_core/simulations/_simulation_samples.py: ANN001
-policyengine_core/simulations/_simulation_samples.py: ANN202
 policyengine_core/simulations/_simulation_samples.py: ANN202
 policyengine_core/simulations/current_law_values.py: ANN001
 policyengine_core/simulations/current_law_values.py: ANN001

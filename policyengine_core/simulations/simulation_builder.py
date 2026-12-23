@@ -341,21 +341,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             raise TypeError(msg)
         axes = input_dict.pop("axes", None)
 
-        unexpected_entities = [
-            entity
-            for entity in input_dict
-            if entity not in tax_benefit_system.entities_plural()
-        ]
-        if unexpected_entities:
-            unexpected_entity = unexpected_entities[0]
-            defined_entities = ", ".join(tax_benefit_system.entities_plural())
-            raise SituationParsingError(
-                [unexpected_entity],
-                "Some entities in the situation are not defined in the loaded tax "
-                "and benefit system."
-                f"These entities are not found: {', '.join(unexpected_entities)}."
-                f"The defined entities are: {defined_entities}.",
-            )
+        self._refuse_unknown_entities(tax_benefit_system, input_dict)
         persons_json = input_dict.get(tax_benefit_system.person_entity.plural, None)
 
         if not persons_json:
@@ -399,6 +385,26 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)
 
         return simulation
+
+    def _refuse_unknown_entities(
+        self, tax_benefit_system: TaxBenefitSystem, input_dict: dict
+    ) -> None:
+        """Raise if ``input_dict`` names an entity the system doesn't define."""
+        unexpected_entities = [
+            entity
+            for entity in input_dict
+            if entity not in tax_benefit_system.entities_plural()
+        ]
+        if unexpected_entities:
+            unexpected_entity = unexpected_entities[0]
+            defined_entities = ", ".join(tax_benefit_system.entities_plural())
+            raise SituationParsingError(
+                [unexpected_entity],
+                "Some entities in the situation are not defined in the loaded tax "
+                "and benefit system."
+                f"These entities are not found: {', '.join(unexpected_entities)}."
+                f"The defined entities are: {defined_entities}.",
+            )
 
     @_rollback_on_failure
     def build_from_variables(

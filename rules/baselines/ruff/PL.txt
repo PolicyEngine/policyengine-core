@@ -109,12 +109,10 @@ policyengine_core/scripts/policyengine_command.py: PLC0415
 policyengine_core/scripts/policyengine_command.py: PLC0415
 policyengine_core/scripts/policyengine_command.py: PLC0415
 policyengine_core/scripts/policyengine_command.py: PLC0415
-policyengine_core/simulations/_builder_axes.py: PLR0915
 policyengine_core/simulations/_builder_entities.py: PLR0913
 policyengine_core/simulations/_builder_entities.py: PLR0913
 policyengine_core/simulations/_builder_entities.py: PLR0917
 policyengine_core/simulations/_builder_entities.py: PLR0917
-policyengine_core/simulations/_builder_entities.py: PLW2901
 policyengine_core/simulations/_frames.py: PLR0913
 policyengine_core/simulations/_frames.py: PLR0917
 policyengine_core/simulations/_frames.py: PLW0603
@@ -148,8 +146,6 @@ policyengine_core/simulations/_simulation_formula_runs.py: PLR0915
 policyengine_core/simulations/_simulation_formula_runs.py: PLR2004
 policyengine_core/simulations/_simulation_measurements.py: PLC0415
 policyengine_core/simulations/_simulation_reforms.py: PLR0912
-policyengine_core/simulations/_simulation_samples.py: PLR0912
-policyengine_core/simulations/_simulation_samples.py: PLR0915
 policyengine_core/simulations/current_law_values.py: PLC0415
 policyengine_core/simulations/current_law_values.py: PLC0415
 policyengine_core/simulations/current_law_values.py: PLR0912
@@ -165,11 +161,7 @@ policyengine_core/simulations/individual_sim.py: PLR0917
 policyengine_core/simulations/reform_matching.py: PLR0911
 policyengine_core/simulations/reform_matching.py: PLR0912
 policyengine_core/simulations/reform_matching.py: PLR0915
-policyengine_core/simulations/simulation.py: PLC0415
-policyengine_core/simulations/simulation.py: PLR0912
-policyengine_core/simulations/simulation.py: PLR0912
 policyengine_core/simulations/simulation.py: PLR0913
-policyengine_core/simulations/simulation.py: PLR0915
 policyengine_core/simulations/simulation.py: PLR0917
 policyengine_core/taxbenefitsystems/_variable_loading.py: PLW0603
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415

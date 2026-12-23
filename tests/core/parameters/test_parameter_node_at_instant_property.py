@@ -46,6 +46,46 @@ def _comparable(value):
     return describe(value)
 
 
+def _check_getattr(node, expected, name):
+    if name in expected:
+        assert _comparable(getattr(node, name)) == expected[name]
+    else:
+        with pytest.raises(ParameterNotFoundError):
+            getattr(node, name)
+        assert not hasattr(node, name)
+
+
+def _check_getitem(node, expected, name):
+    if name in expected:
+        assert _comparable(node[name]) == expected[name]
+    else:
+        with pytest.raises(KeyError):
+            node[name]
+
+
+def _check_read(node, expected, path, kind, name):
+    """Check one read of ``node`` against ``expected``, its up-front build."""
+    if kind == "getattr":
+        _check_getattr(node, expected, name)
+    elif kind == "getitem":
+        _check_getitem(node, expected, name)
+    elif kind == "iter":
+        assert list(node) == list(expected)
+        assert (name in node) == (name in expected)
+    elif kind == "children":
+        assert ordered(materialise(node)) == ordered(expected)
+    elif kind == "dir":
+        assert set(expected) <= set(dir(node))
+    elif kind == "repr":
+        assert all(child in repr(node) for child in expected)
+    elif kind == "vector" and path == ("by_zone",) and expected["z1"]:
+        zones = np.array(["z3", "z1"])
+        np.testing.assert_array_equal(
+            node[zones].amount,
+            [expected["z3"]["amount"], expected["z1"]["amount"]],
+        )
+
+
 @hypothesis.given(
     instant=st.sampled_from(INSTANTS), sequence=st.lists(reads, max_size=30)
 )
@@ -59,34 +99,6 @@ def test_reads_in_any_order_match_the_up_front_build(instant, sequence):
         node, expected = root, expected_root
         for step in path:
             node, expected = node[step], expected[step]
-
-        if kind == "getattr":
-            if name in expected:
-                assert _comparable(getattr(node, name)) == expected[name]
-            else:
-                with pytest.raises(ParameterNotFoundError):
-                    getattr(node, name)
-                assert not hasattr(node, name)
-        elif kind == "getitem":
-            if name in expected:
-                assert _comparable(node[name]) == expected[name]
-            else:
-                with pytest.raises(KeyError):
-                    node[name]
-        elif kind == "iter":
-            assert list(node) == list(expected)
-            assert (name in node) == (name in expected)
-        elif kind == "children":
-            assert ordered(materialise(node)) == ordered(expected)
-        elif kind == "dir":
-            assert set(expected) <= set(dir(node))
-        elif kind == "repr":
-            assert all(child in repr(node) for child in expected)
-        elif kind == "vector" and path == ("by_zone",) and expected["z1"]:
-            zones = np.array(["z3", "z1"])
-            np.testing.assert_array_equal(
-                node[zones].amount,
-                [expected["z3"]["amount"], expected["z1"]["amount"]],
-            )
+        _check_read(node, expected, path, kind, name)
 
     assert ordered(materialise(root)) == ordered(expected_root)

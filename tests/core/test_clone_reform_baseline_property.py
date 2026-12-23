@@ -153,28 +153,31 @@ class Family:
             seen[id(member.baseline)] = member.baseline
         return list(seen.values())
 
+    def _copy(self, kind, member, index):
+        if kind == "branch":
+            # A branch named after the step, so no name is reused.
+            copy = member.get_branch(f"branch_{index}")
+        else:
+            copy = member.clone(
+                clone_tax_benefit_system=kind == "clone",
+            )
+        self.members.append(copy)
+        self.parents.append(member)
+        self.made_by.append(kind)
+        self.salary[id(copy)] = self.salary[id(member)]
+        if id(member) in self.calculated:
+            self.calculated.add(id(copy))
+        if copy.baseline is not member.baseline:
+            self.salary[id(copy.baseline)] = self.salary[id(member.baseline)]
+            if id(member.baseline) in self.calculated:
+                self.calculated.add(id(copy.baseline))
+
     def apply(self, step, index):
         kind, target, on_baseline, argument = step
         member = self.members[target]
         acted_on = member.baseline if on_baseline else member
         if kind in ("clone", "clone sharing the system", "branch"):
-            if kind == "branch":
-                # A branch named after the step, so no name is reused.
-                copy = member.get_branch(f"branch_{index}")
-            else:
-                copy = member.clone(
-                    clone_tax_benefit_system=kind == "clone",
-                )
-            self.members.append(copy)
-            self.parents.append(member)
-            self.made_by.append(kind)
-            self.salary[id(copy)] = self.salary[id(member)]
-            if id(member) in self.calculated:
-                self.calculated.add(id(copy))
-            if copy.baseline is not member.baseline:
-                self.salary[id(copy.baseline)] = self.salary[id(member.baseline)]
-                if id(member.baseline) in self.calculated:
-                    self.calculated.add(id(copy.baseline))
+            self._copy(kind, member, index)
             return None
         if kind == "set salary":
             if id(acted_on) not in self.calculated:
@@ -201,6 +204,61 @@ def _run_and_check_independence(reform, salary, steps_):
             _assert_same_storage(stored, _stored(simulation), f"step {index} {step}")
             assert simulation.invalidated_caches == sets_before[key]
     return family
+
+
+def _assert_each_baseline_is_owned_or_shared(family):
+    for member, parent, made_by in zip(family.members, family.parents, family.made_by):
+        baseline = member.baseline
+        if made_by == "branch":
+            assert baseline is parent.baseline
+        elif made_by == "source" or baseline.parent_branch is member:
+            # Its own branch.
+            assert baseline.parent_branch is member
+            assert member.branches["baseline"] is baseline
+            assert member.get_branch("baseline") is baseline
+            assert baseline.branch_name == "baseline"
+            assert baseline.tracer is member.tracer
+        else:
+            # A clone of a member whose baseline is not its own shares it.
+            assert made_by != "branch"
+            assert baseline is parent.baseline
+            assert parent.baseline.parent_branch is not parent
+        if (
+            made_by in ("clone", "clone sharing the system")
+            and parent.baseline.parent_branch is parent
+        ):
+            assert baseline is not parent.baseline
+            assert baseline.tax_benefit_system is parent.baseline.tax_benefit_system
+
+
+def _assert_baselines_use_their_own_systems(baselines):
+    for baseline in baselines:
+        system = baseline.tax_benefit_system
+        entities = {
+            entity.key: entity
+            for entity in [system.person_entity, *system.group_entities]
+        }
+        for key, population in baseline.populations.items():
+            assert population.entity is entities[key]
+            for name, holder in population._holders.items():
+                assert holder.variable is system.variables[name]
+                assert holder.variable.entity.key == key
+                assert holder._memory_storage.is_eternal == (
+                    holder.variable.definition_period == ETERNITY
+                )
+
+
+def _assert_matches_a_new_simulation(simulation, fresh):
+    for variable in [*OUTPUTS, "doubled_salary"]:
+        if variable not in fresh.tax_benefit_system.variables:
+            assert variable not in simulation.tax_benefit_system.variables
+            continue
+        np.testing.assert_allclose(
+            simulation.calculate(variable, PERIOD),
+            fresh.calculate(variable, PERIOD),
+            rtol=1e-6,
+            err_msg=f"{variable} on {simulation.branch_name}",
+        )
 
 
 @settings(
@@ -258,46 +316,12 @@ def test_every_clone_has_a_baseline_of_its_own(reform, salary, steps_):
     sets = [id(s.invalidated_caches) for s in simulations]
     assert len(set(sets)) == len(sets)
 
-    for member, parent, made_by in zip(family.members, family.parents, family.made_by):
-        baseline = member.baseline
-        if made_by == "branch":
-            assert baseline is parent.baseline
-        elif made_by == "source" or baseline.parent_branch is member:
-            # Its own branch.
-            assert baseline.parent_branch is member
-            assert member.branches["baseline"] is baseline
-            assert member.get_branch("baseline") is baseline
-            assert baseline.branch_name == "baseline"
-            assert baseline.tracer is member.tracer
-        else:
-            # A clone of a member whose baseline is not its own shares it.
-            assert made_by != "branch"
-            assert baseline is parent.baseline
-            assert parent.baseline.parent_branch is not parent
-        if (
-            made_by in ("clone", "clone sharing the system")
-            and parent.baseline.parent_branch is parent
-        ):
-            assert baseline is not parent.baseline
-            assert baseline.tax_benefit_system is parent.baseline.tax_benefit_system
+    _assert_each_baseline_is_owned_or_shared(family)
 
     # Every baseline uses its own system. (A member made by ``clone`` with a
     # copy of the system is policyengine-core#586's and its follow-ups'.)
     baselines = {id(member.baseline): member.baseline for member in family.members}
-    for baseline in baselines.values():
-        system = baseline.tax_benefit_system
-        entities = {
-            entity.key: entity
-            for entity in [system.person_entity, *system.group_entities]
-        }
-        for key, population in baseline.populations.items():
-            assert population.entity is entities[key]
-            for name, holder in population._holders.items():
-                assert holder.variable is system.variables[name]
-                assert holder.variable.entity.key == key
-                assert holder._memory_storage.is_eternal == (
-                    holder.variable.definition_period == ETERNITY
-                )
+    _assert_baselines_use_their_own_systems(baselines.values())
 
     # Differential: each returns what a new simulation with its inputs and
     # policy returns.
@@ -307,13 +331,4 @@ def test_every_clone_has_a_baseline_of_its_own(reform, salary, steps_):
             fresh = Simulation(situation=situation)
         else:
             fresh = Simulation(situation=situation, reform=REFORMS[reform])
-        for variable in [*OUTPUTS, "doubled_salary"]:
-            if variable not in fresh.tax_benefit_system.variables:
-                assert variable not in simulation.tax_benefit_system.variables
-                continue
-            np.testing.assert_allclose(
-                simulation.calculate(variable, PERIOD),
-                fresh.calculate(variable, PERIOD),
-                rtol=1e-6,
-                err_msg=f"{variable} on {simulation.branch_name}",
-            )
+        _assert_matches_a_new_simulation(simulation, fresh)

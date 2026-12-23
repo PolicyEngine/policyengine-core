@@ -161,14 +161,6 @@ tests/core/test_restore_input_registry_property.py: B023
 tests/core/test_restore_input_registry_property.py: B023
 tests/core/test_restore_input_registry_property.py: B023
 tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
-tests/core/test_restore_input_registry_property.py: B023
 tests/core/test_simulation_copy_pickle.py: B018
 tests/core/test_simulation_copy_pickle.py: B018
 tests/core/test_simulation_copy_pickle.py: B018

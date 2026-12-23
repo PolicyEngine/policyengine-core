@@ -44,6 +44,9 @@ def _uprating_index_value(parameter: Parameter, instant: Instant | str) -> float
 
 _DAYS_BEFORE_MONTH = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
+# A leap year's extra day falls in this month, so later months start a day later.
+_FEBRUARY = 2
+
 
 def _end_order(period: Period) -> float:
     """Return a key that sorts periods by when they end.
@@ -73,7 +76,12 @@ def _end_order(period: Period) -> float:
     days_before_year = (
         (year - 1) * 365 + (year - 1) // 4 - (year - 1) // 100 + (year - 1) // 400
     )
-    return days_before_year + _DAYS_BEFORE_MONTH[month - 1] + (leap and month > 2) + day
+    return (
+        days_before_year
+        + _DAYS_BEFORE_MONTH[month - 1]
+        + (leap and month > _FEBRUARY)
+        + day
+    )
 
 
 def _latest_input_key(period: Period, definition_period: str) -> tuple:

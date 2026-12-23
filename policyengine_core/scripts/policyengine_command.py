@@ -163,7 +163,7 @@ def get_parser() -> argparse.ArgumentParser:
     )
     parser_dependency_map = build_dependency_map_parser(parser_dependency_map)
 
-    from policyengine_core.tools._version_comparison.command import (
+    from policyengine_core.tools._version_comparison.command import (  # noqa: PLC0415  # not loaded by import policyengine_core
         add_arguments as add_compare_versions_arguments,
     )
 
@@ -184,22 +184,30 @@ def main() -> None:
     args, _ = parser.parse_known_args()
 
     if args.command == "test":
-        from policyengine_core.scripts.run_test import main
+        from policyengine_core.scripts.run_test import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "data":
-        from policyengine_core.scripts.run_data import main
+        from policyengine_core.scripts.run_data import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "dependency-map":
-        from policyengine_core.tools.dependency_map import main
+        from policyengine_core.tools.dependency_map import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "compare-versions":
-        from policyengine_core.tools._version_comparison.command import main
+        from policyengine_core.tools._version_comparison.command import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
     return None

@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
     from policyengine_core.variables import Variable
 
+# A role that pairs partners has one subrole for each partner.
+_PARTNER_SUBROLE_COUNT = 2
+
 
 class Population:
     """The members of one entity in a simulation, and the holders of their values.
@@ -105,8 +108,6 @@ class Population:
         A pandas extension dtype, such as pandas 3's ``StringDtype``, gives an
         ``object`` array, as ``numpy.full`` cannot make one of those.
         """
-        import pandas as pd
-
         # Handle pandas extension dtypes (e.g., StringDtype in pandas 3)
         # numpy.full() cannot handle these, so convert to object dtype
         if isinstance(dtype, pd.api.extensions.ExtensionDtype):
@@ -228,7 +229,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 f"(trying to compute variable {variable_name})".encode()
             )
 
-        from policyengine_core.simulations.microsimulation import (
+        from policyengine_core.simulations.microsimulation import (  # noqa: PLC0415  # import cycle: the simulations package imports this module
             Microsimulation,
         )
 
@@ -441,7 +442,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
 
-        if not role.subroles or len(role.subroles) != 2:
+        if not role.subroles or len(role.subroles) != _PARTNER_SUBROLE_COUNT:
             msg = (
                 "Projection to partner is only implemented for roles "
                 "having exactly two subroles."

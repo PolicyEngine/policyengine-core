@@ -154,10 +154,11 @@ class InMemoryStorage:
         """
         self.read_only = True
         shared = self._shared
-        for key, array in list(self._arrays.items()):
+        for key, stored_array in list(self._arrays.items()):
+            own_array = stored_array
             if key in shared:
-                array = self._arrays[key] = array.copy()
-            make_non_writable(array)
+                own_array = self._arrays[key] = stored_array.copy()
+            make_non_writable(own_array)
         # Nothing is shared any more (see ``_release_if_empty``).
         self.__dict__.pop("_shared", None)
 

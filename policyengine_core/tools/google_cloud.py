@@ -9,6 +9,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from google.auth.credentials import Credentials
 
+# A gs:// URL names a bucket and a file path in it.
+_GS_URL_PARTS = 2
+
 
 def parse_gs_url(url: str) -> tuple[str, str, str | None]:
     """Parse a Google Cloud Storage URL into components.
@@ -32,7 +35,7 @@ def parse_gs_url(url: str) -> tuple[str, str, str | None]:
     path = url[5:]
     parts = path.split("/", 1)
 
-    if len(parts) < 2 or not parts[1]:
+    if len(parts) < _GS_URL_PARTS or not parts[1]:
         msg = (
             f"Invalid gs:// URL format: {url}. "
             "Expected format: gs://bucket/path/to/file[@version]"
@@ -69,8 +72,8 @@ def download_gcs_file(
 
     """
     try:
-        import google.auth
-        from google.cloud import storage
+        import google.auth  # noqa: PLC0415  # the optional gcs extra
+        from google.cloud import storage  # noqa: PLC0415  # the optional gcs extra
     except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
@@ -113,8 +116,8 @@ def upload_gcs_file(
 
     """
     try:
-        import google.auth
-        from google.cloud import storage
+        import google.auth  # noqa: PLC0415  # the optional gcs extra
+        from google.cloud import storage  # noqa: PLC0415  # the optional gcs extra
     except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
@@ -145,8 +148,10 @@ def _get_gcs_credentials() -> tuple["Credentials", str | None]:
 
     """
     try:
-        import google.auth
-        from google.auth import exceptions as auth_exceptions
+        import google.auth  # noqa: PLC0415  # the optional gcs extra
+        from google.auth import (  # noqa: PLC0415  # the optional gcs extra
+            exceptions as auth_exceptions,
+        )
     except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "

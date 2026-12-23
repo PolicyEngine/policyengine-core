@@ -1,3 +1,10 @@
+## [3.49.49] - 2026-12-23
+
+### Changed
+
+- Split long functions into smaller private helpers, replaced module-level `global` statements with module state objects, and fixed Ruff's other Pylint findings, without changing calculated values.
+
+
 ## [3.49.48] - 2026-12-23
 
 ### Changed

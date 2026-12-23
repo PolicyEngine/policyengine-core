@@ -55,6 +55,7 @@ import tempfile
 import types
 import warnings
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -181,9 +182,11 @@ def encode_values(
     the type of the stored codes, and a code that names no item as the code;
     dates are written as ISO strings, and text as text.
     """
-    import numpy as np
+    import numpy as np  # noqa: PLC0415  # only the write subcommand needs numpy
 
-    from policyengine_core.enums import EnumArray
+    from policyengine_core.enums import (  # noqa: PLC0415  # only the write subcommand needs core
+        EnumArray,
+    )
 
     if hasattr(array, "values") and not isinstance(array, np.ndarray):
         # A weighted result (MicroSeries) or another pandas object.
@@ -238,7 +241,9 @@ def _encode_calculation(calculate: Callable[[], Any]) -> dict[str, Any]:
 
 
 def _situation(file_name: str) -> dict[str, Any]:
-    from policyengine_core.country_template import situation_examples
+    from policyengine_core.country_template import (  # noqa: PLC0415  # only the write subcommand needs core
+        situation_examples,
+    )
 
     # Read each time, so that nothing another caller did to a parsed copy
     # carries over.
@@ -246,10 +251,10 @@ def _situation(file_name: str) -> dict[str, Any]:
 
 
 def _reform(name: str) -> Any:  # noqa: ANN401  # Reform class; core types it as Reform
-    import importlib
-
     if name == PARAMETER_REFORM_NAME:
-        from policyengine_core.reforms import Reform
+        from policyengine_core.reforms import (  # noqa: PLC0415  # only the write subcommand needs core
+            Reform,
+        )
 
         return Reform.from_dict(copy.deepcopy(PARAMETER_REFORM))
     module = importlib.import_module(
@@ -300,32 +305,38 @@ def _calculate_microsimulation_entry(
     )
 
 
-def calculate_template_values() -> dict[str, Any]:
-    """Calculate every scenario's values with the core installed here."""
-    import numpy as np
+class _ScenarioBuilders:
+    """Functions that build each scenario's simulation from the template's classes.
 
-    import policyengine_core
-    from policyengine_core.country_template import (
-        CountryTaxBenefitSystem,
-        Microsimulation,
-        Simulation,
-    )
+    Each scenario builds its own tax-benefit system, so that nothing another
+    caller added to the template's shared system is counted.
+    """
 
-    # Each scenario builds its own tax-benefit system, so that nothing another
-    # caller added to the template's shared system is counted.
-    def household(file_name: str) -> Callable[[], Any]:
+    def __init__(
+        self,
+        system_class: Callable[[], Any],
+        simulation_class: Callable[..., Simulation],
+        microsimulation_class: Callable[..., Microsimulation],
+    ) -> None:
+        self.system_class = system_class
+        self.simulation_class = simulation_class
+        self.microsimulation_class = microsimulation_class
+        # The household the branch scenario branched, once it is built.
+        self.branch_parents: list[Simulation] = []
+
+    def household(self, file_name: str) -> Callable[[], Any]:
         def build() -> Simulation:
-            return Simulation(
-                tax_benefit_system=CountryTaxBenefitSystem(),
+            return self.simulation_class(
+                tax_benefit_system=self.system_class(),
                 situation=_situation(file_name),
             )
 
         return build
 
-    def couple_with_reformed_system(reform_name: str) -> Callable[[], Any]:
+    def couple_with_reformed_system(self, reform_name: str) -> Callable[[], Any]:
         def build() -> Simulation:
-            reformed_system = _reform(reform_name)(CountryTaxBenefitSystem())
-            return Simulation(
+            reformed_system = _reform(reform_name)(self.system_class())
+            return self.simulation_class(
                 tax_benefit_system=reformed_system,
                 situation=_situation("couple.json"),
             )
@@ -333,20 +344,19 @@ def calculate_template_values() -> dict[str, Any]:
         return build
 
     def couple_with_reform_passed_to_simulation(
+        self,
         reform_name: str,
     ) -> Callable[[], Any]:
         def build() -> Simulation:
-            return Simulation(
+            return self.simulation_class(
                 situation=_situation("couple.json"), reform=_reform(reform_name)
             )
 
         return build
 
-    branch_parents: list[Any] = []
-
-    def couple_branch() -> Simulation:
-        parent = household("couple.json")()
-        branch_parents.append(parent)
+    def couple_branch(self) -> Simulation:
+        parent = self.household("couple.json")()
+        self.branch_parents.append(parent)
         # Calculated before branching, so that the branch starts from values
         # the parent holds.
         parent.calculate("disposable_income", BRANCH_SALARY_PERIOD)
@@ -354,15 +364,19 @@ def calculate_template_values() -> dict[str, Any]:
         branch.set_input("salary", BRANCH_SALARY_PERIOD, BRANCH_SALARIES)
         return branch
 
-    def couple_after_branch() -> Simulation:
-        if branch_parents:
-            return branch_parents[0]
-        return household("couple.json")()
+    def couple_after_branch(self) -> Simulation:
+        if self.branch_parents:
+            return self.branch_parents[0]
+        return self.household("couple.json")()
 
-    def template_dataset() -> Microsimulation:
-        return Microsimulation(tax_benefit_system=CountryTaxBenefitSystem())
+    def template_dataset(self) -> Microsimulation:
+        return self.microsimulation_class(tax_benefit_system=self.system_class())
 
-    values: dict[str, dict[str, Any]] = {}
+
+def _record_scenarios(
+    values: dict[str, dict[str, Any]], builders: _ScenarioBuilders
+) -> None:
+    """Record every scenario's values, in order, without showing warnings."""
     with warnings.catch_warnings():
         # Deprecation and other warnings are not values; they would only
         # clutter the report.
@@ -372,7 +386,9 @@ def calculate_template_values() -> dict[str, Any]:
             ("couple", "couple.json"),
             ("housing", "housing.json"),
         ]:
-            record_scenario(values, scenario, household(file_name), HOUSEHOLD_PERIODS)
+            record_scenario(
+                values, scenario, builders.household(file_name), HOUSEHOLD_PERIODS
+            )
         for reform_name in [*REFORM_NAMES, PARAMETER_REFORM_NAME]:
             # A reform applied to a copy of the system (``Reform(system)``),
             # and the same reform passed to ``Simulation``, which is how the
@@ -380,27 +396,49 @@ def calculate_template_values() -> dict[str, Any]:
             record_scenario(
                 values,
                 f"couple_{reform_name}",
-                couple_with_reformed_system(reform_name),
+                builders.couple_with_reformed_system(reform_name),
                 HOUSEHOLD_PERIODS,
             )
             record_scenario(
                 values,
                 f"couple_{reform_name}_passed_to_simulation",
-                couple_with_reform_passed_to_simulation(reform_name),
+                builders.couple_with_reform_passed_to_simulation(reform_name),
                 HOUSEHOLD_PERIODS,
             )
-        record_scenario(values, "couple_branch", couple_branch, HOUSEHOLD_PERIODS)
         record_scenario(
-            values, "couple_after_branch", couple_after_branch, HOUSEHOLD_PERIODS
+            values, "couple_branch", builders.couple_branch, HOUSEHOLD_PERIODS
+        )
+        record_scenario(
+            values,
+            "couple_after_branch",
+            builders.couple_after_branch,
+            HOUSEHOLD_PERIODS,
         )
         record_scenario(
             values,
             "dataset",
-            template_dataset,
+            builders.template_dataset,
             DATASET_PERIODS,
             calculate=_calculate_microsimulation_entry,
         )
 
+
+def calculate_template_values() -> dict[str, Any]:
+    """Calculate every scenario's values with the core installed here."""
+    import numpy as np  # noqa: PLC0415  # only the write subcommand needs numpy
+
+    import policyengine_core  # noqa: PLC0415  # only the write subcommand needs core
+    from policyengine_core.country_template import (  # noqa: PLC0415  # only the write subcommand needs core
+        CountryTaxBenefitSystem,
+        Microsimulation,
+        Simulation,
+    )
+
+    values: dict[str, dict[str, Any]] = {}
+    _record_scenarios(
+        values,
+        _ScenarioBuilders(CountryTaxBenefitSystem, Simulation, Microsimulation),
+    )
     return {
         "format": FORMAT_VERSION,
         "versions": {
@@ -416,8 +454,6 @@ def calculate_template_values() -> dict[str, Any]:
 
 
 def _installed_version(distribution: str) -> str | None:
-    from importlib import metadata
-
     try:
         return metadata.version(distribution)
     except metadata.PackageNotFoundError:

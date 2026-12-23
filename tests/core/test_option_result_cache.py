@@ -9,6 +9,8 @@ and over a month the year's. A plain read then returned 120 or 1 instead of
 10 or 12, depending only on whether the option had run first.
 """
 
+from typing import NamedTuple
+
 import pytest
 
 from policyengine_core import periods
@@ -157,24 +159,42 @@ def test_a_twelfth_of_an_integer_flow_is_not_cached_truncated():
     assert fresh == after == prior == [pytest.approx(1012 / 12)]
 
 
+class _RefreshCase(NamedTuple):
+    """An input, the option run over it, and its results for inputs 12 and 24."""
+
+    definition_period: str
+    native: str
+    target: str
+    option: str
+    first: list[float]
+    second: list[float]
+
+
 @pytest.mark.parametrize(
-    ("definition_period", "native", "target", "option", "first", "second"),
+    "refresh_case",
     [
-        (MONTH, "2012-01", "2012", "add", [12.0], [24.0]),
-        (YEAR, "2012", "2012-01", "divide", [1.0], [2.0]),
+        _RefreshCase(MONTH, "2012-01", "2012", "add", [12.0], [24.0]),
+        _RefreshCase(YEAR, "2012", "2012-01", "divide", [1.0], [2.0]),
+    ],
+    # The test IDs the six separate arguments had.
+    ids=[
+        "month-2012-01-2012-add-first0-second0",
+        "year-2012-2012-01-divide-first1-second1",
     ],
 )
-def test_an_option_refreshes_the_aggregate_it_cached_before(
-    definition_period, native, target, option, first, second
-):
+def test_an_option_refreshes_the_aggregate_it_cached_before(refresh_case):
     # The cached aggregate predates the new input; running the option again
     # replaces it, as on master, so the plain read follows the input.
-    simulation = build(make_probe(definition_period, FLOW))
-    simulation.set_input(PROBE, native, [12])
-    assert run(simulation, option, target) == first
-    simulation.set_input(PROBE, native, [24])
-    assert run(simulation, option, target) == second
-    assert run(simulation, "calculate", target) == second
+    simulation = build(make_probe(refresh_case.definition_period, FLOW))
+    simulation.set_input(PROBE, refresh_case.native, [12])
+    assert (
+        run(simulation, refresh_case.option, refresh_case.target) == refresh_case.first
+    )
+    simulation.set_input(PROBE, refresh_case.native, [24])
+    assert (
+        run(simulation, refresh_case.option, refresh_case.target) == refresh_case.second
+    )
+    assert run(simulation, "calculate", refresh_case.target) == refresh_case.second
 
 
 @pytest.mark.parametrize(
@@ -205,27 +225,50 @@ def test_an_option_in_a_branch_does_not_replace_a_parent_input(
     )
 
 
+class _DeletedInputRefreshCase(NamedTuple):
+    """A deleted input, a new one, the option run and its results for 12 and 24."""
+
+    definition_period: str
+    deleted: str
+    native: str
+    target: str
+    option: str
+    first: list[float]
+    second: list[float]
+
+
 @pytest.mark.parametrize(
-    ("definition_period", "deleted", "native", "target", "option", "first", "second"),
+    "refresh_case",
     [
-        (MONTH, "2012", "2012-01", "2012", "add", [12.0], [24.0]),
-        (YEAR, "2012-01", "2012", "2012-01", "divide", [1.0], [2.0]),
+        _DeletedInputRefreshCase(
+            MONTH, "2012", "2012-01", "2012", "add", [12.0], [24.0]
+        ),
+        _DeletedInputRefreshCase(
+            YEAR, "2012-01", "2012", "2012-01", "divide", [1.0], [2.0]
+        ),
+    ],
+    # The test IDs the seven separate arguments had.
+    ids=[
+        "month-2012-2012-01-2012-add-first0-second0",
+        "year-2012-01-2012-2012-01-divide-first1-second1",
     ],
 )
-def test_an_option_refreshes_its_aggregate_where_a_deleted_input_was(
-    definition_period, deleted, native, target, option, first, second
-):
+def test_an_option_refreshes_its_aggregate_where_a_deleted_input_was(refresh_case):
     # Deleting the target input also removes its supplied-input record. The
     # aggregate subsequently cached there is derived, so running the option
     # again replaces it with the result from the current native inputs.
-    probe = make_probe(definition_period, FLOW, set_input=None)
-    simulation = build(probe, {deleted: 7})
-    simulation.delete_arrays(PROBE, deleted)
-    simulation.set_input(PROBE, native, [12])
-    assert run(simulation, option, target) == first
-    simulation.set_input(PROBE, native, [24])
-    assert run(simulation, option, target) == second
-    assert run(simulation, "calculate", target) == second
+    probe = make_probe(refresh_case.definition_period, FLOW, set_input=None)
+    simulation = build(probe, {refresh_case.deleted: 7})
+    simulation.delete_arrays(PROBE, refresh_case.deleted)
+    simulation.set_input(PROBE, refresh_case.native, [12])
+    assert (
+        run(simulation, refresh_case.option, refresh_case.target) == refresh_case.first
+    )
+    simulation.set_input(PROBE, refresh_case.native, [24])
+    assert (
+        run(simulation, refresh_case.option, refresh_case.target) == refresh_case.second
+    )
+    assert run(simulation, "calculate", refresh_case.target) == refresh_case.second
 
 
 @pytest.mark.parametrize(

@@ -20,6 +20,7 @@ from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders._holder_inputs import _HolderInputs
+from policyengine_core.holders._stored_value import StoredValue
 from policyengine_core.periods import Period
 from policyengine_core.simulations._frames import _note_input_change
 
@@ -744,7 +745,7 @@ class Holder(_HolderInputs):
             )
         if recorder is not None:
             recorder._note_value_stored(
-                self, period, branch_name, value, previous, is_input
+                self, StoredValue(period, branch_name, value, previous, is_input)
             )
 
     def _stored_value(self, period: Period, branch_name: str) -> ArrayLike | None:

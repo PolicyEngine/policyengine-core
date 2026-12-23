@@ -162,7 +162,6 @@ policyengine_core/tracers/dependency_recorder.py: FBT001
 policyengine_core/tracers/dependency_recorder.py: FBT001
 policyengine_core/tracers/dependency_recorder.py: FBT001
 policyengine_core/tracers/dependency_recorder.py: FBT001
-policyengine_core/tracers/dependency_recorder.py: FBT001
 policyengine_core/tracers/dependency_recorder.py: FBT002
 policyengine_core/tracers/dependency_recorder.py: FBT002
 policyengine_core/tracers/full_tracer.py: FBT002

@@ -71,6 +71,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from policyengine_core.holders import Holder
+    from policyengine_core.holders._stored_value import StoredValue
     from policyengine_core.simulations import Simulation
 
 __all__ = ["DependencyRecorder", "RecordingTracer", "order_only_check"]
@@ -594,19 +595,13 @@ class DependencyRecorder:
             mark = StoreMark(STORE_RECORD, key=key)
             self._frames[-1].data.store_marks[mark] = None
 
-    def _note_value_stored(
-        self,
-        holder: Holder,
-        period: Any,
-        branch_name: str,
-        value: Any,
-        previous: Any,
-        is_input: bool,
-    ) -> None:
-        """``Holder._set`` kept ``value`` under ``branch_name``
-        (``previous`` is what was stored under the same key before, if
+    def _note_value_stored(self, holder: Holder, stored: StoredValue) -> None:
+        """``Holder._set`` kept ``stored.value`` under ``stored.branch_name``
+        (``stored.previous`` is what was stored under the same key before, if
         anything). ``Holder._set`` has already set ``_setting`` back.
         """
+        period, branch_name, value = stored.period, stored.branch_name, stored.value
+        previous, is_input = stored.previous, stored.is_input
         simulation = holder.simulation
         stored_period = holder._storage_period(period)
         key = DependencyKey(

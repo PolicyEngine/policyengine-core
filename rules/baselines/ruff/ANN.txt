@@ -835,9 +835,6 @@ policyengine_core/tracers/dependency_recorder.py: ANN401
 policyengine_core/tracers/dependency_recorder.py: ANN401
 policyengine_core/tracers/dependency_recorder.py: ANN401
 policyengine_core/tracers/dependency_recorder.py: ANN401
-policyengine_core/tracers/dependency_recorder.py: ANN401
-policyengine_core/tracers/dependency_recorder.py: ANN401
-policyengine_core/tracers/dependency_recorder.py: ANN401
 policyengine_core/tracers/full_tracer.py: ANN001
 policyengine_core/tracers/full_tracer.py: ANN001
 policyengine_core/tracers/full_tracer.py: ANN001

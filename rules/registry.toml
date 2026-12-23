@@ -18,8 +18,9 @@ issue_repository = "PolicyEngine/policyengine-core"
 rule_prefix = "core"
 pr_workflow = ".github/workflows/pr.yaml"
 # Where the scripts the workflows call live: .github/bump_version.py,
-# .github/country_main_tests.py and the .github/*.sh scripts. The rules tool's
-# runner, scripts/run_quality_guards.py, is left out, as in the emitter.
+# .github/country_main_tests.py (with country_packages.py, which it imports)
+# and the .github/*.sh scripts. The rules tool's runner,
+# scripts/run_quality_guards.py, is left out, as in the emitter.
 script_directories = [".github"]
 test_directories = ["tests"]
 packages = ["."]
@@ -1796,6 +1797,7 @@ statement = "On every pull request that is not a draft, policyengine-us's Python
 rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
 scope = [
   ".github/country_main_tests.py",
+  ".github/country_packages.py",
   ".github/actions/policyengine-us-main/action.yaml",
   ".github/*policyengine-us*.sh",
   ".github/update-certificate-authorities.sh",
@@ -1839,6 +1841,7 @@ statement = "On every pull request that is not a draft, policyengine-uk's Python
 rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
 scope = [
   ".github/country_main_tests.py",
+  ".github/country_packages.py",
   ".github/actions/policyengine-uk-main/action.yaml",
   ".github/*policyengine-uk*.sh",
   ".github/yaml_case_node_ids.py",

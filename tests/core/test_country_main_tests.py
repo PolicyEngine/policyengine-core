@@ -21,12 +21,38 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / ".github" / "country_main_tests.py"
+PACKAGES_SCRIPT = ROOT / ".github" / "country_packages.py"
 WORKFLOW = ROOT / ".github" / "workflows" / "pr.yaml"
 SETUP = ROOT / ".github" / "actions" / "policyengine-us-main" / "action.yaml"
 UK_SETUP = ROOT / ".github" / "actions" / "policyengine-uk-main" / "action.yaml"
-SPEC = importlib.util.spec_from_file_location("country_main_tests", SCRIPT)
-country = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(country)
+
+
+def load(name, script):
+    """Load a script under .github as the module it imports it as."""
+    spec = importlib.util.spec_from_file_location(name, script)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# country_main_tests.py imports country_packages.py, which Python finds next
+# to it when the workflow runs the script.
+packages = load("country_packages", PACKAGES_SCRIPT)
+country = load("country_main_tests", SCRIPT)
+
+
+def test_the_script_finds_the_package_settings_from_any_directory(tmp_path):
+    # The workflow runs it from the directory above core's checkout.
+    ran = subprocess.run(
+        [sys.executable, str(SCRIPT), "compare", "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert "{uk,us}" in ran.stdout
 
 
 def junit(path, cases):
@@ -83,7 +109,7 @@ def test_check_install_allows_only_policyengine_uss_upper_core_limit(
         "import sys; print(sys.argv[1], file=sys.stderr); sys.exit(sys.argv[1] != '')"
     )
     command = [sys.executable, "-c", script, "\n".join(lines)]
-    assert country.check_install(country.US, command) == status
+    assert country.check_install(packages.US, command) == status
     warned = "::warning::policyengine-us main does not accept" in capfd.readouterr().out
     assert warned == (bool(lines) and status == 0)
 
@@ -111,7 +137,7 @@ def test_check_install_allows_only_policyengine_uks_upper_core_limit(
     )
     lines = ["Found 1 incompatibility", conflict]
     command = [sys.executable, "-c", script, "\n".join(lines)]
-    assert country.check_install(country.UK, command) == status
+    assert country.check_install(packages.UK, command) == status
     warned = "::warning::policyengine-uk main does not accept" in capfd.readouterr().out
     assert warned == (status == 0)
 
@@ -515,8 +541,8 @@ def test_the_left_out_test_counts_only_for_policyengine_uk(tmp_path):
     arguments = ["compare", "--package", "us", str(released), str(candidate)]
     assert country.main([*arguments, "--summary", str(summary)]) == 0
     assert "Left out" not in summary.read_text()
-    assert country.US.left_out == {}
-    assert list(country.UK.left_out) == [LEFT_OUT]
+    assert packages.US.left_out == {}
+    assert list(packages.UK.left_out) == [LEFT_OUT]
 
 
 @pytest.mark.parametrize(
@@ -559,7 +585,7 @@ def test_the_summary_lists_at_most_a_set_number_of_tests_per_kind():
     tests = [f"t::{index:04}" for index in range(country.SUMMARY_LISTED + 5)]
     result = {key: [] for key in ("broken", "uncollected", "skipped", "unsure")}
     result.update(missing=tests, both=[], unfinished=[])
-    text = country.summary(country.US, dict.fromkeys(tests, "passed"), {}, result)
+    text = country.summary(packages.US, dict.fromkeys(tests, "passed"), {}, result)
     assert f"- `{tests[country.SUMMARY_LISTED - 1]}`" in text
     assert f"- `{tests[country.SUMMARY_LISTED]}`" not in text
     assert "- ...and 5 more in the compare step's log." in text
@@ -597,7 +623,7 @@ BASELINE = "policyengine-us release run [9](https://example.com/9)"
 BOT_COMMENT = {
     "id": 7,
     "user": {"login": "github-actions[bot]"},
-    "body": f"{country.US.marker}\nold result",
+    "body": f"{packages.US.marker}\nold result",
 }
 
 
@@ -645,7 +671,7 @@ def test_report_shows_breaks_as_a_neutral_check_and_one_comment(
 ):
     github = FakeGitHub(comments)
     result = compared(tmp_path, candidate_outcome)
-    assert country.report(country.US, result, ENV, github) == 0
+    assert country.report(packages.US, result, ENV, github) == 0
     (check, *comment) = github.writes()
     assert check[:2] == ("POST", "/repos/PolicyEngine/policyengine-core/check-runs")
     assert check[2]["name"] == "policyengine-us compatibility"
@@ -659,7 +685,7 @@ def test_report_shows_breaks_as_a_neutral_check_and_one_comment(
         if method == "PATCH"
         else "/repos/PolicyEngine/policyengine-core/issues/635/comments"
     )
-    assert payload["body"].startswith(country.US.marker)
+    assert payload["body"].startswith(packages.US.marker)
     if conclusion == "neutral":
         assert (
             f"This Core breaks 1 policyengine-us test that passed in {BASELINE}:"
@@ -676,7 +702,7 @@ def test_report_shows_breaks_as_a_neutral_check_and_one_comment(
 
 def test_report_warns_without_write_access(tmp_path, capsys):
     github = FakeGitHub(refuse=True)
-    assert country.report(country.US, compared(tmp_path, "failed"), ENV, github) == 0
+    assert country.report(packages.US, compared(tmp_path, "failed"), ENV, github) == 0
     assert "::warning::Could not report on the PR" in capsys.readouterr().out
 
 
@@ -694,7 +720,7 @@ def test_each_package_has_its_own_check_and_comment(tmp_path, candidate_outcome)
         },
     )
     assert status == 0
-    assert country.report(country.UK, result, ENV, github) == 0
+    assert country.report(packages.UK, result, ENV, github) == 0
     (check, (method, path, payload)) = github.writes()
     assert check[2]["name"] == "policyengine-uk main against this Core"
     assert check[2]["head_sha"] == ENV["HEAD_SHA"]
@@ -702,9 +728,9 @@ def test_each_package_has_its_own_check_and_comment(tmp_path, candidate_outcome)
         "POST",
         "/repos/PolicyEngine/policyengine-core/issues/635/comments",
     )
-    assert country.UK.marker != country.US.marker
+    assert packages.UK.marker != packages.US.marker
     assert payload["body"].startswith(
-        f"{country.UK.marker}\n### policyengine-uk main against this Core\n"
+        f"{packages.UK.marker}\n### policyengine-uk main against this Core\n"
     )
     # Either way, the comment names the tests it didn't compare.
     assert (
@@ -712,7 +738,7 @@ def test_each_package_has_its_own_check_and_comment(tmp_path, candidate_outcome)
         f"`{LEFT_OUT}`, since it passes only with the Core versions "
         "policyengine-uk has qualified." in payload["body"]
     )
-    assert country.US.not_compared == ""
+    assert packages.US.not_compared == ""
     if candidate_outcome == "failed":
         assert check[2]["conclusion"] == "neutral"
         assert (
@@ -734,7 +760,7 @@ def test_each_package_has_its_own_check_and_comment(tmp_path, candidate_outcome)
 
 
 def test_policyengine_uks_comment_is_edited_on_each_push(tmp_path):
-    earlier = {**BOT_COMMENT, "id": 8, "body": f"{country.UK.marker}\nold result"}
+    earlier = {**BOT_COMMENT, "id": 8, "body": f"{packages.UK.marker}\nold result"}
     github = FakeGitHub([BOT_COMMENT, earlier])
     _, result = compare_uk(
         tmp_path,
@@ -744,7 +770,7 @@ def test_policyengine_uks_comment_is_edited_on_each_push(tmp_path):
             "yaml": [("p/policy/a.yaml::case", "passed")],
         },
     )
-    assert country.report(country.UK, result, ENV, github) == 0
+    assert country.report(packages.UK, result, ENV, github) == 0
     (_, (method, path, _)) = github.writes()
     assert (method, path) == (
         "PATCH",
@@ -1125,7 +1151,7 @@ def test_the_policyengine_uk_shards_run_policyengine_uks_own_command():
     assert step["run"] == "bash ../core/.github/run-policyengine-uk-python-shard.sh"
     # The script leaves out exactly the tests compare leaves out.
     script = called_script_text(step)
-    assert re.findall(r"--deselect (\S+)", script) == list(country.UK.left_out)
+    assert re.findall(r"--deselect (\S+)", script) == list(packages.UK.left_out)
     kept = steps_of("PolicyEngineUKPython")["Keep the outcomes"]
     assert kept["if"] == "always()"
     assert kept["with"] == {

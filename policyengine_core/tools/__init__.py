@@ -39,8 +39,6 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-    import numpy as np
-
     if absolute_error_margin is None and relative_error_margin is None:
         absolute_error_margin = 0
     if not isinstance(value, np.ndarray):

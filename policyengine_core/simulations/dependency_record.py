@@ -32,7 +32,7 @@ from policyengine_core import periods
 from policyengine_core.simulations.current_law_values import PeriodKey
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
     from policyengine_core.periods import Period
@@ -278,6 +278,89 @@ class SystemChange:
     parameter_paths: tuple[str, ...] = ()
 
 
+def _referenced_keys_and_paths(
+    record: DependencyRecord,
+) -> tuple[set[DependencyKey], set[BranchPath], set[str]]:
+    """Return every key, branch path and parameter path ``record`` names.
+
+    That is its keys and those their records and system changes read or
+    name, the branch paths of all of them and of the branch creations,
+    system changes and known-period reads, and every parameter path read.
+    """
+    all_keys = set(record.keys)
+    paths = set(record.branch_creations) | set(record.system_changes)
+    parameter_paths = set()
+    for key_record in record.keys.values():
+        all_keys.update(key_record.reads)
+        all_keys.update(key_record.branch_inputs)
+        all_keys.update(key_record.order_only_reads)
+        paths.update(read.branch_path for read in key_record.known_periods_reads)
+        paths.update(read.branch_path for read in key_record.order_only_known_periods)
+        parameter_paths.update(key_record.parameter_paths)
+    for change in record.system_changes.values():
+        all_keys.update(change.changed_by)
+        all_keys.update(change.reads)
+        parameter_paths.update(change.parameter_paths)
+    paths.update(key.branch_path for key in all_keys)
+    return all_keys, paths, parameter_paths
+
+
+def _key_order(key: DependencyKey) -> tuple[BranchPath, str, str, str, int]:
+    """Sort keys by branch path, variable, and period unit, start and size."""
+    return (
+        key.branch_path,
+        key.variable,
+        key.period.unit,
+        key.period.start,
+        -1 if key.period.size is None else key.period.size,
+    )
+
+
+def _key_record_json(
+    key_record: KeyRecord,
+    key_index: dict[DependencyKey, int],
+    path_index: dict[BranchPath, int],
+    parameter_index: dict[str, int],
+) -> dict[str, Any]:
+    """Return a key record's fields as ``DependencyRecord.to_json`` lists them.
+
+    A key, branch path or parameter path is given as its position in the
+    record's list of them. A field that is empty or false is left out.
+    """
+
+    def key_positions(keys: tuple[DependencyKey, ...]) -> list[int]:
+        return [key_index[key] for key in keys]
+
+    def known_positions(reads: tuple[KnownPeriodsRead, ...]) -> list[list[Any]]:
+        return [[path_index[read.branch_path], read.variable] for read in reads]
+
+    def parameter_positions(names: tuple[str, ...]) -> list[int]:
+        return [parameter_index[name] for name in names]
+
+    def as_json(items: tuple[CurrentLawCallRecord | StoreMark, ...]) -> list[dict]:
+        return [item.to_json() for item in items]
+
+    # Each field's name and how it is written; a flag is written as true.
+    fields: tuple[tuple[str, Callable[[Any], Any]], ...] = (
+        ("reads", key_positions),
+        ("parameter_paths", parameter_positions),
+        ("known_periods_reads", known_positions),
+        ("branch_inputs", key_positions),
+        ("current_law_calls", as_json),
+        ("store_marks", as_json),
+        ("is_input", bool),
+        ("stored_twice", bool),
+        ("created_simulation", bool),
+        ("order_only_reads", key_positions),
+        ("order_only_known_periods", known_positions),
+    )
+    return {
+        name: to_json(getattr(key_record, name))
+        for name, to_json in fields
+        if getattr(key_record, name)
+    }
+
+
 @dataclasses.dataclass(frozen=True)
 class DependencyRecord:
     """Recorded keys with their records, branch creation counts and system changes.
@@ -335,76 +418,25 @@ class DependencyRecord:
         Keys are listed once, sorted, in ``keys``, and referred to by position
         elsewhere; branch paths and parameter paths likewise.
         """
-        all_keys = set(self.keys)
-        paths = set(self.branch_creations) | set(self.system_changes)
-        parameter_paths = set()
-        for record in self.keys.values():
-            all_keys.update(record.reads)
-            all_keys.update(record.branch_inputs)
-            all_keys.update(record.order_only_reads)
-            paths.update(read.branch_path for read in record.known_periods_reads)
-            paths.update(read.branch_path for read in record.order_only_known_periods)
-            parameter_paths.update(record.parameter_paths)
-        for change in self.system_changes.values():
-            all_keys.update(change.changed_by)
-            all_keys.update(change.reads)
-            parameter_paths.update(change.parameter_paths)
-        paths.update(key.branch_path for key in all_keys)
+        all_keys, paths, parameter_paths = _referenced_keys_and_paths(self)
         path_list = sorted(paths)
         path_index = {path: index for index, path in enumerate(path_list)}
-        key_list = sorted(
-            all_keys,
-            key=lambda key: (
-                key.branch_path,
-                key.variable,
-                key.period.unit,
-                key.period.start,
-                -1 if key.period.size is None else key.period.size,
-            ),
-        )
+        key_list = sorted(all_keys, key=_key_order)
         key_index = {key: index for index, key in enumerate(key_list)}
         parameter_list = sorted(parameter_paths)
         parameter_index = {name: index for index, name in enumerate(parameter_list)}
-
-        def known(reads: Iterable[KnownPeriodsRead]) -> list[list[int | str]]:
-            return [[path_index[read.branch_path], read.variable] for read in reads]
 
         records = []
         for key in key_list:
             record = self.keys.get(key)
             if record is None:
                 continue
-            item: dict[str, Any] = {"key": key_index[key]}
-            if record.reads:
-                item["reads"] = [key_index[read] for read in record.reads]
-            if record.parameter_paths:
-                item["parameter_paths"] = [
-                    parameter_index[name] for name in record.parameter_paths
-                ]
-            if record.known_periods_reads:
-                item["known_periods_reads"] = known(record.known_periods_reads)
-            if record.branch_inputs:
-                item["branch_inputs"] = [
-                    key_index[read] for read in record.branch_inputs
-                ]
-            if record.current_law_calls:
-                item["current_law_calls"] = [
-                    call.to_json() for call in record.current_law_calls
-                ]
-            if record.store_marks:
-                item["store_marks"] = [mark.to_json() for mark in record.store_marks]
-            for flag in ("is_input", "stored_twice", "created_simulation"):
-                if getattr(record, flag):
-                    item[flag] = True
-            if record.order_only_reads:
-                item["order_only_reads"] = [
-                    key_index[read] for read in record.order_only_reads
-                ]
-            if record.order_only_known_periods:
-                item["order_only_known_periods"] = known(
-                    record.order_only_known_periods
-                )
-            records.append(item)
+            records.append(
+                {
+                    "key": key_index[key],
+                    **_key_record_json(record, key_index, path_index, parameter_index),
+                }
+            )
         return {
             "format_version": self.format_version,
             "branch_paths": [list(path) for path in path_list],

@@ -10,7 +10,7 @@ import pytest
 import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
-from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.variables import Variable
 
 
@@ -337,6 +337,85 @@ def test_stale_attempt_reuse_revalidates_foreign_branch_registration():
     assert calls == completed
 
 
+class _ReplacedRegistration:
+    """Formulas that replace the ``worker`` branch registration while they run.
+
+    The test sets ``simulation``, ``replacement`` and ``sink`` before it
+    calculates anything.
+    """
+
+    simulation: Simulation
+    replacement: Simulation
+    sink: Simulation
+
+    def __init__(self, registration_depth, read_route):
+        self.registration_depth = registration_depth
+        self.read_route = read_route
+        self.calls = Counter()
+        self.suffix_reads = []
+
+    def worker(self, simulation):
+        branch = simulation.get_branch("worker")
+        return branch.get_branch("leaf") if self.registration_depth == 2 else branch
+
+    def replace_registration(self):
+        self.simulation.branches["worker"] = self.replacement
+
+    def formulas(self):
+        """Return the formulas by variable name."""
+        calls = self.calls
+
+        def foreign_value(person, period):
+            result = person("sf_source", period)
+            # Replacement inside the foreign calculation must retain the
+            # registration that was present when that calculation began.
+            self.replace_registration()
+            return result
+
+        def reader(person, period):
+            calls["reader"] += 1
+            return self.worker(person.simulation).calculate("sf_source", period)
+
+        def suffix(person, period):
+            calls["suffix"] += 1
+            if self.read_route == "memo":
+                # The outer formula already memoized this reader. The fresh
+                # suffix frame must receive its registration dependencies too.
+                result = person("sf_reader", period)
+            else:
+                name = (
+                    "sf_foreign_value"
+                    if self.read_route == "foreign_formula"
+                    else "sf_source"
+                )
+                result = self.worker(person.simulation).calculate(name, period)
+            self.suffix_reads.append(float(result[0]))
+            if self.read_route != "foreign_formula":
+                self.replace_registration()
+            return result
+
+        def outer(person, period):
+            calls["outer"] += 1
+            trigger = person.simulation.get_branch("trigger")
+            if np.any(trigger.calculate("sf_source", period) == 1):
+                trigger.set_input("sf_source", period, np.array([3.0]))
+                if self.read_route == "memo":
+                    person("sf_reader", period)
+                person("sf_suffix", period)
+                result = person("sf_suffix", period)
+                # A wrong memoized value becomes a supplied input and survives
+                # the outer retry, so checking only the final retry is insufficient.
+                self.sink.set_input("sf_source", period, result)
+            return self.sink.calculate("sf_source", period)
+
+        return {
+            "sf_foreign_value": foreign_value,
+            "sf_reader": reader,
+            "sf_suffix": suffix,
+            "sf_outer": outer,
+        }
+
+
 @pytest.mark.parametrize("registration_depth", [1, 2])
 @pytest.mark.parametrize("prime_fast_cache", [False, True])
 @pytest.mark.parametrize("read_route", ["direct", "memo", "foreign_formula"])
@@ -347,74 +426,18 @@ def test_registration_replaced_inside_memo_producer_preserves_the_next_read(
     read_route,
     aliased_registration,
 ):
-    calls = Counter()
-    suffix_reads = []
-    replacement = None
-
-    def worker(simulation):
-        branch = simulation.get_branch("worker")
-        return branch.get_branch("leaf") if registration_depth == 2 else branch
-
-    def replace_registration():
-        simulation.branches["worker"] = replacement
-
-    def foreign_value(person, period):
-        result = person("sf_source", period)
-        # Replacement inside the foreign calculation must retain the
-        # registration that was present when that calculation began.
-        replace_registration()
-        return result
-
-    def reader(person, period):
-        calls["reader"] += 1
-        return worker(person.simulation).calculate("sf_source", period)
-
-    def suffix(person, period):
-        calls["suffix"] += 1
-        if read_route == "memo":
-            # The outer formula already memoized this reader. The fresh
-            # suffix frame must receive its registration dependencies too.
-            result = person("sf_reader", period)
-        else:
-            name = (
-                "sf_foreign_value" if read_route == "foreign_formula" else "sf_source"
-            )
-            result = worker(person.simulation).calculate(name, period)
-        suffix_reads.append(float(result[0]))
-        if read_route != "foreign_formula":
-            replace_registration()
-        return result
-
-    def outer(person, period):
-        calls["outer"] += 1
-        trigger = person.simulation.get_branch("trigger")
-        if np.any(trigger.calculate("sf_source", period) == 1):
-            trigger.set_input("sf_source", period, np.array([3.0]))
-            if read_route == "memo":
-                person("sf_reader", period)
-            person("sf_suffix", period)
-            result = person("sf_suffix", period)
-            # A wrong memoized value becomes a supplied input and survives
-            # the outer retry, so checking only the final retry is insufficient.
-            sink.set_input("sf_source", period, result)
-        return sink.calculate("sf_source", period)
-
-    simulation = _simulation(
-        periods.YEAR,
-        {
-            "sf_foreign_value": foreign_value,
-            "sf_reader": reader,
-            "sf_suffix": suffix,
-            "sf_outer": outer,
-        },
-    )
+    case = _ReplacedRegistration(registration_depth, read_route)
+    calls = case.calls
+    simulation = _simulation(periods.YEAR, case.formulas())
+    case.simulation = simulation
     original = simulation.get_branch("other" if aliased_registration else "worker")
     if aliased_registration:
         # The branch object's own registration remains valid. Only the
         # actual name resolved by worker() is replaced during the formula.
         simulation.branches["worker"] = original
-    original_worker = worker(simulation)
+    original_worker = case.worker(simulation)
     replacement = original.clone()
+    case.replacement = replacement
     replacement_worker = (
         replacement.get_branch("leaf") if registration_depth == 2 else replacement
     )
@@ -428,10 +451,11 @@ def test_registration_replaced_inside_memo_producer_preserves_the_next_read(
     if prime_fast_cache:
         original_worker.calculate("sf_source", "2020")
     sink = simulation.get_branch("sink")
+    case.sink = sink
 
     result = simulation.calculate("sf_outer", "2020")
     np.testing.assert_array_equal(result, [4.0])
-    assert suffix_reads == [1.0, 4.0]
+    assert case.suffix_reads == [1.0, 4.0]
     assert calls["outer"] == 2
     assert calls["suffix"] == 2
     if aliased_registration:

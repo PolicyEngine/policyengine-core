@@ -29,6 +29,8 @@ properties are in ``test_carry_over_order_property.py``.
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 import pytest
 
@@ -360,31 +362,56 @@ def test_add_over_an_input_period_keeps_it_an_input(system):
     np.testing.assert_array_equal(built.calculate("carried", "2013"), [7, 8])
 
 
+class _AddOrDivideCase(NamedTuple):
+    """An input, the ADD or DIVIDE request over it, and where it is made."""
+
+    on_branch: bool
+    variable: str
+    input_period: str
+    kind: str
+    request_period: str
+    later_period: str
+
+
+_ADD_OR_DIVIDE_REQUESTS = [
+    # The sum over the two years would replace the two-year input.
+    ("year_input_without_helper", "year:2012:2", "add", "year:2012:2", "2014"),
+    # The twelfth of 2012 would replace the January input.
+    ("year_input_without_helper", "2012-01", "divide", "2012-01", "2014"),
+    # The sum of the months would replace the year input.
+    ("month_input_without_helper", "2013", "add", "2013", "2014-01"),
+]
+
+
+def _add_or_divide_case_id(case: _AddOrDivideCase) -> str:
+    """Name a case as the two stacked parametrize marks named it before."""
+    where = "branch" if case.on_branch else "simulation"
+    return "-".join((where, *case[1:]))
+
+
 @pytest.mark.parametrize(
-    ("variable", "input_period", "kind", "request_period", "later_period"),
+    "add_or_divide_case",
     [
-        # The sum over the two years would replace the two-year input.
-        ("year_input_without_helper", "year:2012:2", "add", "year:2012:2", "2014"),
-        # The twelfth of 2012 would replace the January input.
-        ("year_input_without_helper", "2012-01", "divide", "2012-01", "2014"),
-        # The sum of the months would replace the year input.
-        ("month_input_without_helper", "2013", "add", "2013", "2014-01"),
+        _AddOrDivideCase(on_branch, *request)
+        for on_branch in (False, True)
+        for request in _ADD_OR_DIVIDE_REQUESTS
     ],
+    ids=_add_or_divide_case_id,
 )
-@pytest.mark.parametrize("on_branch", [False, True], ids=["simulation", "branch"])
-def test_add_or_divide_never_replaces_an_input(
-    system, variable, input_period, kind, request_period, later_period, on_branch
-):
+def test_add_or_divide_never_replaces_an_input(system, add_or_divide_case):
+    variable = add_or_divide_case.variable
+    input_period = add_or_divide_case.input_period
+    later_period = add_or_divide_case.later_period
     inputs = {variable: {input_period: [120, 24]}}
     expected = alone(system, inputs, variable, later_period)
     np.testing.assert_array_equal(expected, [120, 24])
     built = simulation(system, inputs)
-    if on_branch:
+    if add_or_divide_case.on_branch:
         built = built.get_branch("reform")
-    if kind == "add":
-        built.calculate_add(variable, request_period)
+    if add_or_divide_case.kind == "add":
+        built.calculate_add(variable, add_or_divide_case.request_period)
     else:
-        built.calculate_divide(variable, request_period)
+        built.calculate_divide(variable, add_or_divide_case.request_period)
     holder = built.get_holder(variable)
     np.testing.assert_array_equal(
         holder.get_array(periods.period(input_period), built.branch_name), [120, 24]

@@ -74,6 +74,19 @@ class _Family:
         kind, index, *arguments = operation
         member = self.pick(index)
         simulation = member.simulation
+        if kind == "calculate":
+            variable, period = arguments
+            return _outcome(lambda: simulation.calculate(variable, period))
+        if kind == "derivative":
+            (period,) = arguments
+            return _outcome(
+                lambda: simulation.derivative("income_tax", "salary", period, delta=100)
+            )
+        self._change(kind, member, arguments)
+        return None
+
+    def _change(self, kind: str, member: _Member, arguments: list) -> None:
+        simulation = member.simulation
         if kind == "branch":
             (name,) = arguments
             branch = simulation.get_branch(name)
@@ -84,14 +97,6 @@ class _Family:
         elif kind == "set":
             variable, period, seed = arguments
             simulation.set_input(variable, period, _input_value(variable, seed))
-        elif kind == "calculate":
-            variable, period = arguments
-            return _outcome(lambda: simulation.calculate(variable, period))
-        elif kind == "derivative":
-            (period,) = arguments
-            return _outcome(
-                lambda: simulation.derivative("income_tax", "salary", period, delta=100)
-            )
         elif kind == "reform":
             (rate,) = arguments
             simulation.apply_reform({"taxes.income_tax_rate": rate})
@@ -103,7 +108,6 @@ class _Family:
                 population._holders = {}
         elif kind == "drop" and member.parent is not None:
             self.drop(member)
-        return None
 
     def drop(self, member: _Member) -> None:
         dropped = [member]

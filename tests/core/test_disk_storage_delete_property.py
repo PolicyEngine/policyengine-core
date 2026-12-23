@@ -28,6 +28,7 @@ with examples.
 import os
 import tempfile
 import warnings
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -88,10 +89,19 @@ def storable(branch_name, period):
     return ":" not in branch_name and parsed.start == periods.period(period).start
 
 
-def put_both(
-    memory, disk, value, period, branch_name, *, derived=False, sequence_number=None
-):
-    """Put ``value`` in both storages, and return whether both stored it.
+@dataclass(frozen=True)
+class _Put:
+    """One ``put`` call's value, key and provenance."""
+
+    value: int
+    period: periods.Period | None
+    branch_name: str
+    derived: bool = False
+    sequence_number: int | None = None
+
+
+def put_both(memory, disk, put):
+    """Make the ``put`` in both storages, and return whether both stored it.
 
     Both store it, or both raise the same ``ValueError``, as the model says.
     """
@@ -99,19 +109,18 @@ def put_both(
     for storage in (memory, disk):
         try:
             storage.put(
-                np.array([float(value)]),
-                period,
-                branch_name,
-                derived=derived,
-                sequence_number=sequence_number,
+                np.array([float(put.value)]),
+                put.period,
+                put.branch_name,
+                derived=put.derived,
+                sequence_number=put.sequence_number,
             )
             errors.append(None)
         except ValueError as error:
             errors.append(str(error))
     assert errors[0] == errors[1]
-    if memory.is_eternal:
-        period = periods.period(periods.ETERNITY)
-    assert (errors[0] is None) == storable(branch_name, period)
+    period = periods.period(periods.ETERNITY) if memory.is_eternal else put.period
+    assert (errors[0] is None) == storable(put.branch_name, period)
     return errors[0] is None
 
 
@@ -175,20 +184,29 @@ def test_disk_and_memory_storage_delete_the_same_keys(is_eternal, steps):
         disk = OnDiskStorage(
             directory, is_eternal=is_eternal, preserve_storage_dir=True
         )
-        for sequence_number, (action, period, branch_name, value, derived) in enumerate(
-            steps, start=1
-        ):
-            if period is not None and is_eternal:
-                period = periods.period(periods.ETERNITY)
+        for sequence_number, (
+            action,
+            drawn_period,
+            branch_name,
+            value,
+            derived,
+        ) in enumerate(steps, start=1):
+            period = (
+                periods.period(periods.ETERNITY)
+                if drawn_period is not None and is_eternal
+                else drawn_period
+            )
             if action == "put":
                 if put_both(
                     memory,
                     disk,
-                    value,
-                    period,
-                    branch_name,
-                    derived=derived,
-                    sequence_number=sequence_number,
+                    _Put(
+                        value,
+                        period,
+                        branch_name,
+                        derived=derived,
+                        sequence_number=sequence_number,
+                    ),
                 ):
                     model[(branch_name, str(period))] = (
                         float(value),
@@ -264,7 +282,7 @@ def test_restore_reads_back_the_keys_and_only_the_keys(
             directory, is_eternal=is_eternal, preserve_storage_dir=True
         )
         for _, period, branch_name, value, derived in puts:
-            put_both(memory, disk, value, period, branch_name, derived=derived)
+            put_both(memory, disk, _Put(value, period, branch_name, derived=derived))
         for name in not_keys:
             np.save(str(Path(directory) / name), np.array([-1.0]))
 

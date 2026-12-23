@@ -42,7 +42,11 @@ def _parameter_leaves(node: object, path: str) -> Iterator[tuple[str, Parameter]
     parameters keep the original names. Nodes are told apart by class, since
     a node may have a child named ``brackets`` or ``values_list``.
     """
-    from policyengine_core.parameters import Parameter, ParameterNode, ParameterScale
+    from policyengine_core.parameters import (  # noqa: PLC0415  # the side's core, loaded on use
+        Parameter,
+        ParameterNode,
+        ParameterScale,
+    )
 
     if isinstance(node, ParameterScale):
         for index, bracket in enumerate(node.brackets):

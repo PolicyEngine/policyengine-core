@@ -429,7 +429,7 @@ class _StageRunSettings:
     pythons: dict
     output: Path
     workers: int
-    run_side: Callable[..., None]
+    run_side: Callable[[SideRun], None]
     timings: dict
 
 

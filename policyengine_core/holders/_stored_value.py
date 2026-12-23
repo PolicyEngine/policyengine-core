@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class StoredValue:
     """``value``, kept for ``period`` under ``branch_name``.
 

@@ -90,7 +90,9 @@ def homogenize_parameter_node(
 
 
 def _breakdown_possible_values(
-    node: ParameterNode, first_breakdown: str, variables: dict[str, Variable]
+    node: ParameterNode,
+    first_breakdown: str | list[Any],
+    variables: dict[str, Variable],
 ) -> list[Any]:
     """Return the values a breakdown level lists, or its variable's or expression's."""
     if isinstance(first_breakdown, list):

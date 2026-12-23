@@ -19,9 +19,11 @@ policyengine_core/scripts/run_data.py: T201
 policyengine_core/scripts/run_data.py: T201
 policyengine_core/scripts/run_data.py: T201
 policyengine_core/scripts/run_data.py: T201
+policyengine_core/simulations/_parameter_trees.py: PLR0124
 policyengine_core/simulations/_simulation_cached_calculation.py: TRY002
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
+policyengine_core/simulations/_simulation_dataset_inputs.py: PLC0415
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002

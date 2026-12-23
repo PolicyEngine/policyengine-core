@@ -511,8 +511,6 @@ policyengine_core/simulations/current_law_values.py: ANN001
 policyengine_core/simulations/current_law_values.py: ANN204
 policyengine_core/simulations/current_law_values.py: ANN204
 policyengine_core/simulations/dependency_record.py: ANN001
-policyengine_core/simulations/dependency_record.py: ANN001
-policyengine_core/simulations/dependency_record.py: ANN202
 policyengine_core/simulations/dependency_record.py: ANN202
 policyengine_core/simulations/helpers.py: ANN001
 policyengine_core/simulations/helpers.py: ANN001

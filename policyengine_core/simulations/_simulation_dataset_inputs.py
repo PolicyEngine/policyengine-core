@@ -31,6 +31,9 @@ log = logging.getLogger(__name__)
 # Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
 _PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
+# The most unmatched dataset columns the warning names; it counts the rest.
+_UNKNOWN_COLUMNS_SHOWN = 10
+
 
 def _prepare_inputs(
     system: TaxBenefitSystem,
@@ -81,9 +84,9 @@ class _DatasetInputs(_Calculation):
         ``default_role=None`` requires a role column.
         """
         refuse_on_read_only(self, "build_from_dataset")
-        from policyengine_core.simulations.simulation_builder import (
+        from policyengine_core.simulations.simulation_builder import (  # noqa: PLC0415  # import cycle: simulation_builder imports simulation, which imports this module
             SimulationBuilder,
-        )  # Import here to avoid circular dependency
+        )
 
         builder = SimulationBuilder()
         builder.populations = self.tax_benefit_system.instantiate_entities()
@@ -295,9 +298,9 @@ class _DatasetInputs(_Calculation):
             # different model version (e.g. an input variable was renamed or
             # removed), and its data is silently lost — say so instead of
             # loading as if nothing happened.
-            shown = ", ".join(sorted(unknown_columns)[:10])
-            if len(unknown_columns) > 10:
-                shown += f", … ({len(unknown_columns) - 10} more)"
+            shown = ", ".join(sorted(unknown_columns)[:_UNKNOWN_COLUMNS_SHOWN])
+            if len(unknown_columns) > _UNKNOWN_COLUMNS_SHOWN:
+                shown += f", … ({len(unknown_columns) - _UNKNOWN_COLUMNS_SHOWN} more)"
             log.warning(
                 "The dataset contains %s column(s) that "
                 "do not match any variable in the tax-benefit system and "

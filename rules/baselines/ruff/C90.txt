@@ -7,8 +7,6 @@
 .github/country_main_tests.py: C901
 policyengine_core/_step_timings.py: C901
 policyengine_core/data/dataset.py: C901
-policyengine_core/holders/holder.py: C901
-policyengine_core/holders/holder.py: C901
 policyengine_core/parameters/operations/_base_mode_uprating.py: C901
 policyengine_core/parameters/operations/homogenize_parameters.py: C901
 policyengine_core/parameters/operations/homogenize_parameters.py: C901
@@ -25,13 +23,10 @@ policyengine_core/reforms/reform.py: C901
 policyengine_core/simulations/_builder_axes.py: C901
 policyengine_core/simulations/_parameter_trees.py: C901
 policyengine_core/simulations/_parameter_trees.py: C901
-policyengine_core/simulations/_simulation_branches.py: C901
 policyengine_core/simulations/_simulation_cached_calculation.py: C901
 policyengine_core/simulations/_simulation_calculation.py: C901
 policyengine_core/simulations/_simulation_dataset_inputs.py: C901
 policyengine_core/simulations/_simulation_formula_runs.py: C901
-policyengine_core/simulations/_simulation_reforms.py: C901
-policyengine_core/simulations/_simulation_reforms.py: C901
 policyengine_core/simulations/_simulation_samples.py: C901
 policyengine_core/simulations/_simulation_samples.py: C901
 policyengine_core/simulations/current_law_values.py: C901

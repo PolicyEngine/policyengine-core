@@ -30,7 +30,6 @@ policyengine_core/data/dataset.py: PLR0912
 policyengine_core/data/dataset.py: PLR2004
 policyengine_core/data/dataset.py: PLR2004
 policyengine_core/data/dataset.py: PLW0127
-policyengine_core/data_storage/in_memory_storage.py: PLW2901
 policyengine_core/data_storage/on_disk_storage.py: PLW0603
 policyengine_core/data_storage/store_history.py: PLW0603
 policyengine_core/entities/group_entity.py: PLR0913
@@ -38,19 +37,8 @@ policyengine_core/entities/group_entity.py: PLR0917
 policyengine_core/entities/helpers.py: PLR0913
 policyengine_core/entities/helpers.py: PLR0917
 policyengine_core/enums/enum_array.py: PLW1641
-policyengine_core/holders/_holder_inputs.py: PLC0415
-policyengine_core/holders/_holder_inputs.py: PLC0415
-policyengine_core/holders/_holder_inputs.py: PLC0415
-policyengine_core/holders/_holder_inputs.py: PLR2004
-policyengine_core/holders/_holder_inputs.py: PLW2901
-policyengine_core/holders/_holder_inputs.py: PLW2901
-policyengine_core/holders/helpers.py: PLC0415
 policyengine_core/holders/helpers.py: PLR0913
 policyengine_core/holders/helpers.py: PLR0917
-policyengine_core/holders/holder.py: PLC0415
-policyengine_core/holders/holder.py: PLC0415
-policyengine_core/holders/holder.py: PLR0912
-policyengine_core/holders/holder.py: PLR0912
 policyengine_core/holders/holder.py: PLR0913
 policyengine_core/holders/holder.py: PLR0917
 policyengine_core/parameters/operations/_cadence_uprating.py: PLR2004
@@ -129,8 +117,6 @@ policyengine_core/simulations/_parameter_trees.py: PLR2004
 policyengine_core/simulations/_parameter_trees.py: PLW0603
 policyengine_core/simulations/_parameter_trees.py: PLW0603
 policyengine_core/simulations/_parameter_trees.py: PLW0603
-policyengine_core/simulations/_simulation_branches.py: PLR0912
-policyengine_core/simulations/_simulation_branches.py: PLR0915
 policyengine_core/simulations/_simulation_cached_calculation.py: PLC0415
 policyengine_core/simulations/_simulation_cached_calculation.py: PLR0911
 policyengine_core/simulations/_simulation_cached_calculation.py: PLR0911
@@ -147,7 +133,6 @@ policyengine_core/simulations/_simulation_formula_runs.py: PLR0912
 policyengine_core/simulations/_simulation_formula_runs.py: PLR0915
 policyengine_core/simulations/_simulation_formula_runs.py: PLR2004
 policyengine_core/simulations/_simulation_measurements.py: PLC0415
-policyengine_core/simulations/_simulation_reforms.py: PLR0912
 policyengine_core/simulations/_simulation_samples.py: PLR0912
 policyengine_core/simulations/_simulation_samples.py: PLR0915
 policyengine_core/simulations/current_law_values.py: PLC0415

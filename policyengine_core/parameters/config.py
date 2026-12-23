@@ -39,7 +39,7 @@ LEGACY_COMPAT_KEYS = {"reference", "unit"}
 FILE_EXTENSIONS = {".yaml", ".yml"}
 
 
-def date_constructor(_loader, node):
+def date_constructor(_loader: yaml.constructor.BaseConstructor, node: yaml.Node) -> str:
     """Return the text of the YAML timestamp ``node``, so dates load as strings."""
     return node.value
 
@@ -47,7 +47,9 @@ def date_constructor(_loader, node):
 yaml.add_constructor("tag:yaml.org,2002:timestamp", date_constructor, Loader=Loader)
 
 
-def dict_no_duplicate_constructor(loader, node, deep=False):
+def dict_no_duplicate_constructor(
+    loader: yaml.constructor.SafeConstructor, node, deep=False
+) -> dict:
     """Build a dictionary from the YAML mapping ``node``, refusing duplicate keys.
 
     Raises ``yaml.parser.ParserError`` for a key given twice, and

@@ -85,6 +85,7 @@ import os
 import shutil
 import tempfile
 import weakref
+from collections.abc import Callable
 from pathlib import Path
 from typing import Optional
 
@@ -185,7 +186,7 @@ class TemporaryStorageDirectory:
     # The live directory this one was made in, if any (see ``__init__``).
     _container = None
 
-    def __init__(self, parent: str | None = None):
+    def __init__(self, parent: str | None = None) -> None:
         """Create the directory, in ``parent`` or the default temporary directory."""
         self.path = tempfile.mkdtemp(prefix="openfisca_", dir=parent)
         self._creator_pid = os.getpid()
@@ -233,7 +234,9 @@ class TemporaryStorageDirectory:
             directory._kept.discard(key)
             directory = directory._container
 
-    def __reduce__(self):
+    def __reduce__(
+        self,
+    ) -> tuple[Callable[[str], "TemporaryStorageDirectory"], tuple[str]]:
         """Pickle as the path, so that unpickling calls ``_attach`` with it."""
         return _attach, (self.path,)
 

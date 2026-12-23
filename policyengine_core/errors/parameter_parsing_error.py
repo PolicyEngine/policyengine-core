@@ -6,7 +6,9 @@ import os
 class ParameterParsingError(Exception):
     """Exception raised when a parameter cannot be parsed."""
 
-    def __init__(self, message, file=None, traceback=None):
+    def __init__(
+        self, message: str, file: str | None = None, traceback: str | None = None
+    ) -> None:
         """Build the message, preceded by the file's name and the traceback if given.
 
         :param message: Error message

@@ -41,7 +41,9 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree as ET
 
 # `check-install`'s command, run from the policyengine-us checkout.
@@ -113,7 +115,9 @@ def check_install(command: list[str] = PIP_CHECK) -> int:
     return 0
 
 
-def run_tests(selected_path, report, pytest=PYTEST):
+def run_tests(
+    selected_path: str | Path, report: str | Path, pytest: Sequence[str] = PYTEST
+) -> int:
     """Run the listed test files with a JUnit report; fail unless they all ran.
 
     pytest exits 1 when a test fails or a file cannot be collected, and
@@ -129,7 +133,7 @@ def run_tests(selected_path, report, pytest=PYTEST):
     return status
 
 
-def reports(path):
+def reports(path: str | Path) -> list[Path]:
     """Return the JUnit reports at a path: the file itself, or a directory's.
 
     A directory gives every ``.xml`` file under it, sorted. A path that doesn't
@@ -141,13 +145,13 @@ def reports(path):
     return [path] if path.exists() else []
 
 
-def cases(paths):
+def cases(paths: str | Path | Iterable[str | Path]) -> Iterator[ET.Element]:
     """Every testcase entry in one JUnit report or a list of them."""
     for report in [paths] if isinstance(paths, (str, Path)) else paths:
         yield from ET.parse(report).getroot().iter("testcase")  # noqa: S314  # parses JUnit reports pytest wrote in this workflow's policyengine-us jobs and in policyengine-us's latest successful release run
 
 
-def outcomes(paths):
+def outcomes(paths: str | Path | Iterable[str | Path]) -> dict[str, str]:
     """Each test's outcome in JUnit reports: passed, failed or skipped.
 
     A test can appear twice, as when its teardown errors after it passed;
@@ -175,7 +179,7 @@ COLLECTION_FAILURE = ("error", "collection failure")
 COLLECTION_SKIP = ("skipped", "collection skipped")
 
 
-def records(case, kind):
+def records(case: ET.Element, kind: tuple[str, str]) -> bool:
     """Return whether a JUnit testcase entry has a child element of ``kind``.
 
     ``kind`` is a (tag, message) pair, such as ``COLLECTION_FAILURE``: a child
@@ -185,7 +189,7 @@ def records(case, kind):
     return any(child.tag == tag and child.get("message") == message for child in case)
 
 
-def collected_any(paths):
+def collected_any(paths: str | Path | Iterable[str | Path]) -> bool:
     """Whether JUnit reports record a test, not only collection entries."""
     return any(
         not records(case, COLLECTION_FAILURE) and not records(case, COLLECTION_SKIP)
@@ -193,7 +197,9 @@ def collected_any(paths):
     )
 
 
-def collection_entries(paths, kind):
+def collection_entries(
+    paths: str | Path | Iterable[str | Path], kind: tuple[str, str]
+) -> set[str]:
     """Return the modules JUnit reports record as a collection failure or skip.
 
     ``kind`` is ``COLLECTION_FAILURE`` or ``COLLECTION_SKIP``. Each module's name
@@ -207,19 +213,25 @@ def collection_entries(paths, kind):
     return modules
 
 
-def in_modules(test, modules):
+def in_modules(test: str, modules: Iterable[str]) -> bool:
     """Return whether a test's class name is one of ``modules`` or inside one.
 
     ``test`` is a ``classname::name`` key, as ``outcomes`` builds it. A class
     name is inside a module when it starts with the module's name and a dot.
     """
-    classname = test.split("::")[0]
+    classname = test.split("::", maxsplit=1)[0]
     return any(
         classname == module or classname.startswith(module + ".") for module in modules
     )
 
 
-def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
+def compare(
+    released: Mapping[str, str],
+    candidate: Mapping[str, str],
+    uncollected: Collection[str] = (),
+    lost: Collection[str] = (),
+    skipped_modules: Collection[str] = (),
+) -> dict[str, list[str]]:
     """Sort this Core's failures and absences against the release run's results.
 
     `uncollected` and `lost` are the modules the release run and this Core
@@ -274,7 +286,7 @@ def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
 SUMMARY_LISTED = 200
 
 
-def tally(results):
+def tally(results: Mapping[str, str]) -> str:
     """Return how many tests passed, failed and were skipped, as text.
 
     ``results`` maps each test to its outcome, as ``outcomes`` returns. The
@@ -287,7 +299,12 @@ def tally(results):
     return ", ".join(counts)
 
 
-def summary(released, candidate, result, baseline=RELEASE_RUN):
+def summary(
+    released: Mapping[str, str],
+    candidate: Mapping[str, str],
+    result: Mapping[str, Sequence[str]],
+    baseline: str = RELEASE_RUN,
+) -> str:
     """Return the Markdown summary of a comparison, for the job summary.
 
     Names ``baseline``, counts each run's outcomes, and lists the tests of each
@@ -330,12 +347,12 @@ def summary(released, candidate, result, baseline=RELEASE_RUN):
 
 
 def run_compare(
-    released_path,
-    candidate_path,
-    summary_path=None,
-    json_path=None,
-    baseline=RELEASE_RUN,
-):
+    released_path: str | Path,
+    candidate_path: str | Path,
+    summary_path: str | Path | None = None,
+    json_path: str | Path | None = None,
+    baseline: str = RELEASE_RUN,
+) -> int:
     """Run the ``compare`` subcommand on the release run's and this Core's reports.
 
     Prints an error and returns 1 when either path holds no report, when the
@@ -406,7 +423,12 @@ BOT = "github-actions[bot]"
 LISTED = 50
 
 
-def github(method, path, payload=None, env=os.environ):
+def github(
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    env: Mapping[str, str] = os.environ,
+) -> dict | list | None:
     """Call the GitHub REST API with the job's token."""
     request = urllib.request.Request(
         env.get("GITHUB_API_URL", "https://api.github.com") + path,
@@ -423,7 +445,7 @@ def github(method, path, payload=None, env=os.environ):
     return json.loads(body) if body else None
 
 
-def find_comment(api, repo, number):
+def find_comment(api: Callable[..., Any], repo: str, number: str) -> dict | None:
     """Return the comment an earlier run of this job left on the PR, if any.
 
     Reads PR ``number``'s comments in ``repo`` through ``api``, 100 a page, and
@@ -443,7 +465,9 @@ def find_comment(api, repo, number):
         page = page + 1
 
 
-def break_comment(breaks, where, baseline=RELEASE_RUN):
+def break_comment(
+    breaks: Sequence[str], where: str, baseline: str = RELEASE_RUN
+) -> str:
     """Return the Markdown of the PR comment that lists the tests this Core breaks.
 
     Lists at most ``LISTED`` of ``breaks``, says how many more the job summary
@@ -476,7 +500,11 @@ def break_comment(breaks, where, baseline=RELEASE_RUN):
     return "\n".join(lines) + "\n"
 
 
-def report(result_path, env=os.environ, api=None):
+def report(
+    result_path: str | Path,
+    env: Mapping[str, str] = os.environ,
+    api: Callable[..., Any] | None = None,
+) -> int:
     """Put compare's result on the PR as a check and one comment.
 
     The comment is posted with or without breaks, and edited on each push, so
@@ -487,7 +515,9 @@ def report(result_path, env=os.environ, api=None):
     """
     if api is None:
 
-        def api(method, path, payload=None):
+        def api(
+            method: str, path: str, payload: dict | None = None
+        ) -> dict | list | None:
             return github(method, path, payload, env)
 
     result = json.loads(Path(result_path).read_text())
@@ -538,7 +568,7 @@ def report(result_path, env=os.environ, api=None):
     return 0
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     """Run the subcommand that ``argv`` names and return its exit status.
 
     Parses ``argv``, or the command-line arguments when it is ``None``, with the

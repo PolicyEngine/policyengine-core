@@ -13,6 +13,8 @@ import numpy as np
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
+    from typing import Any
+
     from numpy.typing import ArrayLike
     from pyvis.network import Network
 
@@ -86,7 +88,7 @@ class VariableGraph:
         output_vars: list[str] | None = None,
         aggregate=False,
         max_depth: int | None = None,
-        dir="_variable_graphs",
+        dir: str = "_variable_graphs",
     ) -> None:
         """Visualize the computation log of a simulation as a relationship graph.
 
@@ -128,7 +130,7 @@ class VariableGraph:
 
         return net
 
-    def _add_nodes_and_edges(self, net: Network, root_node: VisualizeNode):
+    def _add_nodes_and_edges(self, net: Network, root_node: VisualizeNode) -> None:
         stack = [root_node]
         edges: set[tuple[str, str]] = set()
 
@@ -153,7 +155,7 @@ class VariableGraph:
         for parent, child in edges:
             net.add_edge(child, parent)
 
-    def _get_network_node(self, net: Network, id: str):
+    def _get_network_node(self, net: Network, id: str) -> dict[str, Any] | None:
         try:
             return net.get_node(id)
         except KeyError:
@@ -184,7 +186,7 @@ class VariableGraph:
             output_vars=output_vars,
         )
 
-    def _to_snake_case(self, string: str):
+    def _to_snake_case(self, string: str) -> str:
         return string.replace(" ", "_").lower()
 
 
@@ -208,7 +210,7 @@ class VisualizeNode:
         is_leaf=False,
         aggregate=False,
         output_vars: list[str] | None = None,
-    ):
+    ) -> None:
         """Make the graph node of ``node``'s calculation, with ``children``.
 
         With ``aggregate``, the value text gives the average, maximum and

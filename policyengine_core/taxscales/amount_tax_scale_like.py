@@ -3,7 +3,6 @@
 import abc
 import bisect
 import os
-import typing
 
 from policyengine_core import tools
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
@@ -17,8 +16,8 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
     def __init__(
         self,
         name: str | None = None,
-        option: typing.Any = None,
-        unit: typing.Any = None,
+        option: object = None,
+        unit: object = None,
     ) -> None:
         """Store the name, option and unit, and start with no thresholds or amounts."""
         super().__init__(name, option, unit)

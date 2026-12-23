@@ -177,8 +177,6 @@ policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PLC0415
 policyengine_core/taxscales/tax_scale_like.py: PLW1641
 policyengine_core/tools/__init__.py: PLC0415
-policyengine_core/tools/__init__.py: PLC0415
-policyengine_core/tools/__init__.py: PLC0415
 policyengine_core/tools/_version_comparison/_recorder_population.py: PLC0415
 policyengine_core/tools/_version_comparison/_recorder_simulations.py: PLC0415
 policyengine_core/tools/_version_comparison/_recorder_systems.py: PLC0415

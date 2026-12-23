@@ -207,10 +207,10 @@ def build_simulation(system=None, on_disk: bool = False):
 def sub_periods(name: str, period: str) -> list[str]:
     """Return the variable's own periods within ``period``, as a helper walks them."""
     unit = periods.MONTH if name in MONTHLY else periods.YEAR
-    period = periods.period(period)
-    after = period.start.offset(period.size, period.unit)
+    whole_period = periods.period(period)
+    after = whole_period.start.offset(whole_period.size, whole_period.unit)
     result = []
-    sub_period = period.start.period(unit)
+    sub_period = whole_period.start.period(unit)
     while sub_period.start < after:
         result.append(str(sub_period))
         sub_period = sub_period.offset(1)

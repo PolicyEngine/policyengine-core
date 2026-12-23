@@ -102,7 +102,7 @@ CALCULATED = [
 MAX_SIMULATIONS = 6
 
 
-def _canonical(variable, period):
+def _canonical(variable: str, period: str):
     if variable == "birth":
         return periods.period(periods.ETERNITY)
     return periods.period(TWELVE_MONTHS.get(period, period))

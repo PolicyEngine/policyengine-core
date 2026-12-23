@@ -3,10 +3,12 @@
 import datetime
 import re
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Container
+from typing import Any, Never
 
 import numpy as np
 import sortedcontainers
+from numpy.typing import ArrayLike
 
 from policyengine_core.entities import Entity
 from policyengine_core.enums import Enum
@@ -34,7 +36,7 @@ class _VariableAttributes:
     variable is defined for. Possible value: ``MONTH``, ``YEAR``, ``ETERNITY``.
     """
 
-    formulas: list[Callable]
+    formulas: sortedcontainers.SortedDict
     """Formulas used to calculate the variable"""
 
     label: str
@@ -85,7 +87,7 @@ class _VariableAttributes:
     can take.
     """
 
-    set_input: Callable
+    set_input: Callable[..., None] | None
     """Function used to automatically process variable inputs defined for periods not
     matching the definition_period of the variable. See more on the `documentation
     <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
@@ -102,7 +104,7 @@ class _VariableAttributes:
     quantity_type: str
     """Categorical attribute describing whether the variable is a stock or a flow."""
 
-    defined_for: str = None
+    defined_for: str | None = None
     """The name of another variable, nonzero values of which are used to define the set
     of entities for which this variable is defined. That variable must be a ``bool``,
     ``int`` or ``float`` variable; the tax-benefit system rejects an Enum, ``str`` or
@@ -148,14 +150,14 @@ class _VariableAttributes:
 
     def set(
         self,
-        attributes,
-        attribute_name,
+        attributes: dict[str, object],
+        attribute_name: str,
         required=False,
-        allowed_values=None,
-        allowed_type=None,
-        setter=None,
-        default=None,
-    ):
+        allowed_values: Container[object] | None = None,
+        allowed_type: type | tuple[type, ...] | None = None,
+        setter: Callable[..., object] | None = None,
+        default: object = None,
+    ) -> Any:  # noqa: ANN401  # value type differs per attribute
         value = attributes.pop(attribute_name, None)
         if value is None and self.baseline_variable:
             return getattr(self.baseline_variable, attribute_name)
@@ -192,7 +194,7 @@ class _VariableAttributes:
             return default
         return value
 
-    def set_entity(self, entity):
+    def set_entity(self, entity: object) -> Entity:
         if not isinstance(entity, Entity):
             msg = (
                 f"Invalid value '{entity}' for attribute 'entity' in "
@@ -201,7 +203,7 @@ class _VariableAttributes:
             raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return entity
 
-    def set_possible_values(self, possible_values):
+    def set_possible_values(self, possible_values: type) -> type[Enum]:
         if not issubclass(possible_values, Enum):
             msg = (
                 f"Invalid value '{possible_values}' for attribute "
@@ -211,12 +213,12 @@ class _VariableAttributes:
             raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return possible_values
 
-    def set_label(self, label):
+    def set_label(self, label: str | None) -> str | None:
         if label:
             return label
         return None
 
-    def set_end(self, end):
+    def set_end(self, end: str | None) -> datetime.date | None:
         if end:
             try:
                 return (
@@ -233,7 +235,9 @@ class _VariableAttributes:
                 raise ValueError(msg) from error
         return None
 
-    def set_reference(self, reference):
+    def set_reference(
+        self, reference: str | dict | list | tuple | None
+    ) -> str | dict | list | tuple | None:
         if reference:
             if isinstance(reference, str):
                 reference = [reference]
@@ -246,22 +250,28 @@ class _VariableAttributes:
 
         return reference
 
-    def set_documentation(self, documentation):
+    def set_documentation(self, documentation: str | None) -> str | None:
         if documentation:
             return textwrap.dedent(documentation)
         return None
 
-    def set_set_input(self, set_input):
+    def set_set_input(
+        self, set_input: Callable[..., None] | None
+    ) -> Callable[..., None] | None:
         if not set_input and self.baseline_variable:
             return self.baseline_variable.set_input
         return set_input
 
-    def set_calculate_output(self, calculate_output):
+    def set_calculate_output(
+        self, calculate_output: Callable[..., ArrayLike] | None
+    ) -> Callable[..., ArrayLike] | None:
         if not calculate_output and self.baseline_variable:
             return self.baseline_variable.calculate_output
         return calculate_output
 
-    def set_formulas(self, formulas_attr):
+    def set_formulas(
+        self, formulas_attr: dict[str, Callable[..., object]]
+    ) -> sortedcontainers.SortedDict:
         formulas = sortedcontainers.sorteddict.SortedDict()
         for formula_name, formula in formulas_attr.items():
             starting_date = self.parse_formula_name(formula_name)
@@ -294,12 +304,12 @@ class _VariableAttributes:
 
         return formulas
 
-    def set_defined_for(self, defined_for):
+    def set_defined_for(self, defined_for: str | Enum | None) -> str | None:
         if isinstance(defined_for, Enum):
-            defined_for = defined_for.value
+            return defined_for.value
         return defined_for
 
-    def set_min_value(self, min_value):
+    def set_min_value(self, min_value: float | None) -> float | None:
         if min_value is not None:
             if self.max_value is not None and min_value > self.max_value:
                 msg = "min_value cannot be greater than max_value"
@@ -307,7 +317,7 @@ class _VariableAttributes:
             return min_value
         return None
 
-    def set_max_value(self, max_value):
+    def set_max_value(self, max_value: float | None) -> float | None:
         if max_value is not None:
             if self.min_value is not None and max_value < self.min_value:
                 msg = "max_value cannot be smaller than min_value"
@@ -315,7 +325,7 @@ class _VariableAttributes:
             return max_value
         return None
 
-    def parse_formula_name(self, attribute_name):
+    def parse_formula_name(self, attribute_name: str) -> datetime.date:
         """Return the starting date of a formula based on its name.
 
         Valid dated name formats are : 'formula', 'formula_YYYY', 'formula_YYYY_MM' and
@@ -331,7 +341,7 @@ class _VariableAttributes:
         date.
         """
 
-        def raise_error():
+        def raise_error() -> Never:
             msg = (
                 f'Unrecognized formula name in variable "{self.name}". '
                 'Expecting "formula_YYYY" or "formula_YYYY_MM" or '

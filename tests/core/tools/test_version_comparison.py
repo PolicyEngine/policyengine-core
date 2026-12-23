@@ -705,6 +705,20 @@ def test_shipped_households_files_are_well_formed(path):
     )
 
 
+def test_us_households_give_social_security_only_under_the_reported_names():
+    contents = households.read_households(SHIPPED_HOUSEHOLDS / "policyengine_us.yaml")
+    given_names = {
+        name
+        for household in contents["households"]
+        for group in household["situation"].values()
+        for member in group.values()
+        for name in member
+    }
+    kinds = ("retirement", "disability", "survivors", "dependents")
+    assert not given_names & {f"social_security_{kind}" for kind in kinds}
+    assert {f"social_security_{kind}_reported" for kind in kinds[:2]} <= given_names
+
+
 # Environments
 
 

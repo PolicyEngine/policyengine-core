@@ -1,3 +1,10 @@
+## [3.49.47] - 2026-12-23
+
+### Fixed
+
+- Applying a reform no longer copies the parameter dates already read from current law, which took more time and memory with each date.
+
+
 ## [3.49.46] - 2026-12-23
 
 ### Changed

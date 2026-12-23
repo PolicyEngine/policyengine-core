@@ -49,13 +49,25 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         rate: float,
     ) -> None:
         if threshold in self.thresholds:
-            i = self.thresholds.index(threshold)
+            # The last bracket there: see insert_bracket.
+            i = self.thresholds.index(threshold) + self.thresholds.count(threshold) - 1
             self.rates[i] += rate
 
         else:
             i = bisect.bisect_left(self.thresholds, threshold)
             self.thresholds.insert(i, threshold)
             self.rates.insert(i, rate)
+
+    def insert_bracket(self, threshold: float, rate: float) -> None:
+        """Put a bracket after any others at its threshold.
+
+        Those others then end where they start, so they cover no base and the
+        last one's rate applies alone. ``add_bracket`` adds the rates together
+        instead.
+        """
+        i = bisect.bisect_right(self.thresholds, threshold)
+        self.thresholds.insert(i, threshold)
+        self.rates.insert(i, rate)
 
     def multiply_rates(
         self,
@@ -207,7 +219,9 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         return np.array(self.thresholds)[self.bracket_indices(tax_base)]
 
     def to_dict(self) -> dict:
-        return {
-            str(threshold): self.rates[index]
+        # Where brackets share a threshold, the last one applies.
+        rates = {
+            threshold: self.rates[index]
             for index, threshold in enumerate(self.thresholds)
         }
+        return {str(threshold): rate for threshold, rate in rates.items()}

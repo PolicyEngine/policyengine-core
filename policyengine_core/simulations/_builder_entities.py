@@ -157,6 +157,27 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     raise ValueError(msg)
 
 
+def _buffer_input(
+    builder: _BuilderState, name: str, key: str, row: int | None, array: np.ndarray
+) -> None:
+    """Buffer the array and note that ``row`` gave its value for this period.
+
+    An array gets no note, because nothing says whose values it holds, if
+    something else buffered it or ``row`` is ``None``.
+    """
+    before = builder.input_buffer[name].get(key)
+    builder.input_buffer[name][key] = array
+    noted = builder.input_rows.setdefault(name, {})
+    known, rows = noted.pop(key, (None, set()))
+    if row is None:
+        return
+    if before is None:
+        noted[key] = array, {row}
+    elif before is known:
+        rows.add(row)
+        noted[key] = array, rows
+
+
 class _BuilderState:
     """Declare the attributes ``SimulationBuilder``'s parts use, and read them."""
 
@@ -170,6 +191,7 @@ class _BuilderState:
     entity_ids: dict[Any, list[int]]
     has_axes: bool
     input_buffer: dict[str, dict[str, np.ndarray]]
+    input_rows: dict[str, dict[str, tuple[np.ndarray, set[int]]]]
     memberships: dict[Any, list[int]]
     persons_plural: str
     populations: dict[Any, Population]
@@ -565,7 +587,7 @@ class _EntityDeclaration(_BuilderState):
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][key] = array
+        _buffer_input(self, variable.name, key, instance_index, array)
 
     def place_people_in_no_group(
         self,

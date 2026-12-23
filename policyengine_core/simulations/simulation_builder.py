@@ -28,6 +28,7 @@ from policyengine_core.simulations._builder_entities import (
     _input_key,
     group_positions,
 )
+from policyengine_core.simulations._builder_mixed_inputs import set_mixed_inputs
 from policyengine_core.simulations.helpers import (
     _get_person_count,
     check_type,
@@ -127,9 +128,12 @@ def _snapshot_build_state(builder: SimulationBuilder) -> dict[str, object]:
     """Copy the builder's mutable buffers, keeping model and population identities."""
     # Country tests also bind the build methods to builders with fewer fields.
     state: dict[str, object] = {}
+    # ``input_rows`` refers to the arrays in ``input_buffer``, so one memo
+    # copies both.
+    memo: dict[int, object] = {}
     for name, value in vars(builder).items():
-        if name in {"input_buffer", "axes"}:
-            state[name] = copy.deepcopy(value)
+        if name in {"input_buffer", "input_rows", "axes"}:
+            state[name] = copy.deepcopy(value, memo)
         elif name in {
             "entity_ids",
             "memberships",
@@ -221,6 +225,8 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
         self.input_buffer: dict[str, dict[str, np.ndarray]] = {}
+        # Which rows gave a value for each period, beside the array they are in.
+        self.input_rows = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural
         # names. Should be consistent with ``entity_ids``, including axes.
@@ -526,7 +532,11 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                 continue
             buffer = self.input_buffer[variable_name]
             input_periods = [_buffer_period(key) for key in buffer]
-            for period_value in sorted(input_periods, key=periods.key_period_size):
+            input_periods.sort(key=periods.key_period_size)
+            stride = self.entity_counts.get(plural_key, population.count)
+            if set_mixed_inputs(self, holder, input_periods, stride):
+                continue
+            for period_value in input_periods:
                 values = buffer[str(period_value)]
                 # Replicates the values in the persons entity when an axis runs
                 # along a group entity but not along persons.

@@ -9,9 +9,3 @@ policyengine_core/simulations/_simulation_calculation.py: C901
 policyengine_core/simulations/_simulation_dataset_inputs.py: C901
 policyengine_core/simulations/_simulation_formula_runs.py: C901
 policyengine_core/simulations/individual_sim.py: C901
-policyengine_core/tools/_version_comparison/_recorder_population.py: C901
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: C901
-policyengine_core/tools/_version_comparison/report.py: C901
-policyengine_core/tools/dependency_map.py: C901
-policyengine_core/tools/test_runner.py: C901
-policyengine_core/tracers/dependency_recorder.py: C901

@@ -179,26 +179,33 @@ def iter_output_variables(
         return
     singular_keys = set() if system is None else {e.key for e in system.entities}
     plural_keys = set() if system is None else {e.plural for e in system.entities}
-
-    def variable_periods(name: str, expected: object, period: object = None):
-        if isinstance(expected, dict):
-            for nested_period, nested_expected in expected.items():
-                yield from variable_periods(name, nested_expected, nested_period)
-        else:
-            yield name, period
-
     for key, value in output.items():
         if system is None or system.get_variable(key) is not None:
-            yield from variable_periods(key, value)
+            yield from _variable_periods(key, value)
         elif key in singular_keys and isinstance(value, dict):
-            for name, expected in value.items():
-                yield from variable_periods(name, expected)
+            yield from _entity_block_variables(value)
         elif key in plural_keys and isinstance(value, dict):
             for instance in value.values():
                 if isinstance(instance, dict):
-                    for name, expected in instance.items():
-                        yield from variable_periods(name, expected)
+                    yield from _entity_block_variables(instance)
         # Any other key fails the YAML runner as an unknown variable.
+
+
+def _variable_periods(
+    name: str, expected: object, period: YamlPeriod | None = None
+) -> Iterator[tuple[str, YamlPeriod | None]]:
+    """Yield ``(name, period)`` for each period an expected value is given for."""
+    if isinstance(expected, dict):
+        for nested_period, nested_expected in expected.items():
+            yield from _variable_periods(name, nested_expected, nested_period)
+    else:
+        yield name, period
+
+
+def _entity_block_variables(block: dict) -> Iterator[tuple[str, YamlPeriod | None]]:
+    """Yield ``(variable, period)`` for each variable one entity's block checks."""
+    for name, expected in block.items():
+        yield from _variable_periods(name, expected)
 
 
 def _yaml_files(path: Path) -> list[Path]:
@@ -511,7 +518,9 @@ def main(parser: argparse.ArgumentParser) -> int:
     def progress(message: str) -> None:
         print(message, file=sys.stderr, flush=True)  # noqa: T201  # the command's progress on standard error, which users read
 
-    from policyengine_core.scripts import detect_country_package
+    from policyengine_core.scripts import (  # noqa: PLC0415  # not loaded by import policyengine_core
+        detect_country_package,
+    )
 
     country_package_name = args.country_package or detect_country_package(
         "Microsimulation" if args.population in ("microdata", "both") else None

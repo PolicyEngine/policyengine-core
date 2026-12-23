@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Dict, List, cast
 
 import numpy as np
 import pytest
+import yaml as _yaml
 
 from policyengine_core.entities import Entity
 from policyengine_core.enums import EnumArray
@@ -33,16 +34,16 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from policyengine_core.parameters import ParameterNode
+    from policyengine_core.simulations import Simulation
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 log = logging.getLogger(__name__)
 
 
 def import_yaml():
-    import yaml
-
-    try:
-        from yaml import CSafeLoader as Loader
-    except ImportError:
+    # PyYAML has CSafeLoader only when it was built with libyaml.
+    loader = getattr(_yaml, "CSafeLoader", None)
+    if loader is None:
         log.warning(
             " "
             "libyaml is not installed in your environment, this can make your "
@@ -51,8 +52,8 @@ def import_yaml():
             "that it is used in your "
             "Python environment."
         )
-        from yaml import SafeLoader as Loader
-    return yaml, Loader
+        loader = _yaml.SafeLoader
+    return _yaml, loader
 
 
 TEST_KEYWORDS = {
@@ -230,6 +231,21 @@ class YamlItem(pytest.Item):
 
     def runtest(self):
         self.name = self.test.get("name", "")
+        self._check_test_keys()
+        builder = SimulationBuilder()
+        inputs, parametric_reform_items = self._inputs_and_parameter_changes()
+        self.tax_benefit_system = _get_tax_benefit_system(
+            self.baseline_tax_benefit_system,
+            self._reforms(parametric_reform_items),
+            self.test.get("extensions", []),
+            reform_key="=".join(
+                [f"{key}:{value}" for key, value in parametric_reform_items]
+            ),
+        )
+        simulation = self._build_simulation(builder, self.tax_benefit_system, inputs)
+        self._check_output_and_write_traces(simulation)
+
+    def _check_test_keys(self) -> None:
         if not self.test.get("output"):
             msg = f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
             raise ValueError(msg)
@@ -242,11 +258,10 @@ class YamlItem(pytest.Item):
             )
             raise ValueError(msg)
 
-        builder = SimulationBuilder()
+    def _inputs_and_parameter_changes(self) -> tuple[dict, list]:
         unsafe_input = self.test.get("input", {})
         if unsafe_input is None:
             unsafe_input = {}
-        period = self.test.get("period")
         input = {}
         parametric_reform_items = []
         for key, value in unsafe_input.items():
@@ -254,7 +269,9 @@ class YamlItem(pytest.Item):
                 parametric_reform_items.append((key, value))
             else:
                 input[key] = value
+        return input, parametric_reform_items
 
+    def _reforms(self, parametric_reform_items: list) -> list:
         inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
             inline_reform = []
@@ -274,22 +291,17 @@ class YamlItem(pytest.Item):
         if not inline_reforms:
             inline_reform = []
 
-        self.tax_benefit_system = _get_tax_benefit_system(
-            self.baseline_tax_benefit_system,
-            reforms + inline_reform,
-            self.test.get("extensions", []),
-            reform_key="=".join(
-                [f"{key}:{value}" for key, value in parametric_reform_items]
-            ),
-        )
-        verbose = self.options.get("verbose")
-        performance_graph = self.options.get("performance_graph")
-        performance_tables = self.options.get("performance_tables")
-        visualize = self.options.get("visualize")
+        return reforms + inline_reform
 
+    def _build_simulation(
+        self,
+        builder: SimulationBuilder,
+        system: "TaxBenefitSystem",
+        inputs: dict,
+    ) -> "Simulation":
         try:
-            builder.set_default_period(period)
-            self.simulation = builder.build_from_dict(self.tax_benefit_system, input)
+            builder.set_default_period(self.test.get("period"))
+            self.simulation = builder.build_from_dict(system, inputs)
             self.simulation.default_calculation_period = builder.default_period
         except (VariableNotFoundError, SituationParsingError):
             raise
@@ -304,14 +316,20 @@ class YamlItem(pytest.Item):
             raise ValueError(error_message).with_traceback(
                 sys.exc_info()[2]
             ) from e  # Keep the stack trace from the root error
+        return self.simulation
 
+    def _check_output_and_write_traces(self, simulation: "Simulation") -> None:
+        verbose = self.options.get("verbose")
+        performance_graph = self.options.get("performance_graph")
+        performance_tables = self.options.get("performance_tables")
+        visualize = self.options.get("visualize")
         try:
-            self.simulation.trace = (
+            simulation.trace = (
                 verbose or performance_graph or performance_tables or visualize
             )
             self.check_output()
         finally:
-            tracer = self.simulation.tracer
+            tracer = simulation.tracer
             if verbose:
                 self.print_computation_log(tracer)
             if performance_graph:

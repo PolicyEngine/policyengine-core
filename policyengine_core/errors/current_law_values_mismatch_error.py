@@ -25,7 +25,7 @@ class CurrentLawValuesMismatchError(ValueError):
         message: str,
         entity: str | None = None,
         variable: str | None = None,
-    ):
+    ) -> None:
         """Store the message, and the name of the entity or variable at fault."""
         super().__init__(message)
         self.entity = entity

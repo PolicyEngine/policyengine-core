@@ -10,7 +10,7 @@ must be rejected if assigning it uniformly would exceed its per-group maximum.
 from __future__ import annotations
 
 from collections import Counter
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 import numpy as np
 import pandas as pd
@@ -32,6 +32,9 @@ from tests.core.test_dataset_default_role import (
     in_memory_dataset,
     simulate,
 )
+
+if TYPE_CHECKING:
+    from policyengine_core.populations import GroupPopulation
 
 PERSON = build_entity(key="person", plural="persons", label="Person", is_person=True)
 HOUSEHOLD = build_entity(
@@ -293,7 +296,9 @@ def test_default_roles_preserve_literal_matching_and_capacity(case, default_role
                     for group_id in group.ids
                 ]
             )
-            projector = UniqueRoleToEntityProjector(group, unique_role)
+            projector = UniqueRoleToEntityProjector(
+                cast("GroupPopulation", group), unique_role
+            )
             assert np.array_equal(projector.transform(values), expected_projector)
 
         for compound_role in entity.roles:

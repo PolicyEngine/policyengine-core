@@ -13,6 +13,16 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
+    from types import ModuleType
+
+    import pandas as pd
+
+    from policyengine_core.simulations import Microsimulation, Simulation
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 STAGES = ["import", "system_build", "reform", "household", "population"]
 SIDES = ["baseline", "candidate"]
@@ -109,7 +119,7 @@ PACKAGE_DEFAULTS = {
 }
 
 
-def _dataset_argument(dataset):
+def _dataset_argument(dataset: str | None) -> str | None:
     """Return the dataset as each side's processes read it.
 
     They run in the side's own output folder, so a relative path to a local
@@ -126,14 +136,14 @@ def _dataset_argument(dataset):
 
 def build_plan(
     country_package: str,
-    variable=None,
-    period=None,
-    situation=None,
-    reform=None,
-    dataset=None,
+    variable: str | None = None,
+    period: str | None = None,
+    situation: dict | None = None,
+    reform: dict | None = None,
+    dataset: str | None = None,
     population_size: int = 1_000,
     population_seed: str = "0",
-    stages=None,
+    stages: Sequence[str] | None = None,
 ) -> dict:
     """Return what each measurement runs.
 
@@ -186,7 +196,7 @@ def build_plan(
     return plan
 
 
-def measurement_order(stages, repeats: int) -> list:
+def measurement_order(stages: Sequence[str], repeats: int) -> list:
     """Return every measurement ``run`` makes, in order.
 
     First come the timed runs, in which each stage runs on both sides back to
@@ -212,7 +222,7 @@ def measurement_order(stages, repeats: int) -> list:
 # Measuring one stage, in the process that runs it
 
 
-def _resident_bytes():
+def _resident_bytes() -> int | None:
     """Return the process's resident memory now, or ``None`` if it can't be read."""
     try:
         import psutil
@@ -222,7 +232,7 @@ def _resident_bytes():
         return None
 
 
-def _peak_resident_bytes():
+def _peak_resident_bytes() -> int | None:
     """Return the process's highest resident memory since it started, or ``None``."""
     # Linux keeps getrusage's peak across execve, so a process started from a
     # larger one would report that one's peak; VmHWM starts again at execve.
@@ -249,7 +259,7 @@ def _peak_resident_bytes():
 
 
 @contextlib.contextmanager
-def _timed_part(record: dict, part: str, collect: bool = True):
+def _timed_part(record: dict, part: str, *, collect: bool = True) -> Iterator[None]:
     """Time the block as one part of the stage.
 
     The garbage collector runs first, outside the clocks, unless ``collect`` is
@@ -267,7 +277,7 @@ def _timed_part(record: dict, part: str, collect: bool = True):
 
 
 @contextlib.contextmanager
-def _step_timings(record: dict, counted: bool):
+def _step_timings(record: dict, *, counted: bool) -> Iterator[None]:
     """Record core's step timings for the block in a counted run, if this core has them.
 
     The garbage collector runs first, before the recording opens, so core's
@@ -293,7 +303,7 @@ def _step_timings(record: dict, counted: bool):
     record["step_timings"] = timings.to_dict()
 
 
-def _result_figures(values) -> dict:
+def _result_figures(values: object) -> dict:
     """Return the sum of a result's values that are numbers, and how many are not.
 
     The two figures show that both sides calculated the same thing (a sum over
@@ -333,7 +343,7 @@ def _memory_summary(usage: dict) -> dict:
     }
 
 
-def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
+def _calculate(simulation: Simulation, plan: dict, record: dict, counted: bool) -> None:
     """Calculate the plan's variable as the stage's ``calculate`` part.
 
     In a counted run, calculate it with core's counters on, and read the memory
@@ -367,33 +377,61 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
 # has read the memory after the stage.
 
 
-def _run_import(plan, package, sample, record, counted):
+def _run_import(
+    plan: dict,
+    package: ModuleType | None,
+    sample: pd.DataFrame | None,
+    record: dict,
+    *,
+    counted: bool,
+) -> ModuleType:
     with (
-        _step_timings(record, counted),
+        _step_timings(record, counted=counted),
         _timed_part(record, "total", collect=False),
     ):
         return importlib.import_module(plan["country_package"])
 
 
-def _run_system_build(plan, package, sample, record, counted):
+def _run_system_build(
+    plan: dict,
+    package: ModuleType,
+    sample: pd.DataFrame | None,
+    record: dict,
+    *,
+    counted: bool,
+) -> TaxBenefitSystem:
     with (
-        _step_timings(record, counted),
+        _step_timings(record, counted=counted),
         _timed_part(record, "total", collect=False),
     ):
         return package.CountryTaxBenefitSystem()
 
 
-def _run_reform(plan, package, sample, record, counted):
+def _run_reform(
+    plan: dict,
+    package: ModuleType,
+    sample: pd.DataFrame | None,
+    record: dict,
+    *,
+    counted: bool,
+) -> Simulation:
     situation = copy.deepcopy(plan["situation"])
     reform = copy.deepcopy(plan["reform"])
     with (
-        _step_timings(record, counted),
+        _step_timings(record, counted=counted),
         _timed_part(record, "total", collect=False),
     ):
         return package.Simulation(situation=situation, reform=reform)
 
 
-def _run_household(plan, package, sample, record, counted):
+def _run_household(
+    plan: dict,
+    package: ModuleType,
+    sample: pd.DataFrame | None,
+    record: dict,
+    *,
+    counted: bool,
+) -> Simulation:
     situation = copy.deepcopy(plan["situation"])
     with _timed_part(record, "construct"):
         simulation = package.Simulation(situation=situation)
@@ -401,7 +439,14 @@ def _run_household(plan, package, sample, record, counted):
     return simulation
 
 
-def _run_population(plan, package, sample, record, counted):
+def _run_population(
+    plan: dict,
+    package: ModuleType,
+    sample: pd.DataFrame,
+    record: dict,
+    *,
+    counted: bool,
+) -> Microsimulation:
     with _timed_part(record, "construct"):
         simulation = package.Microsimulation(dataset=sample)
     _calculate(simulation, plan, record, counted)
@@ -444,7 +489,13 @@ def _sample_path_given(
     return sample_path
 
 
-def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> dict:
+def measure_stage(
+    plan: dict,
+    stage: str,
+    sample_path: str | Path | None = None,
+    *,
+    counted: bool = False,
+) -> dict:
     """Measure one stage in this process and return its record.
 
     An ``Exception`` is recorded, not raised; other exceptions, such as
@@ -485,7 +536,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
             sample = pd.read_pickle(given_sample_path)  # noqa: S301  # reads the sample this benchmark run wrote in an earlier stage
         gc.collect()
         record["rss_before_bytes"] = _resident_bytes()
-        built = STAGE_RUNNERS[stage](plan, package, sample, record, counted)
+        built = STAGE_RUNNERS[stage](plan, package, sample, record, counted=counted)
     except Exception as error:  # noqa: BLE001  # records any error the stage raises as the stage's result
         record["error"] = _describe_error(error)
     # Read while what the stage built is still held, so the growth counts it.
@@ -509,7 +560,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
 # The population sample
 
 
-def household_id_column(frame) -> str:
+def household_id_column(frame: pd.DataFrame) -> str:
     """Return the column of an input frame that holds each person's household.
 
     That is the first column whose name starts with ``household_id__``, or,
@@ -525,7 +576,9 @@ def household_id_column(frame) -> str:
     raise LookupError(msg)
 
 
-def _household_id_text(household_id) -> str:
+def _household_id_text(
+    household_id: Any,  # noqa: ANN401  # a Python or numpy scalar; with object, Pyright rejects the .item() call hasattr guards
+) -> str:
     """Return the same text for 7, 7.0 and numpy's 7.
 
     That way, a change of the ID column's data type does not change which
@@ -538,7 +591,7 @@ def _household_id_text(household_id) -> str:
     return str(household_id)
 
 
-def _household_order_key(seed: str, household_id) -> str:
+def _household_order_key(seed: str, household_id: object) -> str:
     return hashlib.sha256(
         f"{seed}|{_household_id_text(household_id)}".encode()
     ).hexdigest()
@@ -560,7 +613,7 @@ def select_households(frame, size: int, seed: str):
     return frame[frame[column].isin(chosen)]
 
 
-def _with_person_ids(frame, person_key: str):
+def _with_person_ids(frame: pd.DataFrame, person_key: str) -> pd.DataFrame:
     """Return the frame with a person ID column that numbers its rows, if it has none.
 
     Some country packages export none, and core cannot build a simulation from
@@ -575,7 +628,7 @@ def _with_person_ids(frame, person_key: str):
     return frame.assign(**{f"{id_column}__{period}": np.arange(len(frame))})
 
 
-def write_population_sample(plan: dict, sample_path) -> dict:
+def write_population_sample(plan: dict, sample_path: str | Path) -> dict:
     """Load the package's dataset, choose the sample and write it to ``sample_path``.
 
     The sample is written as a pickled frame, for this environment alone.

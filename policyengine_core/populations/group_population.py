@@ -1,7 +1,7 @@
 """Hold the population of a group entity, such as households, and its members."""
 
 from collections.abc import Callable, Container
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -26,7 +26,7 @@ class GroupPopulation(Population):
     value.
     """
 
-    def __init__(self, entity: Entity, members: Population):
+    def __init__(self, entity: Entity, members: Population) -> None:
         """Create an empty population of the group ``entity``.
 
         Its members are persons of ``members``. Which group and role each
@@ -45,7 +45,7 @@ class GroupPopulation(Population):
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
         """Calculate ``variable_name`` for each group, for ``period``.
 
         A person variable is calculated for the members, with ``options``, and
@@ -151,7 +151,7 @@ class GroupPopulation(Population):
         return self._members_role
 
     @members_role.setter
-    def members_role(self, members_role: ArrayLike):
+    def members_role(self, members_role: ArrayLike) -> None:
         if members_role is not None:
             self._members_role = np.array(members_role)
 
@@ -233,7 +233,7 @@ class GroupPopulation(Population):
         self,
         array: ArrayLike,
         reducer: Callable,
-        neutral_element: Any,
+        neutral_element: ArrayLike,
         role: Role = None,
     ) -> ArrayLike:
         """Combine the members' values of ``array`` for each group with ``reducer``.
@@ -359,7 +359,7 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def value_from_person(
-        self, array: ArrayLike, role: Role, default: Any = 0
+        self, array: ArrayLike, role: Role, default: object = 0
     ) -> ArrayLike:
         """Get the value of ``array`` for the person with the unique role ``role``.
 
@@ -395,7 +395,9 @@ class GroupPopulation(Population):
         return result
 
     @projectors.projectable
-    def value_nth_person(self, n: int, array: ArrayLike, default: Any = 0) -> ArrayLike:
+    def value_nth_person(
+        self, n: int, array: ArrayLike, default: object = 0
+    ) -> ArrayLike:
         """Get the value of array for the person whose position in the entity is n.
 
         Note that this position is arbitrary, and that members are not sorted.
@@ -423,7 +425,7 @@ class GroupPopulation(Population):
         return result
 
     @projectors.projectable
-    def value_from_first_person(self, array: ArrayLike):
+    def value_from_first_person(self, array: ArrayLike) -> ArrayLike:
         """Return the value of ``array`` for each group's person at position 0.
 
         A group with no members gets 0 (see ``value_nth_person``).

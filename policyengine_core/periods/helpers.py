@@ -3,9 +3,14 @@
 import datetime
 import os
 from functools import lru_cache
+from typing import TYPE_CHECKING, Never
 
 from policyengine_core import periods
 from policyengine_core.periods import config
+
+if TYPE_CHECKING:
+    from policyengine_core.periods.instant_ import Instant
+    from policyengine_core.periods.period_ import Period
 
 # Global cache for instant objects to avoid repeated tuple creation
 _instant_cache: dict = {}
@@ -33,7 +38,9 @@ def _instant_from_string(instant_str: str) -> "periods.Instant":
     return periods.Instant((int(parts[0]), int(parts[1]), int(parts[2])))
 
 
-def instant(instant):
+def instant(
+    instant: "Instant | Period | datetime.date | str | int | tuple | list | None",
+) -> "Instant | None":
     """Return a new instant, aka a triple of integers (year, month, day).
 
     >>> instant(2014)
@@ -95,7 +102,7 @@ def instant(instant):
     return periods.Instant(instant)
 
 
-def instant_date(instant):
+def instant_date(instant: "Instant | None") -> datetime.date | None:
     """Return the ``datetime.date`` of ``instant``, or ``None`` for ``None``.
 
     The dates are cached in ``config.date_by_instant_cache``, keyed by instant.
@@ -109,7 +116,7 @@ def instant_date(instant):
 
 
 @lru_cache(maxsize=1024)
-def _parse_simple_period(value: str):
+def _parse_simple_period(value: str) -> "Period | None":
     """Parse a simple period respecting the ISO format, caching the result.
 
     ``YYYY`` gives a year, ``YYYY-MM`` a month and ``YYYY-MM-DD`` a day, each of
@@ -153,7 +160,7 @@ def _parse_simple_period(value: str):
         )
 
 
-def _raise_period_error(value):
+def _raise_period_error(value: object) -> Never:
     message = os.linesep.join(
         [
             (
@@ -217,7 +224,7 @@ def _period_from_string(value: str) -> "periods.Period":
     return periods.Period((unit, base_period.start, size))
 
 
-def period(value):
+def period(value: "Period | Instant | str | int") -> "Period":
     """Return a new period, aka a triple (unit, start_instant, size).
 
     >>> period('2014')
@@ -255,7 +262,7 @@ def period(value):
     return None
 
 
-def key_period_size(period):
+def key_period_size(period: "Period") -> str:
     """Return a key that sorts periods by unit, then by size compared as text.
 
     The key is the string ``"<unit weight>_<size>"`` (see ``unit_weights``).
@@ -281,7 +288,7 @@ def key_period_size(period):
     return f"{unit_weight(unit)}_{size}"
 
 
-def unit_weights():
+def unit_weights() -> dict[str, int]:
     """Return a weight for each period unit that orders the units by length."""
     return {
         config.DAY: 100,
@@ -291,7 +298,7 @@ def unit_weights():
     }
 
 
-def unit_weight(unit):
+def unit_weight(unit: str) -> int:
     """Return the weight of the period unit ``unit``, as ``unit_weights`` gives it.
 
     Raises ``KeyError`` for an unknown unit.

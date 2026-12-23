@@ -360,18 +360,20 @@ def test_exported_names_are_the_objects_their_core_modules_bind(public_module_na
 
 
 def test_model_api_binds_the_objects_commons_formulas_binds():
-    # model_api used to star-import commons.formulas, so each name formulas
-    # binds was formulas' object in model_api.
+    # model_api used to star-import commons.formulas, so each of its 80 names
+    # that formulas binds was formulas' object in model_api. A name formulas
+    # imports later, such as typing's Never in 3.49.48, stays out of model_api.
     model_api = importlib.import_module("policyengine_core.model_api")
     formulas = importlib.import_module("policyengine_core.commons.formulas")
-    names_formulas_binds = {name for name in vars(formulas) if not name.startswith("_")}
+    names_both_bind = [name for name in MODEL_API_STAR_NAMES if hasattr(formulas, name)]
     different_objects = sorted(
         name
-        for name in names_formulas_binds
-        if getattr(model_api, name, None) is not getattr(formulas, name)
+        for name in names_both_bind
+        if getattr(model_api, name) is not getattr(formulas, name)
     )
 
-    assert names_formulas_binds <= set(MODEL_API_STAR_NAMES)
+    # The 44 names model_api imports from formulas, and the 8 both modules bind.
+    assert len(names_both_bind) == 52
     assert different_objects == []
 
 

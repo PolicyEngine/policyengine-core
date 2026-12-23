@@ -8,7 +8,7 @@ parameters only where a condition holds.
 import json
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Dict, List, Type, TypeVar, Union, cast
+from typing import Any, Dict, List, Never, Type, TypeVar, Union, cast
 from warnings import warn
 
 import numpy
@@ -167,7 +167,7 @@ def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
         raise ValueError(message)
     if isinstance(entity, Projector):
         # One value per person for ``person.household``, as for its variables.
-        return entity.transform_and_bubble_up(identity)
+        identity = entity.transform_and_bubble_up(identity)
     # ArrayLike is Sequence[T], which NumPy arrays do not satisfy.
     return cast("ArrayLike", identity)
 
@@ -250,7 +250,7 @@ def add(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-):
+) -> ArrayLike:
     """Sum a list of variables.
 
     Args:
@@ -280,7 +280,7 @@ def and_(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-):
+) -> ArrayLike:
     """Perform a logical and operation on a list of variables.
 
     Args:
@@ -353,7 +353,7 @@ def amount_between(
     return clip(amount, threshold_1, threshold_2) - threshold_1
 
 
-def random(population):
+def random(population: Population) -> Never:
     """Raise an error for formula-time randomness.
 
     Random values should be created during data construction and exposed to
@@ -453,7 +453,11 @@ def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
             "uprating": by,
         }
 
-        def formula_start_year(entity, period, parameters):
+        def formula_start_year(
+            entity: Population,
+            period: Period,
+            parameters: Callable[[Period], Any],
+        ) -> numpy.typing.ArrayLike:
             if by is None:
                 return entity(variable.__name__, period.last_year)
             current_parameter = parameters(period)
@@ -499,7 +503,11 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
         stacklevel=1,
     )
 
-    def sum_of_variables(entity, period, parameters):
+    def sum_of_variables(
+        entity: Population,
+        period: Period,
+        parameters: Callable[[Period], Any],
+    ) -> ArrayLike:
         if isinstance(variables, str):
             # A string parameter name is passed
             node = parameters(period)

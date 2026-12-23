@@ -255,6 +255,8 @@
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CountryTemplateDataset</span><span class="p">(</span><span class="n">Dataset</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;The country template&#39;s example dataset: three people in two households.&quot;&quot;&quot;</span>
+
     <span class="c1"># Specify metadata used to describe and store the dataset.</span>
     <span class="n">name</span> <span class="o">=</span> <span class="s2">&quot;country_template_dataset&quot;</span>
     <span class="n">label</span> <span class="o">=</span> <span class="s2">&quot;Country template dataset&quot;</span>
@@ -264,6 +266,7 @@
     <span class="c1"># The generation function is the most important part: it defines</span>
     <span class="c1"># how the dataset is generated from the raw data.</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">generate</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Build the example data and save it with ``save_dataset``.&quot;&quot;&quot;</span>
         <span class="n">person_id</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
         <span class="n">household_id</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
         <span class="n">person_household_id</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>

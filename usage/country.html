@@ -286,6 +286,8 @@
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CountryTaxBenefitSystem</span><span class="p">(</span><span class="n">TaxBenefitSystem</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Tax-benefit system with the template&#39;s entities, variables and parameters.&quot;&quot;&quot;</span>
+
     <span class="n">entities</span> <span class="o">=</span> <span class="n">entities</span><span class="o">.</span><span class="n">entities</span>
     <span class="n">variables_dir</span> <span class="o">=</span> <span class="n">COUNTRY_DIR</span> <span class="o">/</span> <span class="s2">&quot;variables&quot;</span>
     <span class="n">parameters_dir</span> <span class="o">=</span> <span class="n">COUNTRY_DIR</span> <span class="o">/</span> <span class="s2">&quot;parameters&quot;</span>
@@ -293,10 +295,14 @@
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Simulation</span><span class="p">(</span><span class="n">CoreSimulation</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Simulation that uses ``CountryTaxBenefitSystem`` by default.&quot;&quot;&quot;</span>
+
     <span class="n">default_tax_benefit_system</span> <span class="o">=</span> <span class="n">CountryTaxBenefitSystem</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Microsimulation</span><span class="p">(</span><span class="n">CoreMicrosimulation</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Microsimulation using this system and ``CountryTemplateDataset`` by default.&quot;&quot;&quot;</span>
+
     <span class="n">default_tax_benefit_system</span> <span class="o">=</span> <span class="n">CountryTaxBenefitSystem</span>
     <span class="n">default_dataset</span> <span class="o">=</span> <span class="n">CountryTemplateDataset</span>
 </pre></div>

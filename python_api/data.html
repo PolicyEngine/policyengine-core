@@ -249,10 +249,9 @@
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data.</span></span><span class="sig-name descname"><span class="pre">Dataset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">require</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>The <cite>Dataset</cite> class is a base class for datasets used directly or indirectly
-for microsimulation models.
-A dataset defines a generation function to create it from other data, and this
-class provides common features like storage, metadata and loading.</p>
+<p>Base class for datasets used directly or indirectly by microsimulation models.</p>
+<p>A dataset defines a generation function to create it from other data, and
+this class provides common features like storage, metadata and loading.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.ARRAYS">
 <span class="sig-name descname"><span class="pre">ARRAYS</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'arrays'</span></em><a class="headerlink" href="#policyengine_core.data.Dataset.ARRAYS" title="Permalink to this definition">#</a></dt>
@@ -281,10 +280,19 @@ class provides common features like storage, metadata and loading.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.download">
 <span class="sig-name descname"><span class="pre">download</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data.Dataset.download" title="Permalink to this definition">#</a></dt>
-<dd><p>Downloads a file to the dataset’s file path.</p>
+<dd><p>Download the dataset’s file from a URL.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">release://</span></code>, <code class="docutils literal notranslate"><span class="pre">gs://</span></code> or HTTP URL’s file is saved at the dataset’s
+file path. An <code class="docutils literal notranslate"><span class="pre">hf://</span></code> URL’s file is saved at its path in the
+repository, inside the folder of the dataset’s file: unless that path
+is the dataset file’s own name, the dataset’s file is not written.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>url</strong> (<em>str</em>) – The url to download.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>url</strong> (<em>str</em>) – The url to download. Defaults to the dataset’s <code class="docutils literal notranslate"><span class="pre">url</span></code>.</p></li>
+<li><p><strong>version</strong> (<em>str</em>) – The revision (Hugging Face) or generation (Google
+Cloud Storage) to download when <code class="docutils literal notranslate"><span class="pre">url</span></code> names none. Not used
+for other URLs.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -292,12 +300,16 @@ class provides common features like storage, metadata and loading.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.download_from_huggingface">
 <span class="sig-name descname"><span class="pre">download_from_huggingface</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">owner_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.download_from_huggingface" title="Permalink to this definition">#</a></dt>
-<dd><p>Downloads the dataset from HuggingFace.</p>
+<dd><p>Download the dataset from HuggingFace.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>owner_name</strong> (<em>str</em>) – The owner name.</p></li>
 <li><p><strong>model_name</strong> (<em>str</em>) – The model name.</p></li>
+<li><p><strong>file_name</strong> (<em>str</em>) – The path of the file in the repository. The file
+is saved at that path in the folder of the dataset’s file.</p></li>
+<li><p><strong>version</strong> (<em>str</em>) – The revision to download (a branch, tag or commit
+hash). Defaults to the repository’s default revision.</p></li>
 </ul>
 </dd>
 </dl>
@@ -325,7 +337,7 @@ class provides common features like storage, metadata and loading.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.from_dataframe">
 <em class="property"><span class="pre">static</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dataframe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dataframe</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DataFrame</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.from_dataframe" title="Permalink to this definition">#</a></dt>
-<dd><p>Creates a dataset from a DataFrame.</p>
+<dd><p>Create a dataset from a DataFrame.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The dataset.</p>
@@ -339,10 +351,15 @@ class provides common features like storage, metadata and loading.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.from_file">
 <em class="property"><span class="pre">static</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.from_file" title="Permalink to this definition">#</a></dt>
-<dd><p>Creates a dataset from a file.</p>
+<dd><p>Create a dataset from a file.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>file_path</strong> (<em>str</em>) – The file path to create the dataset from.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>file_path</strong> (<em>str</em>) – The file path to create the dataset from.</p></li>
+<li><p><strong>time_period</strong> (<em>str</em>) – The dataset’s time period. For an HDF5 file of
+arrays by time period, the first time period stored under the
+file’s first key replaces it.</p></li>
+</ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The dataset.</p>
@@ -356,8 +373,7 @@ class provides common features like storage, metadata and loading.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.generate">
 <span class="sig-name descname"><span class="pre">generate</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.generate" title="Permalink to this definition">#</a></dt>
-<dd><p>Generates the dataset for a given year.</p>
-<p>All datasets should implement this method.</p>
+<dd><p>Generate the dataset (all datasets should implement this method).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>NotImplementedError</strong> – If the function has not been overriden.</p>
@@ -373,8 +389,18 @@ class provides common features like storage, metadata and loading.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.load">
 <span class="sig-name descname"><span class="pre">load</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'r'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">File</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">DataFrame</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">HDFStore</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.data.Dataset.load" title="Permalink to this definition">#</a></dt>
-<dd><p>Loads the dataset for a given year, returning a H5 file reader. You can then
-access the dataset like a dictionary (e.g.e Dataset.load(2022)[“variable”]).</p>
+<dd><p>Open the dataset’s file, or read the value stored under <code class="docutils literal notranslate"><span class="pre">key</span></code>.</p>
+<p>With no <code class="docutils literal notranslate"><span class="pre">key</span></code>, return a reader for the whole file, which can be
+accessed like a dictionary (for example
+<code class="docutils literal notranslate"><span class="pre">dataset.load()[&quot;variable&quot;]</span></code>): an open <code class="docutils literal notranslate"><span class="pre">h5py.File</span></code> for the array
+formats, a <code class="docutils literal notranslate"><span class="pre">pd.HDFStore</span></code> for tables, or the CSV file read into a
+DataFrame for a flat file. With <code class="docutils literal notranslate"><span class="pre">key</span></code>, return the HDF5 entry at that
+path read into a numpy array, or that table; a table read is cached
+until the next <code class="docutils literal notranslate"><span class="pre">save</span></code>. In the <code class="docutils literal notranslate"><span class="pre">TIME_PERIOD_ARRAYS</span></code> format a
+variable’s key holds a group of arrays, one per time period, so
+<code class="docutils literal notranslate"><span class="pre">load(&quot;salary&quot;)</span></code> returns the group’s time period names (such as
+<code class="docutils literal notranslate"><span class="pre">2022-01</span></code>), and <code class="docutils literal notranslate"><span class="pre">load(&quot;salary/2022-01&quot;)</span></code> returns that period’s
+values. A flat file raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when given a key.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -394,13 +420,18 @@ access the dataset like a dictionary (e.g.e Dataset.load(2022)[“variable”]).
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.load_dataset">
 <span class="sig-name descname"><span class="pre">load_dataset</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.load_dataset" title="Permalink to this definition">#</a></dt>
-<dd><p>Loads a complete dataset from disk.</p>
+<dd><p>Load a complete dataset from disk.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>The dataset.</p>
+<dd class="field-odd"><p>The dataset. Its shape depends on the format: for
+<code class="docutils literal notranslate"><span class="pre">TIME_PERIOD_ARRAYS</span></code>, a dict of variable names to dicts of time
+periods to numpy arrays; for <code class="docutils literal notranslate"><span class="pre">ARRAYS</span></code>, variable names to numpy
+arrays; for <code class="docutils literal notranslate"><span class="pre">TABLES</span></code>, table keys to DataFrames. A <code class="docutils literal notranslate"><span class="pre">FLAT_FILE</span></code>
+dataset raises <code class="docutils literal notranslate"><span class="pre">UnboundLocalError</span></code>, as the method has no case for
+that format.</p>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>Dict[str, Dict[str, Sequence]]</p>
+<dd class="field-even"><p>dict</p>
 </dd>
 </dl>
 </dd></dl>
@@ -413,13 +444,13 @@ access the dataset like a dictionary (e.g.e Dataset.load(2022)[“variable”]).
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.remove">
 <span class="sig-name descname"><span class="pre">remove</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.remove" title="Permalink to this definition">#</a></dt>
-<dd><p>Removes the dataset from disk.</p>
+<dd><p>Remove the dataset’s file from disk, if it exists.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.save">
 <span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">DataFrame</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.save" title="Permalink to this definition">#</a></dt>
-<dd><p>Overwrites the values for <cite>key</cite> with <cite>values</cite>.</p>
+<dd><p>Overwrite the values for <code class="docutils literal notranslate"><span class="pre">key</span></code> with <code class="docutils literal notranslate"><span class="pre">values</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -433,10 +464,14 @@ access the dataset like a dictionary (e.g.e Dataset.load(2022)[“variable”]).
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.save_dataset">
 <span class="sig-name descname"><span class="pre">save_dataset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data.Dataset.save_dataset" title="Permalink to this definition">#</a></dt>
-<dd><p>Writes a complete dataset to disk.</p>
+<dd><p>Write a complete dataset to disk.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>data</strong> – The data to save.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>data</strong> – The data to save.</p></li>
+<li><p><strong>file_path</strong> – Not used: the data is always written to the dataset’s
+own <code class="docutils literal notranslate"><span class="pre">file_path</span></code>.</p></li>
+</ul>
 </dd>
 </dl>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">example_data</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Sequence</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{</span>
@@ -452,10 +487,13 @@ access the dataset like a dictionary (e.g.e Dataset.load(2022)[“variable”]).
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.store_file">
 <span class="sig-name descname"><span class="pre">store_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.store_file" title="Permalink to this definition">#</a></dt>
-<dd><p>Moves a file to the dataset’s file path.</p>
+<dd><p>Move a file to the dataset’s file path.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>file_path</strong> (<em>str</em>) – The file path to move.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>FileNotFoundError</strong> – If no file exists at <code class="docutils literal notranslate"><span class="pre">file_path</span></code>.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -468,7 +506,9 @@ access the dataset like a dictionary (e.g.e Dataset.load(2022)[“variable”]).
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.upload">
 <span class="sig-name descname"><span class="pre">upload</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.upload" title="Permalink to this definition">#</a></dt>
-<dd><p>Uploads the dataset to a URL.</p>
+<dd><p>Upload the dataset to a URL.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">hf://</span></code> and <code class="docutils literal notranslate"><span class="pre">gs://</span></code> URLs upload anything: any other URL does
+nothing.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>url</strong> (<em>str</em>) – The url to upload.</p>
@@ -479,12 +519,13 @@ access the dataset like a dictionary (e.g.e Dataset.load(2022)[“variable”]).
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.upload_to_huggingface">
 <span class="sig-name descname"><span class="pre">upload_to_huggingface</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">owner_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">model_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">file_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data.Dataset.upload_to_huggingface" title="Permalink to this definition">#</a></dt>
-<dd><p>Uploads the dataset to HuggingFace.</p>
+<dd><p>Upload the dataset to HuggingFace.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>owner_name</strong> (<em>str</em>) – The owner name.</p></li>
 <li><p><strong>model_name</strong> (<em>str</em>) – The model name.</p></li>
+<li><p><strong>file_name</strong> (<em>str</em>) – The path of the file in the repository.</p></li>
 </ul>
 </dd>
 </dl>

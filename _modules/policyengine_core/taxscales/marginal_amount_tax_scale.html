@@ -239,7 +239,9 @@
         </div>
         <article role="main">
           <h1>Source code for policyengine_core.taxscales.marginal_amount_tax_scale</h1><div class="highlight"><pre>
-<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+<span></span><span class="sd">&quot;&quot;&quot;Tax scale that adds up the amounts of the brackets a tax base reaches.&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">typing</span>
 
@@ -252,14 +254,19 @@
 
 
 <div class="viewcode-block" id="MarginalAmountTaxScale"><a class="viewcode-back" href="../../../python_api/taxscales.html#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">MarginalAmountTaxScale</span><span class="p">(</span><span class="n">AmountTaxScaleLike</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Tax scale that adds up the amounts of the brackets a tax base reaches.&quot;&quot;&quot;</span>
+
 <div class="viewcode-block" id="MarginalAmountTaxScale.calc"><a class="viewcode-back" href="../../../python_api/taxscales.html#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.calc">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">calc</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">tax_base</span><span class="p">:</span> <span class="n">NumericalArray</span><span class="p">,</span>
         <span class="n">right</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Matches the input amount to a set of brackets and returns the sum of</span>
-<span class="sd">        cell values from the lowest bracket to the one containing the input.</span>
-<span class="sd">        Brackets that share a threshold all count.</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Return the sum of the bracket amounts up to the bracket holding each base.</span>
+
+<span class="sd">        Matches the input amount to a set of brackets and returns the sum of</span>
+<span class="sd">        cell values from the lowest bracket to the one containing the input: a</span>
+<span class="sd">        bracket counts when the base is above its threshold. Brackets that share</span>
+<span class="sd">        a threshold all count. ``right`` is not used.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="n">base1</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">tile</span><span class="p">(</span><span class="n">tax_base</span><span class="p">,</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">thresholds</span><span class="p">),</span> <span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">T</span>
 

@@ -239,7 +239,9 @@
         </div>
         <article role="main">
           <h1>Source code for policyengine_core.taxscales.single_amount_tax_scale</h1><div class="highlight"><pre>
-<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+<span></span><span class="sd">&quot;&quot;&quot;Tax scale that returns the amount of the bracket a tax base falls in.&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">typing</span>
 
@@ -252,13 +254,19 @@
 
 
 <div class="viewcode-block" id="SingleAmountTaxScale"><a class="viewcode-back" href="../../../python_api/taxscales.html#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">SingleAmountTaxScale</span><span class="p">(</span><span class="n">AmountTaxScaleLike</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Tax scale whose result is the amount of the one bracket a base falls in.&quot;&quot;&quot;</span>
+
 <div class="viewcode-block" id="SingleAmountTaxScale.calc"><a class="viewcode-back" href="../../../python_api/taxscales.html#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.calc">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">calc</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">tax_base</span><span class="p">:</span> <span class="n">NumericalArray</span><span class="p">,</span>
         <span class="n">right</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Matches the input amount to a set of brackets and returns the single</span>
-<span class="sd">        cell value that fits within that bracket.</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Return each base&#39;s bracket amount, or 0 for a base below every threshold.</span>
+
+<span class="sd">        Matches the input amount to a set of brackets and returns the single</span>
+<span class="sd">        cell value that fits within that bracket. ``right`` is passed to</span>
+<span class="sd">        ``numpy.digitize``: if true, a base equal to a threshold falls in the</span>
+<span class="sd">        bracket below that threshold.</span>
 
 <span class="sd">        The returned array preserves the dtype of the bracket amounts. In</span>
 <span class="sd">        particular, a scale whose amounts are booleans (``amount_unit: bool``</span>

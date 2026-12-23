@@ -249,20 +249,41 @@
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.populations.population.</span></span><span class="sig-name descname"><span class="pre">Population</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.populations.population.Population" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The members of one entity in a simulation, and the holders of their values.</p>
+<p>Formulas call a population (<code class="docutils literal notranslate"><span class="pre">person('salary',</span> <span class="pre">period)</span></code>) to calculate a
+variable for every member. The population keeps the members’ <code class="docutils literal notranslate"><span class="pre">count</span></code>
+and <code class="docutils literal notranslate"><span class="pre">ids</span></code>, and a <code class="docutils literal notranslate"><span class="pre">Holder</span></code> for each variable, made on first use by
+<code class="docutils literal notranslate"><span class="pre">get_holder</span></code>. An attribute it does not have, such as
+<code class="docutils literal notranslate"><span class="pre">person.household</span></code>, is looked up as a projector shortcut.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.check_array_compatible_with_entity">
 <span class="sig-name descname"><span class="pre">check_array_compatible_with_entity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">array</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.check_array_compatible_with_entity" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> unless <code class="docutils literal notranslate"><span class="pre">array</span></code> has one value per member.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.check_period_validity">
 <span class="sig-name descname"><span class="pre">check_period_validity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.check_period_validity" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if <code class="docutils literal notranslate"><span class="pre">period</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<p>The message names the file, the line number and the code of the
+call two frames up the stack. That is the formula that asked for
+<code class="docutils literal notranslate"><span class="pre">variable_name</span></code> without a period only when it called a person
+population, <code class="docutils literal notranslate"><span class="pre">current_law</span></code> on any population, or
+<code class="docutils literal notranslate"><span class="pre">Simulation.supplied_current_law_value</span></code> directly. A call of a group
+population, or a call through a projector or a <code class="docutils literal notranslate"><span class="pre">PopulationSubset</span></code>,
+passes through core’s own frames, so the message names core’s code
+(<code class="docutils literal notranslate"><span class="pre">GroupPopulation.__call__</span></code> for a group population).</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">simulation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="simulations.html#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_arrays</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.clone" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return a copy of the population for <code class="docutils literal notranslate"><span class="pre">simulation</span></code>.</p>
+<p>Each holder is cloned for the copy; with <code class="docutils literal notranslate"><span class="pre">share_arrays</span></code>, a clone’s
+in-memory storage shares the original’s arrays and copies each one
+when it is first read (see <code class="docutils literal notranslate"><span class="pre">Holder.clone</span></code>). The copy has the same
+<code class="docutils literal notranslate"><span class="pre">count</span></code> and the same <code class="docutils literal notranslate"><span class="pre">ids</span></code> list.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.current_law">
@@ -301,27 +322,40 @@ read must copy it first.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.empty_array">
 <span class="sig-name descname"><span class="pre">empty_array</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.empty_array" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return a float array of zeros with one value per member.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.filled_array">
 <span class="sig-name descname"><span class="pre">filled_array</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.filled_array" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return an array of <code class="docutils literal notranslate"><span class="pre">dtype</span></code> that holds <code class="docutils literal notranslate"><span class="pre">value</span></code> for every member.</p>
+<p>A pandas extension dtype, such as pandas 3’s <code class="docutils literal notranslate"><span class="pre">StringDtype</span></code>, gives an
+<code class="docutils literal notranslate"><span class="pre">object</span></code> array, as <code class="docutils literal notranslate"><span class="pre">numpy.full</span></code> cannot make one of those.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.get_holder">
 <span class="sig-name descname"><span class="pre">get_holder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="holders.html#policyengine_core.holders.holder.Holder" title="policyengine_core.holders.holder.Holder"><span class="pre">Holder</span></a></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.get_holder" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the holder of <code class="docutils literal notranslate"><span class="pre">variable_name</span></code>’s values, making it on first use.</p>
+<p>Raise <code class="docutils literal notranslate"><span class="pre">VariableNotFoundError</span></code> if the system has no such variable,
+and <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if it belongs to another entity. An existing holder
+takes the system’s current definition of the variable when its
+storage fits (see <code class="docutils literal notranslate"><span class="pre">Holder.fits_definition</span></code>).</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.get_index">
 <span class="sig-name descname"><span class="pre">get_index</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.get_index" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the position of the member <code class="docutils literal notranslate"><span class="pre">id</span></code> in <code class="docutils literal notranslate"><span class="pre">ids</span></code>.</p>
+<p>This calls <code class="docutils literal notranslate"><span class="pre">ids.index</span></code>, so it works only when <code class="docutils literal notranslate"><span class="pre">ids</span></code> is a list: a
+NumPy array of IDs, as <code class="docutils literal notranslate"><span class="pre">build_default_simulation</span></code> stores, raises
+<code class="docutils literal notranslate"><span class="pre">AttributeError</span></code>.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.get_memory_usage">
 <span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.populations.population.Population.get_memory_usage" title="Permalink to this definition">#</a></dt>
-<dd><p>The memory the population’s holders keep in use, by variable.</p>
+<dd><p>Return the memory the population’s holders keep in use, by variable.</p>
 <p>Each block of memory is counted once, in the <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> of
 the first holder (in the order the holders were made) whose values
 refer to it; each later one reports it in <code class="docutils literal notranslate"><span class="pre">shared_nb_bytes</span></code>. Then
@@ -336,8 +370,8 @@ ones reported without <code class="docutils literal notranslate"><span class="pr
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.get_rank">
 <span class="sig-name descname"><span class="pre">get_rank</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.populations.group_population.GroupPopulation" title="policyengine_core.populations.group_population.GroupPopulation"><span class="pre">GroupPopulation</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="projectors.html#policyengine_core.projectors.Projector" title="policyengine_core.projectors.Projector"><span class="pre">Projector</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">criteria</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">condition</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dtype</span><span class="p"><span class="pre">[</span></span><span class="pre">int64</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.get_rank" title="Permalink to this definition">#</a></dt>
-<dd><p>Get the rank of a person within an entity according to a criteria.
-The person with rank 0 has the minimum value of criteria.
+<dd><p>Get the rank of a person within an entity according to a criteria.</p>
+<p>The person with rank 0 has the minimum value of criteria.
 If condition is specified, then the persons who don’t respect it are not taken
 into account and their rank is -1.</p>
 <p><code class="docutils literal notranslate"><span class="pre">criteria</span></code> and <code class="docutils literal notranslate"><span class="pre">condition</span></code> must broadcast to a scalar or a
@@ -359,12 +393,16 @@ one-dimensional array with one value per person.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.has_any_input">
 <span class="sig-name descname"><span class="pre">has_any_input</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.has_any_input" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return whether any value of <code class="docutils literal notranslate"><span class="pre">variable_name</span></code> is stored, on any branch.</p>
+<p>Every stored value counts, calculated or set as an input (see
+<code class="docutils literal notranslate"><span class="pre">Holder.get_known_periods</span></code>). Makes the variable’s holder if there is
+none yet.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.has_role">
 <span class="sig-name descname"><span class="pre">has_role</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.has_role" title="Permalink to this definition">#</a></dt>
-<dd><p>Check if a person has a given role within its <cite>GroupEntity</cite></p>
+<dd><p>Check if a person has a given role within its <cite>GroupEntity</cite>.</p>
 <p>Example:
 &gt;&gt;&gt; person.has_role(Household.CHILD)
 &gt;&gt;&gt; array([False])</p>
@@ -414,6 +452,12 @@ People without a partner or outside both subroles receive zero.</p>
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.populations.group_population.</span></span><span class="sig-name descname"><span class="pre">GroupPopulation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">members</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><code class="xref py py-class docutils literal notranslate"><span class="pre">Population</span></code></a></p>
+<p>The population of a group entity, such as households, and its members.</p>
+<p>Each member is a person of <code class="docutils literal notranslate"><span class="pre">members</span></code>: <code class="docutils literal notranslate"><span class="pre">members_entity_id</span></code> gives each
+person’s group, <code class="docutils literal notranslate"><span class="pre">members_role</span></code> their role and <code class="docutils literal notranslate"><span class="pre">members_position</span></code>
+their position in the group. The methods sum, combine or pick members’
+values for each group, and <code class="docutils literal notranslate"><span class="pre">project</span></code> gives each person their group’s
+value.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.all">
 <span class="sig-name descname"><span class="pre">all</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">array</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation.all"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.all" title="Permalink to this definition">#</a></dt>
@@ -443,12 +487,20 @@ into account.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">simulation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="simulations.html#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">members</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_arrays</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.populations.group_population.GroupPopulation" title="policyengine_core.populations.group_population.GroupPopulation"><span class="pre">GroupPopulation</span></a></span></span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation.clone"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.clone" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return a copy of the group population for <code class="docutils literal notranslate"><span class="pre">simulation</span></code> and <code class="docutils literal notranslate"><span class="pre">members</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">members</span></code> is the persons’ population in <code class="docutils literal notranslate"><span class="pre">simulation</span></code>. Each holder
+is cloned for the copy, sharing arrays with <code class="docutils literal notranslate"><span class="pre">share_arrays</span></code> as in
+<code class="docutils literal notranslate"><span class="pre">Population.clone</span></code>. The copy has the same <code class="docutils literal notranslate"><span class="pre">count</span></code>, <code class="docutils literal notranslate"><span class="pre">ids</span></code> and
+membership arrays.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.get_role">
 <span class="sig-name descname"><span class="pre">get_role</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">role_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span></span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation.get_role"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.get_role" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the entity’s role whose key is <code class="docutils literal notranslate"><span class="pre">role_name</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<p>The roles searched are <code class="docutils literal notranslate"><span class="pre">flattened_roles</span></code>, in which a role with
+subroles is replaced by its subroles.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.max">
@@ -466,17 +518,27 @@ into account.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.members_entity_id">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">members_entity_id</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ArrayLike</span></em><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.members_entity_id" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The index of each person’s group, in person order.</p>
+<p>Setting an empty sequence stores an empty integer array, so that it can
+still index arrays.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.members_position">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">members_position</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ArrayLike</span></em><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.members_position" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Each person’s position in their group, from 0, in person order.</p>
+<p>Unless set, it is computed from <code class="docutils literal notranslate"><span class="pre">members_entity_id</span></code> on first read
+and kept. <code class="docutils literal notranslate"><span class="pre">None</span></code> while <code class="docutils literal notranslate"><span class="pre">members_entity_id</span></code> is not set.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.members_role">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">members_role</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ArrayLike</span></em><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.members_role" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Each person’s role in their group, in person order.</p>
+<p>Unless set, every person gets <code class="docutils literal notranslate"><span class="pre">flattened_roles[0]</span></code>, on first read: the
+first subrole when the first role has subroles (<code class="docutils literal notranslate"><span class="pre">first_parent</span></code>, not
+<code class="docutils literal notranslate"><span class="pre">parent</span></code>, in the country template). Setting <code class="docutils literal notranslate"><span class="pre">None</span></code> changes nothing.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.min">
@@ -497,7 +559,7 @@ into account.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.nb_persons">
 <span class="sig-name descname"><span class="pre">nb_persons</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation.nb_persons"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.nb_persons" title="Permalink to this definition">#</a></dt>
-<dd><p>Returns the number of persons contained in the entity.</p>
+<dd><p>Return the number of persons contained in the entity.</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">role</span></code> is provided, only the entity member with the given role are taken
 into account.</p>
 </dd></dl>
@@ -505,20 +567,30 @@ into account.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.ordered_members_map">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ordered_members_map</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">ArrayLike</span></em><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.ordered_members_map" title="Permalink to this definition">#</a></dt>
-<dd><p>Mask to group the persons by entity
-This function only caches the map value, to see what the map is used for, see
-value_nth_person method.</p>
+<dd><p>Indices that order the persons by group (<code class="docutils literal notranslate"><span class="pre">numpy.argsort</span></code>).</p>
+<p>The indices sort <code class="docutils literal notranslate"><span class="pre">members_entity_id</span></code>, so they group the persons by
+entity. This property only computes the map once and keeps it; to see
+what the map is used for, see the <code class="docutils literal notranslate"><span class="pre">value_nth_person</span></code> method.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.project">
 <span class="sig-name descname"><span class="pre">project</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">array</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation.project"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.project" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return each person’s value of their group in <code class="docutils literal notranslate"><span class="pre">array</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">array</span></code> has one value per group. With <code class="docutils literal notranslate"><span class="pre">role</span></code>, persons without
+that role get 0.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.reduce">
 <span class="sig-name descname"><span class="pre">reduce</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">array</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reducer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">neutral_element</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation.reduce"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.reduce" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Combine the members’ values of <code class="docutils literal notranslate"><span class="pre">array</span></code> for each group with <code class="docutils literal notranslate"><span class="pre">reducer</span></code>.</p>
+<p>Each group’s result starts at <code class="docutils literal notranslate"><span class="pre">neutral_element</span></code>. For each position
+in a group, <code class="docutils literal notranslate"><span class="pre">reducer(result,</span> <span class="pre">values)</span></code> takes the values of the
+persons at that position, and <code class="docutils literal notranslate"><span class="pre">neutral_element</span></code> for groups with
+fewer members. With <code class="docutils literal notranslate"><span class="pre">role</span></code>, members without that role count as
+<code class="docutils literal notranslate"><span class="pre">neutral_element</span></code>. <code class="docutils literal notranslate"><span class="pre">array</span></code> must have one value per person.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.sum">
@@ -536,7 +608,9 @@ into account.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.value_from_first_person">
 <span class="sig-name descname"><span class="pre">value_from_first_person</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">array</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/populations/group_population.html#GroupPopulation.value_from_first_person"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.group_population.GroupPopulation.value_from_first_person" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the value of <code class="docutils literal notranslate"><span class="pre">array</span></code> for each group’s person at position 0.</p>
+<p>A group with no members gets 0 (see <code class="docutils literal notranslate"><span class="pre">value_nth_person</span></code>).</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.group_population.GroupPopulation.value_from_person">

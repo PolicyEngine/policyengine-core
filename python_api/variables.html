@@ -251,6 +251,14 @@
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_VariableAttributes</span></code></p>
 <p>A <a class="reference internal" href="#variable">variable</a> of the legislation.</p>
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.check_computation_modes">
+<span class="sig-name descname"><span class="pre">check_computation_modes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.check_computation_modes" title="Permalink to this definition">#</a></dt>
+<dd><p>Raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the class declares more than one computation mode.</p>
+<p>Reads them with <code class="docutils literal notranslate"><span class="pre">get_explicit_computation_modes</span></code>: a variable may use at
+most one of formulas, <code class="docutils literal notranslate"><span class="pre">adds</span></code>/<code class="docutils literal notranslate"><span class="pre">subtracts</span></code> and <code class="docutils literal notranslate"><span class="pre">uprating</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.check_defined_for_variable">
 <span class="sig-name descname"><span class="pre">check_defined_for_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">defined_for_variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.check_defined_for_variable" title="Permalink to this definition">#</a></dt>
 <dd><p>Reject a <code class="docutils literal notranslate"><span class="pre">defined_for</span></code> variable that cannot be compared with zero.</p>
@@ -262,6 +270,19 @@ arrays cannot be compared with a number, so the comparison raised a
 <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> in the middle of a calculation. For an Enum condition,
 define a <code class="docutils literal notranslate"><span class="pre">bool</span></code> variable that compares it with a member and name
 that variable instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.check_set_value">
+<span class="sig-name descname"><span class="pre">check_set_value</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">dtype</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.check_set_value" title="Permalink to this definition">#</a></dt>
+<dd><p>Convert one input value to the variable’s value type and return it.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">bool</span></code> variable returns the value read by <code class="docutils literal notranslate"><span class="pre">parse_boolean_input</span></code>.
+For an Enum variable, a string is the name of a member and becomes its
+index; for an <code class="docutils literal notranslate"><span class="pre">int</span></code> or <code class="docutils literal notranslate"><span class="pre">float</span></code> variable, a string is evaluated as a
+numeric expression. The value is then converted to <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, or to the
+variable’s own dtype when <code class="docutils literal notranslate"><span class="pre">dtype</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>. Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+for an unknown member name, an expression that can’t be evaluated, or
+a value that can’t be converted or is too large for the type.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -294,22 +315,42 @@ containers (<code class="docutils literal notranslate"><span class="pre">adds</s
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.default_array">
+<span class="sig-name descname"><span class="pre">default_array</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">array_size</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.default_array" title="Permalink to this definition">#</a></dt>
+<dd><p>Return an array of <code class="docutils literal notranslate"><span class="pre">array_size</span></code> copies of the variable’s default value.</p>
+<p>For an Enum variable, returns an <code class="docutils literal notranslate"><span class="pre">EnumArray</span></code> filled with the default
+member’s index.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.get_computation_modes">
+<span class="sig-name descname"><span class="pre">get_computation_modes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.get_computation_modes" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the computation modes the variable uses, inherited ones included.</p>
+<p>Lists <code class="docutils literal notranslate"><span class="pre">&quot;formula&quot;</span></code> when it has formulas, <code class="docutils literal notranslate"><span class="pre">&quot;adds/subtracts&quot;</span></code> when it
+sets <code class="docutils literal notranslate"><span class="pre">adds</span></code> or <code class="docutils literal notranslate"><span class="pre">subtracts</span></code>, and <code class="docutils literal notranslate"><span class="pre">&quot;uprating&quot;</span></code> when it sets
+<code class="docutils literal notranslate"><span class="pre">uprating</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.get_explicit_computation_modes">
 <span class="sig-name descname"><span class="pre">get_explicit_computation_modes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.get_explicit_computation_modes" title="Permalink to this definition">#</a></dt>
-<dd><p>Computation modes the class declares itself.</p>
+<dd><p>Return the computation modes the class declares itself.</p>
 <p>Excludes attributes inherited from a baseline variable when a
 reform updates it: a reform may, for example, redeclare a formula
 variable with <code class="docutils literal notranslate"><span class="pre">adds</span></code>, and the inherited baseline formulas keep
 their runtime precedence rather than constituting a mixed-mode
-authoring error.</p>
+authoring error. When the variable has no record of the attributes
+its class declared, returns <code class="docutils literal notranslate"><span class="pre">get_computation_modes()</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.get_formula">
 <span class="sig-name descname"><span class="pre">get_formula</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.get_formula" title="Permalink to this definition">#</a></dt>
-<dd><p>Returns the formula used to compute the variable at the given period.</p>
+<dd><p>Return the formula used to compute the variable at the given period.</p>
 <p>If no period is given and the variable has several formula, return the oldest
-formula.</p>
+formula. Otherwise returns the formula with the latest start on or before the
+period’s start. Returns <code class="docutils literal notranslate"><span class="pre">None</span></code> when the variable has no formula, when the
+period starts after the variable’s <code class="docutils literal notranslate"><span class="pre">end</span></code>, or when every formula starts later.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Formula used to compute the variable</p>
@@ -334,7 +375,9 @@ formula.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.is_input_variable">
 <span class="sig-name descname"><span class="pre">is_input_variable</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.is_input_variable" title="Permalink to this definition">#</a></dt>
-<dd><p>Returns True if the variable is an input variable.</p>
+<dd><p>Return True if the variable is an input variable.</p>
+<p>A variable is an input variable when it has no formulas and sets neither
+<code class="docutils literal notranslate"><span class="pre">adds</span></code> nor <code class="docutils literal notranslate"><span class="pre">subtracts</span></code>. A variable with <code class="docutils literal notranslate"><span class="pre">uprating</span></code> counts as one.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -346,7 +389,7 @@ formula.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.parse_formula_name">
 <span class="sig-name descname"><span class="pre">parse_formula_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">attribute_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.parse_formula_name" title="Permalink to this definition">#</a></dt>
-<dd><p>Returns the starting date of a formula based on its name.</p>
+<dd><p>Return the starting date of a formula based on its name.</p>
 <p>Valid dated name formats are : ‘formula’, ‘formula_YYYY’, ‘formula_YYYY_MM’ and
 ‘formula_YYYY_MM_DD’ where YYYY, MM and DD are a year, month and day.</p>
 <dl class="simple">
@@ -354,15 +397,18 @@ formula.</p>
 <li><p><cite>formula</cite> is <cite>0001-01-01</cite> (minimal date in Python)</p></li>
 <li><p><cite>formula_YYYY</cite> is <cite>YYYY-01-01</cite></p></li>
 <li><p><cite>formula_YYYY_MM</cite> is <cite>YYYY-MM-01</cite></p></li>
+<li><p><cite>formula_YYYY_MM_DD</cite> is <cite>YYYY-MM-DD</cite></p></li>
 </ul>
 </dd>
 </dl>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for any other name, or a name with an invalid
+date.</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.uprating">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">uprating</span></span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.uprating" title="Permalink to this definition">#</a></dt>
-<dd><p>Name of a parameter used to uprate the variable.</p>
+<dd><p>Name of the parameter that uprates the variable, or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
 <p>Only <code class="docutils literal notranslate"><span class="pre">bool</span></code>, <code class="docutils literal notranslate"><span class="pre">int</span></code> and <code class="docutils literal notranslate"><span class="pre">float</span></code> variables can be uprated; <code class="docutils literal notranslate"><span class="pre">uprating</span></code> on
 an Enum, <code class="docutils literal notranslate"><span class="pre">str</span></code> or date variable raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the variable is
 defined or the attribute is assigned. When the variable has no value for a
@@ -373,6 +419,10 @@ and defaulted cached values are not used as sources. Where the parameter has no
 value it is held flat: before its first value it takes that first value, and
 after an explicit null it keeps the last value before the null. The variable
 therefore carries over unchanged across any span the parameter does not cover.</p>
+<p>Assigning it after the variable is built checks the variable again with
+<code class="docutils literal notranslate"><span class="pre">check_computation_modes</span></code> and <code class="docutils literal notranslate"><span class="pre">check_uprating_value_type</span></code>, and
+restores the earlier value if either raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. An assigned
+value other than <code class="docutils literal notranslate"><span class="pre">None</span></code> then counts as declared by the class itself.</p>
 </dd></dl>
 
 </dd></dl>

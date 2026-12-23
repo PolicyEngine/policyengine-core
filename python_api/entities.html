@@ -253,22 +253,31 @@
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.entities.entity.Entity.check_role_validity">
 <span class="sig-name descname"><span class="pre">check_role_validity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../_modules/policyengine_core/entities/entity.html#Entity.check_role_validity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.entities.entity.Entity.check_role_validity" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> unless <code class="docutils literal notranslate"><span class="pre">role</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> or exactly a <code class="docutils literal notranslate"><span class="pre">Role</span></code>.</p>
+<p>The type must be <code class="docutils literal notranslate"><span class="pre">Role</span></code> itself, so an instance of a subclass raises.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.entities.entity.Entity.check_variable_defined_for_entity">
 <span class="sig-name descname"><span class="pre">check_variable_defined_for_entity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../_modules/policyengine_core/entities/entity.html#Entity.check_variable_defined_for_entity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.entities.entity.Entity.check_variable_defined_for_entity" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the variable <code class="docutils literal notranslate"><span class="pre">variable_name</span></code> is for another entity.</p>
+<p>The entities are compared by key. Raises <code class="docutils literal notranslate"><span class="pre">VariableNotFoundError</span></code> when the
+tax-benefit system has no variable with that name.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.entities.entity.Entity.get_variable">
 <span class="sig-name descname"><span class="pre">get_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">check_existence</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/entities/entity.html#Entity.get_variable"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.entities.entity.Entity.get_variable" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the variable named <code class="docutils literal notranslate"><span class="pre">variable_name</span></code> from the tax-benefit system.</p>
+<p>Returns <code class="docutils literal notranslate"><span class="pre">None</span></code> when no variable has that name, or raises
+<code class="docutils literal notranslate"><span class="pre">VariableNotFoundError</span></code> instead when <code class="docutils literal notranslate"><span class="pre">check_existence</span></code> is true.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.entities.entity.Entity.set_tax_benefit_system">
 <span class="sig-name descname"><span class="pre">set_tax_benefit_system</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_benefit_system</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="../_modules/policyengine_core/entities/entity.html#Entity.set_tax_benefit_system"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.entities.entity.Entity.set_tax_benefit_system" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Store the tax-benefit system that <code class="docutils literal notranslate"><span class="pre">get_variable</span></code> looks variables up in.</p>
+</dd></dl>
 
 </dd></dl>
 
@@ -290,7 +299,9 @@ which calculations can be run.</p>
 <li><p><strong>plural</strong> – The <code class="docutils literal notranslate"><span class="pre">key</span></code>, pluralised.</p></li>
 <li><p><strong>label</strong> – A summary description.</p></li>
 <li><p><strong>doc</strong> – A full description.</p></li>
-<li><p><strong>roles</strong> – The list of <a class="reference internal" href="#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><code class="xref py py-class docutils literal notranslate"><span class="pre">Role</span></code></a> of the group entity.</p></li>
+<li><p><strong>roles</strong> – The descriptions of the group entity’s roles: one dictionary per
+<a class="reference internal" href="#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><code class="xref py py-class docutils literal notranslate"><span class="pre">Role</span></code></a>, with a <code class="docutils literal notranslate"><span class="pre">key</span></code> and optionally a <code class="docutils literal notranslate"><span class="pre">label</span></code>,
+<code class="docutils literal notranslate"><span class="pre">plural</span></code>, <code class="docutils literal notranslate"><span class="pre">doc</span></code>, <code class="docutils literal notranslate"><span class="pre">max</span></code> and <code class="docutils literal notranslate"><span class="pre">subroles</span></code>.</p></li>
 <li><p><strong>containing_entities</strong> – The list of keys of group entities whose members
 are guaranteed to be a superset of this group’s entities.</p></li>
 </ul>
@@ -318,7 +329,9 @@ entities which entirely contain other group entities.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.entities.helpers.build_entity">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.entities.helpers.</span></span><span class="sig-name descname"><span class="pre">build_entity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plural</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">doc</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">roles</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_person</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">containing_entities</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a></span></span><a class="reference internal" href="../_modules/policyengine_core/entities/helpers.html#build_entity"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.entities.helpers.build_entity" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return an <code class="docutils literal notranslate"><span class="pre">Entity</span></code> if <code class="docutils literal notranslate"><span class="pre">is_person</span></code> is true, else a <code class="docutils literal notranslate"><span class="pre">GroupEntity</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">roles</span></code> and <code class="docutils literal notranslate"><span class="pre">containing_entities</span></code> are passed only to the <code class="docutils literal notranslate"><span class="pre">GroupEntity</span></code>.</p>
+</dd></dl>
 
 </section>
 </section>

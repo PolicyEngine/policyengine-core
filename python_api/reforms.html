@@ -248,7 +248,7 @@
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.reforms.Reform">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.reforms.</span></span><span class="sig-name descname"><span class="pre">Reform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseline</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.reforms.Reform" title="Permalink to this definition">#</a></dt>
-<dd><p>A modified TaxBenefitSystem</p>
+<dd><p>A modified TaxBenefitSystem.</p>
 <p>All reforms must subclass <cite>Reform</cite> and implement a method <cite>apply()</cite>.</p>
 <p>In this method, the reform can add or replace variables and call <cite>modify_parameters</cite>
 to modify the parameters of the legislation.</p>
@@ -283,9 +283,14 @@ to modify the parameters of the legislation.</p>
 <dd><p>Create a reform from a dictionary of parameters.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>parameter_values</strong> – A mapping of <code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">-&gt;</span> <span class="pre">{period_key:</span> <span class="pre">value}</span></code>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>parameter_values</strong> – A mapping of <code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">-&gt;</span> <span class="pre">{period_key:</span> <span class="pre">value}</span></code>
 (or the <code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">-&gt;</span> <span class="pre">scalar</span></code> shorthand, applied across
-<code class="docutils literal notranslate"><span class="pre">year:2000:100</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">year:2000:100</span></code>).</p></li>
+<li><p><strong>country_id</strong> – The country ID, stored on the reform class as
+<code class="docutils literal notranslate"><span class="pre">country_id</span></code>.</p></li>
+<li><p><strong>name</strong> – The reform’s name, stored on the reform class as <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p></li>
+</ul>
 </dd>
 </dl>
 <p>Period-key formats, interpreted per parameter (see the module-level
@@ -296,7 +301,7 @@ to modify the parameters of the legislation.</p>
 the value applies <strong>from that instant onward</strong>, flattening any
 later scheduled breakpoints (e.g. uprating). The instant is
 literal: <code class="docutils literal notranslate"><span class="pre">{&quot;2026-06-01&quot;:</span> <span class="pre">v}</span></code> applies from 1 June 2026, so an
-annual value read at 1 January 2026 is still the baseline — use
+annual value read at 1 January 2026 is still the baseline - use
 <code class="docutils literal notranslate"><span class="pre">&quot;2026-01-01&quot;</span></code> for a full-year-onward change. To keep later
 breakpoints, bound the change with a range instead.</p></li>
 <li><p>Range <code class="docutils literal notranslate"><span class="pre">&quot;start.stop&quot;</span></code> (e.g. <code class="docutils literal notranslate"><span class="pre">&quot;2026-01-01.2027-12-31&quot;</span></code>): the
@@ -320,6 +325,13 @@ An error inside a custom parameter’s update method can leave partial changes.<
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.reforms.Reform.full_key">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">full_key</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#policyengine_core.reforms.Reform.full_key" title="Permalink to this definition">#</a></dt>
+<dd><p>The reform’s key, preceded by its baseline’s full key and a dot.</p>
+<p>The baseline’s full key is left out if the baseline has no <code class="docutils literal notranslate"><span class="pre">key</span></code>.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.reforms.Reform.modify_parameters">
 <span class="sig-name descname"><span class="pre">modify_parameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">modifier_function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.reforms.Reform.modify_parameters" title="Permalink to this definition">#</a></dt>
@@ -337,30 +349,20 @@ return an object of the same type.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.reforms.Reform.preprocess_situation">
 <span class="sig-name descname"><span class="pre">preprocess_situation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">situation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_period</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.reforms.Reform.preprocess_situation" title="Permalink to this definition">#</a></dt>
-<dd><p>Normalize entity-form input before the builder creates populations.</p>
-<p>Country models can override this to fill missing entity definitions.
-<code class="docutils literal notranslate"><span class="pre">SimulationBuilder.build_from_entities</span></code> passes a deep copy of the
-caller’s situation, with any <code class="docutils literal notranslate"><span class="pre">axes</span></code> still present, and its default
-period as set (None, a string, an integer or a <code class="docutils literal notranslate"><span class="pre">Period</span></code>). Through
-<code class="docutils literal notranslate"><span class="pre">build_from_dict</span></code> and <code class="docutils literal notranslate"><span class="pre">Simulation(situation=...)</span></code>, singular entity
-aliases are already expanded; a direct <code class="docutils literal notranslate"><span class="pre">build_from_entities</span></code> call
-passes the caller’s keys as given. The hook runs before the builder
-validates entities, so it may receive a situation with no persons.
-Return a dict holding an entity-form situation for the builder’s usual
-validation. A <code class="docutils literal notranslate"><span class="pre">Reform</span></code> runs its country system’s hook with the
-reform as the system, so the hook sees reformed parameters and
-variables. Only the country system’s hook runs: a <code class="docutils literal notranslate"><span class="pre">Reform</span></code> subclass
-that overrides this method is skipped when another reform wraps it,
-and a hook set on the country system instance itself stays bound to
-that instance, so it reads the baseline’s values. Dataset and
-variable-only inputs do not use this hook.</p>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">situation</span></code> as preprocessed by the country system’s hook.</p>
+<p>The hook is <code class="docutils literal notranslate"><span class="pre">preprocess_situation</span></code>, and the country system is the first
+baseline, through any chain of reforms, that is not a <code class="docutils literal notranslate"><span class="pre">Reform</span></code>. Its
+class’s hook runs with this reform as the system. A hook set on the
+country system instance is called as it is, with only <code class="docutils literal notranslate"><span class="pre">situation</span></code> and
+<code class="docutils literal notranslate"><span class="pre">default_period</span></code>: a plain function receives no system, and a bound
+method runs bound to its own instance.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.reforms.Reform.structural_reform_report">
 <span class="sig-name descname"><span class="pre">structural_reform_report</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.reforms.Reform.structural_reform_report" title="Permalink to this definition">#</a></dt>
-<dd><p>The structural reforms of the system this reform was built on.
-<code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem</span></code> defines the hook, so <code class="docutils literal notranslate"><span class="pre">__getattr__</span></code> never
+<dd><p>Return the structural reform report of the system this reform was built on.</p>
+<p><code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem</span></code> defines the hook, so <code class="docutils literal notranslate"><span class="pre">__getattr__</span></code> never
 reaches the country’s override.</p>
 </dd></dl>
 
@@ -378,7 +380,7 @@ reaches the country’s override.</p>
 <p>Core’s default returns <code class="docutils literal notranslate"><span class="pre">None</span></code>: the package does not report its structural reforms, and no reform run reuses recorded values. A package with no structural reforms returns an empty report, as the country template does. A <code class="docutils literal notranslate"><span class="pre">Reform</span></code> reports what the system it was built on reports.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.reforms.StructuralReformReport">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.reforms.</span></span><span class="sig-name descname"><span class="pre">StructuralReformReport</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">applied</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">detection_paths</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paths_without_seeds</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">frozenset({})</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/reforms/structural_reform_report.html#StructuralReformReport"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.reforms.StructuralReformReport" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.reforms.</span></span><span class="sig-name descname"><span class="pre">StructuralReformReport</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">applied</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">detection_paths</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paths_without_seeds</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">frozenset</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">frozenset({})</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.reforms.StructuralReformReport" title="Permalink to this definition">#</a></dt>
 <dd><p>The structural reforms a tax-benefit system applied when it was built.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">applied</span></code>: the names of the structural reforms the system applied.
@@ -398,10 +400,10 @@ the simulation object outside core’s storage).</p></li>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.TaxBenefitSystem.structural_reform_report">
 <span class="sig-prename descclassname"><span class="pre">TaxBenefitSystem.</span></span><span class="sig-name descname"><span class="pre">structural_reform_report</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.reforms.StructuralReformReport" title="policyengine_core.reforms.StructuralReformReport"><span class="pre">StructuralReformReport</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.TaxBenefitSystem.structural_reform_report" title="Permalink to this definition">#</a></dt>
-<dd><p>The structural reforms this system applied when it was built, or
-<code class="docutils literal notranslate"><span class="pre">None</span></code> if the country package does not report them.</p>
-<p>A country package that turns parameter values into structural reforms
-while it builds a system (new or replaced variables chosen by reading
+<dd><p>Return the structural reforms this system applied when built, or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">None</span></code> means the country package does not report them. A country
+package that turns parameter values into structural reforms while it
+builds a system (new or replaced variables chosen by reading
 parameters before any formula runs) overrides this method to return a
 <a class="reference internal" href="#policyengine_core.reforms.StructuralReformReport" title="policyengine_core.reforms.structural_reform_report.StructuralReformReport"><code class="xref py py-class docutils literal notranslate"><span class="pre">StructuralReformReport</span></code></a>:
 the structural reforms applied, the parameter paths read to decide
@@ -465,11 +467,12 @@ stands for everything below it) or lies under it.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.simulations.reform_matching.KeyClassification">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.reform_matching.</span></span><span class="sig-name descname"><span class="pre">KeyClassification</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">recomputed:</span> <span class="pre">frozenset[DependencyKey]</span> <span class="pre">=</span> <span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flagged:</span> <span class="pre">frozenset[DependencyKey]</span> <span class="pre">=</span> <span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reusable:</span> <span class="pre">frozenset[DependencyKey]</span> <span class="pre">=</span> <span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">conditional:</span> <span class="pre">Mapping[DependencyKey</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frozenset[DependencyKey]]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refusal:</span> <span class="pre">str</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.reform_matching.KeyClassification" title="Permalink to this definition">#</a></dt>
-<dd><p>Which recorded keys a reform run recomputes, which it may take from
-the baseline run, and why it may take none (see the module’s
-documentation). <code class="docutils literal notranslate"><span class="pre">flagged</span></code> keys may also be <code class="docutils literal notranslate"><span class="pre">recomputed</span></code>; neither
-is ever <code class="docutils literal notranslate"><span class="pre">reusable</span></code>. Each <code class="docutils literal notranslate"><span class="pre">conditional</span></code> key is <code class="docutils literal notranslate"><span class="pre">reusable</span></code>. With a
-<code class="docutils literal notranslate"><span class="pre">refusal</span></code>, every set is empty.</p>
+<dd><p>Which recorded keys a reform run recomputes or reuses, or why it reuses none.</p>
+<p>The classification says which recorded keys a reform run recomputes, which
+it may take from the baseline run, and why it may take none (see the
+module’s documentation). <code class="docutils literal notranslate"><span class="pre">flagged</span></code> keys may also be <code class="docutils literal notranslate"><span class="pre">recomputed</span></code>;
+neither is ever <code class="docutils literal notranslate"><span class="pre">reusable</span></code>. Each <code class="docutils literal notranslate"><span class="pre">conditional</span></code> key is <code class="docutils literal notranslate"><span class="pre">reusable</span></code>.
+With a <code class="docutils literal notranslate"><span class="pre">refusal</span></code>, every set is empty.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -492,9 +495,10 @@ recorded under the name.</p></li>
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.simulations.reform_matching.classify_keys">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.reform_matching.</span></span><span class="sig-name descname"><span class="pre">classify_keys</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DependencyRecord</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reform_simulation</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.reform_matching.KeyClassification" title="policyengine_core.simulations.reform_matching.KeyClassification"><span class="pre">KeyClassification</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.reform_matching.classify_keys" title="Permalink to this definition">#</a></dt>
-<dd><p>Sort a baseline run’s recorded keys into those a reform run must
-recompute, those flagged for a declared current-law call and those it
-may reuse (see the module’s documentation), or refuse, with the reason.</p>
+<dd><p>Sort a baseline run’s recorded keys into recomputed, flagged and reusable.</p>
+<p>The keys are sorted into those a reform run must recompute, those
+flagged for a declared current-law call and those it may reuse (see the
+module’s documentation); or the classification refuses, with the reason.</p>
 <p><code class="docutils literal notranslate"><span class="pre">reform_simulation</span></code> is the reform run’s simulation; current law’s
 system is the one it compares with, or, if it does not compare with
 current law, its class’s <code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code>.</p>
@@ -533,32 +537,34 @@ apply them to a reform’s system and report them there.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.simulations.reform_matching.compare_parameter_trees">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.reform_matching.</span></span><span class="sig-name descname"><span class="pre">compare_parameter_trees</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reform_parameters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_law_parameters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.reform_matching.ParameterChanges" title="policyengine_core.simulations._parameter_trees.ParameterChanges"><span class="pre">ParameterChanges</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.reform_matching.compare_parameter_trees" title="Permalink to this definition">#</a></dt>
-<dd><p>Compare a reform’s built parameter tree with current law’s, path by
-path, at every date: as the trees stand after construction, with every
-reform, backdating and uprating applied. Core’s <code class="docutils literal notranslate"><span class="pre">modified</span></code> flags play
-no part.</p>
+<dd><p>Compare a reform’s built parameter tree with current law’s, path by path.</p>
+<p>The trees are compared at every date, as they stand after construction,
+with every reform, backdating and uprating applied. Core’s <code class="docutils literal notranslate"><span class="pre">modified</span></code>
+flags play no part.</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.simulations.reform_matching.parameter_tree_digest">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.reform_matching.</span></span><span class="sig-name descname"><span class="pre">parameter_tree_digest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parameters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#policyengine_core.simulations.reform_matching.parameter_tree_digest" title="Permalink to this definition">#</a></dt>
-<dd><p>A SHA-256 hex digest of every path in the tree and what a formula
-reading it gets: every parameter’s values at every date, read as core
-reads them (each written with <code class="docutils literal notranslate"><span class="pre">repr</span></code>, and lists, tuples, dictionaries
-and arrays with each item’s type, so <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">1.0</span></code> and <code class="docutils literal notranslate"><span class="pre">True</span></code> differ,
-alone or in a list), every scale’s
-type, and every node and bracket. Two builds of the same system give the
-same digest, setting a value a parameter already has changes nothing,
-and any other change of a value at any date, or of the set of paths,
-changes it. It is stricter than <a class="reference internal" href="#policyengine_core.simulations.reform_matching.compare_parameter_trees" title="policyengine_core.simulations.reform_matching.compare_parameter_trees"><code class="xref py py-func docutils literal notranslate"><span class="pre">compare_parameter_trees()</span></code></a>, which
-treats <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">1.0</span></code> as the same value.</p>
+<dd><p>Return a SHA-256 hex digest of the tree’s paths and what formulas read there.</p>
+<p>The digest covers every path in the tree and what a formula reading it
+gets: every parameter’s values at every date, read as core reads them
+(each written with <code class="docutils literal notranslate"><span class="pre">repr</span></code>, and lists, tuples, dictionaries and arrays
+with each item’s type, so <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">1.0</span></code> and <code class="docutils literal notranslate"><span class="pre">True</span></code> differ, alone or in
+a list), every scale’s type, and every node and bracket. Two builds of the
+same system give the same digest, setting a value a parameter already has
+changes nothing, and any other change of a value at any date, or of the
+set of paths, changes it. It is stricter than
+<a class="reference internal" href="#policyengine_core.simulations.reform_matching.compare_parameter_trees" title="policyengine_core.simulations.reform_matching.compare_parameter_trees"><code class="xref py py-func docutils literal notranslate"><span class="pre">compare_parameter_trees()</span></code></a>, which treats <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">1.0</span></code> as the
+same value.</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.simulations.reform_matching.path_components">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.reform_matching.</span></span><span class="sig-name descname"><span class="pre">path_components</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.simulations.reform_matching.path_components" title="Permalink to this definition">#</a></dt>
-<dd><p>Split a parameter path into its components, with each bracket index
-a component of its own: <code class="docutils literal notranslate"><span class="pre">&quot;gov.tax.rates.single[9].rate&quot;</span></code> gives
+<dd><p>Split a parameter path into its components.</p>
+<p>Each bracket index is a component of its own:
+<code class="docutils literal notranslate"><span class="pre">&quot;gov.tax.rates.single[9].rate&quot;</span></code> gives
 <code class="docutils literal notranslate"><span class="pre">(&quot;gov&quot;,</span> <span class="pre">&quot;tax&quot;,</span> <span class="pre">&quot;rates&quot;,</span> <span class="pre">&quot;single&quot;,</span> <span class="pre">&quot;[9]&quot;,</span> <span class="pre">&quot;rate&quot;)</span></code>. The root’s path,
 <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>, has no components.</p>
 </dd></dl>

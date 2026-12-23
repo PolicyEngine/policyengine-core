@@ -298,14 +298,15 @@ parameter’s values.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.clone" title="Permalink to this definition">#</a></dt>
-<dd><p>Copy this parameter and its values, with no parent (see
-<code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code>).</p>
+<dd><p>Copy this parameter and its values, with no parent.</p>
+<p>See <code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.get_descendants">
 <span class="sig-name descname"><span class="pre">get_descendants</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.get_descendants" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return an empty iterator: a parameter has no descendants.</p>
+</dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="id0">
@@ -315,12 +316,19 @@ parameter’s values.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.mark_as_modified">
 <span class="sig-name descname"><span class="pre">mark_as_modified</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.mark_as_modified" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Set <code class="docutils literal notranslate"><span class="pre">modified</span></code> on this parameter and on each node above it.</p>
+<p>Each <code class="docutils literal notranslate"><span class="pre">ParameterNode</span></code> above, brackets included, also adds one to its
+<code class="docutils literal notranslate"><span class="pre">_change_count</span></code>; a <code class="docutils literal notranslate"><span class="pre">ParameterScale</span></code> in the chain has no count.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.relative_change">
 <span class="sig-name descname"><span class="pre">relative_change</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">start_instant</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end_instant</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.relative_change" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the change in value from <code class="docutils literal notranslate"><span class="pre">start_instant</span></code> to <code class="docutils literal notranslate"><span class="pre">end_instant</span></code>.</p>
+<p>The change is relative: <code class="docutils literal notranslate"><span class="pre">end</span> <span class="pre">/</span> <span class="pre">start</span> <span class="pre">-</span> <span class="pre">1</span></code>. Returns <code class="docutils literal notranslate"><span class="pre">None</span></code> when the
+parameter has no value at one of the two instants, or at both. A start
+value of <code class="docutils literal notranslate"><span class="pre">0</span></code> raises <code class="docutils literal notranslate"><span class="pre">ZeroDivisionError</span></code>.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.update">
@@ -380,12 +388,14 @@ built without the new child, so they are cleared.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.attach_to_parent">
 <span class="sig-name descname"><span class="pre">attach_to_parent</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parent</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.attach_to_parent" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Set <code class="docutils literal notranslate"><span class="pre">parent</span></code> as this node’s parent, without adding it to its children.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.clear_parent_cache">
 <span class="sig-name descname"><span class="pre">clear_parent_cache</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.clear_parent_cache" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Clear the cached nodes at instant of this node and of each node above it.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.clone">
@@ -400,25 +410,33 @@ of the copy it makes.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.get_child">
 <span class="sig-name descname"><span class="pre">get_child</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.get_child" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the descendant at <code class="docutils literal notranslate"><span class="pre">path</span></code>, such as <code class="docutils literal notranslate"><span class="pre">tax.brackets[3].rate</span></code>.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when no descendant has that path, or when a bracket
+index is malformed.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.get_descendants">
 <span class="sig-name descname"><span class="pre">get_descendants</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.parameters.parameter.Parameter" title="policyengine_core.parameters.parameter.Parameter"><span class="pre">Parameter</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.get_descendants" title="Permalink to this definition">#</a></dt>
-<dd><p>Return a generator of every parameter and node under this <cite>ParameterNode</cite></p>
+<dd><p>Return a generator of every parameter and node under this <cite>ParameterNode</cite>.</p>
+<p>Each child comes before its own descendants, recursively.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.mark_as_modified">
 <span class="sig-name descname"><span class="pre">mark_as_modified</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.mark_as_modified" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Record a change: set <code class="docutils literal notranslate"><span class="pre">modified</span></code> on this node and on each node above it.</p>
+<p>Each <code class="docutils literal notranslate"><span class="pre">ParameterNode</span></code> among them, brackets included, also adds one to
+its <code class="docutils literal notranslate"><span class="pre">_change_count</span></code>; a <code class="docutils literal notranslate"><span class="pre">ParameterScale</span></code> in the chain has no count.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.merge">
 <span class="sig-name descname"><span class="pre">merge</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.merge" title="Permalink to this definition">#</a></dt>
-<dd><p>Merges another ParameterNode into the current node.</p>
-<p>In case of child name conflict, the other node child will replace the current
-node child.</p>
+<dd><p>Merge another ParameterNode into the current node.</p>
+<p>Each child of <code class="docutils literal notranslate"><span class="pre">other</span></code> is added with <code class="docutils literal notranslate"><span class="pre">add_child</span></code>, which raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a name the current node already has a child with; the
+children added before it stay.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -439,12 +457,17 @@ node child.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant" title="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant"><span class="pre">ParameterAtInstant</span></a></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.clone" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return a copy of this value, with its own <code class="docutils literal notranslate"><span class="pre">metadata</span></code> dictionary.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.validate">
 <span class="sig-name descname"><span class="pre">validate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.validate" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Check that <code class="docutils literal notranslate"><span class="pre">data</span></code> is a dictionary with a <code class="docutils literal notranslate"><span class="pre">value</span></code> of an allowed type.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ParameterParsingError</span></code> otherwise, or for invalid uprating
+metadata, and warns about keys other than <code class="docutils literal notranslate"><span class="pre">value</span></code> and <code class="docutils literal notranslate"><span class="pre">metadata</span></code>,
+except <code class="docutils literal notranslate"><span class="pre">reference</span></code> and <code class="docutils literal notranslate"><span class="pre">unit</span></code>, which pass without a warning.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.validate_value">
@@ -484,7 +507,12 @@ every child is built up front, as before.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant.add_child">
 <span class="sig-name descname"><span class="pre">add_child</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">child_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">child_at_instant</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant" title="policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant"><span class="pre">ParameterNodeAtInstant</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant.add_child" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">child_at_instant</span></code> as the child named <code class="docutils literal notranslate"><span class="pre">child_name</span></code>.</p>
+<p>It is set as an attribute and listed among the children, and item access
+(<code class="docutils literal notranslate"><span class="pre">node[child_name]</span></code>) returns it in place of a child of that name from the
+parameters. Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for the name
+<code class="docutils literal notranslate"><span class="pre">_ParameterNodeAtInstant__state</span></code>.</p>
+</dd></dl>
 
 </dd></dl>
 
@@ -503,34 +531,45 @@ ValueError. Retired brackets can share an infinite threshold.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.clear_parent_cache">
 <span class="sig-name descname"><span class="pre">clear_parent_cache</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.clear_parent_cache" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Clear the cached nodes at instant of each node above the scale.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.parameters.parameter_scale.ParameterScale" title="policyengine_core.parameters.parameter_scale.ParameterScale"><span class="pre">ParameterScale</span></a></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.clone" title="Permalink to this definition">#</a></dt>
-<dd><p>Copy this scale and its brackets, with no parent (see
-<code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code>).</p>
+<dd><p>Copy this scale and its brackets, with no parent.</p>
+<p>See <code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code>. The copied brackets keep the original
+brackets’ <code class="docutils literal notranslate"><span class="pre">loaded_values</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.get_descendants">
 <span class="sig-name descname"><span class="pre">get_descendants</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterable</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.get_descendants" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return a generator of the brackets, each followed by its components.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.mark_as_modified">
 <span class="sig-name descname"><span class="pre">mark_as_modified</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.mark_as_modified" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Set <code class="docutils literal notranslate"><span class="pre">modified</span></code> on this scale and on each node above it.</p>
+<p>Each node above also adds one to its <code class="docutils literal notranslate"><span class="pre">_change_count</span></code>.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.propagate_units">
 <span class="sig-name descname"><span class="pre">propagate_units</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.propagate_units" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Copy the scale’s <code class="docutils literal notranslate"><span class="pre">&lt;component&gt;_unit</span></code> metadata to the brackets’ components.</p>
+<p>For example, <code class="docutils literal notranslate"><span class="pre">rate_unit</span></code> becomes the <code class="docutils literal notranslate"><span class="pre">unit</span></code> metadata of each bracket’s
+<code class="docutils literal notranslate"><span class="pre">rate</span></code>, unless that already has a <code class="docutils literal notranslate"><span class="pre">unit</span></code>.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.propagate_uprating">
 <span class="sig-name descname"><span class="pre">propagate_uprating</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.propagate_uprating" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Pass the scale’s uprating metadata to each bracket’s components.</p>
+<p>Gives the scale’s <code class="docutils literal notranslate"><span class="pre">uprating</span></code>, <code class="docutils literal notranslate"><span class="pre">uprate_thresholds</span></code> and
+<code class="docutils literal notranslate"><span class="pre">threshold_uprating</span></code> metadata to <code class="docutils literal notranslate"><span class="pre">ParameterScaleBracket.propagate_uprating</span></code>.</p>
+</dd></dl>
 
 </dd></dl>
 
@@ -545,7 +584,8 @@ ValueError. Retired brackets can share an infinite threshold.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket.allowed_unit_keys">
 <em class="property"><span class="pre">static</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">allowed_unit_keys</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket.allowed_unit_keys" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the metadata keys for the components’ units, such as <code class="docutils literal notranslate"><span class="pre">rate_unit</span></code>.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket.clone">
@@ -557,7 +597,9 @@ ValueError. Retired brackets can share an infinite threshold.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket.get_descendants">
 <span class="sig-name descname"><span class="pre">get_descendants</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter.Parameter" title="policyengine_core.parameters.parameter.Parameter"><span class="pre">Parameter</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket.get_descendants" title="Permalink to this definition">#</a></dt>
-<dd><p>Return a generator of every parameter and node under this <cite>ParameterNode</cite></p>
+<dd><p>Return a generator of the bracket’s components, in a fixed order.</p>
+<p>The order is that of <code class="docutils literal notranslate"><span class="pre">_component_keys</span></code>: amount, threshold, rate,
+average_rate, base.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -614,7 +656,13 @@ be <code class="docutils literal notranslate"><span class="pre">None</span></cod
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.at_instant_like.AtInstantLike.get_at_instant">
 <span class="sig-name descname"><span class="pre">get_at_instant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instant</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="reference internal" href="../_modules/policyengine_core/parameters/at_instant_like.html#AtInstantLike.get_at_instant"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.parameters.at_instant_like.AtInstantLike.get_at_instant" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the value at <code class="docutils literal notranslate"><span class="pre">instant</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">instant</span></code> may be an <code class="docutils literal notranslate"><span class="pre">Instant</span></code>, or anything <code class="docutils literal notranslate"><span class="pre">periods.instant</span></code> reads,
+such as a string, a tuple, a year as an int, a date or a <code class="docutils literal notranslate"><span class="pre">Period</span></code>. The
+string form of a string, tuple, int or date is cached in a module-level
+dictionary. A string or tuple is the key as it is, an int is keyed as
+<code class="docutils literal notranslate"><span class="pre">(year,)</span></code> and a date as <code class="docutils literal notranslate"><span class="pre">(year,</span> <span class="pre">month,</span> <span class="pre">day)</span></code>.</p>
+</dd></dl>
 
 </dd></dl>
 
@@ -625,13 +673,17 @@ be <code class="docutils literal notranslate"><span class="pre">None</span></cod
 <dt class="sig sig-object py" id="policyengine_core.parameters.vectorial_parameter_node_at_instant.VectorialParameterNodeAtInstant">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.vectorial_parameter_node_at_instant.</span></span><span class="sig-name descname"><span class="pre">VectorialParameterNodeAtInstant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vector</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instant_str</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.vectorial_parameter_node_at_instant.VectorialParameterNodeAtInstant" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>Parameter node of the legislation at a given instant which has been vectorized.
-Vectorized parameters allow requests such as parameters.housing_benefit[zipcode],
-where zipcode is a vector</p>
+<p>Parameter node of the legislation at a given instant which has been vectorized.</p>
+<p>Vectorized parameters allow requests such as parameters.housing_benefit[zipcode],
+where zipcode is a vector.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.vectorial_parameter_node_at_instant.VectorialParameterNodeAtInstant.build_from_node">
 <em class="property"><span class="pre">static</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">build_from_node</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">node</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.parameters.vectorial_parameter_node_at_instant.VectorialParameterNodeAtInstant" title="policyengine_core.parameters.vectorial_parameter_node_at_instant.VectorialParameterNodeAtInstant"><span class="pre">VectorialParameterNodeAtInstant</span></a></span></span><a class="headerlink" href="#policyengine_core.parameters.vectorial_parameter_node_at_instant.VectorialParameterNodeAtInstant.build_from_node" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return a vectorial node holding the values of the node at instant <code class="docutils literal notranslate"><span class="pre">node</span></code>.</p>
+<p>Each child becomes a field of one record array, in order of name: a value
+as a float, and a child node as a nested record array built the same way.
+Calls <code class="docutils literal notranslate"><span class="pre">check_node_vectorisable</span></code> first.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.vectorial_parameter_node_at_instant.VectorialParameterNodeAtInstant.check_node_vectorisable">
@@ -647,7 +699,8 @@ where zipcode is a vector</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.parameters.helpers.contains_nan">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.helpers.</span></span><span class="sig-name descname"><span class="pre">contains_nan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vector</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/parameters/helpers.html#contains_nan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.parameters.helpers.contains_nan" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return whether the NumPy array <code class="docutils literal notranslate"><span class="pre">vector</span></code> holds a NaN, in any of its fields.</p>
+</dd></dl>
 
 </section>
 <section id="load-parameter-file">

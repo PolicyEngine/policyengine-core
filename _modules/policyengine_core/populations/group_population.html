@@ -239,7 +239,9 @@
         </div>
         <article role="main">
           <h1>Source code for policyengine_core.populations.group_population</h1><div class="highlight"><pre>
-<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Container</span>
+<span></span><span class="sd">&quot;&quot;&quot;Hold the population of a group entity, such as households, and its members.&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Container</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
@@ -256,7 +258,22 @@
 
 
 <div class="viewcode-block" id="GroupPopulation"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">GroupPopulation</span><span class="p">(</span><span class="n">Population</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;The population of a group entity, such as households, and its members.</span>
+
+<span class="sd">    Each member is a person of ``members``: ``members_entity_id`` gives each</span>
+<span class="sd">    person&#39;s group, ``members_role`` their role and ``members_position``</span>
+<span class="sd">    their position in the group. The methods sum, combine or pick members&#39;</span>
+<span class="sd">    values for each group, and ``project`` gives each person their group&#39;s</span>
+<span class="sd">    value.</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity</span><span class="p">:</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">members</span><span class="p">:</span> <span class="n">Population</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Create an empty population of the group ``entity``.</span>
+
+<span class="sd">        Its members are persons of ``members``. Which group and role each</span>
+<span class="sd">        person has is set later, through ``members_entity_id`` and</span>
+<span class="sd">        ``members_role``.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">entity</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="p">:</span> <span class="n">Population</span> <span class="o">=</span> <span class="n">members</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_members_entity_id</span><span class="p">:</span> <span class="n">ArrayLike</span> <span class="o">=</span> <span class="kc">None</span>
@@ -270,6 +287,12 @@
         <span class="n">period</span><span class="p">:</span> <span class="n">Period</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">options</span><span class="p">:</span> <span class="n">Container</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Calculate ``variable_name`` for each group, for ``period``.</span>
+
+<span class="sd">        A person variable is calculated for the members, with ``options``, and</span>
+<span class="sd">        summed over each group. Any other variable is calculated as by</span>
+<span class="sd">        ``Population.__call__``.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="n">variable</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">simulation</span><span class="o">.</span><span class="n">tax_benefit_system</span><span class="o">.</span><span class="n">variables</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">variable_name</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">variable</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">is_person</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="p">(</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">options</span><span class="p">))</span>
@@ -281,6 +304,13 @@
         <span class="n">members</span><span class="p">:</span> <span class="n">Population</span><span class="p">,</span>
         <span class="n">share_arrays</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;GroupPopulation&quot;</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Return a copy of the group population for ``simulation`` and ``members``.</span>
+
+<span class="sd">        ``members`` is the persons&#39; population in ``simulation``. Each holder</span>
+<span class="sd">        is cloned for the copy, sharing arrays with ``share_arrays`` as in</span>
+<span class="sd">        ``Population.clone``. The copy has the same ``count``, ``ids`` and</span>
+<span class="sd">        membership arrays.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="n">result</span> <span class="o">=</span> <span class="n">GroupPopulation</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="p">,</span> <span class="n">members</span><span class="p">)</span>
         <span class="n">result</span><span class="o">.</span><span class="n">simulation</span> <span class="o">=</span> <span class="n">simulation</span>
         <span class="c1"># Pass ``result`` (the cloned population) to ``holder.clone`` so the</span>
@@ -305,6 +335,11 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">members_position</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Each person&#39;s position in their group, from 0, in person order.</span>
+
+<span class="sd">        Unless set, it is computed from ``members_entity_id`` on first read</span>
+<span class="sd">        and kept. ``None`` while ``members_entity_id`` is not set.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_members_position</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># We could use self.count and self.members.count , but with the current</span>
             <span class="c1"># initilization, we are not sure count will be set before members_position</span>
@@ -328,6 +363,11 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">members_entity_id</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;The index of each person&#39;s group, in person order.</span>
+
+<span class="sd">        Setting an empty sequence stores an empty integer array, so that it can</span>
+<span class="sd">        still index arrays.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_members_entity_id</span>
 
     <span class="nd">@members_entity_id</span><span class="o">.</span><span class="n">setter</span>
@@ -340,6 +380,12 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">members_role</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Each person&#39;s role in their group, in person order.</span>
+
+<span class="sd">        Unless set, every person gets ``flattened_roles[0]``, on first read: the</span>
+<span class="sd">        first subrole when the first role has subroles (``first_parent``, not</span>
+<span class="sd">        ``parent``, in the country template). Setting ``None`` changes nothing.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_members_role</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">default_role</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">flattened_roles</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_members_role</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">default_role</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">))</span>
@@ -352,15 +398,22 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">ordered_members_map</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Mask to group the persons by entity</span>
-<span class="sd">        This function only caches the map value, to see what the map is used for, see</span>
-<span class="sd">        value_nth_person method.</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Indices that order the persons by group (``numpy.argsort``).</span>
+
+<span class="sd">        The indices sort ``members_entity_id``, so they group the persons by</span>
+<span class="sd">        entity. This property only computes the map once and keeps it; to see</span>
+<span class="sd">        what the map is used for, see the ``value_nth_person`` method.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ordered_members_map</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_ordered_members_map</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ordered_members_map</span>
 
 <div class="viewcode-block" id="GroupPopulation.get_role"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.get_role">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_role</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">role_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Role</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Return the entity&#39;s role whose key is ``role_name``, or ``None``.</span>
+
+<span class="sd">        The roles searched are ``flattened_roles``, in which a role with</span>
+<span class="sd">        subroles is replaced by its subroles.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">return</span> <span class="nb">next</span><span class="p">(</span>
             <span class="p">(</span><span class="n">role</span> <span class="k">for</span> <span class="n">role</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">flattened_roles</span> <span class="k">if</span> <span class="n">role</span><span class="o">.</span><span class="n">key</span> <span class="o">==</span> <span class="n">role_name</span><span class="p">),</span>
             <span class="kc">None</span><span class="p">,</span>
@@ -424,6 +477,14 @@
         <span class="n">neutral_element</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
         <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Combine the members&#39; values of ``array`` for each group with ``reducer``.</span>
+
+<span class="sd">        Each group&#39;s result starts at ``neutral_element``. For each position</span>
+<span class="sd">        in a group, ``reducer(result, values)`` takes the values of the</span>
+<span class="sd">        persons at that position, and ``neutral_element`` for groups with</span>
+<span class="sd">        fewer members. With ``role``, members without that role count as</span>
+<span class="sd">        ``neutral_element``. ``array`` must have one value per person.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">check_array_compatible_with_entity</span><span class="p">(</span><span class="n">array</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">check_role_validity</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
         <span class="n">position_in_entity</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">members_position</span>
@@ -517,7 +578,7 @@
 
 <div class="viewcode-block" id="GroupPopulation.nb_persons"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.nb_persons">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">nb_persons</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">&quot;&quot;&quot;Returns the number of persons contained in the entity.</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Return the number of persons contained in the entity.</span>
 
 <span class="sd">        If ``role`` is provided, only the entity member with the given role are taken</span>
 <span class="sd">        into account.</span>
@@ -604,11 +665,20 @@
 
 <div class="viewcode-block" id="GroupPopulation.value_from_first_person"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.value_from_first_person">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">value_from_first_person</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Return the value of ``array`` for each group&#39;s person at position 0.</span>
+
+<span class="sd">        A group with no members gets 0 (see ``value_nth_person``).</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">value_nth_person</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">array</span><span class="p">)</span></div>
 
     <span class="c1"># Projection entity -&gt; person(s)</span>
 
 <div class="viewcode-block" id="GroupPopulation.project"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.project">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">project</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">&quot;&quot;&quot;Return each person&#39;s value of their group in ``array``.</span>
+
+<span class="sd">        ``array`` has one value per group. With ``role``, persons without</span>
+<span class="sd">        that role get 0.</span>
+<span class="sd">        &quot;&quot;&quot;</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">check_array_compatible_with_entity</span><span class="p">(</span><span class="n">array</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">check_role_validity</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">role</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>

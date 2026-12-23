@@ -249,6 +249,8 @@
 <dt class="sig sig-object py" id="policyengine_core.periods.instant_.Instant">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.periods.instant_.</span></span><span class="sig-name descname"><span class="pre">Instant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">iterable</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">/</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.periods.instant_.Instant" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></p>
+<p>A date, as a tuple of three integers: (year, month, day).</p>
+<p>As a tuple, it compares in date order and can be a dictionary key.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.instant_.Instant.date">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">date</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">date</span></em><a class="headerlink" href="#policyengine_core.periods.instant_.Instant.date" title="Permalink to this definition">#</a></dt>
@@ -430,14 +432,16 @@ where start format is a
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.contains">
 <span class="sig-name descname"><span class="pre">contains</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">other</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#policyengine_core.periods.period_.Period.contains" title="Permalink to this definition">#</a></dt>
-<dd><p>Returns <code class="docutils literal notranslate"><span class="pre">True</span></code> if the period contains <code class="docutils literal notranslate"><span class="pre">other</span></code>.</p>
-<p>For instance, <code class="docutils literal notranslate"><span class="pre">period(2015)</span></code> contains <code class="docutils literal notranslate"><span class="pre">period(2015-01)</span></code></p>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">True</span></code> if the period contains <code class="docutils literal notranslate"><span class="pre">other</span></code>.</p>
+<p>For instance, <code class="docutils literal notranslate"><span class="pre">period(2015)</span></code> contains <code class="docutils literal notranslate"><span class="pre">period(2015-01)</span></code>.</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.date">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">date</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">date</span></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.date" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The start date of a period of size 1, as a <code class="docutils literal notranslate"><span class="pre">datetime.date</span></code>.</p>
+<p>For a longer period, raises <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code>.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.days">
@@ -472,12 +476,14 @@ where start format is a
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.first_day">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">first_day</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.first_day" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The period’s first day, as a period of one day.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.first_month">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">first_month</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.first_month" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The month the period starts in.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.get_subperiods">
@@ -495,27 +501,37 @@ where start format is a
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.intersection">
 <span class="sig-name descname"><span class="pre">intersection</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">stop</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.periods.period_.Period.intersection" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the part of the period from <code class="docutils literal notranslate"><span class="pre">start</span></code> to <code class="docutils literal notranslate"><span class="pre">stop</span></code>, both included.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">None</span></code> bound sets no limit. Returns <code class="docutils literal notranslate"><span class="pre">None</span></code> when the period and the
+bounds don’t overlap, and the period itself when it lies within them.
+Otherwise the result is in years when it runs from 1 January to 31 December,
+in months when it runs from the first day of a month to the last day of a
+month, and in days otherwise.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.last_3_months">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">last_3_months</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.last_3_months" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The three months before the month the period starts in.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.last_month">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">last_month</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.last_month" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The month before the month the period starts in.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.last_year">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">last_year</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.last_year" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The calendar year before the year the period starts in.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.n_2">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">n_2</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.n_2" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The calendar year two years before the year the period starts in.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.offset">
@@ -750,12 +766,19 @@ where start format is a
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.this_year">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">this_year</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.this_year" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The calendar year the period starts in.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.periods.period_.Period.unit">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">unit</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#policyengine_core.periods.period_.Period.unit" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p><code class="docutils literal notranslate"><span class="pre">day</span></code>, <code class="docutils literal notranslate"><span class="pre">month</span></code>, <code class="docutils literal notranslate"><span class="pre">year</span></code> or <code class="docutils literal notranslate"><span class="pre">eternity</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The period’s unit</p>
+</dd>
+</dl>
+</dd></dl>
 
 </dd></dl>
 

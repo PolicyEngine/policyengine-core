@@ -249,7 +249,9 @@
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_storage.in_memory_storage.</span></span><span class="sig-name descname"><span class="pre">InMemoryStorage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">is_eternal</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>Low-level class that stores and retrieves calculated vectors in memory</p>
+<p>Low-level class responsible for storing and retrieving vectors in memory.</p>
+<p>It holds one variable’s arrays, inputs and calculated values alike, keyed by
+branch name and period.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">share_arrays</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage" title="policyengine_core.data_storage.in_memory_storage.InMemoryStorage"><span class="pre">InMemoryStorage</span></a></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.clone" title="Permalink to this definition">#</a></dt>
@@ -278,7 +280,12 @@ reads of the same key can each make a copy.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.delete">
 <span class="sig-name descname"><span class="pre">delete</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'default'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.delete" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Delete the values stored on <code class="docutils literal notranslate"><span class="pre">branch_name</span></code> for periods within <code class="docutils literal notranslate"><span class="pre">period</span></code>.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">period</span></code>, every value stored on <code class="docutils literal notranslate"><span class="pre">branch_name</span></code> is deleted.
+An eternal storage deletes its eternity value. Values on other branches
+are kept. The shared-array, input and sequence-number records of the
+deleted values are dropped with them.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.drop_computed">
@@ -293,22 +300,28 @@ whatever their number.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get">
 <span class="sig-name descname"><span class="pre">get</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'default'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the array stored for <code class="docutils literal notranslate"><span class="pre">period</span></code> on <code class="docutils literal notranslate"><span class="pre">branch_name</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<p>An eternal storage reads its eternity value, whatever <code class="docutils literal notranslate"><span class="pre">period</span></code> is.
+The first read of an array shared by <code class="docutils literal notranslate"><span class="pre">clone</span></code> replaces it with a copy,
+which is returned and kept.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_known_branch_periods">
 <span class="sig-name descname"><span class="pre">get_known_branch_periods</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_known_branch_periods" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return a <code class="docutils literal notranslate"><span class="pre">(branch_name,</span> <span class="pre">period)</span></code> pair for every stored value.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_known_periods">
 <span class="sig-name descname"><span class="pre">get_known_periods</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_known_periods" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Return the period of every stored value, on every branch.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_memory_usage">
 <span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_memory_usage" title="Permalink to this definition">#</a></dt>
-<dd><p>The memory this storage’s arrays keep in use.</p>
+<dd><p>Return the memory this storage’s arrays keep in use.</p>
 <p><code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> counts each block of memory once: an array stored
 for several periods, an array shared with the storage this one was
 cloned from, the whole array a view was made from, and each distinct
@@ -335,14 +348,17 @@ a population or simulation counts several storages in one call.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.inputs_since">
 <span class="sig-name descname"><span class="pre">inputs_since</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">since</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">policyengine_core.periods.period_.Period</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.inputs_since" title="Permalink to this definition">#</a></dt>
-<dd><p>The period and number of each input stored at <code class="docutils literal notranslate"><span class="pre">since</span></code> or later, or ever.</p>
+<dd><p>Return the period and number of each input numbered <code class="docutils literal notranslate"><span class="pre">since</span></code> or later.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">since</span></code>, every input that has a number is listed.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.is_derived">
 <span class="sig-name descname"><span class="pre">is_derived</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'default'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.is_derived" title="Permalink to this definition">#</a></dt>
-<dd><p>Whether the value stored for <code class="docutils literal notranslate"><span class="pre">period</span></code> under <code class="docutils literal notranslate"><span class="pre">branch_name</span></code> was
-stored with <code class="docutils literal notranslate"><span class="pre">derived=True</span></code>; <code class="docutils literal notranslate"><span class="pre">False</span></code> if none is stored.</p>
+<dd><p>Whether the value stored for <code class="docutils literal notranslate"><span class="pre">period</span></code> under <code class="docutils literal notranslate"><span class="pre">branch_name</span></code> is derived.</p>
+<p>That is, whether it was stored with <code class="docutils literal notranslate"><span class="pre">derived=True</span></code>, or stored as an
+input and later marked derived by <code class="docutils literal notranslate"><span class="pre">mark_derived_except</span></code>; <code class="docutils literal notranslate"><span class="pre">False</span></code> if
+none is stored.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -353,11 +369,11 @@ stored with <code class="docutils literal notranslate"><span class="pre">derived
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.make_read_only">
 <span class="sig-name descname"><span class="pre">make_read_only</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.make_read_only" title="Permalink to this definition">#</a></dt>
-<dd><p>Mark every array this storage holds non-writable, and every array
-it stores or copies from here on (see <code class="docutils literal notranslate"><span class="pre">put</span></code> and <code class="docutils literal notranslate"><span class="pre">get</span></code>).</p>
-<p>An array still shared with the storage this one was cloned from (see
-<code class="docutils literal notranslate"><span class="pre">clone</span></code>) is copied first: the other storage can write into its own
-array in place, which would change what this one reads.</p>
+<dd><p>Mark every array held, and every array stored or copied later, non-writable.</p>
+<p>From here on, <code class="docutils literal notranslate"><span class="pre">put</span></code> and <code class="docutils literal notranslate"><span class="pre">get</span></code> mark the arrays they store or copy
+too. An array still shared with the storage this one was cloned from
+(see <code class="docutils literal notranslate"><span class="pre">clone</span></code>) is copied first: the other storage can write into its
+own array in place, which would change what this one reads.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -689,8 +705,9 @@ to the process that created it.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.storage_directory.TemporaryStorageDirectory.keep">
 <span class="sig-name descname"><span class="pre">keep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.storage_directory.TemporaryStorageDirectory.keep" title="Permalink to this definition">#</a></dt>
-<dd><p>Leave <code class="docutils literal notranslate"><span class="pre">path</span></code>, a folder in the directory, when removing it, or
-any live directory this one was made in.</p>
+<dd><p>Leave <code class="docutils literal notranslate"><span class="pre">path</span></code>, a folder in the directory, when the directory is removed.</p>
+<p>Every live directory this one was made in leaves it too when it is
+removed.</p>
 </dd></dl>
 
 <dl class="py method">

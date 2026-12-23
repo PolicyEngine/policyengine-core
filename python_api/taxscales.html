@@ -247,10 +247,27 @@
 <h2>TaxScaleLike<a class="headerlink" href="#taxscalelike" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.tax_scale_like.TaxScaleLike">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.tax_scale_like.</span></span><span class="sig-name descname"><span class="pre">TaxScaleLike</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/taxscales/tax_scale_like.html#TaxScaleLike"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.tax_scale_like.</span></span><span class="sig-name descname"><span class="pre">TaxScaleLike</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">ABC</span></code></p>
-<p>Base class for various types of tax scales: amount-based tax scales,
-rate-based tax scales…</p>
+<p>Base class for tax scales: amount-based scales, rate-based scales, etc.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.tax_scale_like.TaxScaleLike.calc">
+<em class="property"><span class="pre">abstract</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.float64</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike.calc" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the scale’s result for each base in <code class="docutils literal notranslate"><span class="pre">tax_base</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.tax_scale_like.TaxScaleLike.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.tax_scale_like.TaxScaleLike.to_dict">
+<em class="property"><span class="pre">abstract</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its value.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -260,8 +277,16 @@ rate-based tax scales…</p>
 <dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.rate_tax_scale_like.</span></span><span class="sig-name descname"><span class="pre">RateTaxScaleLike</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike" title="policyengine_core.taxscales.tax_scale_like.TaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">TaxScaleLike</span></code></a>, <code class="xref py py-class docutils literal notranslate"><span class="pre">ABC</span></code></p>
-<p>Base class for various types of rate-based tax scales: marginal rate,
-linear average rate…</p>
+<p>Base class for rate-based tax scales: marginal rate, linear average rate, etc.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.add_bracket">
+<span class="sig-name descname"><span class="pre">add_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.add_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">rate</span></code> to the bracket at <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, or insert a bracket there.</p>
+<p>Where brackets share <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code> goes to the last of them.
+Thresholds stay in ascending order. <code class="docutils literal notranslate"><span class="pre">insert_bracket</span></code> adds a new bracket
+at a threshold already in the scale instead.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.bracket_indices">
 <span class="sig-name descname"><span class="pre">bracket_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">round_decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.int_</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.bracket_indices" title="Permalink to this definition">#</a></dt>
@@ -291,12 +316,45 @@ bases.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.calc">
+<em class="property"><span class="pre">abstract</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.float64</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.calc" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the scale’s result for each base in <code class="docutils literal notranslate"><span class="pre">tax_base</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.insert_bracket">
 <span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.insert_bracket" title="Permalink to this definition">#</a></dt>
 <dd><p>Put a bracket after any others at its threshold.</p>
 <p>Those others then end where they start, so they cover no base and the
 last one’s rate applies alone. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the rates together
 instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.multiply_rates">
+<span class="sig-name descname"><span class="pre">multiply_rates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.multiply_rates" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every rate by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same thresholds.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.multiply_thresholds">
+<span class="sig-name descname"><span class="pre">multiply_thresholds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.multiply_thresholds" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every threshold by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">decimals</span></code>, each new threshold is rounded to that many decimals.
+With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same rates.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -326,6 +384,13 @@ for the given tax bases.</p>
 </div>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its rate.</p>
+<p>Where brackets share a threshold, the last one’s rate is kept.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -337,6 +402,24 @@ for the given tax bases.</p>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike" title="policyengine_core.taxscales.tax_scale_like.TaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">TaxScaleLike</span></code></a></p>
 <p>Base class for various types of tax scales: amount-based tax scales,
 rate-based tax scales…</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.calc">
+<span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NoReturn</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.calc" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the scale’s result for each base in <code class="docutils literal notranslate"><span class="pre">tax_base</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NoReturn</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its value.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -348,6 +431,15 @@ rate-based tax scales…</p>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">RateTaxScaleLike</span></code></a></p>
 <p>Base class for various types of rate-based tax scales: marginal rate,
 linear average rate…</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.add_bracket">
+<span class="sig-name descname"><span class="pre">add_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.add_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">rate</span></code> to the bracket at <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, or insert a bracket there.</p>
+<p>Where brackets share <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code> goes to the last of them.
+Thresholds stay in ascending order. <code class="docutils literal notranslate"><span class="pre">insert_bracket</span></code> adds a new bracket
+at a threshold already in the scale instead.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.bracket_indices">
 <span class="sig-name descname"><span class="pre">bracket_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">round_decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.int_</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.bracket_indices" title="Permalink to this definition">#</a></dt>
@@ -377,12 +469,45 @@ bases.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.calc">
+<span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NoReturn</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.calc" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the scale’s result for each base in <code class="docutils literal notranslate"><span class="pre">tax_base</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.insert_bracket">
 <span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
 <dd><p>Put a bracket after any others at its threshold.</p>
 <p>Those others then end where they start, so they cover no base and the
 last one’s rate applies alone. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the rates together
 instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.multiply_rates">
+<span class="sig-name descname"><span class="pre">multiply_rates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.multiply_rates" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every rate by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same thresholds.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.multiply_thresholds">
+<span class="sig-name descname"><span class="pre">multiply_thresholds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.multiply_thresholds" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every threshold by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">decimals</span></code>, each new threshold is rounded to that many decimals.
+With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same rates.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -412,6 +537,13 @@ for the given tax bases.</p>
 </div>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its rate.</p>
+<p>Where brackets share a threshold, the last one’s rate is kept.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -421,14 +553,41 @@ for the given tax bases.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.amount_tax_scale_like.</span></span><span class="sig-name descname"><span class="pre">AmountTaxScaleLike</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.tax_scale_like.TaxScaleLike" title="policyengine_core.taxscales.tax_scale_like.TaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">TaxScaleLike</span></code></a>, <code class="xref py py-class docutils literal notranslate"><span class="pre">ABC</span></code></p>
-<p>Base class for various types of amount-based tax scales: single amount,
-marginal amount…</p>
+<p>Base class for amount-based tax scales: single amount, marginal amount, etc.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.add_bracket">
+<span class="sig-name descname"><span class="pre">add_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.add_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">amount</span></code> to the bracket at <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, or insert a bracket there.</p>
+<p>Where brackets share <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">amount</span></code> goes to the last of them.
+Thresholds stay in ascending order. <code class="docutils literal notranslate"><span class="pre">insert_bracket</span></code> adds a new bracket
+at a threshold already in the scale instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.calc">
+<em class="property"><span class="pre">abstract</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.float64</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.calc" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the scale’s result for each base in <code class="docutils literal notranslate"><span class="pre">tax_base</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.insert_bracket">
 <span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.insert_bracket" title="Permalink to this definition">#</a></dt>
 <dd><p>Put a bracket after any others at its threshold.</p>
 <p>Those others then end where they start. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the
 amounts together instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its amount.</p>
+<p>Where brackets share a threshold, the last one’s amount is kept.</p>
 </dd></dl>
 
 </dd></dl>
@@ -440,11 +599,24 @@ amounts together instead.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.single_amount_tax_scale.</span></span><span class="sig-name descname"><span class="pre">SingleAmountTaxScale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/taxscales/single_amount_tax_scale.html#SingleAmountTaxScale"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike" title="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">AmountTaxScaleLike</span></code></a></p>
+<p>Tax scale whose result is the amount of the one bracket a base falls in.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.add_bracket">
+<span class="sig-name descname"><span class="pre">add_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.add_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">amount</span></code> to the bracket at <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, or insert a bracket there.</p>
+<p>Where brackets share <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">amount</span></code> goes to the last of them.
+Thresholds stay in ascending order. <code class="docutils literal notranslate"><span class="pre">insert_bracket</span></code> adds a new bracket
+at a threshold already in the scale instead.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.calc">
 <span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.float64</span></span></span><a class="reference internal" href="../_modules/policyengine_core/taxscales/single_amount_tax_scale.html#SingleAmountTaxScale.calc"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.calc" title="Permalink to this definition">#</a></dt>
-<dd><p>Matches the input amount to a set of brackets and returns the single
-cell value that fits within that bracket.</p>
+<dd><p>Return each base’s bracket amount, or 0 for a base below every threshold.</p>
+<p>Matches the input amount to a set of brackets and returns the single
+cell value that fits within that bracket. <code class="docutils literal notranslate"><span class="pre">right</span></code> is passed to
+<code class="docutils literal notranslate"><span class="pre">numpy.digitize</span></code>: if true, a base equal to a threshold falls in the
+bracket below that threshold.</p>
 <p>The returned array preserves the dtype of the bracket amounts. In
 particular, a scale whose amounts are booleans (<code class="docutils literal notranslate"><span class="pre">amount_unit:</span> <span class="pre">bool</span></code>
 with <code class="docutils literal notranslate"><span class="pre">amount:</span> <span class="pre">true</span></code>/<code class="docutils literal notranslate"><span class="pre">false</span></code>) returns a boolean array rather than the
@@ -456,11 +628,24 @@ negation.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.insert_bracket">
 <span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
 <dd><p>Put a bracket after any others at its threshold.</p>
 <p>Those others then end where they start. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the
 amounts together instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its amount.</p>
+<p>Where brackets share a threshold, the last one’s amount is kept.</p>
 </dd></dl>
 
 </dd></dl>
@@ -472,6 +657,26 @@ amounts together instead.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.marginal_rate_tax_scale.</span></span><span class="sig-name descname"><span class="pre">MarginalRateTaxScale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">RateTaxScaleLike</span></code></a></p>
+<p>Tax scale that taxes the part of a base in each bracket at the bracket’s rate.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.add_bracket">
+<span class="sig-name descname"><span class="pre">add_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.add_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">rate</span></code> to the bracket at <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, or insert a bracket there.</p>
+<p>Where brackets share <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code> goes to the last of them.
+Thresholds stay in ascending order. <code class="docutils literal notranslate"><span class="pre">insert_bracket</span></code> adds a new bracket
+at a threshold already in the scale instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.add_tax_scale">
+<span class="sig-name descname"><span class="pre">add_tax_scale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.add_tax_scale" title="Permalink to this definition">#</a></dt>
+<dd><p>Add the rates of <code class="docutils literal notranslate"><span class="pre">tax_scale</span></code> to this scale’s rates, bracket by bracket.</p>
+<p>Each bracket’s rate is added, with <code class="docutils literal notranslate"><span class="pre">combine_bracket</span></code>, from its
+threshold up to the next threshold of <code class="docutils literal notranslate"><span class="pre">tax_scale</span></code>; the last bracket’s
+rate is added from its threshold up. An empty <code class="docutils literal notranslate"><span class="pre">tax_scale</span></code> changes
+nothing.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.bracket_indices">
 <span class="sig-name descname"><span class="pre">bracket_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">round_decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.int_</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.bracket_indices" title="Permalink to this definition">#</a></dt>
@@ -529,6 +734,25 @@ thresholds.</p></li>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.combine_bracket">
+<span class="sig-name descname"><span class="pre">combine_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">threshold_low</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">threshold_high</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">bool</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.combine_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">rate</span></code> to the rates from <code class="docutils literal notranslate"><span class="pre">threshold_low</span></code> to <code class="docutils literal notranslate"><span class="pre">threshold_high</span></code>.</p>
+<p>Each of the two thresholds not in the scale yet is first inserted with
+the rate of the bracket it falls in, which splits that bracket without
+changing its rate (below the lowest threshold, the inserted rate is the
+top rate). <code class="docutils literal notranslate"><span class="pre">rate</span></code> is then added to every bracket from <code class="docutils literal notranslate"><span class="pre">threshold_low</span></code>
+up to, but not including, <code class="docutils literal notranslate"><span class="pre">threshold_high</span></code>, or to every bracket from
+<code class="docutils literal notranslate"><span class="pre">threshold_low</span></code> up if <code class="docutils literal notranslate"><span class="pre">threshold_high</span></code> is <code class="docutils literal notranslate"><span class="pre">False</span></code> or <code class="docutils literal notranslate"><span class="pre">None</span></code>. A
+<code class="docutils literal notranslate"><span class="pre">threshold_high</span></code> of 0 is a limit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.insert_bracket">
 <span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
 <dd><p>Put a bracket after any others at its threshold.</p>
@@ -540,7 +764,7 @@ instead.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.inverse">
 <span class="sig-name descname"><span class="pre">inverse</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale" title="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale"><span class="pre">MarginalRateTaxScale</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.inverse" title="Permalink to this definition">#</a></dt>
-<dd><p>Returns a new instance of MarginalRateTaxScale.</p>
+<dd><p>Return a new MarginalRateTaxScale that inverts this one.</p>
 <p>Invert a taxscale:</p>
 <blockquote>
 <div><p>Assume tax_scale composed of bracket whose thresholds are expressed
@@ -580,6 +804,27 @@ bases.</p>
 <span class="go">[0.0, 0.1]</span>
 </pre></div>
 </div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.multiply_rates">
+<span class="sig-name descname"><span class="pre">multiply_rates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.multiply_rates" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every rate by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same thresholds.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.multiply_thresholds">
+<span class="sig-name descname"><span class="pre">multiply_thresholds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.multiply_thresholds" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every threshold by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">decimals</span></code>, each new threshold is rounded to that many decimals.
+With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same rates.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -694,6 +939,13 @@ threshold of 0 at which the tax is not 0.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_rate_tax_scale.MarginalRateTaxScale.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its rate.</p>
+<p>Where brackets share a threshold, the last one’s rate is kept.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -703,12 +955,30 @@ threshold of 0 at which the tax is not 0.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.marginal_amount_tax_scale.</span></span><span class="sig-name descname"><span class="pre">MarginalAmountTaxScale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/taxscales/marginal_amount_tax_scale.html#MarginalAmountTaxScale"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike" title="policyengine_core.taxscales.amount_tax_scale_like.AmountTaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">AmountTaxScaleLike</span></code></a></p>
+<p>Tax scale that adds up the amounts of the brackets a tax base reaches.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.add_bracket">
+<span class="sig-name descname"><span class="pre">add_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amount</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.add_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">amount</span></code> to the bracket at <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, or insert a bracket there.</p>
+<p>Where brackets share <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">amount</span></code> goes to the last of them.
+Thresholds stay in ascending order. <code class="docutils literal notranslate"><span class="pre">insert_bracket</span></code> adds a new bracket
+at a threshold already in the scale instead.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.calc">
 <span class="sig-name descname"><span class="pre">calc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">right</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.float64</span></span></span><a class="reference internal" href="../_modules/policyengine_core/taxscales/marginal_amount_tax_scale.html#MarginalAmountTaxScale.calc"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.calc" title="Permalink to this definition">#</a></dt>
-<dd><p>Matches the input amount to a set of brackets and returns the sum of
-cell values from the lowest bracket to the one containing the input.
-Brackets that share a threshold all count.</p>
+<dd><p>Return the sum of the bracket amounts up to the bracket holding each base.</p>
+<p>Matches the input amount to a set of brackets and returns the sum of
+cell values from the lowest bracket to the one containing the input: a
+bracket counts when the base is above its threshold. Brackets that share
+a threshold all count. <code class="docutils literal notranslate"><span class="pre">right</span></code> is not used.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.marginal_amount_tax_scale.MarginalAmountTaxScale.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -734,6 +1004,15 @@ amounts together instead.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxscales.linear_average_rate_tax_scale.</span></span><span class="sig-name descname"><span class="pre">LinearAverageRateTaxScale</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">option</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">unit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><code class="xref py py-class docutils literal notranslate"><span class="pre">RateTaxScaleLike</span></code></a></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.add_bracket">
+<span class="sig-name descname"><span class="pre">add_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.add_bracket" title="Permalink to this definition">#</a></dt>
+<dd><p>Add <code class="docutils literal notranslate"><span class="pre">rate</span></code> to the bracket at <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, or insert a bracket there.</p>
+<p>Where brackets share <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code> goes to the last of them.
+Thresholds stay in ascending order. <code class="docutils literal notranslate"><span class="pre">insert_bracket</span></code> adds a new bracket
+at a threshold already in the scale instead.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.bracket_indices">
 <span class="sig-name descname"><span class="pre">bracket_indices</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_base</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NumericalArray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">round_decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.int_</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.bracket_indices" title="Permalink to this definition">#</a></dt>
@@ -791,12 +1070,39 @@ applies its rate to every tax base.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.copy">
+<span class="sig-name descname"><span class="pre">copy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.copy" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a copy of the scale, with deep copies of its attributes.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.insert_bracket">
 <span class="sig-name descname"><span class="pre">insert_bracket</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">threshold</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.insert_bracket" title="Permalink to this definition">#</a></dt>
 <dd><p>Put a bracket after any others at its threshold.</p>
 <p>Those others then end where they start, so they cover no base and the
 last one’s rate applies alone. <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> adds the rates together
 instead.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.multiply_rates">
+<span class="sig-name descname"><span class="pre">multiply_rates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.multiply_rates" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every rate by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same thresholds.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.multiply_thresholds">
+<span class="sig-name descname"><span class="pre">multiply_thresholds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decimals</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike" title="policyengine_core.taxscales.rate_tax_scale_like.RateTaxScaleLike"><span class="pre">RateTaxScaleLike</span></a></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.multiply_thresholds" title="Permalink to this definition">#</a></dt>
+<dd><p>Multiply every threshold by <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in this scale or in a new one.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">decimals</span></code>, each new threshold is rounded to that many decimals.
+With <code class="docutils literal notranslate"><span class="pre">inplace</span></code> (the default), <code class="docutils literal notranslate"><span class="pre">new_name</span></code> must be <code class="docutils literal notranslate"><span class="pre">None</span></code> and this
+scale is changed and returned. Otherwise the function returns a new
+scale of the same class, named <code class="docutils literal notranslate"><span class="pre">new_name</span></code> or this scale’s name, with
+the same rates.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -824,6 +1130,13 @@ for the given tax bases.</p>
 <span class="go">array([200, 500,   0])</span>
 </pre></div>
 </div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxscales.linear_average_rate_tax_scale.LinearAverageRateTaxScale.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return a dictionary from each threshold, as a string, to its rate.</p>
+<p>Where brackets share a threshold, the last one’s rate is kept.</p>
 </dd></dl>
 
 </dd></dl>

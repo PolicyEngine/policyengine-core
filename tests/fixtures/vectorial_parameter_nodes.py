@@ -52,7 +52,7 @@ class SlottedRecords(np.recarray):
 
 
 def fancy_indexing_parameters() -> ParameterNode:
-    """A new tree, so that no test reads another's cached nodes."""
+    """Return a new tree, so that no test reads another's cached nodes."""
     return ParameterNode(directory_path=FANCY_INDEXING_DIRECTORY)
 
 

@@ -1,3 +1,11 @@
+"""Shared engine that country packages use to define and compute tax-benefit models.
+
+The package's top level exports ``Simulation``, ``Microsimulation``,
+``TaxBenefitSystem``, ``get_runtime_metadata``, the step-timing tools
+``StepTiming``, ``StepTimings`` and ``record_step_timings``, and
+``CoreDeprecationWarning``, the warning category of core's deprecated names.
+"""
+
 from policyengine_core._public_names.deprecation import (
     CoreDeprecationWarning as CoreDeprecationWarning,
 )

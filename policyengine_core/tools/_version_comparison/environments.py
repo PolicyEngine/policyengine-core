@@ -14,7 +14,7 @@ class SideError(Exception):
 
 
 def default_python_version() -> str:
-    """The Python version new environments use: the one running this command."""
+    """Return the version of the Python running this command, for new environments."""
     return f"{sys.version_info.major}.{sys.version_info.minor}"
 
 
@@ -37,11 +37,13 @@ def resolve_python(
     run=subprocess.run,
     which=shutil.which,
 ) -> str:
-    """The Python interpreter for one side.
+    """Return the Python interpreter for one side.
 
     With ``python``, that interpreter is used as it is. With ``install``, a
     new environment is made with ``uv`` in ``<workdir>/environments/<side>``
-    and the given requirement specifiers are installed into it.
+    and the given requirement specifiers are installed into it. Raises
+    ``SideError`` if the interpreter cannot be found or the environment cannot
+    be built.
     """
     if python:
         if Path(python).is_file():

@@ -1,5 +1,4 @@
-"""Copies, pickles and forks of parameter trees whose nodes at instant are
-partly read.
+"""Copies, pickles and forks of parameter trees with partly read nodes at instant.
 
 A node at instant resolves a child on first read, so reads change the node,
 its shared state and the at-instant caches of the parameter nodes below it.
@@ -98,8 +97,9 @@ def test_a_copied_tree_reads_its_own_parameters(duplicate):
 
 
 class ReadsWhenCopied:
-    """A parameter value that reads parameters when it is copied or pickled,
-    as another thread could while a copy is under way.
+    """A parameter value that reads parameters when it is copied or pickled.
+
+    It reads them as another thread could while a copy is under way.
     """
 
     def __init__(self, read):
@@ -115,9 +115,10 @@ class ReadsWhenCopied:
 
 
 def give_plain_caches(tree):
-    """Give every parameter node a plain ``dict`` cache, as policyengine-us's
-    ``copy_parameter_nodes`` does, and as a tree pickled by an earlier core
-    has.
+    """Give every parameter node a plain ``dict`` cache.
+
+    This is what policyengine-us's ``copy_parameter_nodes`` does, and what a
+    tree pickled by an earlier core has.
     """
     for node in (tree, *tree.get_descendants()):
         if isinstance(node, ParameterNode):
@@ -125,8 +126,12 @@ def give_plain_caches(tree):
 
 
 def tree_with_a_value_that_reads(read_for, caches="core"):
-    """A tree whose nodes at instant hold a value that reads parameters when
-    it is copied.
+    """Build a tree whose nodes at instant hold a value that reads when copied.
+
+    Return the tree and its node at ``INSTANT``. The value, a
+    ``ReadsWhenCopied``, calls ``read_for(tree, held)`` when it is copied, and
+    so reads parameters. ``caches="plain"`` gives the tree plain ``dict``
+    caches first.
 
     Only nodes at instant hold that value: the root's node at ``INSTANT`` as
     ``first``, and the group's node at ``OTHER_INSTANT`` as ``x``. The

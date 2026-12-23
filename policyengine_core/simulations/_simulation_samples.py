@@ -123,6 +123,8 @@ class _Samples(_Branches):
 
         Args:
             index (int): The index of the person to extract.
+            exclude_entities (tuple, optional): The keys of the group entities
+                to leave out of the situation. Defaults to ("state",).
 
         Returns:
             dict: A dictionary containing the person's values.
@@ -280,13 +282,20 @@ class _Samples(_Branches):
         retains its metadata. Ordinary flat files number groups from zero.
 
         Args:
-            n (int, optional): The number of households to sample. Defaults to 10_000.
+            n (int, optional): The number of households to sample. Defaults to
+                None; ``ValueError`` is raised if neither ``n`` nor ``frac`` is given.
             frac (float, optional): The fraction of households to sample. Defaults to
                 None.
             seed (int, optional): The key used to seed the random number generator.
                 Defaults to the dataset name.
             time_period (str, optional): Sample households based on their weight in this
                 time period. Defaults to the default calculation period.
+            quantize_weights (bool, optional): If True, draw households with
+                probability proportional to their weight, and set each weight
+                to the number of times its household was drawn; if False, draw
+                households with equal probability, and multiply each weight by
+                that number. Either way, each weight column is then rescaled
+                to keep its entity's total. Defaults to True.
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`).

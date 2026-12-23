@@ -1,4 +1,4 @@
-"""This file defines a reform.
+"""Reform that replaces the social security contribution with a flat 3% of salary.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system
 to carry out experiments.
@@ -13,6 +13,12 @@ from policyengine_core.variables import Variable
 
 
 class social_security_contribution(Variable):
+    """Social security contribution set to a flat 3% of the person's salary.
+
+    The reform updates the existing variable with this class, so the existing
+    variable's other attributes stay as they are.
+    """
+
     # Variable metadata don't need to be redefined. By default, the reference variable
     # metadatas will be used.
 
@@ -26,6 +32,8 @@ class social_security_contribution(Variable):
 
 
 class flat_social_security_contribution(Reform):
+    """Reform that sets ``social_security_contribution`` to a flat 3% of salary."""
+
     def apply(self):
         """Apply reform.
 

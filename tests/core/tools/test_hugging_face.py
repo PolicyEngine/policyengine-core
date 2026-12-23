@@ -144,7 +144,7 @@ class TestHuggingFaceDownload:
         assert caught.value is error
 
     def test_download_public_repo(self):
-        """Test downloading from a public repo"""
+        """Test downloading from a public repo."""
         test_repo = "test_repo"
         test_filename = "test_filename"
         test_version = "test_version"
@@ -175,7 +175,7 @@ class TestHuggingFaceDownload:
             )
 
     def test_download_private_repo(self):
-        """Test downloading from a private repo"""
+        """Test downloading from a private repo."""
         test_repo = "test_repo"
         test_filename = "test_filename"
         test_version = "test_version"
@@ -417,14 +417,14 @@ class TestHuggingFaceDownload:
 
 class TestGetOrPromptHfToken:
     def test_get_token_from_environment(self):
-        """Test retrieving token when it exists in environment variables"""
+        """Test retrieving token when it exists in environment variables."""
         test_token = "test_token_123"
         with patch.dict(os.environ, {"HUGGING_FACE_TOKEN": test_token}, clear=True):
             result = get_or_prompt_hf_token()
             assert result == test_token
 
     def test_get_token_from_user_input(self):
-        """Test retrieving token via user input when not in environment"""
+        """Test retrieving token via user input when not in environment."""
         test_token = "user_input_token_456"
 
         # Mock empty environment, interactive mode, and user input
@@ -443,7 +443,7 @@ class TestGetOrPromptHfToken:
             assert os.environ.get("HUGGING_FACE_TOKEN") == test_token
 
     def test_empty_user_input(self):
-        """Test handling of empty user input in interactive mode"""
+        """Test handling of empty user input in interactive mode."""
         with (
             patch.dict(os.environ, {}, clear=True),
             patch("os.isatty", return_value=True),
@@ -459,7 +459,7 @@ class TestGetOrPromptHfToken:
             assert os.environ.get("HUGGING_FACE_TOKEN") is None
 
     def test_non_interactive_mode_returns_none(self):
-        """Test that non-interactive mode (CI) returns None without prompting"""
+        """Test that non-interactive mode (CI) returns None without prompting."""
         with (
             patch.dict(os.environ, {}, clear=True),
             patch("os.isatty", return_value=False),
@@ -471,7 +471,7 @@ class TestGetOrPromptHfToken:
             mock_getpass.assert_not_called()
 
     def test_empty_env_token_treated_as_none(self):
-        """Test that empty string token in env is treated as missing"""
+        """Test that empty string token in env is treated as missing."""
         with (
             patch.dict(os.environ, {"HUGGING_FACE_TOKEN": ""}, clear=True),
             patch("os.isatty", return_value=False),
@@ -481,7 +481,7 @@ class TestGetOrPromptHfToken:
             assert result is None
 
     def test_environment_variable_persistence(self):
-        """Test that environment variable persists across multiple calls"""
+        """Test that environment variable persists across multiple calls."""
         test_token = "persistence_test_token"
 
         # First call with no environment variable (interactive mode)
@@ -543,7 +543,9 @@ class TestParseHfUrl:
 
 
 class TestNoTokenWarning:
-    """download_huggingface_dataset warns when neither Core nor the Hub
+    """Tests of the warning given when no token is found for a private repository.
+
+    ``download_huggingface_dataset`` warns when neither Core nor the Hub
     can supply a token for a repository that requires authentication.
     """
 
@@ -715,7 +717,9 @@ class TestNoTokenWarning:
     def test_no_warning_when_a_token_is_passed_or_not_needed(
         self, lookup, environ, isatty, prompted, expected_token
     ):
-        """Public repos pass token=None without warning; a resolved token
+        """Check that no warning is given when a token is passed or not needed.
+
+        Public repos pass token=None without warning; a resolved token
         never warns. Guards against warning on every public download.
         """
         with (

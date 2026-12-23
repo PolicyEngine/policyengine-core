@@ -71,7 +71,7 @@ OUTPUTS = ["income_tax", "disposable_income", "total_taxes", "household_income"]
 
 @pytest.fixture(scope="module")
 def shared_system():
-    """A system the tests in this module read but never change."""
+    """Return a system the tests in this module read but never change."""
     return CountryTaxBenefitSystem()
 
 
@@ -80,7 +80,10 @@ def build_simulation(tax_benefit_system) -> Simulation:
 
 
 def stored_values(simulation) -> dict:
-    """Copies of every array the simulation's holders store, memory and disk."""
+    """Return a copy of every array the simulation's holders store, memory and disk.
+
+    The copies are keyed by (variable name, branch name, period).
+    """
     values = {}
     for population in simulation.populations.values():
         for variable_name, holder in population._holders.items():
@@ -93,7 +96,7 @@ def stored_values(simulation) -> dict:
 
 
 def stored_arrays(simulation) -> dict:
-    """The array objects the simulation's in-memory storages hold."""
+    """Return the array objects the simulation's in-memory storages hold."""
     return {
         (variable_name, key): array
         for population in simulation.populations.values()
@@ -691,10 +694,11 @@ def test_a_parameter_change_on_a_branch_with_its_own_system_is_accepted(
 
 
 def _give_the_system_a_shallow_copy_of_its_top_node(system):
-    """Replace the system's parameter tree's top node with a shallow copy, as
-    policyengine-us does for each traced simulation (``isolate_parameter_tracing``).
-    The copy shares the original's children, whose ``parent`` is still the
-    original top node.
+    """Replace the system's parameter tree's top node with a shallow copy.
+
+    policyengine-us does the same for each traced simulation
+    (``isolate_parameter_tracing``). The copy shares the original's children,
+    whose ``parent`` is still the original top node.
     """
     private_top_node = copy.copy(system.parameters)
     private_top_node._at_instant_cache = {}

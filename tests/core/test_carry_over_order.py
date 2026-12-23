@@ -124,7 +124,9 @@ def test_inputs_at_one_unit_starting_together_carry_the_one_ending_last(
 
 @pytest.mark.parametrize("reverse", [False, True], ids=["month-first", "day-first"])
 def test_inputs_with_the_same_extent_carry_the_larger_unit(system, reverse):
-    """Two inputs covering the same days in other units than the variable's
+    """Check that of two inputs covering the same days, the larger unit carries.
+
+    Two inputs covering the same days in other units than the variable's
     resolve the same way whichever was stored first.
     """
     values = {"month:2013-01:2": [10, 10], "day:2013-01-01:59": [20, 20]}
@@ -140,8 +142,12 @@ def test_inputs_with_the_same_extent_carry_the_larger_unit(system, reverse):
     [("day:9999-12-30:3", "9999-12-31"), ("day:2012-01-01:4000000", "2013-01-01")],
 )
 def test_an_input_ending_after_the_last_date_carries(system, stored, asked):
-    """A period that ends after 9999-12-31 has no ``stop`` (it raises
-    ``OverflowError``); its input carries all the same.
+    """Check that an input whose period ends after 9999-12-31 still carries.
+
+    For a day period that ends after 9999-12-31, as here, ``stop`` raises
+    ``OverflowError``. For a month or a year period, ``stop`` returns an instant
+    past year 9999, which ``str()`` and ``datetime.date`` reject with
+    ``ValueError``. Its input carries all the same.
     """
     inputs = {"day_input_without_helper": {stored: [10, 20]}}
     np.testing.assert_array_equal(
@@ -201,7 +207,9 @@ def test_of_two_inputs_ending_after_the_last_date_the_later_carries(
 def test_inputs_in_two_units_ending_after_the_last_date_carry_the_later(
     system, months_first
 ):
-    """800 days from 1 February 9999 end after 24 months from the same day.
+    """Check that of two inputs ending after 9999-12-31, the one ending later carries.
+
+    800 days from 1 February 9999 end after 24 months from the same day.
     The larger unit and the string order both favour the months, so only
     the end picks the days.
     """
@@ -270,7 +278,9 @@ def test_input_set_after_a_period_defaulted_still_carries(system):
 
 @pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
 def test_fallback_defaults_are_cached_only_on_branches(system, on_branch):
-    """Only branches invalidate these defaults when earlier inputs arrive.
+    """Check that fallback defaults are cached on branches, not on the root.
+
+    Only branches invalidate these defaults when earlier inputs arrive.
     Before a later stored period, neither root nor branch caches them.
     """
     built = simulation(system, {})
@@ -302,7 +312,9 @@ def test_branch_input_is_not_hidden_by_a_value_the_parent_carried(system):
 
 
 def test_derived_mark_belongs_to_the_branch_that_stored_the_value(system):
-    """A value calculated on one branch does not make another branch's input
+    """Check that a value's derived mark belongs to the branch that stored it.
+
+    A value calculated on one branch does not make another branch's input
     for the same period derived.
     """
 
@@ -381,7 +393,9 @@ def test_add_or_divide_never_replaces_an_input(
 
 
 def test_add_over_an_anchored_year_keeps_the_anchored_input(system):
-    """``set_input`` stores a month of a yearly flow at the year starting
+    """Check that ``ADD`` over a year that starts mid-year keeps that year's input.
+
+    ``set_input`` stores a month of a yearly flow at the year starting
     then; ``ADD`` over that year is a single calendar-year sub-period.
     """
     inputs = {"carried": {"2012": [1, 2], "2013-06": [5, 6]}}
@@ -393,7 +407,9 @@ def test_add_over_an_anchored_year_keeps_the_anchored_input(system):
 
 
 def test_month_cache_of_a_year_input_does_not_carry_into_the_next_year(system):
-    """policyengine-us computes ``monthly_age`` from ``age`` one month at a
+    """Check that a year input's cached months do not carry into the next year.
+
+    policyengine-us computes ``monthly_age`` from ``age`` one month at a
     time; each month of a yearly flow caches a twelfth of the year (#557).
     """
     inputs = {"carried": {"2024": [40, 6]}}
@@ -405,8 +421,10 @@ def test_month_cache_of_a_year_input_does_not_carry_into_the_next_year(system):
 
 
 def test_own_unit_input_wins_over_an_input_at_another_unit(system):
-    """As before 3.24.0, and as in #557: the year input, not the later month
-    input of a variable with no ``set_input`` helper.
+    """Check that an input in the variable's own unit wins over one in another unit.
+
+    As before 3.24.0, and as in #557: the year input carries, not the later
+    month input, for a variable with no ``set_input`` helper.
     """
     inputs = {"year_input_without_helper": {"2024": [120, 12], "2024-12": [9, 9]}}
     np.testing.assert_array_equal(
@@ -458,7 +476,9 @@ def test_deleting_a_branch_input_does_not_expose_the_ancestor_twelfth(system):
 
 @pytest.mark.parametrize("delete_first", [True, False], ids=["deleted", "replaced"])
 def test_a_value_written_straight_to_storage_is_not_derived(system, delete_first):
-    """The mark is stored with the value: a value written later at the same
+    """Check that a value written straight to the storage is not taken as derived.
+
+    The mark is stored with the value: a value written later at the same
     key, even straight to the storage as ``apply_reform``'s input replay
     does, is not taken for a derived one.
     """
@@ -475,7 +495,9 @@ def test_a_value_written_straight_to_storage_is_not_derived(system, delete_first
 
 
 def test_carry_over_in_a_branch_copies_only_the_array_it_reads(system):
-    """Deciding which periods are inputs reads no shared array (#556): the
+    """Check that carry-over on a branch copies only the input it carries.
+
+    Deciding which periods are inputs reads no shared array (#556): the
     branch copies only the input it carries.
     """
     built = simulation(
@@ -490,8 +512,10 @@ def test_carry_over_in_a_branch_copies_only_the_array_it_reads(system):
 
 
 def _marks(storage):
-    """A storage's own record of which values are which: an in-memory
-    storage records its inputs, an on-disk one its derived values.
+    """Return a storage's own record of which of its values are which.
+
+    An in-memory storage records its inputs (``_inputs``), an on-disk one its
+    derived values (``_derived``).
     """
     return storage._derived if isinstance(storage, OnDiskStorage) else storage._inputs
 
@@ -551,7 +575,9 @@ def test_carry_over_reads_derived_marks_from_disk_storage(system):
 
 
 def test_a_default_cached_before_an_input_does_not_become_an_uprating_base(system):
-    """With no input at or before 2012 the default is not cached for an
+    """Check that a default calculated before an input is not an uprating base.
+
+    With no input at or before 2012 the default is not cached for an
     uprated variable, so 2014 still carries the 2013-01 input.
     """
     inputs = {"uprated_input_without_helper": {"2013-01": [10, 20]}}
@@ -567,7 +593,9 @@ def test_a_default_cached_before_an_input_does_not_become_an_uprating_base(syste
 
 
 def test_a_value_calculated_while_an_input_is_set_stays_on_its_own_branch(system):
-    """A ``set_input`` helper that calculates writes the calculated value to
+    """Check that a value calculated while an input is set stays on its own branch.
+
+    A ``set_input`` helper that calculates writes the calculated value to
     the simulation's own branch, as a derived value, not to the input's.
     """
     built = simulation(system, {"carried": {"2012": [1, 2]}})
@@ -594,7 +622,9 @@ def test_a_value_calculated_while_an_input_is_set_stays_on_its_own_branch(system
 
 
 def test_carry_over_reads_provenance_in_one_pass(system, monkeypatch):
-    """With many calculated periods and deep branches, a decision makes one
+    """Check that a carry-over decision reads the stored keys in one pass.
+
+    With many calculated periods and deep branches, a decision makes one
     pass over the stored keys instead of walking the branches per period.
     """
     from policyengine_core.holders import Holder
@@ -698,8 +728,10 @@ def test_rebuilding_a_disk_index_reads_files_as_inputs(system):
 
 
 def test_a_value_in_memory_takes_precedence_over_one_on_disk(system):
-    """``get_array`` reads memory before disk for the same key, and so does
-    the input test.
+    """Check that a value in memory takes precedence over one on disk.
+
+    ``get_array`` reads memory before disk for the same key, and so does
+    the test of which periods are inputs (``get_input_periods``).
     """
     built = simulation(system, {})
     holder = built.get_holder("carried")

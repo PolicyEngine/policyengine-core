@@ -1,3 +1,5 @@
+"""Array helpers for formulas, empty object clones, and average and marginal rates."""
+
 from .formulas import apply_thresholds, concat, switch
 from .misc import empty_clone, stringify_array
 from .rates import average_rate, marginal_rate

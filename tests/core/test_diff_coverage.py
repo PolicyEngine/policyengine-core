@@ -4,11 +4,12 @@ pr.yaml's Test job keeps the coverage.xml of each of its four Ubuntu runs.
 Its Changed-line coverage job (diff-coverage) runs make changed-line-coverage
 on them, which runs diff-cover against the first parent of the merge commit CI
 checks out: the base branch the pull request merges into. diff-cover fails
-when fewer than the minimum of the changed lines in the files the reports list
-ran, counting a line as run if any report says so. pyproject.toml's
-[tool.coverage.run] settings make coverage.py list every module in a package
-directory under policyengine_core, whether or not a test imports it, and
-nothing else. Required checks waits for the job, so a failure stops a merge.
+when fewer than the minimum of the changed lines in files under
+policyengine_core (its --include) that the reports list ran, counting a line
+as run if any report says so. pyproject.toml's [tool.coverage.run] settings
+make coverage.py list every module in a package directory under
+policyengine_core, whether or not a test imports it, and nothing else.
+Required checks waits for the job, so a failure stops a merge.
 
 These tests run the Makefile's command in temporary git repositories, with the
 locked diff-cover in place of uv run's, and with no git settings from the
@@ -46,6 +47,8 @@ CHECK_STEP = "Check the coverage of the changed lines"
 LOCKED_DIFF_COVER = "uv run --frozen --all-extras diff-cover"
 DIFF_COVER = Path(sys.executable).parent / "diff-cover"
 FAIL_UNDER = re.compile(r"--fail-under=(\S+)")
+# The module the job tests' pull request adds, relative to policyengine_core.
+PULL_REQUEST_MODULE = "tools/nested/pull_request.py"
 # make's own settings, which a make that runs these tests passes on.
 MAKE_SETTINGS = frozenset(
     {"MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEFILES", "MAKELEVEL"}
@@ -217,18 +220,22 @@ def _run_proof(
 def _merged_pull_request(repository: Path) -> None:
     """Build the merge commit CI checks out for a pull request.
 
-    The pull request adds 10 lines in policyengine_core/pull_request.py. After
-    it left master, master gained 100 lines in
-    policyengine_core/master_change.py. HEAD merges the pull request into
+    The pull request adds 10 lines in a module two folders down,
+    policyengine_core/tools/nested/pull_request.py, beside
+    policyengine_core/tools/helper.py one folder down, so that an --include
+    pattern that sh expanded, or that matched only one folder's modules, would
+    leave it out. After the pull request left master, master gained 100 lines
+    in policyengine_core/master_change.py. HEAD merges the pull request into
     master as it is now, as GitHub's merge ref does, so HEAD^1 is master.
     """
     package = repository / PACKAGE
     _write_lines(package / "module.py", "VALUE = 0\n", 0)
+    _write_lines(package / "tools" / "helper.py", "VALUE = 0\n", 0)
     _git(repository, "init", "--quiet", "--initial-branch=master")
     _git(repository, "add", ".")
     _git(repository, "commit", "--quiet", "-m", "where the pull request starts")
     _git(repository, "checkout", "--quiet", "-b", "pull-request")
-    _write_lines(package / "pull_request.py", "", 10)
+    _write_lines(package / PULL_REQUEST_MODULE, "", 10)
     _git(repository, "add", ".")
     _git(repository, "commit", "--quiet", "-m", "the pull request's change")
     _git(repository, "checkout", "--quiet", "master")
@@ -380,7 +387,7 @@ def test_the_job_measures_only_the_lines_the_pull_request_changes(tmp_path: Path
     report = _coverage_report(
         {
             "module.py": [1],
-            "pull_request.py": [1] * 5 + [0] * 5,
+            PULL_REQUEST_MODULE: [1] * 5 + [0] * 5,
             "master_change.py": [1] * 95 + [0] * 5,
         }
     )
@@ -402,10 +409,10 @@ def test_a_line_counts_as_run_if_any_report_says_so(tmp_path: Path):
         repository,
         {
             "coverage-ubuntu-3.11": _coverage_report(
-                {"pull_request.py": [1] * 5 + [0] * 5}
+                {PULL_REQUEST_MODULE: [1] * 5 + [0] * 5}
             ),
             "coverage-ubuntu-3.14": _coverage_report(
-                {"pull_request.py": [0] * 3 + [1] * 5 + [0] * 2}
+                {PULL_REQUEST_MODULE: [0] * 3 + [1] * 5 + [0] * 2}
             ),
         },
     )

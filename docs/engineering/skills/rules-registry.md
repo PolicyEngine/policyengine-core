@@ -468,8 +468,11 @@ What counts:
 - **A line counts as run if any of the four runs ran it.**
 - **Lines that run only on Windows count as not run,** because the job reads
   only the Ubuntu runs' reports: `atomic_write`'s `win32` branch in
-  `policyengine_core/data/dataset.py`, and `_environment_python`'s `nt`
-  branch in `policyengine_core/tools/_version_comparison/environments.py`.
+  `policyengine_core/data/dataset.py`; the methods of
+  `WindowsAtomicFileManager` in `policyengine_core/tools/win_file_manager.py`,
+  which only that branch and `test_atomic_write_windows` (whose body runs only
+  on Windows) call; and `_environment_python`'s `nt` branch in
+  `policyengine_core/tools/_version_comparison/environments.py`.
 - **Code that runs only in a subprocess counts as not run,** because
   coverage.py measures only the test process: for example the recorder that
   `policyengine-core compare-versions` runs in a Python process of its own for

@@ -80,10 +80,10 @@ def export_commit(source_root: Path, reference: str, destination: Path) -> str:
     ).stdout
     destination.mkdir(parents=True)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        if hasattr(tarfile, "data_filter"):
-            tar.extractall(destination, filter="data")
-        else:
-            tar.extractall(destination)
+        if not hasattr(tarfile, "data_filter"):
+            msg = "Extracting the base commit needs Python 3.11.4 or later."
+            raise CommandError(msg)
+        tar.extractall(destination, filter="data")
     return commit
 
 

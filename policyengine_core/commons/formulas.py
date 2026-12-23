@@ -73,10 +73,12 @@ def apply_thresholds(
         # must be true to return it.
         condlist += [True]
 
-    assert len(condlist) == len(choices), (
-        "'apply_thresholds' must be called with the same number of "
-        "thresholds than choices, or one more choice."
-    )
+    if len(condlist) != len(choices):
+        msg = (
+            "'apply_thresholds' must be called with the same number of "
+            "thresholds than choices, or one more choice."
+        )
+        raise AssertionError(msg)
 
     return numpy.select(condlist, choices)
 
@@ -145,9 +147,9 @@ def switch(
         array([80, 80, 80, 90])
 
     """
-    assert len(value_by_condition) > 0, (
-        "'switch' must be called with at least one value."
-    )
+    if not (len(value_by_condition) > 0):
+        msg = "'switch' must be called with at least one value."
+        raise AssertionError(msg)
 
     condlist = [conditions == condition for condition in value_by_condition]
 
@@ -493,7 +495,8 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
     """
     warn(
         "Sum-of-variables formulas are deprecated- please use `adds` or "
-        "`subtracts` instead."
+        "`subtracts` instead.",
+        stacklevel=1,
     )
 
     def sum_of_variables(entity, period, parameters):

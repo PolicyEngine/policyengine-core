@@ -103,7 +103,7 @@ def test_shortcut_to_containing_entity_not_provided():
     system = TaxBenefitSystem(entities)
     simulation = SimulationBuilder().build_from_dict(system, {})
     try:
-        simulation.populations["family"].household
+        _ = simulation.populations["family"].household
         raise AssertionError
     except AttributeError:
         pass

@@ -31,7 +31,7 @@ class WindowsAtomicFileManager:
 
         While holding the lock, write ``content`` to a temporary file in the
         target's folder, flush it to disk, and move it over the target with
-        ``os.replace``. If the move fails, the temporary file is removed and
+        ``Path.replace``. If the move fails, the temporary file is removed and
         the error raised again.
         """
         with self.lock:
@@ -46,7 +46,7 @@ class WindowsAtomicFileManager:
                 temp_file_path = Path(temp_file.name)
 
             try:
-                os.replace(temp_file_path, self.target_path)
+                temp_file_path.replace(self.target_path)
             except Exception:
                 temp_file_path.unlink(missing_ok=True)
                 raise
@@ -60,5 +60,5 @@ class WindowsAtomicFileManager:
             if not self.target_path.exists():
                 msg = f"{self.target_path} does not exist."
                 raise FileNotFoundError(msg)
-            with open(self.target_path, "rb") as file:
+            with self.target_path.open("rb") as file:
                 return file.read()

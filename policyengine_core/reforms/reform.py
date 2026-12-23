@@ -223,9 +223,9 @@ class Reform(TaxBenefitSystem):
         The baseline's full key is left out if the baseline has no ``key``.
         """
         key = self.key
-        assert key is not None, (
-            f"key was not set for reform {self} (name: {self.name!r})"
-        )
+        if key is None:
+            msg = f"key was not set for reform {self} (name: {self.name!r})"
+            raise AssertionError(msg)
         if self.baseline is not None and hasattr(self.baseline, "key"):
             baseline_full_key = self.baseline.full_key
             key = f"{baseline_full_key}.{key}"

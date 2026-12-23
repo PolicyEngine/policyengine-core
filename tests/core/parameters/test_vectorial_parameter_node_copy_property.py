@@ -46,7 +46,7 @@ def _paths(draw):
     """
     size = draw(st.integers(1, 6))
     steps = []
-    for children, enum in zip(LEVELS, ENUMS):
+    for children, enum in zip(LEVELS, ENUMS, strict=False):
         if draw(st.booleans()):
             # One child for every element, read as an attribute or an item.
             steps.append(

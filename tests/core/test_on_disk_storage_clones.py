@@ -23,9 +23,8 @@ files, as before.
 from __future__ import annotations
 
 import copy
-import glob
-import os
 import pickle
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -116,9 +115,7 @@ def storage(tmp_path):
 
 
 def _npy_files(storage):
-    return sorted(
-        glob.glob(os.path.join(storage.storage_dir, "**", "*.npy"), recursive=True)
-    )
+    return sorted(str(path) for path in Path(storage.storage_dir).glob("**/*.npy"))
 
 
 def test_storages_cloned_from_one_another_keep_their_own_values(storage):
@@ -219,7 +216,7 @@ def test_a_restored_storage_and_its_clone_keep_their_own_values(storage):
 
 COPIERS = pytest.mark.parametrize(
     "copier",
-    [copy.copy, copy.deepcopy, lambda s: pickle.loads(pickle.dumps(s))],
+    [copy.copy, copy.deepcopy, lambda s: pickle.loads(pickle.dumps(s))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["copy", "deepcopy", "pickle"],
 )
 
@@ -308,7 +305,7 @@ def test_a_storage_unpickled_from_before_writes_over_none_of_its_files(storage):
     share them with another, so it writes a new file for each.
     """
     storage.put(np.array([1.0]), "2012")
-    state = pickle.loads(pickle.dumps(storage.__dict__))
+    state = pickle.loads(pickle.dumps(storage.__dict__))  # noqa: S301  # reads a pickle this test wrote itself
     del state["_own_paths"], state["_family_files"]
     old = OnDiskStorage.__new__(OnDiskStorage)
     old.__setstate__(state)

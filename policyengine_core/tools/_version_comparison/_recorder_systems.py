@@ -72,7 +72,7 @@ def record_parameters(system) -> dict:
                 [value_at_instant.instant_str, canonical(value_at_instant.value)]
                 for value_at_instant in parameter.values_list
             ]
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # a removed parameter can raise any error when read; it is recorded as missing
             # A country package may keep a removed parameter that raises when
             # read. Its values are recorded as missing, and the error with its
             # metadata, so a reworded message is listed but not counted.
@@ -204,7 +204,7 @@ def _record_built_system(parameters: dict, variables: dict, build) -> dict:
     """
     try:
         recorded = _system_changes(parameters, variables, build())
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
         recorded = {"error": describe_error(error)}
     # A country package's system can hold the simulation that built it in a
     # reference cycle; collect it now rather than letting systems pile up.
@@ -246,7 +246,7 @@ def record_systems(baseline_system, reform_systems=None, switch_systems=None) ->
 def _is_true_or_false(parameter) -> bool:
     try:
         values = parameter.values_list
-    except Exception:
+    except Exception:  # noqa: BLE001  # a parameter whose values can't be read is not a true-or-false switch
         return False
     return bool(values) and all(
         isinstance(value.value, (bool, np.bool_)) for value in values
@@ -313,7 +313,7 @@ def _run_systems(plan: dict, package) -> dict:
     for path in plan.get("switch_on") or []:
         try:
             leaves = _boolean_leaves_found(baseline_system, path)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
             record["switches"][path] = {"error": describe_error(error)}
             continue
         for leaf_path in leaves:

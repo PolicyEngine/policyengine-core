@@ -16,8 +16,8 @@ records every other value as an input. The property test is
 
 from __future__ import annotations
 
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -32,7 +32,7 @@ from tests.fixtures.uprated_inputs import NoOp, build_simulation, build_system
 
 # The dump records storage provenance and identifies its format explicitly.
 DERIVED_PERIODS_FILE = "derived_periods.txt"
-DUMP_FORMAT_FILE = os.path.join("__entities__", "dump_format.txt")
+DUMP_FORMAT_FILE = str(Path("__entities__") / "dump_format.txt")
 
 
 @pytest.fixture(scope="module")
@@ -186,7 +186,7 @@ def _dump_as_written_before_3_32_16(simulation, directory):
     """
     dump_simulation(simulation, str(directory))
     (directory / DUMP_FORMAT_FILE).unlink(missing_ok=True)
-    for variable in os.listdir(directory):
+    for variable in [child.name for child in directory.iterdir()]:
         if variable == "__entities__":
             continue
         for file in (directory / variable).iterdir():
@@ -201,7 +201,7 @@ def _dump_with_derived_marks_without_a_format_marker(simulation, directory):
     """
     dump_simulation(simulation, str(directory))
     (directory / DUMP_FORMAT_FILE).unlink(missing_ok=True)
-    for variable in os.listdir(directory):
+    for variable in [child.name for child in directory.iterdir()]:
         if variable == "__entities__":
             continue
         for file in (directory / variable).iterdir():

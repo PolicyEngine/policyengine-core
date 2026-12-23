@@ -206,7 +206,7 @@ def _run_population(plan: dict, package, reform_name) -> dict:
                         weights[entity.key] = np.asarray(
                             _calculate(simulation, weight_name, year), dtype=np.float64
                         )
-                    except Exception as error:
+                    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                         record["errors"][f"{weight_name}|{year}"] = describe_error(
                             error
                         )
@@ -220,7 +220,7 @@ def _run_population(plan: dict, package, reform_name) -> dict:
                             if entity_key in weights
                             else None
                         )
-                    except Exception as error:
+                    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                         record["errors"][key] = describe_error(error)
             arrays = record_simulation_arrays(simulation, log.clones)
         # Arrays the calculation left as they were loaded are already in
@@ -230,6 +230,6 @@ def _run_population(plan: dict, package, reform_name) -> dict:
             for key, description in arrays.items()
             if inputs.get(key, {}).get("digest") != description["digest"]
         }
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
         record["error"] = describe_error(error)
     return record

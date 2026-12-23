@@ -6,6 +6,8 @@ which introduces:
 2. Copy-on-Write by default
 """
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -101,7 +103,6 @@ class TestParameterLookupWithStringArray:
 
         This is issue #429.
         """
-        import os
         import tempfile
 
         import yaml
@@ -111,13 +112,13 @@ class TestParameterLookupWithStringArray:
         # Create a minimal parameter tree for testing
         with tempfile.TemporaryDirectory() as tmpdir:
             # Create parameter YAML files
-            param_dir = os.path.join(tmpdir, "test_params")
-            os.makedirs(param_dir)
+            param_dir = str(Path(tmpdir) / "test_params")
+            Path(param_dir).mkdir(parents=True)
 
             # Create zone parameters
             for zone in ["zone_1", "zone_2"]:
-                zone_file = os.path.join(param_dir, f"{zone}.yaml")
-                with open(zone_file, "w") as f:
+                zone_file = str(Path(param_dir) / f"{zone}.yaml")
+                with Path(zone_file).open("w") as f:
                     yaml.dump(
                         {
                             "values": {

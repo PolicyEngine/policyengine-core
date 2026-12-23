@@ -18,6 +18,8 @@ examples.
 
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pytest
 
@@ -105,7 +107,7 @@ def _result(call):
     """Return what a call returns, or the type of error it raises."""
     try:
         value = call()
-    except Exception as error:  # Compared across simulations, not hidden.
+    except Exception as error:  # noqa: BLE001  # Compared across simulations, not hidden.
         return ("raised", type(error).__name__)
     if value is None:
         return ("none",)
@@ -139,8 +141,8 @@ def test_fast_cache_never_changes_what_calculate_returns(operations):
 
     for variable, read_periods in READS:
         for period in read_periods:
-            expected = _result(lambda: uncached.get_array(variable, period))
-            assert _result(lambda: cached.get_array(variable, period)) == expected
+            expected = _result(partial(uncached.get_array, variable, period))
+            assert _result(partial(cached.get_array, variable, period)) == expected
 
 
 _cached_period = st.sampled_from(

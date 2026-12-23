@@ -49,11 +49,15 @@ from policyengine_core import taxscales
 NONNEGATIVE_RATES = st.integers(min_value=0, max_value=1_000).map(lambda r: r / 1_000)
 RATES = st.integers(min_value=-1_000, max_value=1_000).map(lambda r: r / 1_000)
 FIRST_THRESHOLDS = st.one_of(st.just(0), st.integers(min_value=-1_000, max_value=1_000))
+ZERO_FIRST_THRESHOLD = st.just(0)
 
 
 @st.composite
 def _brackets(
-    draw, first_threshold=st.just(0), rate=NONNEGATIVE_RATES, min_upper_thresholds=0
+    draw,
+    first_threshold=ZERO_FIRST_THRESHOLD,
+    rate=NONNEGATIVE_RATES,
+    min_upper_thresholds=0,
 ):
     first = draw(first_threshold)
     upper_thresholds = draw(
@@ -73,7 +77,7 @@ def _brackets(
 
 def _marginal(thresholds, rates):
     tax_scale = taxscales.MarginalRateTaxScale()
-    for threshold, rate in zip(thresholds, rates):
+    for threshold, rate in zip(thresholds, rates, strict=False):
         tax_scale.add_bracket(threshold, rate)
     return tax_scale
 
@@ -196,7 +200,7 @@ def test_singleton_marginal_to_average_preserves_calculation(bracket, bases):
 def test_average_to_marginal_levies_the_average_rate(brackets):
     thresholds, rates = brackets
     average = taxscales.LinearAverageRateTaxScale()
-    for threshold, rate in zip(thresholds, rates):
+    for threshold, rate in zip(thresholds, rates, strict=False):
         average.add_bracket(threshold, rate)
 
     marginal = average.to_marginal()
@@ -242,7 +246,7 @@ def test_conversions_ignore_surplus_rates(
 ):
     thresholds, rates = brackets
     paired = scale_type()
-    for threshold, rate in zip(thresholds, rates):
+    for threshold, rate in zip(thresholds, rates, strict=False):
         paired.add_bracket(threshold, rate)
     surplus = paired.copy()
     surplus.rates.extend(surplus_rates)

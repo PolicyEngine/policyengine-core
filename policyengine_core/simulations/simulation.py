@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -108,6 +109,17 @@ __all__ = [
     "make_non_writable",
     "refuse_on_read_only",
 ]
+
+
+def _make_folders(path: str) -> None:
+    """Make ``path`` and its parents, as ``os.makedirs(path, exist_ok=True)`` does.
+
+    ``Path("")`` names the current folder, so an empty path is refused
+    here with the error ``os.makedirs`` gives for it.
+    """
+    if path == "":
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path)
+    Path(path).mkdir(parents=True, exist_ok=True)
 
 
 def _stable_hash_to_seed(value: str) -> int:
@@ -284,20 +296,18 @@ class Simulation(_Samples):
         """Build a simulation from a situation, populations or a dataset.
 
         Without ``tax_benefit_system``, the class's
-        ``default_tax_benefit_system_instance`` is used if it is set and there
-        is no ``reform``; otherwise a new ``default_tax_benefit_system`` is
-        built with ``reform``. ``situation`` is a situation dictionary, read
-        by ``SimulationBuilder``. ``populations`` are populations already
-        built. ``dataset`` is a ``Dataset`` class or instance, a data frame,
-        or a dataset name, file path, ``hf://`` URL or ``gs://`` URL; without
-        one, the class's ``default_dataset`` is used. A situation together
-        with a dataset (given, or the class's default) raises ``ValueError``.
-        ``reform`` is applied to the system (``apply_reform_set``) and makes
-        the simulation compare with current law. ``trace`` turns on a
-        ``FullTracer``, ``default_input_period`` and
+        ``default_tax_benefit_system_instance`` is used if it is set and there is no
+        ``reform``; otherwise a new ``default_tax_benefit_system`` is built with
+        ``reform``. ``situation`` is a situation dictionary, read by
+        ``SimulationBuilder``. ``populations`` are populations already built.
+        ``dataset`` is a ``Dataset`` class or instance, a data frame, or a dataset name,
+        file path, ``hf://`` URL or ``gs://`` URL; without one, the class's
+        ``default_dataset`` is used. A situation together with a dataset (given, or the
+        class's default) raises ``ValueError``. ``reform`` is applied to the system
+        (``apply_reform_set``) and makes the simulation compare with current law.
+        ``trace`` turns on a ``FullTracer``, ``default_input_period`` and
         ``default_calculation_period`` replace the class's defaults, and
-        ``current_law_values`` are supplied with
-        :meth:`supply_current_law_values`.
+        ``current_law_values`` are supplied with :meth:`supply_current_law_values`.
         """
         self.default_input_period = default_input_period or self.default_input_period
         self.default_calculation_period = (
@@ -524,10 +534,7 @@ class Simulation(_Samples):
             self.tracer = SimpleTracer()
 
     def create_shortcuts(self) -> None:
-        """Make each population an attribute named after its entity's key.
-
-        For example, ``simulation.person`` and ``simulation.household``.
-        """
+        """Make each population an attribute named by its entity's key (``person``)."""
         for population in self.populations.values():
             # create shortcut simulation.person and simulation.household (for instance)
             setattr(self, population.entity.key, population)
@@ -536,19 +543,17 @@ class Simulation(_Samples):
     def data_storage_dir(self) -> str:
         """The folder this simulation stores values on disk in when memory is short.
 
-        See ``MemoryConfig``. Set ``_data_storage_dir`` to choose the folder:
-        it is created on first use if it does not exist. Nothing removes it,
-        unless it is in a temporary folder a simulation made, which this
-        simulation then keeps alive, and which removes it with everything else
-        in it once nothing keeps it. Otherwise this is a new temporary folder,
-        removed once this simulation, every disk storage in the folder (those
-        its clones and branches copied included), every simulation given a
-        folder in it and every temporary folder made in it are
-        garbage-collected in this process, or at interpreter exit, except the
-        subfolders of disk storages that preserve theirs. In a process forked
-        from the one the folder is for, this is a new folder for that process,
-        made inside that one. See the ``storage_directory`` module for what
-        this guarantees.
+        See ``MemoryConfig``. Set ``_data_storage_dir`` to choose the folder: it is
+        created on first use if it does not exist. Nothing removes it, unless it is in a
+        temporary folder a simulation made, which this simulation then keeps alive, and
+        which removes it with everything else in it once nothing keeps it. Otherwise
+        this is a new temporary folder, removed once this simulation, every disk storage
+        in the folder (those its clones and branches copied included), every simulation
+        given a folder in it and every temporary folder made in it are garbage-collected
+        in this process, or at interpreter exit, except the subfolders of disk storages
+        that preserve theirs. In a process forked from the one the folder is for, this
+        is a new folder for that process, made inside that one. See the
+        ``storage_directory`` module for what this guarantees.
         """
         pid = os.getpid()
         if self._data_storage_dir is not None and self._storage_dir_pid not in (
@@ -566,17 +571,17 @@ class Simulation(_Samples):
             inherited = self._data_storage_dir
             self._data_storage_dir = None
             self._storage_directory = None
-            if os.path.isdir(inherited):
+            if inherited != "" and Path(inherited).is_dir():
                 self._storage_dir_parent = inherited
         if self._data_storage_dir is None:
             if self._storage_dir_parent is not None:
-                os.makedirs(self._storage_dir_parent, exist_ok=True)
+                _make_folders(self._storage_dir_parent)
             self._storage_directory = TemporaryStorageDirectory(
                 self._storage_dir_parent
             )
             self._data_storage_dir = self._storage_directory.path
         elif not self._made_data_storage_dir():
-            os.makedirs(self._data_storage_dir, exist_ok=True)
+            _make_folders(self._data_storage_dir)
         self._storage_dir_pid = pid
         return self._data_storage_dir
 

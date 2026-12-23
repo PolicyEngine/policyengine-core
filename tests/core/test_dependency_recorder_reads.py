@@ -635,7 +635,7 @@ def test_record_round_trip(tmp_path):
     assert record_module.DependencyRecord.from_json(record.to_json()) == record
     path = tmp_path / "record.json.gz"
     record.save(path)
-    with open(path, "rb") as file:
+    with path.open("rb") as file:
         assert file.read(2) == b"\x1f\x8b"  # gzip
     assert record_module.DependencyRecord.load(path) == record
 

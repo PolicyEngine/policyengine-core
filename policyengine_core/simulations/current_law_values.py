@@ -292,7 +292,7 @@ class CurrentLawValues:
                     "arrays": entries,
                 }
                 file.attrs[MANIFEST_ATTRIBUTE] = json.dumps(manifest, sort_keys=True)
-            os.replace(temporary_path, path)
+            temporary_path.replace(path)
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()
@@ -589,7 +589,9 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
             continue
         if ids.shape == expected.shape:
             different = np.flatnonzero(
-                np.array([left != right for left, right in zip(ids, expected)])
+                np.array(
+                    [left != right for left, right in zip(ids, expected, strict=False)]
+                )
             )
             detail = (
                 f"the {len(ids)} IDs differ, first at position {int(different[0])} "

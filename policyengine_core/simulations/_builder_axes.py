@@ -214,7 +214,7 @@ class _AxisExpansion(_BuilderState):
                 for axis_count in first_axes_count
             ]
             axes_meshes = np.meshgrid(*axes_linspaces)
-            for parallel_axes, mesh in zip(axes, axes_meshes):
+            for parallel_axes, mesh in zip(axes, axes_meshes, strict=False):
                 first_axis = parallel_axes[0]
                 axis_count = first_axis["count"]
                 first_entity = self.get_variable_entity(first_axis["name"])

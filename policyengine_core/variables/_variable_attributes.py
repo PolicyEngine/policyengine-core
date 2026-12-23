@@ -219,14 +219,18 @@ class _VariableAttributes:
     def set_end(self, end):
         if end:
             try:
-                return datetime.datetime.strptime(end, "%Y-%m-%d").date()
-            except ValueError:
+                return (
+                    datetime.datetime.strptime(end, "%Y-%m-%d")
+                    .replace(tzinfo=datetime.UTC)
+                    .date()
+                )
+            except ValueError as error:
                 msg = (
                     f"Incorrect 'end' attribute format in '{self.name}'. "
                     "'YYYY-MM-DD' expected where YYYY, MM and DD are "
                     f"year, month and day. Found: {end}"
                 )
-                raise ValueError(msg)
+                raise ValueError(msg) from error
         return None
 
     def set_reference(self, reference):
@@ -350,6 +354,10 @@ class _VariableAttributes:
         )
 
         try:
-            return datetime.datetime.strptime(date_str, "%Y-%m-%d").date()
+            return (
+                datetime.datetime.strptime(date_str, "%Y-%m-%d")
+                .replace(tzinfo=datetime.UTC)
+                .date()
+            )
         except ValueError:  # formula_2005_99_99 for instance
             raise_error()

@@ -88,7 +88,7 @@ def roles_by_person(simulation):
     return {
         person: getattr(role, "key", role)
         for person, role in zip(
-            simulation.persons.ids, simulation.household.members_role
+            simulation.persons.ids, simulation.household.members_role, strict=False
         )
     }
 
@@ -180,6 +180,7 @@ def test_loaded_structural_leaves_survive_independent_of_formula_caches(
         zip(
             fresh.persons.ids,
             fresh.calculate("household_total", DATASET_YEAR, map_to="person"),
+            strict=False,
         )
     )
     for variable in STRUCTURAL_VARIABLES:

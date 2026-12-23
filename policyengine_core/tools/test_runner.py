@@ -159,9 +159,8 @@ class YamlFile(pytest.File):
     def __init__(self, *, tax_benefit_system, options, **kwargs):
         """Create the collector for one file, passing ``**kwargs`` to ``pytest.File``.
 
-        Its tests run with ``options`` (see ``run_tests``) on cached clones of
-        ``tax_benefit_system``, with each test's reforms, extensions and dotted
-        input keys applied (see ``_get_tax_benefit_system``).
+        Its tests run with ``options`` (see ``run_tests``) on clones of
+        ``tax_benefit_system``, as ``YamlItem`` describes.
         """
         super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
@@ -175,7 +174,7 @@ class YamlFile(pytest.File):
         """
         try:
             tests = yaml.load(self.path.open(), Loader=Loader)
-        except (yaml.YAMLError, TypeError):
+        except (yaml.YAMLError, TypeError) as error:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
@@ -185,7 +184,7 @@ class YamlFile(pytest.File):
                     ),
                 ]
             )
-            raise ValueError(message)
+            raise ValueError(message) from error
 
         if not isinstance(tests, list):
             tests: list[dict] = [tests]
@@ -209,11 +208,10 @@ class YamlFile(pytest.File):
     def should_ignore(self, test):
         """Return whether the ``name_filter`` option leaves ``test`` out.
 
-        With a ``name_filter``, a test is kept only if the filter's text is in
-        the file's name (without its extension) or in the test's ``name``, or
-        is one of its ``keywords``. A ``keywords`` entry of ``null`` counts as
-        an empty list; any other value that is not a list raises
-        ``ValueError``.
+        With a ``name_filter``, a test is kept only if the filter's text is in the
+        file's name (without its extension) or in the test's ``name``, or is one of its
+        ``keywords``. A ``keywords`` entry of ``null`` counts as an empty list; any
+        other value that is not a list raises ``ValueError``.
         """
         name_filter = self.options.get("name_filter")
         keywords = test.get("keywords", [])
@@ -227,7 +225,7 @@ class YamlFile(pytest.File):
             raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return (
             name_filter is not None
-            and name_filter not in os.path.splitext(self.fspath.basename)[0]
+            and name_filter not in os.path.splitext(self.fspath.basename)[0]  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
             and name_filter not in test.get("name", "")
             and name_filter not in keywords
         )
@@ -256,11 +254,10 @@ class YamlItem(pytest.Item):
     def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
         """Create the item for one YAML ``test`` of ``baseline_tax_benefit_system``.
 
-        ``**kwargs`` are passed to ``pytest.Item``. The test runs on a cached
-        clone of the baseline system with the test's reforms, extensions and
-        dotted input keys applied, a clone even when the test has none of them.
-        That system and the simulation are made when the test runs (see
-        ``_get_tax_benefit_system``).
+        ``**kwargs`` are passed to ``pytest.Item``. The test runs on a cached clone of
+        the baseline system with the test's reforms, extensions and dotted input keys
+        applied, a clone even when the test has none of them. That system and the
+        simulation are made when the test runs (see ``_get_tax_benefit_system``).
         """
         super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
@@ -272,16 +269,15 @@ class YamlItem(pytest.Item):
     def runtest(self):
         """Build the test's system and simulation, and check its expected output.
 
-        Raises ``ValueError`` if the test has no ``output`` or has a key not
-        in ``TEST_KEYWORDS``. An input key that contains a dot is a parameter
-        path, set to its value at every period by an inline reform; the
-        test's ``reforms`` and ``extensions`` are applied too (see
-        ``_get_tax_benefit_system``). An error building the simulation other
-        than ``VariableNotFoundError`` or ``SituationParsingError`` is raised
-        again as a ``ValueError`` that names the file. With the ``verbose``,
-        ``performance_graph``, ``performance_tables`` or ``visualize`` option,
-        the simulation is traced, and the computation log is printed or the
-        graph or tables written afterwards, even if a check fails.
+        Raises ``ValueError`` if the test has no ``output`` or has a key not in
+        ``TEST_KEYWORDS``. An input key that contains a dot is a parameter path, set to
+        its value at every period by an inline reform; the test's ``reforms`` and
+        ``extensions`` are applied too (see ``_get_tax_benefit_system``). An error
+        building the simulation other than ``VariableNotFoundError`` or
+        ``SituationParsingError`` is raised again as a ``ValueError`` that names the
+        file. With the ``verbose``, ``performance_graph``, ``performance_tables`` or
+        ``visualize`` option, the simulation is traced, and the computation log is
+        printed or the graph or tables written afterwards, even if a check fails.
         """
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
@@ -419,11 +415,10 @@ class YamlItem(pytest.Item):
     def check_output(self):
         """Check each value in the test's ``output`` against the simulation.
 
-        A key of ``output`` is a variable, checked for the whole population;
-        an entity's key, mapping its variables to values checked for the whole
-        population; or an entity's plural, mapping instance IDs to variables
-        and values checked for that instance. Any other key raises
-        ``VariableNotFoundError``.
+        A key of ``output`` is a variable, checked for the whole population; an entity's
+        key, mapping its variables to values checked for the whole population; or an
+        entity's plural, mapping instance IDs to variables and values checked for that
+        instance. Any other key raises ``VariableNotFoundError``.
         """
         output = self.test.get("output")
 
@@ -472,15 +467,13 @@ class YamlItem(pytest.Item):
     ):
         """Assert that ``variable_name`` at ``period`` has the ``expected_value``.
 
-        A mapping ``expected_value`` holds expected values by period, each
-        checked in turn. With ``entity_index``, only that instance's value is
-        compared. ``scope`` is the entity and assertion path of a check
-        written under an entity: a variable defined for another entity raises
-        ``_VariableOwnershipError``. A variable the ``only_variables`` or
-        ``ignore_variables`` options leave out is not checked. Raises
-        ``AssertionError`` if the result is empty or has the wrong shape for
-        its population, or if it is outside the test's error margins (see
-        ``assert_near``).
+        A mapping ``expected_value`` holds expected values by period, each checked in
+        turn. With ``entity_index``, only that instance's value is compared. ``scope``
+        is the entity and assertion path of a check written under an entity: a variable
+        defined for another entity raises ``_VariableOwnershipError``. A variable the
+        ``only_variables`` or ``ignore_variables`` options leave out is not checked.
+        Raises ``AssertionError`` if the result is empty or has the wrong shape for its
+        population, or if it is outside the test's error margins (see ``assert_near``).
         """
         if self.should_ignore_variable(variable_name):
             return None
@@ -553,10 +546,9 @@ class YamlItem(pytest.Item):
     def repr_failure(self, excinfo):
         """Return the report pytest shows when this test fails.
 
-        For an assertion, a variable not found, a situation that cannot be
-        parsed or a variable checked under the wrong entity, the report is
-        the file, the test's name and the error message, indented. Any other
-        exception gets pytest's own report.
+        For an assertion, a variable not found, a situation that cannot be parsed or a
+        variable checked under the wrong entity, the report is the file, the test's name
+        and the error message, indented. Any other exception gets pytest's own report.
         """
         if not isinstance(
             excinfo.value,
@@ -586,11 +578,7 @@ class OpenFiscaPlugin:
     """A pytest plugin that collects YAML test files for one tax-benefit system."""
 
     def __init__(self, tax_benefit_system, options):
-        """Collect tests for ``tax_benefit_system``, to run with ``options``.
-
-        Each test runs on a cached clone of the system, with the test's reforms,
-        extensions and dotted input keys applied (see ``_get_tax_benefit_system``).
-        """
+        """Collect tests for ``tax_benefit_system``, run as ``YamlItem`` describes."""
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
@@ -626,23 +614,20 @@ _FULL_COLLECTION_CACHE_LIMIT = 3
 def _automatic_gc_paused(collect=True):
     """Pause automatic garbage collection for a build, then maybe collect once.
 
-    Building a reform system copies the whole baseline. On policyengine-us
-    the copy's allocations set off six or seven full collections per build,
-    each walking every object in the process and freeing almost nothing.
-    Pausing collection skips them. When collection resumes, the copy's
-    objects pass through a young and a middle collection, and through a full
-    one only when CPython's growth rule allows it: an automatic full
-    collection waits until the objects moved into the oldest generation since
-    the last full collection number at least a quarter of those that survived
-    it.
+    Building a reform system copies the whole baseline. On policyengine-us the copy's
+    allocations set off six or seven full collections per build, each walking every
+    object in the process and freeing almost nothing. Pausing collection skips them.
+    When collection resumes, the copy's objects pass through a young and a middle
+    collection, and through a full one only when CPython's growth rule allows it: an
+    automatic full collection waits until the objects moved into the oldest generation
+    since the last full collection number at least a quarter of those that survived it.
 
-    With ``collect``, a build that returns ends with one ``gc.collect()``. That
-    full collection bypasses the growth rule and moves the copy straight into
-    the oldest generation, so its objects skip the young and middle
-    collections. It pays only while the copy is a large share of the heap, so
-    ``_get_tax_benefit_system`` asks for it only while the cache holds fewer
-    than ``_FULL_COLLECTION_CACHE_LIMIT`` systems and otherwise leaves the copy
-    to the automatic collector.
+    With ``collect``, a build that returns ends with one ``gc.collect()``. That full
+    collection bypasses the growth rule and moves the copy straight into the oldest
+    generation, so its objects skip the young and middle collections. It pays only while
+    the copy is a large share of the heap, so ``_get_tax_benefit_system`` asks for it
+    only while the cache holds fewer than ``_FULL_COLLECTION_CACHE_LIMIT`` systems and
+    otherwise leaves the copy to the automatic collector.
 
     The caller's setting is restored when the build returns or raises. A
     caller that had disabled collection gets no collection and keeps it
@@ -724,9 +709,9 @@ def assert_near(
     values must also be equal, and a string ``target_value`` is first
     evaluated with ``eval_expression``. Values are compared as float32 when
     ``value`` is float32, and as float64 otherwise. Values whose conversion to
-    floating point raises ``ValueError`` are compared with ``==`` in a bare
-    ``assert``: one element must be equal, and two or more raise ``ValueError``
-    even when every element is equal.
+    floating point raises ``ValueError`` are compared as arrays with ``!=``:
+    one element must be equal, and two or more raise ``ValueError`` even when
+    every element is equal.
 
     :param value: Value returned by the test
     :param target_value: Value that the test should return to pass
@@ -775,22 +760,40 @@ def assert_near(
         _compare_dtype = np.float32 if _value_array.dtype == np.float32 else np.float64
         target_value = np.array(target_value).astype(_compare_dtype)
         value = _value_array.astype(_compare_dtype)
-    except ValueError:
+    except ValueError as error:
         # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), (
-            f"{message}{value} differs from {target_value}"
-        )
+        if np.array(value) != np.array(target_value):
+            msg = f"{message}{value} differs from {target_value}"
+            raise AssertionError(msg) from error
         return None
 
+    _assert_within_margins(
+        value, target_value, message, absolute_error_margin, relative_error_margin
+    )
+    return None
+
+
+def _assert_within_margins(
+    value: np.ndarray,
+    target_value: np.ndarray,
+    message: str,
+    absolute_error_margin: float | None,
+    relative_error_margin: float | None,
+) -> None:
+    """Raise `AssertionError` when `value` is outside a margin of `target_value`."""
     diff = abs(target_value - value)
-    if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
+    if absolute_error_margin is not None and not (diff <= absolute_error_margin).all():
+        msg = (
             f"{message}{value} differs from {target_value} with an "
             f"absolute margin {diff} > {absolute_error_margin}"
         )
-    if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
+        raise AssertionError(msg)
+    if (
+        relative_error_margin is not None
+        and not (diff <= abs(relative_error_margin * target_value)).all()
+    ):
+        msg = (
             f"{message}{value} differs from {target_value} with a relative "
             f"margin {diff} > {abs(relative_error_margin * target_value)}"
         )
-    return None
+        raise AssertionError(msg)

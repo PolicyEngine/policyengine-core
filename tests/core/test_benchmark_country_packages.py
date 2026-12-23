@@ -273,7 +273,7 @@ def test_the_population_sample_is_written_and_read_back(
     information = benchmark.write_population_sample(template_plan, sample_path)
     assert sample_path.is_file()
     assert information["households"] == 1
-    frame = pd.read_pickle(sample_path)
+    frame = pd.read_pickle(sample_path)  # noqa: S301  # reads a pickle this test wrote itself
     assert len(set(frame["household_id__ETERNITY"])) == 1
 
 
@@ -968,7 +968,7 @@ def test_a_file_that_cannot_be_decoded_is_an_unusable_argument(benchmark, tmp_pa
         outcome = "read"
     except benchmark.PlanError:
         outcome = "refused as an argument"
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # any other error is the outcome the assertion compares
         outcome = f"failed with {type(error).__name__}"
     assert outcome == "refused as an argument"
 

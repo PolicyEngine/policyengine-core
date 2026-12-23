@@ -313,7 +313,7 @@ def outcome(read: Callable):
     """Return what ``read()`` returns, as a list, or the name of the error it raises."""
     try:
         return np.asarray(read()).tolist()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # the error's name is the outcome the tests compare
         return type(error).__name__
 
 

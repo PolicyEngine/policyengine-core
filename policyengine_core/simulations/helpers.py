@@ -73,5 +73,5 @@ def _get_person_count(input_dict):
             return 1
 
         return len(first_value)
-    except Exception:
+    except Exception:  # noqa: BLE001  # an input it can't read counts as one person
         return 1

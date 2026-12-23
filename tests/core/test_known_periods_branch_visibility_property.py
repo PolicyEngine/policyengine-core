@@ -18,8 +18,8 @@ sees:
 ``test_known_periods_branch_visibility.py`` pins the same with examples.
 """
 
-import os
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -83,8 +83,8 @@ def test_known_periods_for_a_branch_are_the_periods_it_reads(system, stored):
     with tempfile.TemporaryDirectory() as directory:
         for index, reader in enumerate(lineage(system)):
             holder = reader.get_holder("yearly_income")
-            reader_directory = os.path.join(directory, str(index))
-            os.mkdir(reader_directory)
+            reader_directory = str(Path(directory) / str(index))
+            Path(reader_directory).mkdir()
             holder._disk_storage = holder.create_disk_storage(
                 reader_directory, preserve=True
             )

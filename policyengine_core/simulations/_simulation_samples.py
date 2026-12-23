@@ -396,7 +396,7 @@ class _Samples(_Branches):
 
         # Seed the random number generators for reproducibility
         random.seed(str(seed))
-        state = random.randint(0, 2**32 - 1)
+        state = random.randint(0, 2**32 - 1)  # noqa: S311  # a seeded draw for a reproducible sample, not for security
         np.random.seed(state)  # noqa: NPY002  # a Generator would draw other values for the same seed
 
         h_ids = h_ids[h_weights > 0]

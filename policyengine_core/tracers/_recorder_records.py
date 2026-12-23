@@ -34,7 +34,7 @@ def _same_array(first: Any, second: Any) -> bool:
             return bool(np.array_equal(first, second, equal_nan=True))
         except TypeError:
             return bool(np.array_equal(first, second))
-    except Exception:
+    except Exception:  # noqa: BLE001  # arrays that can't be compared count as different
         return False
 
 
@@ -143,7 +143,7 @@ class _Frame:
         if self._storage_period is _Frame._UNKNOWN:
             try:
                 self._storage_period = holder._storage_period(self.period)
-            except Exception:
+            except Exception:  # noqa: BLE001  # any error finding the storage period leaves it unknown
                 self._storage_period = None
         return self._storage_period
 

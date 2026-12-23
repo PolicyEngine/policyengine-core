@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import typing
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -61,7 +62,7 @@ class VariableGraph:
         self,
         aggregate: bool = False,
         max_depth: int | None = None,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
     ) -> VisualizeNode:
         """Return a list of ``VisualizeNode``, one for each of the tracer's trees.
 
@@ -71,6 +72,8 @@ class VariableGraph:
         average, maximum and minimum of the value. A node whose variable is in
         ``output_vars`` gets the root color.
         """
+        if output_vars is None:
+            output_vars = []
         depth = 1
 
         return [
@@ -81,7 +84,7 @@ class VariableGraph:
     def visualize(
         self,
         name: str,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
         aggregate=False,
         max_depth: int | None = None,
         dir="_variable_graphs",
@@ -90,8 +93,10 @@ class VariableGraph:
 
         The graph opens in the web browser.
         """
+        if output_vars is None:
+            output_vars = []
         with contextlib.suppress(FileExistsError):
-            os.mkdir(dir)
+            Path(dir).mkdir()
         os.chdir(dir)
 
         try:
@@ -103,7 +108,10 @@ class VariableGraph:
             file_name = f"{self._to_snake_case(name)}.html"
 
             # Send what net.show prints (the file name) nowhere.
-            with open(os.devnull, "w") as devnull, contextlib.redirect_stdout(devnull):
+            with (
+                Path(os.devnull).open("w") as devnull,
+                contextlib.redirect_stdout(devnull),
+            ):
                 net.show(file_name, notebook=False)
         finally:
             os.chdir("..")
@@ -198,13 +206,15 @@ class VisualizeNode:
         children: list[VisualizeNode],
         is_leaf=False,
         aggregate=False,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
     ):
         """Make the graph node of ``node``'s calculation, with ``children``.
 
         With ``aggregate``, the value text gives the average, maximum and
         minimum of the value instead of the value.
         """
+        if output_vars is None:
+            output_vars = []
         self.node = node
         self.name = node.name
         self.children = children

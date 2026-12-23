@@ -322,7 +322,7 @@ def test_a_clone_or_a_restored_copy_does_not_count():
     with simulation.count_calculations() as counts:
         simulation.calculate("income_tax", "2017-01")
         simulation.clone().calculate("income_tax", "2017-02")
-        pickle.loads(pickle.dumps(simulation)).calculate("income_tax", "2017-03")
+        pickle.loads(pickle.dumps(simulation)).calculate("income_tax", "2017-03")  # noqa: S301  # reads a pickle this test wrote itself
         copy.deepcopy(simulation).calculate("income_tax", "2017-04")
 
     assert _formula_record(counts, "income_tax", "2017-01")["formula_runs"] == 1
@@ -459,7 +459,7 @@ def test_a_calculation_still_running_when_the_block_ends_is_not_counted():
     def calculate_in_thread():
         try:
             simulation.calculate("cc_waits", "2017-01")
-        except BaseException as error:  # pragma: no cover - reported below
+        except BaseException as error:  # noqa: BLE001  # reported below  # pragma: no cover
             errors.append(error)
 
     worker = threading.Thread(target=calculate_in_thread)
@@ -552,7 +552,7 @@ def test_a_report_copied_during_the_block_keeps_the_period_cache_figures():
     with simulation.count_calculations() as counts:
         for _ in range(3):
             periods.period("2011-08")
-        copied = pickle.loads(pickle.dumps(counts))
+        copied = pickle.loads(pickle.dumps(counts))  # noqa: S301  # reads a pickle this test wrote itself
         periods.period("2011-08")
 
     hits, misses = _cache_figures(copied, "period_from_string", branch=None)

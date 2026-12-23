@@ -734,6 +734,7 @@ def test_add_variable_value(persons):
         persons, salary, instance_index, "Alicia", "2018-11", 3000
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 
@@ -746,6 +747,7 @@ def test_add_variable_value_as_expression(persons):
         persons, salary, instance_index, "Alicia", "2018-11", "3 * 1000"
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 

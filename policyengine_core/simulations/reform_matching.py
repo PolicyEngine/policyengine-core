@@ -67,6 +67,9 @@ from policyengine_core.simulations.dependency_record import (
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.variables import Variable
+
 __all__ = [
     "KeyClassification",
     "ParameterChanges",
@@ -89,7 +92,7 @@ class _PathMatcher:
     under one, by components. Every path lies under the root's path, ``""``.
     """
 
-    def __init__(self, paths: Iterable[str]):
+    def __init__(self, paths: Iterable[str]) -> None:
         self._paths = {path_components(path) for path in paths}
         self._above = {
             components[:length]
@@ -168,7 +171,7 @@ def _current_law_system_of(simulation):
     return getattr(simulation, "default_tax_benefit_system_instance", None)
 
 
-def _definition_origin(variable) -> tuple[str, ...]:
+def _definition_origin(variable: Variable) -> tuple[str, ...]:
     """Return where a variable's class was defined.
 
     Each system build loads every file of a country package's variables folder
@@ -187,14 +190,18 @@ def _definition_origin(variable) -> tuple[str, ...]:
     return ("module", variable_class.__module__, variable_class.__qualname__)
 
 
-def _variable_differences(reform_system, current_law_system) -> list[str]:
+def _variable_differences(
+    reform_system: TaxBenefitSystem, current_law_system: TaxBenefitSystem
+) -> list[str]:
     """Return how the reform's variables differ from current law's.
 
     The variables are compared by name, neutralisation and where each class
     was defined. Each difference is a text such as ``"adds <names>"``.
     """
 
-    def definitions(system) -> dict[str, tuple[bool, tuple[str, ...]]]:
+    def definitions(
+        system: TaxBenefitSystem,
+    ) -> dict[str, tuple[bool, tuple[str, ...]]]:
         return {
             name: (
                 bool(getattr(variable, "is_neutralized", False)),

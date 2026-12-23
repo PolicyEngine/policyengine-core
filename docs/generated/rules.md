@@ -71,11 +71,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- `core.quality.inline-suppressions-only-shrink`: 192 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8190 remaining in `rules/baselines/pyright-policyengine-core.txt`
-- `core.quality.ruff-baseline-flake8-annotations`: 1073 remaining in `rules/baselines/ruff/ANN.txt`
+- `core.quality.inline-suppressions-only-shrink`: 224 remaining in `rules/baselines/noqa-comments.txt`
+- `core.quality.pyright`: 6301 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.ruff-baseline-flake8-annotations`: 133 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 3 remaining in `rules/baselines/ruff/S.txt`
-- `core.quality.ruff-baseline-flake8-boolean-trap`: 283 remaining in `rules/baselines/ruff/FBT.txt`
+- `core.quality.ruff-baseline-flake8-boolean-trap`: 277 remaining in `rules/baselines/ruff/FBT.txt`
 - `core.quality.ruff-baseline-flake8-bugbear`: 6 remaining in `rules/baselines/ruff/B.txt`
 - `core.quality.ruff-baseline-flake8-builtins`: 14 remaining in `rules/baselines/ruff/A.txt`
 - `core.quality.ruff-baseline-flake8-comprehensions`: 8 remaining in `rules/baselines/ruff/C4.txt`
@@ -84,7 +84,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-logging-format`: 2 remaining in `rules/baselines/ruff/G.txt`
 - `core.quality.ruff-baseline-flake8-pytest-style`: 1 remaining in `rules/baselines/ruff/PT.txt`
 - `core.quality.ruff-baseline-flake8-return`: 4 remaining in `rules/baselines/ruff/RET.txt`
-- `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
+- `core.quality.ruff-baseline-flake8-self`: 287 remaining in `rules/baselines/ruff/SLF.txt`
 - `core.quality.ruff-baseline-flake8-simplify`: 2 remaining in `rules/baselines/ruff/SIM.txt`
 - `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 40 remaining in `rules/baselines/ruff/PTH.txt`
@@ -93,12 +93,12 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pep8-naming`: 603 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 17 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pydocstyle`: 64 remaining in `rules/baselines/ruff/D.txt`
-- `core.quality.ruff-baseline-pyflakes`: 388 remaining in `rules/baselines/ruff/F.txt`
-- `core.quality.ruff-baseline-pylint`: 335 remaining in `rules/baselines/ruff/PL.txt`
+- `core.quality.ruff-baseline-pyflakes`: 387 remaining in `rules/baselines/ruff/F.txt`
+- `core.quality.ruff-baseline-pylint`: 333 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 91 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 22 remaining in `rules/baselines/ruff/RUF.txt`
 - `core.quality.ruff-baseline-tryceratops`: 3 remaining in `rules/baselines/ruff/TRY.txt`
-- `core.quality.suppressions-explained`: 18 remaining in `rules/baselines/suppressions.txt`
+- `core.quality.suppressions-explained`: 17 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates
 

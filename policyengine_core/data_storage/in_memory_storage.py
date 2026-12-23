@@ -95,7 +95,7 @@ class InMemoryStorage:
     read_only: bool = False
     is_eternal: bool
 
-    def __init__(self, is_eternal: bool):
+    def __init__(self, is_eternal: bool) -> None:
         """Create an empty storage.
 
         With ``is_eternal``, every value is stored and read under the eternity

@@ -39,7 +39,7 @@ class ParameterScaleBracket(ParameterNode):
         return clone
 
     @staticmethod
-    def allowed_unit_keys():
+    def allowed_unit_keys() -> list[str]:
         """Return the metadata keys for the components' units, such as ``rate_unit``."""
         return [key + "_unit" for key in ParameterScaleBracket._component_keys]
 

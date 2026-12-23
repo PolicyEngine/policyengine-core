@@ -294,7 +294,7 @@ class Simulation(_Samples):
         default_input_period: str | None = None,
         default_calculation_period: str | None = None,
         current_law_values: CurrentLawValues | None = None,
-    ):
+    ) -> None:
         """Build a simulation from a situation, populations or a dataset.
 
         Without ``tax_benefit_system``, the class's

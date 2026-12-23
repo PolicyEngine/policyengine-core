@@ -1,5 +1,12 @@
 """Helpers that check test results, and tools for tests, data files and comparisons."""
 
+import json
+from typing import Protocol
+from urllib.parse import urlencode
+
+import numpy as np
+from numpy.typing import ArrayLike
+
 from policyengine_core._text_helpers import eval_expression as eval_expression
 from policyengine_core._text_helpers import indent as indent
 from policyengine_core.enums import EnumArray
@@ -8,12 +15,12 @@ from .test_from_situation import generate_test_from_situation
 
 
 def assert_near(
-    value,
-    target_value,
-    absolute_error_margin=None,
-    message="",
-    relative_error_margin=None,
-):
+    value: object,
+    target_value: object,
+    absolute_error_margin: float | None = None,
+    message: str = "",
+    relative_error_margin: float | None = None,
+) -> None:
     """Assert that ``value`` is within the error margins of ``target_value``.
 
     With neither margin given, the absolute margin is 0. An ``EnumArray`` is
@@ -83,7 +90,9 @@ def assert_near(
     return None
 
 
-def assert_datetime_equals(value, target_value, message=""):
+def assert_datetime_equals(
+    value: np.ndarray, target_value: ArrayLike, message: str = ""
+) -> None:
     """Assert that every element of ``value`` equals ``target_value``.
 
     The ``AssertionError`` message starts with ``message``.
@@ -93,18 +102,33 @@ def assert_datetime_equals(value, target_value, message=""):
         raise AssertionError(msg)
 
 
-def assert_enum_equals(value, target_value, message=""):
+def assert_enum_equals(
+    value: EnumArray, target_value: object, message: str = ""
+) -> None:
     """Assert that the item names of the ``EnumArray`` ``value`` equal ``target_value``.
 
     The ``AssertionError`` message starts with ``message``.
     """
-    value = value.decode_to_str()
-    if not (value == target_value).all():
-        msg = f"{message}{value} differs from {target_value}."
+    decoded = value.decode_to_str()
+    if not (decoded == target_value).all():
+        msg = f"{message}{decoded} differs from {target_value}."
         raise AssertionError(msg)
 
 
-def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
+class _JsonScenario(Protocol):
+    """A scenario that gives its JSON form."""
+
+    def to_json(self) -> object:
+        """Return the scenario as JSON-ready values."""
+        ...
+
+
+def get_trace_tool_link(
+    scenario: _JsonScenario,
+    variables: list[str],
+    api_url: str,
+    trace_tool_url: str,
+) -> str:
     """Build a link to a trace tool for ``scenario`` and ``variables``.
 
     The link is ``trace_tool_url`` with a query string holding the scenario
@@ -112,9 +136,6 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     ``urllib.urlencode``, which Python 3 does not have, so a call raises
     ``AttributeError``.
     """
-    import json
-    import urllib
-
     scenario_json = scenario.to_json()
     simulation_json = {
         "scenarios": [scenario_json],
@@ -123,7 +144,7 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     return (
         trace_tool_url
         + "?"
-        + urllib.urlencode(
+        + urlencode(
             {
                 "simulation": json.dumps(simulation_json),
                 "api_url": api_url,

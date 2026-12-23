@@ -36,6 +36,7 @@ from policyengine_core.variables import QuantityType, Variable
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from policyengine_core.periods import Instant
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -163,7 +164,7 @@ class _Calculation(_CachedCalculation):
     def calculate(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         map_to: str | None = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
@@ -440,7 +441,7 @@ class _Calculation(_CachedCalculation):
     def calculate_add(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
         """Calculate ``variable_name`` over ``period`` as a sum over sub-periods.
@@ -565,7 +566,7 @@ class _Calculation(_CachedCalculation):
     def calculate_divide(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
         """Calculate a yearly ``variable_name`` over a month or a year.

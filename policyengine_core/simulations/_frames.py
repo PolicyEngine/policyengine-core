@@ -121,7 +121,7 @@ class _Frame:
         "untracked_changes",
     )
 
-    def __init__(self, simulation: Simulation, stale_parent: bool = False):
+    def __init__(self, simulation: Simulation, stale_parent: bool = False) -> None:
         self.simulation = simulation
         self.created_branches = {}
         self.carried_branches = {}
@@ -313,7 +313,7 @@ class _Frame:
                 _restricted_frames.add(self)
         return self
 
-    def __exit__(self, *exc_info) -> bool:
+    def __exit__(self, *exc_info: object) -> bool:
         if self.stale_parent:
             with _restricted_frames_lock:
                 _restricted_frames.discard(self)

@@ -5,10 +5,21 @@ a situation dictionary, and the ``calculate_output_*`` functions are values a
 variable can give as its ``calculate_output``.
 """
 
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+from numpy.typing import ArrayLike
+
 from policyengine_core.errors import SituationParsingError
+from policyengine_core.periods import Period
+
+if TYPE_CHECKING:
+    from policyengine_core.simulations.simulation import Simulation
 
 
-def calculate_output_add(simulation, variable_name, period):
+def calculate_output_add(
+    simulation: "Simulation", variable_name: str, period: Period
+) -> ArrayLike:
     """Return ``simulation.calculate_add`` of ``variable_name`` over ``period``.
 
     A variable that gives this function as its ``calculate_output`` returns
@@ -18,7 +29,9 @@ def calculate_output_add(simulation, variable_name, period):
     return simulation.calculate_add(variable_name, period)
 
 
-def calculate_output_divide(simulation, variable_name, period):
+def calculate_output_divide(
+    simulation: "Simulation", variable_name: str, period: Period
+) -> ArrayLike:
     """Return ``simulation.calculate_divide`` of ``variable_name`` over ``period``.
 
     A yearly variable that gives this function as its ``calculate_output``
@@ -27,7 +40,7 @@ def calculate_output_divide(simulation, variable_name, period):
     return simulation.calculate_divide(variable_name, period)
 
 
-def check_type(input, input_type, path=None):
+def check_type(input: object, input_type: type, path: list[str] | None = None) -> None:
     """Raise ``SituationParsingError`` if ``input`` isn't an ``input_type``.
 
     ``input_type`` is ``dict``, ``list`` or ``str``, and the error names it by
@@ -51,7 +64,7 @@ def check_type(input, input_type, path=None):
         )
 
 
-def transform_to_strict_syntax(data):
+def transform_to_strict_syntax(data: object) -> Any:  # noqa: ANN401  # a situation's JSON value, returned unchanged unless it lists role members
     """Return ``data`` as a list of IDs, with integers turned into strings.
 
     A single string or integer becomes a one-item list. A value that is
@@ -64,7 +77,7 @@ def transform_to_strict_syntax(data):
     return data
 
 
-def _get_person_count(input_dict):
+def _get_person_count(input_dict: Mapping[str, Any]) -> int:
     try:
         first_value = next(iter(input_dict.values()))
         if isinstance(first_value, dict):

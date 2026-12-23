@@ -7,7 +7,7 @@ and drop the values the simulation calculated from the values replaced.
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -119,7 +119,9 @@ def _store_input(
     holder._set(period, array, branch_name, is_input=input_keys is not None)
 
 
-def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None:
+def _evict_fast_cache(
+    holder: Holder, changed_periods: Iterable[Period], branch_name: str
+) -> None:
     """Drop ``calculate``'s fast-cache entries for ``changed_periods``.
 
     Only the variable's entries are dropped, and only if the simulation reads

@@ -8,10 +8,11 @@ from policyengine_core import periods
 from policyengine_core.periods.config import ETERNITY, MONTH
 
 if TYPE_CHECKING:
-    from policyengine_core.periods import Period
+    from policyengine_core.parameters import Parameter
+    from policyengine_core.periods import Instant, Period
 
 
-def _uprating_index_value(parameter, instant) -> float | None:
+def _uprating_index_value(parameter: Parameter, instant: Instant | str) -> float | None:
     """Return an uprating index's value at ``instant``, held flat where it has none.
 
     ``parameter`` is a variable's uprating index. Before the index's first

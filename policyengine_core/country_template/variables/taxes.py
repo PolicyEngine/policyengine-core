@@ -8,11 +8,14 @@ See https://openfisca.org/doc/key-concepts/variables.html
 # Import from numpy the operations you need to apply on OpenFisca's population vectors
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
+import numpy as np
 from numpy import maximum as max_
 
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Household, Person
-from policyengine_core.periods import MONTH, YEAR
+from policyengine_core.parameters import ParameterNode
+from policyengine_core.periods import MONTH, YEAR, Period
+from policyengine_core.tracers import TracingParameterNode
 from policyengine_core.variables import Variable
 
 
@@ -27,7 +30,9 @@ class income_tax(Variable):
         "https://law.gov.example/income_tax"  # Always use the most official source
     )
 
-    def formula(person, period, parameters):
+    def formula(
+        person, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Income tax.
 
         The formula to compute the income tax for a given person at a given period
@@ -48,7 +53,9 @@ class social_security_contribution(Variable):
     # Always use the most official source
     reference = "https://law.gov.example/social_security_contribution"
 
-    def formula(person, period, parameters):
+    def formula(
+        person, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Social security contribution.
 
         The social_security_contribution is computed according to a marginal scale.
@@ -75,7 +82,9 @@ class housing_tax(Variable):
         "https://law.gov.example/housing_tax"  # Always use the most official source
     )
 
-    def formula(household, period, parameters):
+    def formula(
+        household, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Housing tax.
 
         The housing tax is defined for a year, but depends on the `accommodation_size`

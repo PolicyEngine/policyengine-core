@@ -9,7 +9,7 @@ import hashlib
 import operator
 import re
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -19,6 +19,9 @@ from policyengine_core.parameters import (
     ParameterScale,
     ParameterScaleBracket,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
 
 ABOLITIONS_PATH = ("gov", "abolitions")
 """The components of the parameter node under which core adds a switch for
@@ -63,7 +66,7 @@ class ParameterChanges:
     abolished_variables: frozenset[str] = frozenset()
 
 
-def _canonical_value(value: Any) -> Any:
+def _canonical_value(value: object) -> tuple[object, ...] | None:
     """Return a form of a parameter value that is the same for equal values.
 
     The form compares and prints the same for equal values, whatever their
@@ -105,7 +108,7 @@ def _canonical_value(value: Any) -> Any:
     return ("other", type(value).__name__, repr(value))
 
 
-def _read_entries(stored_values) -> list[tuple[Any, ...]]:
+def _read_entries(stored_values: Iterable[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
     """Return the entries of a parameter's values that core ever reads, oldest first.
 
     ``stored_values`` holds the entries, each ``(start date, value, ...)``, in
@@ -153,7 +156,7 @@ _enable_after_pauses = False
 
 
 @contextlib.contextmanager
-def _garbage_collection_paused():
+def _garbage_collection_paused() -> Iterator[None]:
     """Pause Python's cyclic garbage collector while a parameter tree is walked.
 
     The collector is paused only if it runs. The walk of a whole parameter
@@ -186,7 +189,7 @@ item's type (:func:`_typed_form`)."""
 _VALUE_CLASS = operator.itemgetter(2)
 
 
-def _typed_form(value: Any) -> Any:
+def _typed_form(value: object) -> tuple[object, ...]:
     """Return a form of ``value`` that records its type and each item's type.
 
     ``==`` on two forms holds only for values of the same types with equal
@@ -330,7 +333,7 @@ def compare_parameter_trees(
     )
 
 
-def _equal(first: Any, second: Any) -> bool:
+def _equal(first: object, second: object) -> bool:
     """``first == second``, with NaN equal to NaN."""
     try:
         if first == second:

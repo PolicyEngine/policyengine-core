@@ -10,7 +10,7 @@ baseline's pre-reform view.
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -89,6 +89,12 @@ def test_failed_modifier_refreshes_a_tree_with_a_cycle(
     assert _social_security_scale(system).thresholds == [6000, 12400, 40000]
 
 
+def _parameters(system: TaxBenefitSystem) -> Any:
+    """Return a system's parameter tree, typed so that its children can be read."""
+    assert system.parameters is not None
+    return system.parameters
+
+
 def _cached_dates(parameters: ParameterNode) -> list[tuple[str, int]]:
     """How many dates each parameter node of a tree holds a node at instant for."""
     cached = [(parameters.name, len(parameters._at_instant_cache))]
@@ -105,11 +111,11 @@ def test_modify_parameters_does_not_copy_the_dates_already_read(
     baseline = isolated_tax_benefit_system
     for year in range(2010, 2030):
         _social_security_scale(baseline, year)
-    read_before = _cached_dates(baseline.parameters)
+    read_before = _cached_dates(_parameters(baseline))
     assert ("taxes", 20) in read_before
     received = []
 
-    def raise_income_tax(parameters: ParameterNode) -> ParameterNode:
+    def raise_income_tax(parameters: Any) -> ParameterNode:
         received.extend(_cached_dates(parameters))
         # The copy still resolves its own parameters while it is being changed.
         assert parameters("2017-01-01").taxes.income_tax_rate == pytest.approx(0.15)
@@ -128,19 +134,52 @@ def test_modify_parameters_does_not_copy_the_dates_already_read(
     reform = HigherIncomeTax(baseline)
 
     assert received == [(name, 0) for name, _ in read_before]
-    assert _cached_dates(baseline.parameters) == read_before
-    assert baseline.parameters("2017-01-01").taxes.income_tax_rate == pytest.approx(
-        0.15
-    )
-    assert reform.parameters("2017-01-01").taxes.income_tax_rate == pytest.approx(0.3)
+    assert _cached_dates(_parameters(baseline)) == read_before
+    current = _parameters(baseline)("2017-01-01")
+    assert current.taxes.income_tax_rate == pytest.approx(0.15)
+    reformed = _parameters(reform)("2017-01-01")
+    assert reformed.taxes.income_tax_rate == pytest.approx(0.3)
+
+
+@pytest.mark.parametrize("dates_read", [(), ("2017-01-01",)])
+def test_a_modifier_reads_the_same_values_whatever_was_read_before(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+    dates_read: tuple[str, ...],
+) -> None:
+    """Check that dates read from the baseline don't decide what a modifier reads."""
+    baseline = isolated_tax_benefit_system
+    for date in dates_read:
+        current = _parameters(baseline)(date)
+        assert current.taxes.income_tax_rate == pytest.approx(0.15)
+        assert current.benefits.basic_income == pytest.approx(600)
+    read = []
+
+    def edit_then_read(parameters: Any) -> ParameterNode:
+        held = parameters("2017-01-01")
+        parameters.taxes.income_tax_rate.update(period="year:2017:1", value=0.3)
+        read.append(held.taxes.income_tax_rate)
+        for value in parameters.benefits.basic_income.values_list:
+            value.value = 25
+        read.append(parameters("2017-01-01").benefits.basic_income)
+        return parameters
+
+    class HigherTaxAndLowerIncome(Reform):
+        def apply(self) -> None:
+            self.modify_parameters(edit_then_read)
+
+    HigherTaxAndLowerIncome(baseline)
+
+    assert read == pytest.approx([0.3, 25])
 
 
 def test_modify_parameters_skips_the_dates_a_shallow_copy_shares(
     isolated_tax_benefit_system: TaxBenefitSystem,
 ) -> None:
     """A top node's shallow copy shares children whose parent is the original."""
-    original = isolated_tax_benefit_system.parameters
+    original = _parameters(isolated_tax_benefit_system)
     original("2017-01-01")
+    # A tree saved with pickle comes back with a plain dictionary.
+    original._at_instant_cache = dict(original._at_instant_cache)
     shared = copy.copy(original)
     shared._at_instant_cache = {}
     assert shared.taxes.parent is original
@@ -163,7 +202,7 @@ class CountryCache(dict):
 def test_modify_parameters_keeps_a_cache_of_another_kind(
     isolated_tax_benefit_system: TaxBenefitSystem,
 ) -> None:
-    parameters = isolated_tax_benefit_system.parameters
+    parameters = _parameters(isolated_tax_benefit_system)
     parameters._at_instant_cache = CountryCache("kept")
     parameters("2017-01-01")
 
@@ -172,6 +211,8 @@ def test_modify_parameters_keeps_a_cache_of_another_kind(
     assert copied is not parameters._at_instant_cache
     assert isinstance(copied, CountryCache)
     assert copied.label == "kept"
+    assert copied.keys() == parameters._at_instant_cache.keys()
+    assert copied
 
 
 def test_reform_direct_parameter_mutation_does_not_leak_to_baseline(

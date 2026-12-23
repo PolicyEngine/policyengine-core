@@ -6,7 +6,7 @@ import os
 import typing
 from collections.abc import Iterable
 from pathlib import Path
-from typing import List, Type, Union
+from typing import List, Type, TypeVar, Union
 
 from policyengine_core import _calculation_counts, commons, parameters, tools
 from policyengine_core._step_timings import _returned_tree, _timed_step
@@ -148,15 +148,19 @@ class _AtInstantCache(dict):
         return copied
 
 
-def deepcopy_without_reads(tree: "ParameterNode") -> "ParameterNode":
-    """A deep copy of a parameter tree, without the nodes at instant it has cached.
+_Tree = TypeVar("_Tree", bound="ParameterNode | None")
+
+
+def deepcopy_without_reads(tree: _Tree) -> _Tree:
+    """Deep copy a parameter tree without the nodes at instant it has cached.
 
     ``copy.deepcopy`` also copies every cached node at instant, so its time and
     memory grow with the number of dates read from the tree. A caller that
     changes the copy has no use for them: the copy resolves the parameters it
     holds when they are next read. ``tree`` keeps its own caches.
 
-    :param tree: The top node of the tree to copy.
+    :param tree: The top node of the tree to copy. A system without parameters
+        has none.
     """
     memo: dict = {}
     # ``memo`` knows a cache only by its id, so hold each one until the copy is

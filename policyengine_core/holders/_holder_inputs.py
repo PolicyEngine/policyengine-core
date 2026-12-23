@@ -354,6 +354,14 @@ class _HolderInputs(_HolderStorage):
             number = self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
         return number
 
+    def stored_after(self, sequence: int) -> list[tuple[str, Period]]:
+        """List the branch and period of each value stored after ``sequence``."""
+        return [
+            (branch_name, period)
+            for branch_name, period in cast("Holder", self).get_known_branch_periods()
+            if (self._stored_sequence_number(period, branch_name) or 0) > sequence
+        ]
+
     def _mark_derived_except(self, kept: Iterable[tuple[str, Period | str]]) -> None:
         """Mark every stored value derived except those stored for the
         ``(branch_name, period)`` pairs in ``kept``.

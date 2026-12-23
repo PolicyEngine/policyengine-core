@@ -28,7 +28,7 @@ class GroupPopulation(Population):
 
     entity: GroupEntity
 
-    def __init__(self, entity: GroupEntity, members: Population):
+    def __init__(self, entity: GroupEntity, members: Population) -> None:
         """Create an empty population of the group ``entity``.
 
         Its members are persons of ``members``. Which group and role each
@@ -246,7 +246,7 @@ class GroupPopulation(Population):
         self,
         array: NDArray[Any],
         reducer: Callable,
-        neutral_element: Any,
+        neutral_element: ArrayLike,
         role: Role | None = None,
     ) -> NDArray[Any]:
         """Combine the members' values of ``array`` for each group with ``reducer``.
@@ -372,7 +372,7 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def value_from_person(
-        self, array: NDArray[Any], role: Role, default: Any = 0
+        self, array: NDArray[Any], role: Role, default: object = 0
     ) -> NDArray[Any]:
         """Get the value of ``array`` for the person with the unique role ``role``.
 
@@ -409,7 +409,7 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def value_nth_person(
-        self, n: int, array: NDArray[Any], default: Any = 0
+        self, n: int, array: NDArray[Any], default: object = 0
     ) -> NDArray[Any]:
         """Get the value of array for the person whose position in the entity is n.
 
@@ -438,7 +438,7 @@ class GroupPopulation(Population):
         return result
 
     @projectors.projectable
-    def value_from_first_person(self, array: ArrayLike):
+    def value_from_first_person(self, array: ArrayLike) -> ArrayLike:
         """Return the value of ``array`` for each group's person at position 0.
 
         A group with no members gets 0 (see ``value_nth_person``).

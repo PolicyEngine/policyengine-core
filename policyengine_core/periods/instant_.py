@@ -86,7 +86,7 @@ class Instant(tuple):
         """
         return self[1]
 
-    def period(self, unit: str, size: int = 1):
+    def period(self, unit: str, size: int = 1) -> "periods.Period":
         """Create a new period starting at instant.
 
         >>> instant(2014).period('month')

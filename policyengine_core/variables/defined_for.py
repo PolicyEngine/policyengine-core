@@ -8,10 +8,10 @@ take arrays of the subset.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from policyengine_core.entities import Entity
 from policyengine_core.populations import GroupPopulation, Population
@@ -26,13 +26,17 @@ class CallableSubset:
     result's items that ``mask`` selects.
     """
 
-    def __init__(self, population: Population, callable: Callable, mask: ArrayLike):
+    def __init__(
+        self, population: Population, callable: Callable, mask: ArrayLike
+    ) -> None:
         """Store the population, the method to call and the boolean mask."""
         self.population = population
         self.callable = callable
         self.mask = mask
 
-    def __call__(self, array: ArrayLike = None, *args, **kwargs):
+    def __call__(
+        self, array: ArrayLike = None, *args: object, **kwargs: object
+    ) -> np.ndarray:
         """Call the method and return the items of its result that the mask selects.
 
         Without ``array``, passes only ``*args`` and ``**kwargs``. An ``array``
@@ -75,16 +79,21 @@ class PopulationSubset:
     population unchanged.
     """
 
-    def __init__(self, population: Population, mask: ArrayLike):
+    def __init__(self, population: Population, mask: ArrayLike) -> None:
         """Store the population and the boolean mask of its selected entities."""
         self.population = population
         self.mask = mask
 
-    def __call__(self, *args, **kwargs):
+    def __call__(
+        self,
+        *args: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+        **kwargs: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+    ) -> ArrayLike:
         """Call the population, as in ``person("age", period)``, for the subset."""
-        return self.population(*args, **kwargs)[self.mask]
+        # The mask is the boolean array of the entities the formula applies to.
+        return self.population(*args, **kwargs)[cast("NDArray[np.bool_]", self.mask)]
 
-    def __getattribute__(self, attribute):
+    def __getattribute__(self, attribute: str) -> Any:  # noqa: ANN401  # any attribute of the population
         """Return the population's attribute, restricted to the mask where needed.
 
         ``population`` and ``mask`` are the subset's own. An

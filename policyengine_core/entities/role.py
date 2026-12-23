@@ -1,12 +1,17 @@
 """The ``Role`` class: a role, such as parent or child, in a group entity."""
 
 import textwrap
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from policyengine_core.entities.group_entity import GroupEntity
 
 
 class Role:
     """The type of relation between an entity instance and a group entity instance."""
 
-    def __init__(self, description, entity):
+    def __init__(self, description: Mapping[str, Any], entity: "GroupEntity") -> None:
         """Read the role from its ``description`` dictionary, for the group ``entity``.
 
         ``description`` needs a ``key``, and may give a ``label``, ``plural``,

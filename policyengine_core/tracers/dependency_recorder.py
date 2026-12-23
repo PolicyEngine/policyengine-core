@@ -72,10 +72,11 @@ from policyengine_core.tracers._recorder_records import (
 from policyengine_core.tracers.simple_tracer import SimpleTracer
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from policyengine_core.holders import Holder
     from policyengine_core.simulations import Simulation
+    from policyengine_core.tracers.full_tracer import FullTracer
 
 __all__ = ["DependencyRecorder", "RecordingTracer", "order_only_check"]
 
@@ -193,7 +194,7 @@ class RecordingTracer(SimpleTracer):
         self._requests: dict[str, int] = {}
 
     def record_calculation_start(
-        self, variable: str, period: Any, branch_name: str = "default"
+        self, variable: str, period: str, branch_name: str = "default"
     ) -> None:
         """Push the calculation on the stack, and count it for ``get_nb_requests``."""
         super().record_calculation_start(variable, period, branch_name)
@@ -209,9 +210,9 @@ class RecordingTracer(SimpleTracer):
     def record_parameter_access(
         self,
         parameter: str,
-        period: Any = None,
+        period: str | None = None,
         branch_name: str | None = None,
-        value=None,
+        value: object = None,
     ) -> None:
         """Pass the read of ``parameter`` to the recorder."""
         self.recorder.record_parameter_access(parameter, period, branch_name, value)
@@ -226,7 +227,7 @@ class RecordingTracer(SimpleTracer):
         """Pass the declared current-law call to the recorder."""
         self.recorder.record_current_law_call(call, variable, period, branch_name)
 
-    def __reduce__(self):
+    def __reduce__(self) -> tuple[type[SimpleTracer], tuple[()]]:
         """Return ``(SimpleTracer, ())``, so a copy or pickle is a ``SimpleTracer``."""
         # In a copy or pickle of a simulation made during the block, which is
         # not recorded (``DependencyRecorder.__reduce__``), an empty
@@ -254,7 +255,7 @@ class DependencyRecorder:
     alive.
     """
 
-    def __reduce__(self):
+    def __reduce__(self) -> tuple[Callable[[], None], tuple[()]]:
         """Return ``(_no_recorder, ())``, so a copy or pickle of it is ``None``."""
         # A copy or pickle of a simulation made during the block is not
         # recorded, as a clone is not: it has no recorder.
@@ -287,9 +288,9 @@ class DependencyRecorder:
     def record_parameter_access(
         self,
         parameter: str,
-        period: Any = None,
+        period: str | None = None,
         branch_name: str | None = None,
-        value=None,
+        value: object = None,
     ) -> None:
         """Note that the calculation running now read the parameter ``parameter``.
 
@@ -459,7 +460,7 @@ class DependencyRecorder:
                 return frame
         return None
 
-    def _note_store(self, holder: Holder, period: Any) -> None:
+    def _note_store(self, holder: Holder, period: periods.Period) -> None:
         """File a store-history record for ``holder``'s variable at ``period``.
 
         ``Holder._record_store`` calls this when it writes the record.
@@ -497,10 +498,10 @@ class DependencyRecorder:
     def _note_value_stored(
         self,
         holder: Holder,
-        period: Any,
+        period: periods.Period,
         branch_name: str,
-        value: Any,
-        previous: Any,
+        value: object,
+        previous: object,
         is_input: bool,
     ) -> None:
         """Record that ``Holder._set`` kept ``value`` under ``branch_name``.
@@ -544,7 +545,9 @@ class DependencyRecorder:
 
     # ----- Reads (called by ``Holder``) ----- #
 
-    def _note_stored_read(self, holder: Holder, period: Any, branch_name: str) -> None:
+    def _note_stored_read(
+        self, holder: Holder, period: periods.Period, branch_name: str
+    ) -> None:
         """Note a read of the value ``Holder.get_array`` returns, if any.
 
         The read is the call ``Holder.get_array(period, branch_name)``.
@@ -626,7 +629,12 @@ class DependencyRecorder:
         change.data.take_reads_so_far(frame.data, None)
         frame.system_changes.append(path)
 
-    def _note_recorded(self, simulation: Simulation, traced: bool, tracer: Any) -> None:
+    def _note_recorded(
+        self,
+        simulation: Simulation,
+        traced: bool,
+        tracer: SimpleTracer | FullTracer | None,
+    ) -> None:
         """Remember, weakly, that ``simulation`` is recorded.
 
         Also remember whether it was traced before, and the tracer it had

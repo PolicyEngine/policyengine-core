@@ -42,7 +42,9 @@ class SimpleTracer:
         """Do nothing: this tracer does not record results."""
         # ignore calculation result
 
-    def record_parameter_access(self, parameter: str, period, branch_name: str, value):
+    def record_parameter_access(
+        self, parameter: str, period: str, branch_name: str, value: object
+    ) -> None:
         """Do nothing: this tracer does not record parameter reads."""
 
     def record_formula_run(self) -> None:

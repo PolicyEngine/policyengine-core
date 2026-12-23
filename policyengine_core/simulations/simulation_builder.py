@@ -227,7 +227,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
     are read.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Make a builder with no inputs, no entities and one empty group of axes."""
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
@@ -537,7 +537,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             # use current year
             self.default_period = periods.period(datetime.now().astimezone().year)
 
-    def finalize_variables_init(self, population):
+    def finalize_variables_init(self, population) -> None:
         """Set ``population``'s size, IDs, memberships, roles and buffered inputs.
 
         The count and IDs (and a group's memberships and roles) come from the
@@ -609,6 +609,6 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                     raise SituationParsingError(path, e.message) from e
         raise SituationParsingError([entity.plural], e.message) from e
 
-    def register_variable(self, variable_name, entity):
+    def register_variable(self, variable_name: str, entity: Entity) -> None:
         """Record that ``variable_name`` belongs to ``entity``."""
         self.variable_entities[variable_name] = entity

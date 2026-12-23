@@ -1,6 +1,6 @@
 """``Projector``, the base class of the projectors."""
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from policyengine_core.projectors import helpers
 
@@ -24,7 +24,7 @@ class Projector:
     reference_entity: "Population" = cast("Population", None)
     parent: "Projector | None" = None
 
-    def __getattr__(self, attribute):
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # any attribute of the projected population, or a function projecting its result
         """Return the projector or reference-population attribute named ``attribute``.
 
         A name of a projector (see ``get_projector_from_shortcut``) returns that
@@ -43,13 +43,20 @@ class Projector:
         if not hasattr(reference_attr, "projectable"):
             return reference_attr
 
-        def projector_function(*args, **kwargs):
+        def projector_function(
+            *args: Any,  # noqa: ANN401  # passed on unchanged to the population's method
+            **kwargs: Any,  # noqa: ANN401  # passed on unchanged to the population's method
+        ) -> ArrayLike:
             result = reference_attr(*args, **kwargs)
             return self.transform_and_bubble_up(result)
 
         return projector_function
 
-    def __call__(self, *args, **kwargs):
+    def __call__(
+        self,
+        *args: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+        **kwargs: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+    ) -> ArrayLike:
         """Calculate a variable for the reference population, and project it.
 
         ``*args`` and ``**kwargs`` are passed to the reference population's
@@ -59,14 +66,14 @@ class Projector:
         result = self.reference_entity(*args, **kwargs)
         return self.transform_and_bubble_up(result)
 
-    def transform_and_bubble_up(self, result):
+    def transform_and_bubble_up(self, result: ArrayLike) -> ArrayLike:
         """Transform ``result`` with this projector, then with each parent in turn."""
         transformed_result = self.transform(result)
         if self.parent is None:
             return transformed_result
         return self.parent.transform_and_bubble_up(transformed_result)
 
-    def transform(self, result: ArrayLike):
+    def transform(self, result: ArrayLike) -> ArrayLike:
         """Convert ``result`` to the population this projector was reached from.
 
         Subclasses implement it; this one raises ``NotImplementedError``.

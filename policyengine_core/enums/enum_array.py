@@ -185,7 +185,7 @@ class EnumArray(np.ndarray):
         """
         return self.view(np.ndarray) != self._comparison_value(other)
 
-    def _forbidden_operation(self, other: Any) -> NoReturn:
+    def _forbidden_operation(self, other: object) -> NoReturn:
         msg = (
             "Forbidden operation. The only operations allowed on EnumArrays "
             "are '==' and '!='."
@@ -292,7 +292,7 @@ class EnumArray(np.ndarray):
             typing.cast("list[ArrayLike]", list(enum)),
         )
 
-    def decode_to_str(self) -> np.str_:
+    def decode_to_str(self) -> np.ndarray:
         """Return the array of string identifiers corresponding to self.
 
         For instance:

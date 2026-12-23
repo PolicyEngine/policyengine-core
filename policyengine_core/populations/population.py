@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Concatenate, List, Optional, TypeVar, cas
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import populations, projectors
 from policyengine_core.data_storage._memory_usage import (
@@ -55,7 +55,7 @@ class Population:
     ``person.household``, is looked up as a projector shortcut.
     """
 
-    def __init__(self, entity: Entity):
+    def __init__(self, entity: Entity) -> None:
         """Create an empty population of ``entity``, with no simulation yet."""
         # ``Simulation`` sets itself here when it takes the population, before
         # any calculation reads it.
@@ -117,7 +117,11 @@ class Population:
         """Return a float array of zeros with one value per member."""
         return np.zeros(self.count)
 
-    def filled_array(self, value: Any, dtype: Any = None) -> np.ndarray:
+    def filled_array(
+        self,
+        value: object,
+        dtype: DTypeLike | pd.api.extensions.ExtensionDtype | None = None,
+    ) -> np.ndarray:
         """Return an array of ``dtype`` that holds ``value`` for every member.
 
         A pandas extension dtype, such as pandas 3's ``StringDtype``, gives an
@@ -131,7 +135,7 @@ class Population:
             dtype = object
         return np.full(self.count, value, dtype)
 
-    def __getattr__(self, attribute: str) -> Any:
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # Pyright also types GroupPopulation attributes read from a Population-typed value with it
         """Return the projector that ``attribute`` names, as in ``person.household``.
 
         Raise ``AttributeError`` when no projector shortcut matches
@@ -387,7 +391,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return variable
         return holder.variable
 
-    def get_memory_usage(self, variables: list[str] | None = None):
+    def get_memory_usage(self, variables: list[str] | None = None) -> dict:
         """Return the memory the population's holders keep in use, by variable.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of

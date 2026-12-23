@@ -67,7 +67,7 @@ class ComputationLog:
 
         return self._flatten(lines_by_tree)
 
-    def print_log(self, aggregate=False, max_depth=100) -> None:
+    def print_log(self, aggregate=False, max_depth: int | None = 100) -> None:
         """Print the computation log of a simulation.
 
         If ``aggregate`` is ``False`` (default), print the value of each

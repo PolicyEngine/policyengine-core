@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import copy
 import gc
-import os
 import pickle
 import shutil
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -112,7 +112,7 @@ def test_branch_keeps_the_values_it_started_with(on_disk):
 def test_simulation_stores_on_disk_after_its_branch_storage_is_removed():
     simulation = build_simulation()
     # A branch creating a new holder gets a directory of its own.
-    simulation.data_storage_dir
+    _ = simulation.data_storage_dir
     branch = simulation.get_branch("branch")
     branch.set_input("salary", PERIOD, np.array([1.0]))
     del branch
@@ -137,7 +137,7 @@ def test_directory_of_a_holder_created_by_a_branch_goes_with_the_branch():
     del branch
     _drop_branch(simulation, "branch")
 
-    assert not os.path.exists(branch_dir)
+    assert not Path(branch_dir).exists()
     np.testing.assert_array_equal(simulation.calculate("salary", PERIOD), [1_000.0])
 
 
@@ -149,7 +149,7 @@ def test_releasing_a_family_removes_its_directory_without_errors():
         branch.calculate("income_tax", PERIOD)
         simulation.calculate("income_tax", PERIOD)
         directory = simulation.data_storage_dir
-        assert os.path.isdir(directory)
+        assert Path(directory).is_dir()
 
         del branch
         _drop_branch(simulation, "branch")
@@ -157,7 +157,7 @@ def test_releasing_a_family_removes_its_directory_without_errors():
         gc.collect()
 
     assert errors == []
-    assert not os.path.exists(directory)
+    assert not Path(directory).exists()
 
 
 @pytest.mark.parametrize("clone_first", [False, True], ids=["root", "clone"])
@@ -171,20 +171,20 @@ def test_a_data_storage_dir_set_by_the_user_stays(tmp_path, clone_first):
     # A chosen folder, or a clone's chosen parent, may not exist at first use.
     data_storage_dir = storer.data_storage_dir
     assert directory.is_dir()
-    assert os.path.isdir(data_storage_dir)
+    assert Path(data_storage_dir).is_dir()
     if clone_first:
-        assert os.path.dirname(data_storage_dir) == str(directory)
+        assert str(Path(data_storage_dir).parent) == str(directory)
     else:
         assert data_storage_dir == str(directory)
     storer.set_input("salary", PERIOD, np.array([1.0]))
     storage_dir = storer.get_holder("salary")._disk_storage.storage_dir
-    assert os.path.dirname(storage_dir) == data_storage_dir
+    assert str(Path(storage_dir).parent) == data_storage_dir
     np.testing.assert_array_equal(storer.calculate("salary", PERIOD), [1.0])
 
     del storer, simulation
     gc.collect()
 
-    assert not os.path.exists(storage_dir)
+    assert not Path(storage_dir).exists()
     assert directory.is_dir()
 
 
@@ -212,9 +212,9 @@ def test_preserved_holder_storage_keeps_the_variable_directory_layout():
     directory = simulation.data_storage_dir
 
     try:
-        assert storage.storage_dir == os.path.join(directory, "salary")
+        assert storage.storage_dir == str(Path(directory) / "salary")
         np.testing.assert_array_equal(
-            np.load(os.path.join(directory, "salary", f"default_{PERIOD}.npy")),
+            np.load(str(Path(directory) / "salary" / f"default_{PERIOD}.npy")),
             [1.0],
         )
     finally:
@@ -324,13 +324,13 @@ def test_a_clone_keeps_the_directories_it_reads(tmp_path):
     del storage
     gc.collect()
 
-    assert os.path.isdir(storage_dir)
+    assert Path(storage_dir).is_dir()
     np.testing.assert_array_equal(grandchild.get(PERIOD), [1.0])
 
     del grandchild
     gc.collect()
 
-    assert not os.path.exists(storage_dir)
+    assert not Path(storage_dir).exists()
 
 
 def test_restore_reads_direct_key_files_after_a_clone_shares_them(tmp_path):
@@ -478,7 +478,7 @@ def test_preserving_a_holder_storage_keeps_it_after_the_family_goes():
     gc.collect()
 
     try:
-        assert os.path.isdir(storage_dir)
+        assert Path(storage_dir).is_dir()
         np.testing.assert_array_equal(np.load(path), [1.0])
     finally:
         shutil.rmtree(data_storage_dir, ignore_errors=True)
@@ -490,7 +490,7 @@ def test_a_copy_of_a_storage_is_independent_of_it(tmp_path, copy_storage):
     storage = _storage(tmp_path)
     storage.put(np.array([1.0]), PERIOD)
     if copy_storage == "pickle":
-        copied = pickle.loads(pickle.dumps(storage))
+        copied = pickle.loads(pickle.dumps(storage))  # noqa: S301  # reads a pickle this test wrote itself
     else:
         copied = copy_storage(storage)
 
@@ -503,7 +503,7 @@ def test_a_copy_of_a_storage_is_independent_of_it(tmp_path, copy_storage):
     del storage
     gc.collect()
 
-    assert os.path.isdir(storage_dir)
+    assert Path(storage_dir).is_dir()
     np.testing.assert_array_equal(copied.get(PERIOD), [2.0])
 
 

@@ -48,7 +48,7 @@ class uses_stdlib_random(Variable):
     label = "formula that draws from the random module"
 
     def formula(person, period):
-        return random.random()
+        return random.random()  # noqa: S311  # the formula's draw from the random module is what the test checks
 
 
 class uses_seeded_generator(Variable):

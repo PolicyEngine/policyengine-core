@@ -150,7 +150,7 @@ class YamlFile(pytest.File):
     def collect(self):
         try:
             tests = yaml.load(self.path.open(), Loader=Loader)
-        except (yaml.YAMLError, TypeError):
+        except (yaml.YAMLError, TypeError) as error:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
@@ -160,7 +160,7 @@ class YamlFile(pytest.File):
                     ),
                 ]
             )
-            raise ValueError(message)
+            raise ValueError(message) from error
 
         if not isinstance(tests, list):
             tests: list[dict] = [tests]
@@ -194,7 +194,7 @@ class YamlFile(pytest.File):
             raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return (
             name_filter is not None
-            and name_filter not in os.path.splitext(self.fspath.basename)[0]
+            and name_filter not in os.path.splitext(self.fspath.basename)[0]  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
             and name_filter not in test.get("name", "")
             and name_filter not in keywords
         )
@@ -659,22 +659,40 @@ def assert_near(
         _compare_dtype = np.float32 if _value_array.dtype == np.float32 else np.float64
         target_value = np.array(target_value).astype(_compare_dtype)
         value = _value_array.astype(_compare_dtype)
-    except ValueError:
+    except ValueError as error:
         # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), (
-            f"{message}{value} differs from {target_value}"
-        )
+        if np.array(value) != np.array(target_value):
+            msg = f"{message}{value} differs from {target_value}"
+            raise AssertionError(msg) from error
         return None
 
+    _assert_within_margins(
+        value, target_value, message, absolute_error_margin, relative_error_margin
+    )
+    return None
+
+
+def _assert_within_margins(
+    value: np.ndarray,
+    target_value: np.ndarray,
+    message: str,
+    absolute_error_margin: float | None,
+    relative_error_margin: float | None,
+) -> None:
+    """Raise `AssertionError` when `value` is outside a margin of `target_value`."""
     diff = abs(target_value - value)
-    if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
+    if absolute_error_margin is not None and not (diff <= absolute_error_margin).all():
+        msg = (
             f"{message}{value} differs from {target_value} with an "
             f"absolute margin {diff} > {absolute_error_margin}"
         )
-    if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
+        raise AssertionError(msg)
+    if (
+        relative_error_margin is not None
+        and not (diff <= abs(relative_error_margin * target_value)).all()
+    ):
+        msg = (
             f"{message}{value} differs from {target_value} with a relative "
             f"margin {diff} > {abs(relative_error_margin * target_value)}"
         )
-    return None
+        raise AssertionError(msg)

@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import itertools
 import weakref
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
@@ -175,7 +175,7 @@ def _same_array(first: Any, second: Any) -> bool:
             return bool(np.array_equal(first, second, equal_nan=True))
         except TypeError:
             return bool(np.array_equal(first, second))
-    except Exception:
+    except Exception:  # noqa: BLE001  # arrays that can't be compared count as different
         return False
 
 
@@ -275,7 +275,7 @@ class _Frame:
         if self._storage_period is _Frame._UNKNOWN:
             try:
                 self._storage_period = holder._storage_period(self.period)
-            except Exception:
+            except Exception:  # noqa: BLE001  # any error finding the storage period leaves it unknown
                 self._storage_period = None
         return self._storage_period
 
@@ -526,7 +526,7 @@ class DependencyRecorder:
     def _own_key(self, frame: _Frame) -> DependencyKey | None:
         try:
             holder = frame.simulation.get_holder(frame.variable)
-        except Exception:
+        except Exception:  # noqa: BLE001  # a variable without a holder here has no key of its own
             return None
         period = frame.storage_period(holder)
         if period is None:
@@ -661,7 +661,7 @@ class DependencyRecorder:
                 holder.variable.name,
                 PeriodKey.from_period(holder._storage_period(period)),
             )
-        except Exception:
+        except Exception:  # noqa: BLE001  # a store whose key can't be worked out is not recorded
             return
         frame = self._frames[-1]
         if _order_only.get() is frame:
@@ -789,12 +789,11 @@ def _abolition_switch(simulation: Simulation, variable: str) -> str | None:
     """The path of ``variable``'s abolition switch, if the simulation's
     system has one.
     """
-    try:
+    # A system can lack the parameter tree or the abolition switches.
+    with suppress(Exception):
         node = simulation.tax_benefit_system.parameters
         for name in ("gov", "abolitions"):
             node = node.children[name]
         if variable in node.children:
             return f"gov.abolitions.{variable}"
-    except Exception:
-        pass
     return None

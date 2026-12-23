@@ -1,14 +1,15 @@
 import os
+from pathlib import Path
 
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import instant
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 year = 2016
 
 
 def test_clone():
-    path = os.path.join(BASE_DIR, "filesystem_hierarchy")
+    path = str(Path(BASE_DIR) / "filesystem_hierarchy")
     parameters = ParameterNode("", directory_path=path)
     parameters_at_instant = parameters("2016-01-01")
     assert parameters_at_instant.node1.param == 1.0

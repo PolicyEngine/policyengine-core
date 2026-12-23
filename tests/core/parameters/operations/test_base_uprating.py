@@ -87,7 +87,9 @@ def test_long_term_care_premium_limits_for_2027_match_rev_proc_2026_35():
     thresholds = [-float("inf"), 40, 50, 60, 70]
     rounding = {"type": "nearest", "interval": 10}
     brackets = []
-    for threshold, base, value_2026 in zip(thresholds, bases, published_2026):
+    for threshold, base, value_2026 in zip(
+        thresholds, bases, published_2026, strict=False
+    ):
         brackets.append(
             {
                 "threshold": {"values": {"2013-01-01": threshold}},

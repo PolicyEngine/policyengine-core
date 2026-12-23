@@ -3,6 +3,7 @@ import functools
 import os
 import typing
 from collections.abc import Iterable
+from pathlib import Path
 from typing import List, Type, Union
 
 from policyengine_core import _calculation_counts, _text_helpers, commons, parameters
@@ -239,17 +240,20 @@ class ParameterNode(AtInstantLike):
 
         if directory_path:
             self.file_path = directory_path
-            for child_name in sorted(os.listdir(directory_path)):
-                child_path = os.path.join(directory_path, child_name)
-                if os.path.isfile(child_path):
-                    child_name, ext = os.path.splitext(child_name)
+            for child_name in sorted(
+                child.name for child in Path(directory_path).iterdir()
+            ):
+                child_path = os.path.join(directory_path, child_name)  # noqa: PTH118  # stored as each child's file_path
+                child_file = Path(child_path)
+                if child_file.is_file():
+                    child_name, ext = os.path.splitext(child_name)  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
 
                     # We ignore non-YAML files
                     if child_name.upper() == "README":
                         data = {}
                         metadata = {}
 
-                        with open(child_path) as f:
+                        with child_file.open() as f:
                             # Get the header as the label (making sure to remove the
                             # leading hash), and the rest as the description
                             lines = f.readlines()
@@ -272,8 +276,8 @@ class ParameterNode(AtInstantLike):
                         child = load_parameter_file(child_path, child_name_expanded)
                         self.add_child(child_name, child)
 
-                elif os.path.isdir(child_path):
-                    child_name = os.path.basename(child_path)
+                elif child_file.is_dir():
+                    child_name = child_file.name
                     if not _is_parameter_directory(child_name):
                         continue
                     child_name_expanded = _compose_name(name, child_name)

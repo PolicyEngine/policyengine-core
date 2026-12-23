@@ -36,7 +36,9 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  rate: {rate}"
-                    for (threshold, rate) in zip(self.thresholds, self.rates)
+                    for (threshold, rate) in zip(
+                        self.thresholds, self.rates, strict=False
+                    )
                 ]
             )
         )
@@ -74,7 +76,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         new_name: str | None = None,
     ) -> RateTaxScaleLike:
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, rate in enumerate(self.rates):
                 self.rates[i] = rate * factor
@@ -87,7 +90,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        for threshold, rate in zip(self.thresholds, self.rates, strict=False):
             new_tax_scale.thresholds.append(threshold)
             new_tax_scale.rates.append(rate * factor)
 
@@ -101,7 +104,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         new_name: str | None = None,
     ) -> RateTaxScaleLike:
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, threshold in enumerate(self.thresholds):
                 if decimals is not None:
@@ -121,7 +125,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        for threshold, rate in zip(self.thresholds, self.rates, strict=False):
             if decimals is not None:
                 new_tax_scale.thresholds.append(
                     np.around(threshold * factor, decimals=decimals),

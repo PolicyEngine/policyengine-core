@@ -1,3 +1,10 @@
+## [3.49.44] - 2026-12-23
+
+### Fixed
+
+- Fix monthly inputs so that one person's yearly amount or flag is unaffected by another person's monthly input. The same fix applies to households and other groups.
+
+
 ## [3.49.43] - 2026-12-23
 
 ### Fixed

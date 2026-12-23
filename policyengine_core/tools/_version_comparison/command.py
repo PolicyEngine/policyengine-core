@@ -45,6 +45,7 @@ from policyengine_core.tools._version_comparison.report import write_report
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Callable, Collection, Iterable, Mapping
 
 PARTS = ("systems", "households", "population", "tests")
 SIDES = ("baseline", "candidate")
@@ -228,10 +229,10 @@ def _log_tail(path: Path, lines: int = 20) -> str:
 def run_side_processes(
     side: str,
     python: str,
-    plan_path,
-    record_directory,
+    plan_path: str | Path,
+    record_directory: str | Path,
     workers: int,
-    log_directory,
+    log_directory: str | Path,
 ) -> None:
     """Run a stage's jobs for one side in ``workers`` recorder processes."""
     plan = json.loads(Path(plan_path).read_text())
@@ -284,7 +285,9 @@ def run_side_processes(
 # The plan
 
 
-def _plan_base(arguments, household_contents, reform_definitions) -> dict:
+def _plan_base(
+    arguments: argparse.Namespace, household_contents: dict, reform_definitions: dict
+) -> dict:
     return {
         "format": recorder.RECORD_FORMAT,
         "country_package": arguments.country_package,
@@ -313,7 +316,12 @@ def _household_groups(names: list, count: int) -> list:
     return groups
 
 
-def _record_jobs(parts, reform_names, household_names, workers) -> list:
+def _record_jobs(
+    parts: Collection[str],
+    reform_names: Iterable[str],
+    household_names: list[str],
+    workers: int,
+) -> list:
     """Return the record stage's jobs.
 
     Each reform's households are split into jobs the workers share.
@@ -354,7 +362,7 @@ def _record_jobs(parts, reform_names, household_names, workers) -> list:
     return jobs
 
 
-def _read_inputs(arguments) -> tuple:
+def _read_inputs(arguments: argparse.Namespace) -> tuple:
     """Return the households file's path and contents, and the reforms.
 
     Raises ``UsageError`` for an invalid option, or for a file that cannot be
@@ -420,7 +428,14 @@ def _say(message: str) -> None:
 
 
 def _run_stage(
-    stage, sides, pythons, plan_path, output, workers, run_side, timings
+    stage: str,
+    sides: Iterable[str],
+    pythons: Mapping[str, str],
+    plan_path: Path,
+    output: Path,
+    workers: int,
+    run_side: Callable[[str, str, Path, Path, int, Path], None],
+    timings: dict,
 ) -> None:
     for side in sides:
         started = time.perf_counter()
@@ -443,7 +458,13 @@ def _case_order(seed: str, case: dict) -> str:
 
 
 def _run_tests_part(
-    arguments, base, comparison, pythons, output, run_side, timings
+    arguments: argparse.Namespace,
+    base: dict,
+    comparison: compare.Comparison,
+    pythons: Mapping[str, str],
+    output: Path,
+    run_side: Callable[[str, str, Path, Path, int, Path], None],
+    timings: dict,
 ) -> dict:
     """List the baseline's YAML test cases that check a variable whose values differ.
 
@@ -578,7 +599,10 @@ def _prepare_output(output: Path) -> None:
         raise UsageError(msg) from error
 
 
-def run_comparison(arguments, run_side=None) -> int:
+def run_comparison(
+    arguments: argparse.Namespace,
+    run_side: Callable[[str, str, Path, Path, int, Path], None] | None = None,
+) -> int:
     run_side = run_side or run_side_processes
     output = Path(arguments.output)
     try:

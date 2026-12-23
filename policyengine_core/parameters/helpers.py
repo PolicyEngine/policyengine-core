@@ -3,7 +3,9 @@
 import re
 import traceback
 import warnings
+from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -12,15 +14,23 @@ from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters import config
 from policyengine_core.warnings import ParameterKeyWarning
 
+if TYPE_CHECKING:
+    from policyengine_core.parameters.parameter import Parameter
+    from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+    from policyengine_core.parameters.parameter_node import ParameterNode
+    from policyengine_core.parameters.parameter_scale import ParameterScale
 
-def contains_nan(vector):
+
+def contains_nan(vector) -> bool | np.bool_:
     """Return whether the NumPy array ``vector`` holds a NaN, in any of its fields."""
     if np.issubdtype(vector.dtype, np.record) or np.issubdtype(vector.dtype, np.void):
         return any(contains_nan(vector[name]) for name in vector.dtype.names)
     return np.isnan(vector).any()
 
 
-def load_parameter_file(file_path, name=""):
+def load_parameter_file(
+    file_path: str, name: str = ""
+) -> "ParameterNode | Parameter | ParameterScale":
     """Load parameters from a YAML file (or a directory containing YAML files).
 
     :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or
@@ -46,7 +56,7 @@ def _compose_name(path, child_name=None, item_name=None):
     return None
 
 
-def _load_yaml_file(file_path):
+def _load_yaml_file(file_path: str) -> Any:  # noqa: ANN401  # parsed YAML of unknown shape
     with Path(file_path).open(encoding="utf-8") as f:
         try:
             return config.yaml.load(f, Loader=config.Loader)
@@ -74,7 +84,9 @@ def _load_yaml_file(file_path):
             ) from error
 
 
-def _parse_child(child_name, child, child_path):
+def _parse_child(
+    child_name, child: dict, child_path
+) -> "Parameter | ParameterScale | ParameterNode":
     if "values" in child:
         return parameters.Parameter(child_name, child, child_path)
     if "brackets" in child:
@@ -87,7 +99,12 @@ def _parse_child(child_name, child, child_path):
     return parameters.ParameterNode(child_name, data=child, file_path=child_path)
 
 
-def _validate_parameter(parameter, data, data_type=None, allowed_keys=None):
+def _validate_parameter(
+    parameter: "Parameter | ParameterAtInstant | ParameterNode | ParameterScale",
+    data: object,
+    data_type: type[dict] | type[list] | None = None,
+    allowed_keys: Iterable[str] | None = None,
+) -> None:
     type_map = {
         dict: "object",
         list: "array",
@@ -107,7 +124,10 @@ def _validate_parameter(parameter, data, data_type=None, allowed_keys=None):
         _warn_on_unknown_keys(parameter, data, allowed_keys)
 
 
-def _validate_uprating_rounding_metadata(parameter, metadata):
+def _validate_uprating_rounding_metadata(
+    parameter: "Parameter | ParameterAtInstant | ParameterNode | ParameterScale",
+    metadata: object,
+) -> None:
     if not isinstance(metadata, dict):
         return
     if "uprating" not in metadata or "rounding" not in metadata:
@@ -125,7 +145,11 @@ def _validate_uprating_rounding_metadata(parameter, metadata):
     )
 
 
-def _warn_on_unknown_keys(parameter, data, allowed_keys):
+def _warn_on_unknown_keys(
+    parameter: "Parameter | ParameterAtInstant | ParameterNode | ParameterScale",
+    data: dict,
+    allowed_keys: Iterable[str],
+) -> None:
     """Warn about keys placed alongside the recognized parameter keys.
 
     Unknown siblings are silently discarded by the loader. The most damaging

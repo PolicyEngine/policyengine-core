@@ -49,7 +49,7 @@ if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_reset_variable_file_code_lock)
 
 
-def _compiled_variable_file(loader) -> types.CodeType:
+def _compiled_variable_file(loader: SourceFileLoader) -> types.CodeType:
     """Return the code object for the loader's file's current source, compiled once."""
     # Read the loader's exact filename so the OS resolves it as for an import.
     # POSIX follows symlinks before '..'; Windows normally collapses '..' first.

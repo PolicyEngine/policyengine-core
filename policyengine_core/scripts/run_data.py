@@ -31,7 +31,7 @@ def dataset_summary(datasets: list[Dataset]) -> str:
         return df.to_string()
 
 
-def main(parser: ArgumentParser):
+def main(parser: ArgumentParser) -> None:
     """Run the ``data`` subcommand's action on a country package's dataset.
 
     With no ``--country-package``, the first installed country package that

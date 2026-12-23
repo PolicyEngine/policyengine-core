@@ -20,7 +20,7 @@ class modify_social_security_taxation(Reform):
     2017-01-01.
     """
 
-    def apply(self):
+    def apply(self) -> None:
         """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax and

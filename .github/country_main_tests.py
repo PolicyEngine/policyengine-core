@@ -58,9 +58,10 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree as ET
 
 from country_packages import PACKAGES, CountryPackage
@@ -125,7 +126,9 @@ def check_install(package: CountryPackage, command: list[str] = PIP_CHECK) -> in
     return 0
 
 
-def run_tests(selected_path, report, pytest=PYTEST):
+def run_tests(
+    selected_path: str | Path, report: str | Path, pytest: Sequence[str] = PYTEST
+) -> int:
     """Run the listed test files with a JUnit report; fail unless they all ran.
 
     pytest exits 1 when a test fails or a file cannot be collected, and
@@ -266,7 +269,7 @@ def entries(paths: Reports) -> Iterator[Entry]:
             yield from junit_entries(report)
 
 
-def outcomes(paths):
+def outcomes(paths: Reports) -> dict[str, str]:
     """Each test's outcome in reports: passed, failed, skipped or unfinished.
 
     A test can appear twice, as when its teardown errors after it passed;
@@ -279,12 +282,12 @@ def outcomes(paths):
     return results
 
 
-def collected_any(paths):
+def collected_any(paths: Reports) -> bool:
     """Return whether reports record a test, not only collection entries."""
     return any(kind is None for _, _, kind, _ in entries(paths))
 
 
-def collection_entries(paths, kind):
+def collection_entries(paths: Reports, kind: Collection) -> set[str]:
     """Return the collectors reports record as a collection failure or skip.
 
     ``kind`` is ``COLLECTION_FAILURE`` or ``COLLECTION_SKIP``. A JUnit report
@@ -293,13 +296,13 @@ def collection_entries(paths, kind):
     return {module for _, _, entry_kind, module in entries(paths) if entry_kind == kind}
 
 
-def in_modules(test, modules):
+def in_modules(test: str, modules: Iterable[str]) -> bool:
     """Return whether a test is in one of the collectors.
 
     A JUnit report names a module with dots; an outcome log names a module,
     a directory or a class by its node id.
     """
-    classname = test.split("::")[0]
+    classname = test.split("::", maxsplit=1)[0]
     return any(
         classname == module
         or classname.startswith(module + ".")
@@ -323,7 +326,13 @@ def failure_kind(
     return "broken"
 
 
-def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
+def compare(
+    released: dict[str, str],
+    candidate: Mapping[str, str],
+    uncollected: Iterable[str] = (),
+    lost: Iterable[str] = (),
+    skipped_modules: Iterable[str] = (),
+) -> dict[str, list[str]]:
     """Sort this Core's failures and absences against the release run's results.
 
     `uncollected` are the modules the release run could not collect or
@@ -378,7 +387,7 @@ def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
 SUMMARY_LISTED = 200
 
 
-def tally(results):
+def tally(results: Mapping[str, str]) -> str:
     """Return how many tests passed, failed and were skipped, as text.
 
     ``results`` maps each test to its outcome, as ``outcomes`` returns. The
@@ -518,7 +527,12 @@ BOT = "github-actions[bot]"
 LISTED = 50
 
 
-def github(method, path, payload=None, env=os.environ):
+def github(
+    method: str,
+    path: str,
+    payload: dict | None = None,
+    env: Mapping[str, str] = os.environ,
+) -> dict | list | None:
     """Call the GitHub REST API with the job's token."""
     request = urllib.request.Request(
         env.get("GITHUB_API_URL", "https://api.github.com") + path,
@@ -535,7 +549,9 @@ def github(method, path, payload=None, env=os.environ):
     return json.loads(body) if body else None
 
 
-def find_comment(api, repo, number, marker):
+def find_comment(
+    api: Callable[..., Any], repo: str, number: str, marker: str
+) -> dict | None:
     """Return the comment an earlier run of this job left on the PR, if any.
 
     Reads PR ``number``'s comments in ``repo`` through ``api``, 100 a page, and
@@ -586,7 +602,12 @@ def break_comment(
     return "\n".join(lines) + "\n"
 
 
-def report(package: CountryPackage, result_path, env=os.environ, api=None):
+def report(
+    package: CountryPackage,
+    result_path: str | Path,
+    env: Mapping[str, str] = os.environ,
+    api: Callable[..., Any] | None = None,
+) -> int:
     """Put compare's result on the PR as a check and one comment.
 
     The comment is posted with or without breaks, and edited on each push, so
@@ -597,7 +618,9 @@ def report(package: CountryPackage, result_path, env=os.environ, api=None):
     """
     if api is None:
 
-        def api(method, path, payload=None):
+        def api(
+            method: str, path: str, payload: dict | None = None
+        ) -> dict | list | None:
             return github(method, path, payload, env)
 
     result = json.loads(Path(result_path).read_text())
@@ -650,7 +673,7 @@ def report(package: CountryPackage, result_path, env=os.environ, api=None):
     return 0
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> int:
     """Run the subcommand that ``argv`` names and return its exit status.
 
     Parses ``argv``, or the command-line arguments when it is ``None``, with the

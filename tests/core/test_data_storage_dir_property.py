@@ -200,18 +200,11 @@ class _Run:
 
     def apply(self, operation):
         if operation[0] == "set_every":
-            _, year, seed = operation
-            for offset, item in enumerate(self.live):
-                for variable in item.variables:
-                    item.set(variable, year, values(variable, seed + offset))
-            self._record_preserved()
+            self._set_every(operation)
             return
         kind, index = operation[0], operation[1] % len(self.live)
         if kind == "collect":
-            del self.live[index]
-            gc.collect()
-            for item in self.live:
-                item.check()
+            self._collect(index)
             return
         target = self.live[index]
         if kind == "set":
@@ -226,7 +219,25 @@ class _Run:
             if kind == "preserve" and target.made:
                 target.storage.preserve_storage_dir = True
                 target.preserved = True
-        elif kind == "clone":
+        else:
+            self._apply_to_simulation(kind, target, operation)
+        self._record_preserved()
+
+    def _set_every(self, operation):
+        _, year, seed = operation
+        for offset, item in enumerate(self.live):
+            for variable in item.variables:
+                item.set(variable, year, values(variable, seed + offset))
+        self._record_preserved()
+
+    def _collect(self, index):
+        del self.live[index]
+        gc.collect()
+        for item in self.live:
+            item.check()
+
+    def _apply_to_simulation(self, kind, target, operation):
+        if kind == "clone":
             self.live.append(
                 _Simulation(target.simulation.clone(), dict(target.expected))
             )
@@ -236,40 +247,45 @@ class _Run:
             self.live.append(_Simulation(branch, dict(target.expected)))
         elif kind == "make":
             _, _, preserve = operation
-            self.made += 1
-            storage_dir = os.path.join(
-                target.simulation.data_storage_dir, f"made_{self.made}"
-            )
-            os.mkdir(storage_dir)
-            storage = OnDiskStorage(storage_dir, preserve_storage_dir=preserve)
-            stored = values(VARIABLES[0], self.made)
-            storage.put(stored, YEARS[0])
-            self.live.append(
-                _Storage(
-                    storage,
-                    {f"default_{YEARS[0]}": stored},
-                    made=True,
-                    preserved=preserve,
-                )
-            )
+            self._make_storage(target, preserve=preserve)
         elif kind == "nest":
             _, _, inside = operation
-            folder = target.simulation.data_storage_dir
-            if inside:
-                self.made += 1
-                folder = os.path.join(folder, f"nested_{self.made}")
-                os.mkdir(folder)
-                self.given.append(folder)
-                nested = disk_simulation(folder)
-            else:
-                nested = disk_simulation(folder).clone()
-            self.live.append(_Simulation(nested))
+            self._nest(target, inside=inside)
         elif kind == "preserve":
             _, _, variable = operation
             if variable in target.made:
                 target.disk_storage(variable).preserve_storage_dir = True
                 target.preserved.add(variable)
-        self._record_preserved()
+
+    def _make_storage(self, target, *, preserve):
+        self.made += 1
+        storage_dir = os.path.join(
+            target.simulation.data_storage_dir, f"made_{self.made}"
+        )
+        os.mkdir(storage_dir)
+        storage = OnDiskStorage(storage_dir, preserve_storage_dir=preserve)
+        stored = values(VARIABLES[0], self.made)
+        storage.put(stored, YEARS[0])
+        self.live.append(
+            _Storage(
+                storage,
+                {f"default_{YEARS[0]}": stored},
+                made=True,
+                preserved=preserve,
+            )
+        )
+
+    def _nest(self, target, *, inside):
+        folder = target.simulation.data_storage_dir
+        if inside:
+            self.made += 1
+            folder = os.path.join(folder, f"nested_{self.made}")
+            os.mkdir(folder)
+            self.given.append(folder)
+            nested = disk_simulation(folder)
+        else:
+            nested = disk_simulation(folder).clone()
+        self.live.append(_Simulation(nested))
 
     def _record_preserved(self):
         for item in self.live:

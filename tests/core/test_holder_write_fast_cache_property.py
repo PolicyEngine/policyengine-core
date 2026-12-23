@@ -162,44 +162,36 @@ def _target_branch(simulation, target):
     return "unread"
 
 
-def _apply(tree, operation):
-    """Run ``operation``; return its result and what it may drop.
+def _branch(tree, simulation, name):
+    branch = simulation.get_branch(name)
+    if all(branch is not node for node in tree.nodes):
+        tree.nodes.append(branch)
+    return ("branch", tree.nodes.index(branch))
 
-    The second value is ``None``, or ``(node index, predicate)`` for a holder
-    write or delete: the predicate says which of that simulation's
-    fast-cache keys the operation is allowed to remove.
-    """
-    kind = operation[0]
-    simulation = tree.node(operation[1])
+
+def _calculate(tree, simulation, name, period_index):
+    calculate_periods, _ = VARIABLES[name]
+    period = calculate_periods[period_index % len(calculate_periods)]
+    if tree.empty_fast_caches:
+        for node in tree.nodes:
+            node._fast_cache.clear()
+    return _result(lambda: simulation.calculate(name, period))
+
+
+def _write_period(name, period_index):
+    """Return the period a write or delete names; ``None`` means every period."""
+    _, write_periods = VARIABLES[name]
+    if period_index is None:
+        return None
+    return periods.period(write_periods[period_index % len(write_periods)])
+
+
+def _holder_operation(tree, simulation, operation, period):
+    """Run a holder write or delete; return its result and what it may drop."""
+    kind, name = operation[0], operation[2]
     node_index = tree.nodes.index(simulation)
-    name = operation[2] if len(operation) > 2 else None
-    if kind == "branch":
-        branch = simulation.get_branch(name)
-        if all(branch is not node for node in tree.nodes):
-            tree.nodes.append(branch)
-        return ("branch", tree.nodes.index(branch)), None
-
-    calculate_periods, write_periods = VARIABLES[name]
     variable = simulation.tax_benefit_system.get_variable(name)
     eternal = variable.definition_period == periods.ETERNITY
-    if kind == "calculate":
-        period = calculate_periods[operation[3] % len(calculate_periods)]
-        if tree.empty_fast_caches:
-            for node in tree.nodes:
-                node._fast_cache.clear()
-        return _result(lambda: simulation.calculate(name, period)), None
-
-    period = (
-        None
-        if operation[3] is None
-        else periods.period(write_periods[operation[3] % len(write_periods)])
-    )
-    if kind == "set_input":
-        values = _values(name, operation[4])
-        return _result(lambda: simulation.set_input(name, period, values)), None
-    if kind == "delete_arrays":
-        return _result(lambda: simulation.delete_arrays(name, period)), None
-
     holder = simulation.get_holder(name)
     branch_name = _target_branch(simulation, operation[4])
     read = branch_name in simulation._get_visible_branch_names()
@@ -239,6 +231,29 @@ def _apply(tree, operation):
     else:
         result = _result(lambda: holder.put_in_cache(values, period, branch_name))
     return result, (node_index, may_drop)
+
+
+def _apply(tree, operation):
+    """Run ``operation``; return its result and what it may drop.
+
+    The second value is ``None``, or ``(node index, predicate)`` for a holder
+    write or delete: the predicate says which of that simulation's
+    fast-cache keys the operation is allowed to remove.
+    """
+    kind = operation[0]
+    simulation = tree.node(operation[1])
+    name = operation[2] if len(operation) > 2 else None
+    if kind == "branch":
+        return _branch(tree, simulation, name), None
+    if kind == "calculate":
+        return _calculate(tree, simulation, name, operation[3]), None
+    period = _write_period(name, operation[3])
+    if kind == "set_input":
+        values = _values(name, operation[4])
+        return _result(lambda: simulation.set_input(name, period, values)), None
+    if kind == "delete_arrays":
+        return _result(lambda: simulation.delete_arrays(name, period)), None
+    return _holder_operation(tree, simulation, operation, period)
 
 
 def _stored(tree):

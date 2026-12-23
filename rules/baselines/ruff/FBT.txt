@@ -205,11 +205,6 @@ tests/core/tax_scales/test_single_amount_tax_scale.py: FBT003
 tests/core/tax_scales/test_single_amount_tax_scale.py: FBT003
 tests/core/test_benchmark_country_packages.py: FBT003
 tests/core/test_branch_input_fixed_point.py: FBT002
-tests/core/test_branch_input_fixed_point.py: FBT002
-tests/core/test_branch_input_fixed_point.py: FBT002
-tests/core/test_branch_input_fixed_point.py: FBT002
-tests/core/test_branch_input_fixed_point.py: FBT002
-tests/core/test_branch_input_fixed_point.py: FBT002
 tests/core/test_branch_input_other_paths.py: FBT002
 tests/core/test_branch_input_reruns.py: FBT002
 tests/core/test_branch_shared_arrays.py: FBT002
@@ -249,7 +244,6 @@ tests/core/test_on_disk_storage_clones.py: FBT003
 tests/core/test_on_disk_storage_clones.py: FBT003
 tests/core/test_option_result_cache.py: FBT002
 tests/core/test_reform_matching.py: FBT003
-tests/core/test_restore_input_registry_property.py: FBT002
 tests/core/test_storage_shared_index_differential.py: FBT002
 tests/core/test_storage_shared_index_differential.py: FBT002
 tests/core/test_subsample_deleted_inputs.py: FBT002

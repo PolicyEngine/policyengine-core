@@ -30,6 +30,8 @@ the other. ``test_user_input_keys.py`` pins storage behavior with examples.
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 import pytest
 
@@ -185,17 +187,7 @@ class _Family:
         kind, index, *arguments = operation
         simulation, model = self.pick(index)
         if kind == "set_input":
-            variable, period, number = arguments
-            value = _input_value(variable, number)
-            simulation.set_input(variable, period, value)
-            array = _expected_array(variable, value)
-            # The handler stores the quarter's months. An eternal variable
-            # stores one value whatever the period it is set for, and its
-            # entry names that value.
-            stored = MONTHS if variable == "quarterly_rent" else [period]
-            for stored_period in stored:
-                key = (variable, model.branch_name, _canonical(variable, stored_period))
-                model.inputs[key] = array
+            self._set_input(simulation, model, arguments)
         elif kind == "calculate":
             variable, period = arguments
             simulation.calculate(variable, period)
@@ -217,15 +209,31 @@ class _Family:
                 )
         elif kind == "branch":
             (name,) = arguments
-            if name == model.branch_name or name in model.branches:
-                return
-            if len(self.simulations) < MAX_SIMULATIONS:
-                branch_model = model.copy(name, model)
-                model.branches[name] = branch_model
-                self.add(simulation.get_branch(name), branch_model)
+            self._branch(simulation, model, name)
         elif kind == "invalidate":
             simulation._invalidate_all_caches()
             self._assert_only_inputs_stored(simulation, model)
+
+    def _set_input(self, simulation, model, arguments):
+        variable, period, number = arguments
+        value = _input_value(variable, number)
+        simulation.set_input(variable, period, value)
+        array = _expected_array(variable, value)
+        # The handler stores the quarter's months. An eternal variable
+        # stores one value whatever the period it is set for, and its
+        # entry names that value.
+        stored = MONTHS if variable == "quarterly_rent" else [period]
+        for stored_period in stored:
+            key = (variable, model.branch_name, _canonical(variable, stored_period))
+            model.inputs[key] = array
+
+    def _branch(self, simulation, model, name):
+        if name == model.branch_name or name in model.branches:
+            return
+        if len(self.simulations) < MAX_SIMULATIONS:
+            branch_model = model.copy(name, model)
+            model.branches[name] = branch_model
+            self.add(simulation.get_branch(name), branch_model)
 
     def _assert_only_inputs_stored(self, simulation, model):
         stored = {
@@ -266,10 +274,11 @@ class _Family:
                     and variable in EXPORTABLE
                     and period.unit == definition_period
                 ):
+                    column = value
                     if variable in ("rent", "quarterly_rent"):
                         # One household of both people.
-                        value = np.repeat(value, 2)
-                    expected[f"{variable}__{period}"] = value
+                        column = np.repeat(value, 2)
+                    expected[f"{variable}__{period}"] = column
         stored_before = _stored_keys(simulation)
         fast_cache = dict(simulation._fast_cache)
 
@@ -368,30 +377,45 @@ def test_user_input_keys_match_reference_model(operations):
             raise AssertionError((step, operation)) from error
 
 
+class _PeriodCase(NamedTuple):
+    unit: str
+    year: int
+    month: int
+    day: int
+    size: int
+    eternal: bool
+
+
 @hypothesis.settings(max_examples=300, deadline=None)
 @hypothesis.example(
-    unit=periods.MONTH, year=2025, month=1, day=1, size=12, eternal=False
+    case=_PeriodCase(
+        unit=periods.MONTH, year=2025, month=1, day=1, size=12, eternal=False
+    )
 )
 @hypothesis.example(
-    unit=periods.MONTH, year=2025, month=3, day=1, size=12, eternal=False
+    case=_PeriodCase(
+        unit=periods.MONTH, year=2025, month=3, day=1, size=12, eternal=False
+    )
 )
 @hypothesis.given(
-    unit=st.sampled_from([periods.DAY, periods.MONTH, periods.YEAR]),
-    year=st.integers(min_value=1, max_value=20_000),
-    month=st.integers(min_value=1, max_value=12),
-    day=st.integers(min_value=1, max_value=28),
-    size=st.integers(min_value=1, max_value=36),
-    eternal=st.booleans(),
+    case=st.builds(
+        _PeriodCase,
+        unit=st.sampled_from([periods.DAY, periods.MONTH, periods.YEAR]),
+        year=st.integers(min_value=1, max_value=20_000),
+        month=st.integers(min_value=1, max_value=12),
+        day=st.integers(min_value=1, max_value=28),
+        size=st.integers(min_value=1, max_value=36),
+        eternal=st.booleans(),
+    )
 )
-def test_period_normalization_matches_storage_strings(
-    unit, year, month, day, size, eternal
-):
+def test_period_normalization_matches_storage_strings(case):
     """Normalization preserves storage keys and agrees with the old parser
     where it accepts the year, while accepting early and late years too.
     """
     from policyengine_core.data_storage import InMemoryStorage
     from policyengine_core.holders import Holder
 
+    unit, year, month, day, size, eternal = case
     holder = object.__new__(Holder)
     holder._memory_storage = InMemoryStorage(is_eternal=eternal)
     period = periods.Period((unit, periods.instant((year, month, day)), size))
@@ -547,9 +571,10 @@ class _Storages:
                 and variable in EXPORTABLE
                 and period.unit == definition_period
             ):
+                column = value
                 if variable in ("rent", "quarterly_rent"):
-                    value = np.repeat(value, 2)
-                expected[f"{variable}__{period}"] = value
+                    column = np.repeat(value, 2)
+                expected[f"{variable}__{period}"] = column
         stored_before = self.stored()
         fast_cache = dict(simulation._fast_cache)
 

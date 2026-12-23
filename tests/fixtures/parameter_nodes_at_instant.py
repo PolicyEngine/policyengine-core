@@ -81,6 +81,10 @@ def describe(value):
         return tuple(describe(item) for item in value)
     if isinstance(value, dict):
         return {key: describe(item) for key, item in value.items()}
+    return _describe_object(value)
+
+
+def _describe_object(value):
     if hasattr(value, "thresholds"):
         # Tax scales refuse ``==``.
         return (

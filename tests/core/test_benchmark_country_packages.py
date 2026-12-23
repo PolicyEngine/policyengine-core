@@ -59,28 +59,29 @@ def run_script(*arguments, timeout=600):
         capture_output=True,
         text=True,
         timeout=timeout,
+        check=False,
     )
 
 
-def measurement(stage, side, repeat, wall_seconds, result_sum=10.0, error=None):
-    """Return a record as ``measure`` writes it, with the figures the summary reads.
+def failed_measurement(stage, side, repeat, error):
+    """Return a record as ``measure`` writes it for a failed measurement."""
+    return {
+        "stage": stage,
+        "side": side,
+        "repeat": repeat,
+        "counted": False,
+        "error": error,
+        "wall_seconds": None,
+        "cpu_seconds": None,
+        "parts": {},
+        "peak_rss_bytes": None,
+        "rss_growth_bytes": None,
+        "result_sum": None,
+    }
 
-    A failed measurement (``error``) has no figures.
-    """
-    if error is not None:
-        return {
-            "stage": stage,
-            "side": side,
-            "repeat": repeat,
-            "counted": False,
-            "error": error,
-            "wall_seconds": None,
-            "cpu_seconds": None,
-            "parts": {},
-            "peak_rss_bytes": None,
-            "rss_growth_bytes": None,
-            "result_sum": None,
-        }
+
+def measurement(stage, side, repeat, wall_seconds, result_sum=10.0):
+    """Return a record as ``measure`` writes it, with the figures the summary reads."""
     return {
         "stage": stage,
         "side": side,
@@ -177,11 +178,10 @@ def test_the_summary_gives_each_sides_median_and_minimum_and_the_difference(
 def test_a_failed_measurement_is_counted_and_left_out_of_the_figures(benchmark):
     records = [
         measurement("household", "baseline", 1, 2.0),
-        measurement(
+        failed_measurement(
             "household",
             "baseline",
             2,
-            None,
             error={"type": "ValueError", "message": "no such variable"},
         ),
         measurement("household", "candidate", 1, 3.0),
@@ -803,7 +803,7 @@ def test_policyengine_uk_needs_a_dataset_only_for_the_population(benchmark):
 
 
 def test_the_report_lists_failures_and_what_a_side_lacked(benchmark):
-    failed = measurement("household", "candidate", 1, 0.0, error="boom")
+    failed = failed_measurement("household", "candidate", 1, error="boom")
     failed["error"] = {"type": "ValueError", "message": "boom"}
     counted = {
         "stage": "household",

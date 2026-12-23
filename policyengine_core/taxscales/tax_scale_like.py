@@ -14,7 +14,7 @@ if typing.TYPE_CHECKING:
     NumericalArray = np.int_ | np.float64
 
 
-class TaxScaleLike(abc.ABC):
+class TaxScaleLike(abc.ABC):  # noqa: PLW1641  # __eq__ only refuses comparison, so unhashable on purpose
     """Base class for tax scales: amount-based scales, rate-based scales, etc."""
 
     name: str | None

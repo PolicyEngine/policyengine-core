@@ -471,12 +471,17 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
                 return total
         return physical["calculate"](simulation, variable_name, period)
 
+    def wrapped_cache_result(simulation, *arguments):
+        return physical["cache_result"](simulation, *arguments)
+
+    def wrapped_set(holder, *arguments, **keywords):
+        return physical["set"](holder, *arguments, **keywords)
+
+    def wrapped_record_store(holder, period, sequence_number):
+        return physical["record_store"](holder, period, sequence_number)
+
     monkeypatch.setattr(Simulation, "_calculate", wrapped_calculate)
-    monkeypatch.setattr(
-        Simulation,
-        "_cache_result",
-        lambda simulation, *arguments: physical["cache_result"](simulation, *arguments),
-    )
+    monkeypatch.setattr(Simulation, "_cache_result", wrapped_cache_result)
     monkeypatch.setattr(
         Holder,
         "get_array",
@@ -484,20 +489,8 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
             holder, period, branch_name
         ),
     )
-    monkeypatch.setattr(
-        Holder,
-        "_set",
-        lambda holder, *arguments, **keywords: physical["set"](
-            holder, *arguments, **keywords
-        ),
-    )
-    monkeypatch.setattr(
-        Holder,
-        "_record_store",
-        lambda holder, period, sequence_number: physical["record_store"](
-            holder, period, sequence_number
-        ),
-    )
+    monkeypatch.setattr(Holder, "_set", wrapped_set)
+    monkeypatch.setattr(Holder, "_record_store", wrapped_record_store)
     monkeypatch.setattr(
         Simulation,
         "get_branch",

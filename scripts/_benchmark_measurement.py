@@ -13,7 +13,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -134,15 +134,29 @@ def _dataset_argument(dataset: str | None) -> str | None:
     return dataset
 
 
+class _PlanOptions(NamedTuple):
+    """The plan's values given in place of its defaults.
+
+    ``None`` leaves the package's default variable, period, situation or
+    reform. It is a named tuple, not a dataclass, because each side's
+    processes load this module before they time the import: on Python 3.13
+    nothing loaded before then imports ``dataclasses``, so importing it here
+    would take its loading out of the timed import.
+    """
+
+    variable: str | None = None
+    period: str | None = None
+    situation: dict | None = None
+    reform: dict | None = None
+    population_size: int = 1_000
+    population_seed: str = "0"
+
+
 def build_plan(
     country_package: str,
-    variable: str | None = None,
-    period: str | None = None,
-    situation: dict | None = None,
-    reform: dict | None = None,
+    *,
+    options: _PlanOptions | None = None,
     dataset: str | None = None,
-    population_size: int = 1_000,
-    population_seed: str = "0",
     stages: Sequence[str] | None = None,
 ) -> dict:
     """Return what each measurement runs.
@@ -153,16 +167,32 @@ def build_plan(
     is measured with no dataset given for a package whose ``PACKAGE_DEFAULTS``
     entry sets ``needs_dataset``; a package with no entry isn't checked for one.
     """
+    if options is None:
+        options = _PlanOptions()
     defaults = PACKAGE_DEFAULTS.get(country_package, {})
     plan = {
         "country_package": country_package,
-        "variable": variable if variable is not None else defaults.get("variable"),
-        "period": str(period) if period is not None else defaults.get("period"),
-        "situation": situation if situation is not None else defaults.get("situation"),
-        "reform": reform if reform is not None else defaults.get("reform"),
+        "variable": (
+            options.variable
+            if options.variable is not None
+            else defaults.get("variable")
+        ),
+        "period": (
+            str(options.period)
+            if options.period is not None
+            else defaults.get("period")
+        ),
+        "situation": (
+            options.situation
+            if options.situation is not None
+            else defaults.get("situation")
+        ),
+        "reform": (
+            options.reform if options.reform is not None else defaults.get("reform")
+        ),
         "dataset": _dataset_argument(dataset),
-        "population_size": int(population_size),
-        "population_seed": str(population_seed),
+        "population_size": int(options.population_size),
+        "population_seed": str(options.population_seed),
     }
     missing = [
         option
@@ -225,7 +255,7 @@ def measurement_order(stages: Sequence[str], repeats: int) -> list:
 def _resident_bytes() -> int | None:
     """Return the process's resident memory now, or ``None`` if it can't be read."""
     try:
-        import psutil
+        import psutil  # noqa: PLC0415  # a side may not have psutil
 
         return int(psutil.Process().memory_info().rss)
     except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
@@ -243,11 +273,11 @@ def _peak_resident_bytes() -> int | None:
     except (OSError, ValueError, IndexError):
         pass
     try:
-        import resource
+        import resource  # noqa: PLC0415  # Windows has no resource module
     except ImportError:
         # Windows has no ``resource``; psutil reports the peak working set.
         try:
-            import psutil
+            import psutil  # noqa: PLC0415  # a side may not have psutil
 
             peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
             return None if peak is None else int(peak)
@@ -287,7 +317,7 @@ def _step_timings(record: dict, *, counted: bool) -> Iterator[None]:
     """
     recorder = None
     if counted:
-        import policyengine_core
+        import policyengine_core  # noqa: PLC0415  # would load before the timed import
 
         recorder = getattr(policyengine_core, "record_step_timings", None)
         if recorder is None:
@@ -310,7 +340,7 @@ def _result_figures(values: object) -> dict:
     a value that is not a number would hide every other difference). The sum
     is unweighted. A result that isn't numeric gives ``None`` for both.
     """
-    import numpy as np
+    import numpy as np  # noqa: PLC0415  # would load before the timed import
 
     array = np.asarray(values)
     if array.dtype.kind not in "biuf":
@@ -535,7 +565,7 @@ def measure_stage(
         sample = None
         if stage == "population":
             given_sample_path = _sample_path_given(sample_path)
-            import pandas as pd
+            import pandas as pd  # noqa: PLC0415  # would load before the timed import
 
             sample = pd.read_pickle(given_sample_path)  # noqa: S301  # reads the sample this benchmark run wrote in an earlier stage
         gc.collect()
@@ -623,7 +653,7 @@ def _with_person_ids(frame: pd.DataFrame, person_key: str) -> pd.DataFrame:
     Some country packages export none, and core cannot build a simulation from
     a frame without one.
     """
-    import numpy as np
+    import numpy as np  # noqa: PLC0415  # would load before the timed import
 
     id_column = f"{person_key}_id"
     if any(str(column).split("__")[0] == id_column for column in frame.columns):
@@ -672,7 +702,9 @@ def describe_environment(country_package: str) -> dict:
     Imports the package first: that shows the side can import it, and writes
     its bytecode, which the first timed import would otherwise pay for.
     """
-    from importlib import metadata
+    from importlib import (  # noqa: PLC0415  # would load before the timed import
+        metadata,
+    )
 
     importlib.import_module(country_package)
 

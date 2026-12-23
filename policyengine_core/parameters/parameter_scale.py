@@ -88,6 +88,49 @@ def _bracket_issue(histories: dict[str, dict[str, float | None]]) -> str | None:
     return "its threshold and value never overlap"
 
 
+def _add_amount_brackets(
+    scale: SingleAmountTaxScale | MarginalAmountTaxScale, brackets: list
+) -> None:
+    """Add each bracket that has a threshold and an amount to ``scale``."""
+    for bracket in brackets:
+        if "amount" in bracket._children and "threshold" in bracket._children:
+            amount = bracket.amount
+            threshold = bracket.threshold
+            _place(scale, threshold, amount)
+
+
+def _linear_average_rate_scale(brackets: list) -> LinearAverageRateTaxScale:
+    """Build the scale of the brackets that have a threshold and an average rate.
+
+    Each rate is multiplied by its bracket's base, 1 by default.
+    """
+    scale = LinearAverageRateTaxScale()
+
+    for bracket in brackets:
+        base = bracket.base if "base" in bracket._children else 1.0
+        if "average_rate" in bracket._children and "threshold" in bracket._children:
+            average_rate = bracket.average_rate
+            threshold = bracket.threshold
+            scale.add_bracket(threshold, average_rate * base)
+    return scale
+
+
+def _marginal_rate_scale(brackets: list) -> MarginalRateTaxScale:
+    """Build the scale of the brackets that have a threshold and a rate.
+
+    Each rate is multiplied by its bracket's base, 1 by default.
+    """
+    scale = MarginalRateTaxScale()
+
+    for bracket in brackets:
+        base = bracket.base if "base" in bracket._children else 1.0
+        if "rate" in bracket._children and "threshold" in bracket._children:
+            rate = bracket.rate
+            threshold = bracket.threshold
+            _place(scale, threshold, rate * base)
+    return scale
+
+
 class ParameterScale(AtInstantLike):
     """A parameter scale.
 
@@ -309,39 +352,12 @@ class ParameterScale(AtInstantLike):
 
         if self.metadata.get("type") == "single_amount":
             scale = SingleAmountTaxScale()
-            for bracket in brackets:
-                if "amount" in bracket._children and "threshold" in bracket._children:
-                    amount = bracket.amount
-                    threshold = bracket.threshold
-                    _place(scale, threshold, amount)
+            _add_amount_brackets(scale, brackets)
             return scale
         if any("amount" in row for row in rows):
             scale = MarginalAmountTaxScale()
-            for bracket in brackets:
-                if "amount" in bracket._children and "threshold" in bracket._children:
-                    amount = bracket.amount
-                    threshold = bracket.threshold
-                    _place(scale, threshold, amount)
+            _add_amount_brackets(scale, brackets)
             return scale
         if any("average_rate" in bracket._children for bracket in brackets):
-            scale = LinearAverageRateTaxScale()
-
-            for bracket in brackets:
-                base = bracket.base if "base" in bracket._children else 1.0
-                if (
-                    "average_rate" in bracket._children
-                    and "threshold" in bracket._children
-                ):
-                    average_rate = bracket.average_rate
-                    threshold = bracket.threshold
-                    scale.add_bracket(threshold, average_rate * base)
-            return scale
-        scale = MarginalRateTaxScale()
-
-        for bracket in brackets:
-            base = bracket.base if "base" in bracket._children else 1.0
-            if "rate" in bracket._children and "threshold" in bracket._children:
-                rate = bracket.rate
-                threshold = bracket.threshold
-                _place(scale, threshold, rate * base)
-        return scale
+            return _linear_average_rate_scale(brackets)
+        return _marginal_rate_scale(brackets)

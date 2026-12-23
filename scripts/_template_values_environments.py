@@ -25,7 +25,11 @@ def _repository_root() -> Path:
 
 def _git(repository: Path, *arguments: str) -> str:
     result = subprocess.run(
-        ["git", *arguments], cwd=repository, capture_output=True, text=True
+        ["git", *arguments],
+        cwd=repository,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if result.returncode != 0:
         msg = f"`git {' '.join(arguments)}` failed: {result.stderr.strip()}"
@@ -55,7 +59,9 @@ def _environment_python(environment: Path) -> Path:
 
 
 def _run_command(arguments: list[str], cwd: Path | None = None) -> str:
-    result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(
+        arguments, cwd=cwd, capture_output=True, text=True, check=False
+    )
     if result.returncode != 0:
         msg = (
             f"`{' '.join(arguments)}` failed with exit code {result.returncode}:\n"

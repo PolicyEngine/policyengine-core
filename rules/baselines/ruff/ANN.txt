@@ -68,7 +68,6 @@ policyengine_core/tools/_version_comparison/_recorder_population.py: ANN001
 policyengine_core/tools/_version_comparison/_recorder_population.py: ANN202
 policyengine_core/tools/_version_comparison/_recorder_systems.py: ANN001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: ANN001
-policyengine_core/tools/_version_comparison/environments.py: ANN001
 policyengine_core/tools/simulation_dumper.py: ANN001
 policyengine_core/tools/simulation_dumper.py: ANN001
 policyengine_core/tools/simulation_dumper.py: ANN001

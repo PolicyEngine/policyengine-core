@@ -181,6 +181,10 @@ class EnumArray(np.ndarray):
         """
         return self.view(np.ndarray) != self._comparison_value(other)
 
+    # Arrays compare element by element, so they cannot be hashed. Python
+    # already sets this for a class that defines __eq__ without __hash__.
+    __hash__ = None
+
     def _forbidden_operation(self, other: object) -> NoReturn:
         msg = (
             "Forbidden operation. The only operations allowed on EnumArrays "

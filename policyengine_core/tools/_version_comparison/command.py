@@ -223,17 +223,24 @@ def _log_tail(path: Path, lines: int = 20) -> str:
         return ""
 
 
-def run_side_processes(
-    side: str,
-    python: str,
-    plan_path,
-    record_directory,
-    workers: int,
-    log_directory,
-) -> None:
+@dataclass(frozen=True)
+class SideRun:
+    """One side's run of one stage: its interpreter, plan, and folders."""
+
+    side: str
+    python: str
+    plan_path: Path
+    record_directory: Path
+    workers: int
+    log_directory: Path
+
+
+def run_side_processes(side_run: SideRun) -> None:
     """Run a stage's jobs for one side in ``workers`` recorder processes."""
+    side, python, plan_path = side_run.side, side_run.python, side_run.plan_path
+    record_directory, workers = side_run.record_directory, side_run.workers
     plan = json.loads(Path(plan_path).read_text())
-    log_directory = Path(log_directory)
+    log_directory = Path(side_run.log_directory)
     log_directory.mkdir(parents=True, exist_ok=True)
     running = []
     for worker, group in enumerate(_job_groups(plan["jobs"], workers)):
@@ -434,12 +441,14 @@ def _run_stage(
         started = time.perf_counter()
         _say(f"{side}: running stage {stage}")
         settings.run_side(
-            side,
-            settings.pythons[side],
-            plan_path,
-            output / side / stage,
-            settings.workers,
-            output / side / "logs" / stage,
+            SideRun(
+                side,
+                settings.pythons[side],
+                plan_path,
+                output / side / stage,
+                settings.workers,
+                output / side / "logs" / stage,
+            )
         )
         seconds = round(time.perf_counter() - started, 1)
         settings.timings.setdefault(side, {})[stage] = seconds
@@ -605,9 +614,11 @@ def run_comparison(arguments, run_side=None) -> int:
         for side in SIDES:
             started = time.perf_counter()
             pythons[side] = environments.resolve_python(
-                side,
-                getattr(arguments, f"{side}_python"),
-                getattr(arguments, f"{side}_install"),
+                environments.SideEnvironment(
+                    side,
+                    getattr(arguments, f"{side}_python"),
+                    getattr(arguments, f"{side}_install"),
+                ),
                 output,
                 arguments.python_version,
             )

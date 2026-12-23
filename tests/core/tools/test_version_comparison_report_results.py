@@ -406,8 +406,10 @@ def side_calls(monkeypatch):
         original_init(self, *args, **kwargs)
         self.parameters.taxes.income_tax_rate.update(period="year:2015:20", value=0.2)
 
-    def run_side(*arguments):
-        side, python, plan_path, record_directory, workers, log_directory = arguments
+    def run_side(side_run):
+        side, python, plan_path = side_run.side, side_run.python, side_run.plan_path
+        record_directory, workers = side_run.record_directory, side_run.workers
+        log_directory = side_run.log_directory
         output = Path(plan_path).parent
         calls.append(
             (
@@ -535,8 +537,9 @@ def test_the_workers_setting_reaches_every_side_run(tmp_path, side_calls):
 def test_no_test_case_is_listed_when_no_values_differ(tmp_path):
     calls = []
 
-    def run_side(*arguments):
-        side, _, plan_path, record_directory, _, _ = arguments
+    def run_side(side_run):
+        side, plan_path = side_run.side, side_run.plan_path
+        record_directory = side_run.record_directory
         calls.append((side, Path(plan_path).name))
         plan = json.loads(Path(plan_path).read_text())
         recorder.run_jobs(plan, [job["id"] for job in plan["jobs"]], record_directory)
@@ -573,12 +576,14 @@ def test_a_side_process_that_fails_names_its_log(tmp_path):
     )
     with pytest.raises(command.environments.SideError) as raised:
         command.run_side_processes(
-            "candidate",
-            sys.executable,
-            plan,
-            tmp_path / "candidate" / "record",
-            1,
-            tmp_path / "candidate" / "logs" / "record",
+            command.SideRun(
+                "candidate",
+                sys.executable,
+                plan,
+                tmp_path / "candidate" / "record",
+                1,
+                tmp_path / "candidate" / "logs" / "record",
+            )
         )
     message = str(raised.value)
     log = tmp_path / "candidate" / "logs" / "record" / "worker-0.log"
@@ -597,12 +602,14 @@ def test_a_side_python_that_cannot_run_is_a_side_error(tmp_path):
         match=f"^baseline: {missing} could not be run: ",
     ):
         command.run_side_processes(
-            "baseline",
-            str(missing),
-            plan,
-            tmp_path / "baseline" / "record",
-            2,
-            tmp_path / "baseline" / "logs" / "record",
+            command.SideRun(
+                "baseline",
+                str(missing),
+                plan,
+                tmp_path / "baseline" / "record",
+                2,
+                tmp_path / "baseline" / "logs" / "record",
+            )
         )
 
 

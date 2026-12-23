@@ -44,17 +44,9 @@ policyengine_core/simulations/individual_sim.py: PLR0917
 policyengine_core/simulations/individual_sim.py: PLR0917
 policyengine_core/simulations/simulation.py: PLR0913
 policyengine_core/simulations/simulation.py: PLR0917
-policyengine_core/tools/_version_comparison/command.py: PLR0913
-policyengine_core/tools/_version_comparison/command.py: PLR0917
-policyengine_core/tools/_version_comparison/environments.py: PLR0913
-policyengine_core/tools/_version_comparison/environments.py: PLR0917
 policyengine_core/tools/dependency_map.py: PLR0913
 policyengine_core/tools/dependency_map.py: PLR0917
 policyengine_core/tracers/dependency_recorder.py: PLR0913
 policyengine_core/tracers/dependency_recorder.py: PLR0917
 policyengine_core/variables/_variable_attributes.py: PLR0913
 policyengine_core/variables/_variable_attributes.py: PLR0917
-tests/core/tools/test_version_comparison.py: PLR0913
-tests/core/tools/test_version_comparison.py: PLR0913
-tests/core/tools/test_version_comparison.py: PLR0917
-tests/core/tools/test_version_comparison.py: PLR0917

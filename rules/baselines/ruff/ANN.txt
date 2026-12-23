@@ -688,9 +688,6 @@ policyengine_core/tools/_version_comparison/command.py: ANN001
 policyengine_core/tools/_version_comparison/command.py: ANN001
 policyengine_core/tools/_version_comparison/command.py: ANN001
 policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
-policyengine_core/tools/_version_comparison/command.py: ANN001
 policyengine_core/tools/_version_comparison/compare.py: ANN001
 policyengine_core/tools/_version_comparison/compare.py: ANN001
 policyengine_core/tools/_version_comparison/compare.py: ANN001
@@ -699,8 +696,6 @@ policyengine_core/tools/_version_comparison/compare.py: ANN001
 policyengine_core/tools/_version_comparison/compare.py: ANN202
 policyengine_core/tools/_version_comparison/compare.py: ANN202
 policyengine_core/tools/_version_comparison/compare.py: ANN202
-policyengine_core/tools/_version_comparison/environments.py: ANN001
-policyengine_core/tools/_version_comparison/environments.py: ANN001
 policyengine_core/tools/_version_comparison/environments.py: ANN001
 policyengine_core/tools/_version_comparison/environments.py: ANN001
 policyengine_core/tools/_version_comparison/environments.py: ANN001

@@ -298,10 +298,11 @@ def _read_record(path: Path, completed, description: dict) -> dict:
 def _resolve_side_python(side: str, python, install, output: Path, python_version):
     try:
         from policyengine_core.tools._version_comparison.environments import (  # noqa: PLC0415  # would load core before the timed import
-            SideError as EnvironmentError_,
+            SideEnvironment,
+            resolve_python,
         )
         from policyengine_core.tools._version_comparison.environments import (  # noqa: PLC0415  # would load core before the timed import
-            resolve_python,
+            SideError as EnvironmentError_,
         )
     except ImportError as error:
         msg = (
@@ -311,7 +312,9 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
         )
         raise SideError(msg) from error
     try:
-        return resolve_python(side, python, install, output, python_version)
+        return resolve_python(
+            SideEnvironment(side, python, install), output, python_version
+        )
     except EnvironmentError_ as error:
         raise SideError(str(error)) from error
 

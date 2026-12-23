@@ -33,6 +33,11 @@ changelog_fragments = load_changelog_fragments()
 
 
 def get_current_version(pyproject_path: Path) -> str:
+    """Return the ``X.Y.Z`` version that ``pyproject_path`` sets as ``version``.
+
+    Reads the first ``version = "X.Y.Z"`` entry at the start of a text line.
+    Prints an error to stderr and exits with status 1 when the file has none.
+    """
     text = pyproject_path.read_text()
     match = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"', text, re.MULTILINE)
     if not match:
@@ -54,6 +59,11 @@ def infer_bump(changelog_dir: Path) -> str | None:
 
 
 def bump_version(version: str, bump: str) -> str:
+    """Return the ``X.Y.Z`` ``version`` raised by a "major", "minor" or patch ``bump``.
+
+    Any ``bump`` other than "major" or "minor" raises the patch number. A major
+    or minor bump resets the numbers after it to 0.
+    """
     major, minor, patch = (int(x) for x in version.split("."))
     if bump == "major":
         return f"{major + 1}.0.0"
@@ -63,6 +73,11 @@ def bump_version(version: str, bump: str) -> str:
 
 
 def update_file(path: Path, old_version: str, new_version: str) -> None:
+    """Replace ``old_version`` with ``new_version`` in the file at ``path``.
+
+    Replaces every ``version = "<old_version>"`` in the file's text. Writes the
+    file and prints its path only when the text changed.
+    """
     text = path.read_text()
     updated = text.replace(
         f'version = "{old_version}"',
@@ -74,6 +89,12 @@ def update_file(path: Path, old_version: str, new_version: str) -> None:
 
 
 def main() -> None:
+    """Bump the version in the repository's pyproject.toml from its changelog fragments.
+
+    Reads the current version and the bump the fragments in changelog.d ask for,
+    prints the old and new versions and writes the new one to pyproject.toml. With
+    no fragment it prints that there is nothing to release and changes no file.
+    """
     root = Path(__file__).resolve().parent.parent
     pyproject = root / "pyproject.toml"
     changelog_dir = root / "changelog.d"

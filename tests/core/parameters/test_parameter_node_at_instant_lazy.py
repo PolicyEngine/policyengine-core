@@ -177,9 +177,11 @@ def test_a_child_read_before_an_update_keeps_what_was_read():
 
 
 def test_a_child_not_read_before_an_update_reads_the_update():
-    """Intended difference from the up-front build, which held 0.1 here: a
-    node held across a change to its parameters reads, for each child, the
-    value at the time that child is first read.
+    """Check that a child first read after an update reads the updated value.
+
+    This is an intended difference from the up-front build, which held 0.1
+    here: a node held across a change to its parameters reads, for each child,
+    the value at the time that child is first read.
     """
     tree = build_tree()
     held = tree.get_at_instant("2017-03-01")
@@ -227,7 +229,9 @@ def test_copy_of_a_node_at_instant_reads_the_same_values():
     ],
 )
 def test_children_named_like_the_nodes_own_attributes(child_name):
-    """Such a child reads as its value whatever the read order, as when every
+    """Check that a child named like a node's own attribute reads as its value.
+
+    Such a child reads as its value whatever the read order, as when every
     child was set up front, and leaves its siblings readable.
     """
     tree = ParameterNode(
@@ -552,8 +556,10 @@ def test_a_node_pickled_when_every_child_was_built_up_front_loads():
 
 
 class _AddChildLikeTheUpFrontBuild(ParameterNodeAtInstant):
-    """Writes ``_children`` and sets the attribute, as the up-front build's
-    ``add_child`` did, without calling it.
+    """A node at instant whose ``add_child`` does what the up-front build's did.
+
+    It writes ``_children`` and sets the attribute, as the up-front build's
+    ``add_child`` did, without calling the inherited ``add_child``.
     """
 
     def add_child(self, child_name, child_at_instant):
@@ -625,8 +631,11 @@ def test_children_are_the_ones_children_items_gives_as_before():
 
 
 class _FallbackAttributes(ParameterNodeAtInstant):
-    """Answers names that are not children, as the up-front build let a
+    """A node at instant that answers 0 for names that are not children.
+
+    It answers names that are not children, as the up-front build let a
     subclass do: ``__getattr__`` ran only for names that were not children.
+    Names that start with ``_`` go to the inherited ``__getattr__``.
     """
 
     def __getattr__(self, key):

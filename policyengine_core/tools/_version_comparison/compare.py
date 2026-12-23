@@ -213,7 +213,11 @@ def _array_detail(description: dict | None) -> dict | None:
 def _differing_elements(
     baseline: dict, candidate: dict, limit: int = 10
 ) -> dict | None:
-    """The first elements that differ, when both sides kept their values."""
+    """Return the first elements that differ, when both sides kept their values.
+
+    The result gives how many elements differ and the first ``limit`` of them;
+    it is ``None`` when either side kept no values or the lengths differ.
+    """
     if "values" not in baseline or "values" not in candidate:
         return None
     left, right = baseline["values"], candidate["values"]
@@ -396,8 +400,10 @@ def _compare_variables(
 
 
 def _reformed_entries(changes: dict, current_law: dict, keys: Iterable[str]) -> dict:
-    """The reformed system's entries for ``keys``, from what the reform
-    changes and, for the rest, that side's current law.
+    """Return the reformed system's entries for ``keys``.
+
+    Each comes from what the reform changes and, for the rest, that side's
+    current law. An entry the reform removes is left out.
     """
     removed = set(changes["removed"])
     return {
@@ -415,9 +421,11 @@ def _compare_reformed_systems(
     baseline_current_law: dict,
     candidate_current_law: dict,
 ) -> None:
-    """Compare each reformed system's entries wherever either side's reform
-    changes or removes one. Other entries equal each side's current law,
-    whose differences are reported once, under ``systems: baseline``.
+    """Compare each reformed system's entries that either side changes or removes.
+
+    Only the entries either side's reform changes or removes are compared.
+    Other entries equal each side's current law, whose differences are
+    reported once, under ``systems: baseline``.
     """
     for name in sorted(set(baseline) | set(candidate)):
         part = f"{label} {name}"

@@ -1,4 +1,4 @@
-"""This file defines a reform.
+"""Reform that adds the ``has_car`` and ``new_tax`` variables.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system
 to carry out experiments.
@@ -6,14 +6,14 @@ to carry out experiments.
 See https://openfisca.org/doc/key-concepts/reforms.html
 """
 
+# Import the Entities specifically defined for this tax and benefit system
 import numpy as np
 
-# Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
+from policyengine_core.parameters import ParameterNode
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import MONTH, Period
 from policyengine_core.reforms import Reform
 from policyengine_core.tracers import TracingParameterNode
@@ -21,6 +21,8 @@ from policyengine_core.variables import Variable
 
 
 class has_car(Variable):
+    """Whether the person has a car: a monthly boolean input, ``True`` by default."""
+
     value_type = bool
     entity = Person
     default_value = True
@@ -30,6 +32,8 @@ class has_car(Variable):
 
 
 class new_tax(Variable):
+    """Monthly new tax on a person, which applies only to a person with a car."""
+
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -39,7 +43,7 @@ class new_tax(Variable):
     def formula(
         person, period: Period, _parameters: ParameterNode | TracingParameterNode
     ) -> np.ndarray:
-        """New tax reform.
+        """Return ``income_tax`` plus 100 for a person with a car, and 0 otherwise.
 
         Our reform adds a new variable `new_tax` that is calculated based on
         the current `income_tax`, if the person has a car.
@@ -51,6 +55,8 @@ class new_tax(Variable):
 
 
 class add_new_tax(Reform):
+    """Reform that adds the ``has_car`` and ``new_tax`` variables."""
+
     def apply(self) -> None:
         """Apply reform.
 

@@ -1,4 +1,4 @@
-"""This file defines a reform to add a dynamic variable, based on input data.
+"""Reform that adds a dynamic variable: a ``Variable`` class built from attributes.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system
 to carry out experiments.
@@ -33,6 +33,11 @@ def create_dynamic_variable(name: str, **variable: object) -> type[Variable]:
 
 
 class add_dynamic_variable(Reform):
+    """Reform that adds ``goes_to_school``, built by ``create_dynamic_variable``.
+
+    The variable is a monthly boolean for each person, ``True`` by default.
+    """
+
     def apply(self) -> None:
         """Apply reform.
 

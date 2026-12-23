@@ -29,7 +29,13 @@ if TYPE_CHECKING:
 
 
 def household_id_column(frame: pd.DataFrame) -> str:
-    """The column of an input frame that holds each person's household."""
+    """Return the column of an input frame that holds each person's household.
+
+    That is the first column whose name starts with ``household_id__``, or,
+    only when no name does, the first that starts with ``person_household_id__``.
+    ``LookupError`` is raised if there is none, even when the frame has a bare
+    ``household_id`` column.
+    """
     for prefix in ("household_id__", "person_household_id__"):
         for column in frame.columns:
             if str(column).startswith(prefix):
@@ -39,8 +45,10 @@ def household_id_column(frame: pd.DataFrame) -> str:
 
 
 def _household_id_text(household_id: object) -> str:
-    """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
-    data type does not change which households are chosen.
+    """Return the same text for 7, 7.0 and numpy's 7.
+
+    So a change of the ID column's data type does not change which households
+    are chosen.
     """
     if isinstance(household_id, np.generic):
         household_id = household_id.item()
@@ -56,7 +64,9 @@ def _household_order_key(seed: str, household_id: object) -> str:
 
 
 def select_households(frame, size: int, seed: str):
-    """The rows of ``size`` households, chosen by a hash of the seed and each
+    """Return the rows of ``size`` households, chosen by a hash of the seed and ID.
+
+    Households are taken in the order of the SHA-256 hash of the seed and each
     household's ID, so the choice depends on neither row order nor a random
     draw.
     """
@@ -70,7 +80,7 @@ def select_households(frame, size: int, seed: str):
 
 
 def with_person_ids(frame: pd.DataFrame, person_key: str) -> pd.DataFrame:
-    """The frame with a person ID column, numbering its rows, if it has none.
+    """Return the frame with a person ID column, numbering its rows, if it has none.
 
     Core sets person IDs while building a simulation rather than as inputs,
     so some country packages export no person ID column, and core cannot
@@ -116,9 +126,11 @@ def _population_sample(plan: dict, package: ModuleType) -> tuple:
 
 
 def describe_export(frame, system: TaxBenefitSystem) -> dict:
-    """Describe each column of an input frame. A column of an enum variable
-    holds member indices; it is described by member name, as stored arrays
-    are, so reordering an enum's members does not read as changed inputs.
+    """Describe each column of an input frame.
+
+    A column of an enum variable holds member indices; it is described by
+    member name, as stored arrays are, so reordering an enum's members does
+    not read as changed inputs.
     """
     descriptions = {}
     for column in frame.columns:
@@ -134,8 +146,9 @@ def describe_export(frame, system: TaxBenefitSystem) -> dict:
 
 
 def weighted_total(values: ArrayLike, weights: ArrayLike) -> float | None:
-    """The weighted sum of a numeric array, or ``None`` for an enum, text or
-    other array, which has none.
+    """Return the weighted sum of a numeric array, or ``None`` for another array.
+
+    An enum, text or other array that is not numeric has no weighted sum.
     """
     if getattr(values, "possible_values", None) is not None:
         return None

@@ -1,3 +1,5 @@
+"""Base class for tax scales whose brackets hold amounts."""
+
 import abc
 import bisect
 import os
@@ -7,9 +9,7 @@ from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 
 class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
-    """Base class for various types of amount-based tax scales: single amount,
-    marginal amount...
-    """
+    """Base class for amount-based tax scales: single amount, marginal amount, etc."""
 
     amounts: list
 
@@ -19,10 +19,12 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
         option: object = None,
         unit: object = None,
     ) -> None:
+        """Store the name, option and unit, and start with no thresholds or amounts."""
         super().__init__(name, option, unit)
         self.amounts = []
 
     def __repr__(self) -> str:
+        """Return the thresholds and amounts as indented YAML-style text."""
         return tools.indent(
             os.linesep.join(
                 [
@@ -39,6 +41,12 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
         threshold: float,
         amount: float,
     ) -> None:
+        """Add ``amount`` to the bracket at ``threshold``, or insert a bracket there.
+
+        Where brackets share ``threshold``, ``amount`` goes to the last of them.
+        Thresholds stay in ascending order. ``insert_bracket`` adds a new bracket
+        at a threshold already in the scale instead.
+        """
         if threshold in self.thresholds:
             # The last bracket there: see insert_bracket.
             i = self.thresholds.index(threshold) + self.thresholds.count(threshold) - 1
@@ -60,6 +68,10 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
         self.amounts.insert(i, amount)
 
     def to_dict(self) -> dict:
+        """Return a dictionary from each threshold, as a string, to its amount.
+
+        Where brackets share a threshold, the last one's amount is kept.
+        """
         # Where brackets share a threshold, the last one applies.
         amounts = {
             threshold: self.amounts[index]

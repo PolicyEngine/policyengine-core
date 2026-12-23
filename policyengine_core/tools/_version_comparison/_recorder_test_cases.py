@@ -35,9 +35,10 @@ def _load_yaml_tests(path: Path) -> list:
 
 
 def _checked_names(output: object, entity_keys: Collection[str]) -> set:
-    """Each name a test's ``output`` block checks: its keys, and the keys one
-    and two levels inside an entity's key (``household: {x: …}`` and
-    ``households: {home: {x: …}}``).
+    """Return each name a test's ``output`` block checks.
+
+    That is its keys, and the keys one and two levels inside an entity's key
+    (``household: {x: ...}`` and ``households: {home: {x: ...}}``).
     """
     names = set()
     if not isinstance(output, dict):
@@ -56,8 +57,11 @@ def _checked_names(output: object, entity_keys: Collection[str]) -> set:
 def find_test_cases(
     tests_root: str | Path, variables: Iterable[str], entity_keys: Iterable[str]
 ) -> list:
-    """The YAML test cases under ``tests_root`` whose output checks one of
-    ``variables``, as ``{"file", "index", "name"}``, in file order.
+    """Return the YAML test cases under ``tests_root`` that check one of ``variables``.
+
+    A test checks a variable when its output does. Each case is given as
+    ``{"file", "index", "name"}``, in file order; a file that cannot be read
+    is skipped.
     """
     tests_root = Path(tests_root)
     variables = set(variables)
@@ -94,8 +98,9 @@ def find_test_cases(
 def _output_variables(
     output: object, system: TaxBenefitSystem
 ) -> Iterator[tuple[str, Any]]:
-    """``(variable, period or None)`` for each variable a test's output
-    checks, read as core's YAML runner reads it.
+    """Yield ``(variable, period or None)`` for each variable a test's output checks.
+
+    The output is read as core's YAML runner reads it.
     """
     singular_keys = {entity.key for entity in system.entities}
     plural_keys = {entity.plural for entity in system.entities}
@@ -129,8 +134,12 @@ def _output_variables(
 def _test_system(
     baseline: TaxBenefitSystem, test: dict, systems: dict
 ) -> TaxBenefitSystem:
-    """The system core's YAML runner builds for a test: its named reforms,
-    then its inline parameter values (dotted input keys), then extensions.
+    """Return the system core's YAML runner builds for a test.
+
+    That is the baseline with the test's named reforms, then its inline
+    parameter values (dotted input keys), then its extensions. Each system is
+    kept in ``systems`` for later tests with the same reforms, values and
+    extensions.
     """
     from policyengine_core.reforms import Reform, set_parameter
 
@@ -197,8 +206,10 @@ def _check_case_exists(tests_root: Path, case: dict, tests: list | None) -> None
 def run_test_cases(
     package: ModuleType, tests_root: str | Path, cases: Iterable[dict]
 ) -> dict:
-    """Build each case as core's YAML runner does and calculate each output
-    it checks, keeping the values. Expected values are not checked.
+    """Build each case as core's YAML runner does, and calculate each output it checks.
+
+    The values are kept, by case (``file#index``) and by ``variable|period``.
+    Expected values are not checked.
     """
     from policyengine_core.simulations import SimulationBuilder
 

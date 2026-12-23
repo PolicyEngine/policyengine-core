@@ -1,3 +1,5 @@
+"""The ``ParameterParsingError`` exception, for a parameter that cannot be parsed."""
+
 import os
 
 
@@ -7,7 +9,9 @@ class ParameterParsingError(Exception):
     def __init__(
         self, message: str, file: str | None = None, traceback: str | None = None
     ) -> None:
-        """:param message: Error message
+        """Build the message, preceded by the file's name and the traceback if given.
+
+        :param message: Error message
         :param file: Parameter file which caused the error (optional)
         :param traceback: Traceback (optional)
         """

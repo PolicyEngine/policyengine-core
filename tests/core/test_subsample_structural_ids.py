@@ -94,7 +94,14 @@ def roles_by_person(simulation):
 
 
 def make_population_simulation(recorded_structural_inputs, shuffled):
-    """A population with structural leaves and optional formula overrides."""
+    """Build a simulation with explicit households and formulas for its structural IDs.
+
+    The people's household membership and roles go to the simulation builder
+    directly, while formulas replace the structural ID and role variables.
+    With ``recorded_structural_inputs``, the person IDs, household membership
+    and roles are also set as inputs, which take the place of those formulas.
+    ``shuffled`` reorders the people.
+    """
     system = CountryTaxBenefitSystem()
     system.add_variables(base, doubled, household_total)
     for variable in STRUCTURAL_VARIABLES:

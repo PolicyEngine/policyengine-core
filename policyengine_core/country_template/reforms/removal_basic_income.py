@@ -1,4 +1,4 @@
-"""This file defines a reform.
+"""Reform that neutralizes the ``basic_income`` variable.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system
 to carry out experiments.
@@ -12,6 +12,8 @@ from policyengine_core.reforms import Reform
 
 
 class removal_basic_income(Reform):
+    """Reform that neutralizes ``basic_income``, which then always returns 0."""
+
     def apply(self) -> None:
         """Apply reform.
 

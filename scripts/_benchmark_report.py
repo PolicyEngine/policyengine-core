@@ -37,8 +37,10 @@ def _percent(candidate: float | None, baseline: float | None) -> float | None:
 
 
 def summarise(records: Sequence[dict]) -> dict:
-    """Each stage's figures on each side, from the timed runs (counted runs
-    are left out), and the difference between the sides' medians.
+    """Return each stage's figures on each side and the difference between the sides.
+
+    The figures come from the timed runs (counted runs are left out), and the
+    difference is between the sides' medians.
     """
     summary = {}
     stages = [
@@ -131,8 +133,9 @@ def summarise(records: Sequence[dict]) -> dict:
 
 
 def _seconds(value: float | None, sign: str = "") -> str:
-    """Seconds, or milliseconds below one second. ``sign="+"`` writes the
-    sign of a difference.
+    """Return a time as text in seconds, or in milliseconds below one second.
+
+    ``sign="+"`` writes the sign of a difference. ``None`` gives "n/a".
     """
     if value is None:
         return "n/a"
@@ -250,7 +253,9 @@ def _counted_record(report: dict, stage: str, side: str) -> dict | None:
 
 
 def _top_level_steps(step_timings: dict | None) -> dict:
-    """Each top-level step's total wall time, by name, plus the block's time
+    """Return each top-level step's total wall time, by name.
+
+    The totals also hold the whole recorded block's time and the block's time
     outside every step.
     """
     if not step_timings:
@@ -291,7 +296,7 @@ def _times(count: int | None) -> str:
 
 
 def render_report(report: dict) -> str:
-    """The Markdown report."""
+    """Return the Markdown report."""
     package = report["country_package"]
     sides = report.get("sides", {})
     lines = [

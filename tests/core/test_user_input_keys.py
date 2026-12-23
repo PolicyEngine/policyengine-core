@@ -57,13 +57,15 @@ def _store_on_disk(simulation, *variables):
 
 
 def _held(simulation, variable, entries):
-    """The (branch, period) entries whose value some storage still holds.
+    """Return the (branch, period) entries whose value some storage still holds.
 
-    Disk storage deletes only the period it is given (policyengine-core#564)
-    and, for a branch, the files of every branch whose name starts with that
-    branch's name and "_" (#552), so after a delete it can hold values memory
-    no longer does. Tests of disk deletes compare the record with this, so
-    they hold however disk storage deletes.
+    Disk storage used to delete only the period it was given
+    (policyengine-core#564) and, for a branch, also the files of every branch
+    whose name starts with that branch's name and "_" (#552), so after a
+    delete it could hold values memory no longer did. Its ``delete`` now
+    removes every period the given period contains, and compares branch names
+    exactly. Tests of disk deletes compare the record with this, so they hold
+    however disk storage deletes.
     """
     holder = simulation.get_holder(variable)
     return {
@@ -123,7 +125,9 @@ def test_inputs_not_deleted_are_still_kept_by_apply_reform():
 
 
 def test_default_value_after_delete_is_not_exported():
-    """An input variable read after its value was deleted gets its default,
+    """Check that a default value read after a delete is not exported as an input.
+
+    An input variable read after its value was deleted gets its default,
     which ``to_input_dataframe`` must not export as an input.
     """
     simulation = _simulation()
@@ -150,7 +154,9 @@ def test_delete_for_a_period_drops_only_entries_within_it():
 
 
 def test_eternal_input_is_recorded_for_the_one_value_it_stores():
-    """An eternal variable stores one value whatever period it was set for,
+    """Check that an eternal input is recorded for the one value it stores.
+
+    An eternal variable stores one value whatever period it was set for,
     so its entry names that value's period, eternity.
     """
     simulation = _simulation()
@@ -161,7 +167,9 @@ def test_eternal_input_is_recorded_for_the_one_value_it_stores():
 
 
 def test_delete_of_an_eternal_variable_drops_its_entry_for_any_period():
-    """Eternal values are stored once, whatever period they were set for,
+    """Check that deleting any period of an eternal variable drops its entry.
+
+    Eternal values are stored once, whatever period they were set for,
     so deleting any period deletes the value and its entry.
     """
     simulation = _simulation()
@@ -174,7 +182,9 @@ def test_delete_of_an_eternal_variable_drops_its_entry_for_any_period():
 
 
 def test_holder_delete_drops_the_entry():
-    """Code that moves an input to another variable through the holder (as
+    """Check that deleting a value through the holder drops its entry.
+
+    Code that moves an input to another variable through the holder (as
     country packages do before modelling a behavioural response) leaves no
     entry for the variable it moved the value from.
     """
@@ -211,9 +221,13 @@ def test_branch_delete_drops_entries_for_the_branches_it_deletes_from():
 
 
 def test_entry_is_kept_for_a_value_disk_storage_did_not_delete():
-    """Disk storage deletes only the period asked for, not the periods
-    within it (policyengine-core#564), so the entry for a monthly value it
-    still holds stays.
+    """Check that the entry stays for a value disk storage did not delete.
+
+    Disk storage used to delete only the period asked for, not the periods
+    within it (policyengine-core#564). It now deletes the months within a
+    year too, so deleting 2025 leaves no entry, as ``_held`` finds. Once
+    February is set again, deleting January leaves February's value on disk,
+    and its entry stays.
     """
     simulation = _simulation()
     _store_on_disk(simulation, "rent")
@@ -258,7 +272,9 @@ class _RecordThatMustNotBeScanned(set):
 
 
 def test_delete_does_not_look_through_the_whole_record():
-    """Deleting reads what the holder stores, not every entry of the record,
+    """Check that deleting does not look through the whole record.
+
+    Deleting reads what the holder stores, not every entry of the record,
     so its cost does not grow with the number of inputs (country packages
     delete every variable on a branch for each marginal rate).
     """
@@ -324,7 +340,9 @@ def test_parent_does_not_see_inputs_set_on_its_branch():
 
 
 def test_set_input_on_a_clone_is_not_running_on_the_original():
-    """While ``set_input`` runs on a clone, values the original stores, by
+    """Check that values the original stores are not inputs of a clone's ``set_input``.
+
+    While ``set_input`` runs on a clone, values the original stores, by
     calculating or through its holders, are not inputs of that call.
     """
     tax_benefit_system = CountryTaxBenefitSystem()
@@ -347,7 +365,9 @@ def test_set_input_on_a_clone_is_not_running_on_the_original():
 
 
 def test_values_a_set_input_handler_calculates_are_not_inputs():
-    """A custom ``set_input`` handler may calculate other variables before it
+    """Check that values a ``set_input`` handler calculates are not recorded as inputs.
+
+    A custom ``set_input`` handler may calculate other variables before it
     stores the input; those are formula results, which ``apply_reform``
     recalculates.
     """
@@ -443,7 +463,9 @@ def _carrying_over_simulation(on_disk):
 
 @pytest.mark.parametrize("on_disk", [False, True])
 def test_formula_result_for_a_deleted_input_is_not_carried_over(on_disk):
-    """A value calculated for the period of a deleted input is a formula
+    """Check that a formula result for a deleted input's period is not carried over.
+
+    A value calculated for the period of a deleted input is a formula
     result. ``apply_reform`` discards it, so it is not carried over to later
     periods: after the reform the simulation gives what a simulation that
     never had the input gives (found in the review of policyengine-core#562).
@@ -476,10 +498,13 @@ def test_input_that_was_not_deleted_is_carried_over_after_apply_reform(on_disk):
 
 
 def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory():
-    """A value can be stored both in memory and on disk. Deleting a year
-    deletes the months within it from memory, but disk storage deletes only
-    the year itself (policyengine-core#564), so the input survives on disk
-    and stays an input.
+    """Check the entry of a value deleted from memory against what disk still holds.
+
+    A value can be stored both in memory and on disk. Deleting a year
+    deletes the months within it from memory. Disk storage used to delete
+    only the year itself (policyengine-core#564), so the input survived on
+    disk and stayed an input. It now deletes those months from disk too, so
+    the record holds no entry and the checks inside the ``if`` don't run.
     """
     simulation = _simulation()
     _store_on_disk(simulation, "rent")
@@ -513,7 +538,9 @@ def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory():
 def test_twelve_month_input_is_recorded_as_the_year_it_is_stored_as(
     twelve_months, stored_as, salary_month
 ):
-    """Storage keys twelve months starting on the first of a month as the
+    """Check that a twelve-month input is recorded as the year it is stored as.
+
+    Storage keys twelve months starting on the first of a month as the
     year starting then, so deleting that year deletes the input's entry.
     """
     simulation = _simulation()
@@ -532,7 +559,9 @@ def test_twelve_month_input_is_recorded_as_the_year_it_is_stored_as(
 def test_disk_delete_reads_no_file_and_does_not_look_through_the_record(
     monkeypatch,
 ):
-    """With disk storage configured, deleting checks which keys each storage
+    """Check that a disk delete reads no file and does not look through the record.
+
+    With disk storage configured, deleting checks which keys each storage
     still holds without loading any stored file, and without going through
     every entry of the record.
     """
@@ -575,8 +604,12 @@ def test_disk_delete_reads_no_file_and_does_not_look_through_the_record(
 
 
 def test_delete_skips_disk_files_storage_did_not_name():
-    """A file ``restore`` finds in the storage directory need not be named
-    after a period; deleting it removes no entry and raises nothing.
+    """Check that deleting removes a disk key that names no period, and raises nothing.
+
+    The test adds the key ``default_notes`` to the disk storage's files: the
+    part after its last "_" is not a period. Deleting every value of the
+    branch removes that key with the others. The update of the record of
+    inputs skips it, so it removes no entry for it and raises nothing.
     """
     simulation = _simulation()
     _store_on_disk(simulation, "rent")
@@ -591,8 +624,12 @@ def test_delete_skips_disk_files_storage_did_not_name():
 
 
 def test_disk_delete_on_a_branch_whose_name_contains_an_underscore():
-    """Disk keys join the branch name and the period with "_", and branch
-    names can contain "_" (country packages use names like ``no_salt``).
+    """Check disk deletes of inputs on a branch whose name contains an underscore.
+
+    Deleting one period drops only that period's entry, and deleting every
+    period drops them all. Disk keys join the branch name and the period with
+    "_", and branch names can contain "_" (country packages use names like
+    ``no_salt``).
     """
     simulation = _simulation()
     _store_on_disk(simulation, "rent")
@@ -609,10 +646,13 @@ def test_disk_delete_on_a_branch_whose_name_contains_an_underscore():
 
 
 def test_entry_stays_while_memory_holds_a_value_disk_deleted_for_another_branch():
-    """Deleting a branch's values from disk also deletes the files of every
-    branch whose name starts with that branch's name and "_" (fixed in
-    policyengine-core#552). The entry of an input memory still holds stays;
-    the entry of one only disk held goes.
+    """Check the entries of branch ``x_y`` after branch ``x``'s values are deleted.
+
+    Deleting a branch's values from disk used to delete the files of every
+    branch whose name starts with that branch's name and "_" too (fixed in
+    policyengine-core#552). Memory and disk storage now compare branch names
+    exactly, so both of ``x_y``'s values and both entries stay, as ``_held``
+    finds.
     """
     simulation = _simulation()
     _store_on_disk(simulation, "rent")

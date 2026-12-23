@@ -33,8 +33,9 @@ if TYPE_CHECKING:
 
 
 def _parameter_leaves(node: object, path: str) -> Iterator[tuple[str, Parameter]]:
-    """``(path, parameter)`` for every parameter with dated values below
-    ``node``, scale brackets included (``a.b[0].c``).
+    """Yield ``(path, parameter)`` for every parameter with dated values below ``node``.
+
+    Scale brackets are included, with paths such as ``a.b[0].c``.
 
     Parameters are named by their path in the tree, not their ``name``: a
     country package may keep a copy of a node under another path whose
@@ -54,8 +55,10 @@ def _parameter_leaves(node: object, path: str) -> Iterator[tuple[str, Parameter]
 
 
 def _system_parameter_leaves(system) -> Iterator[tuple[str, Parameter]]:
-    """Every parameter of a system, without the ``baseline`` copy of the
-    unreformed parameters that core adds at the root.
+    """Yield every parameter of a system but the ``baseline`` copy core adds.
+
+    Core adds that copy of the unreformed parameters at the root. Each
+    parameter comes with its path, as ``_parameter_leaves`` gives it.
     """
     for name, child in list(system.parameters.children.items()):
         if name != "baseline":
@@ -63,8 +66,11 @@ def _system_parameter_leaves(system) -> Iterator[tuple[str, Parameter]]:
 
 
 def record_parameters(system: TaxBenefitSystem) -> dict:
-    """Each parameter's dated values (latest first, as core keeps them), its
-    uprating, and its other metadata.
+    """Record each parameter's dated values, its uprating, and its other metadata.
+
+    Values are listed latest first, as core keeps them, and parameters are
+    keyed by path. A parameter that raises when read is recorded with no
+    values, and the error in its metadata (``unreadable``).
     """
     record = {}
     for path, parameter in _system_parameter_leaves(system):
@@ -115,9 +121,11 @@ def _formula_source_digest(formula: Callable[..., object]) -> str | None:
 
 
 def record_variables(system: TaxBenefitSystem) -> dict:
-    """Each variable's definition, split into what decides its values
-    (``definition``) and what only describes it (``description``) or is its
-    code (``formula_source``).
+    """Record each variable's definition, split into three parts, by variable name.
+
+    The parts are what decides its values (``definition``), what only
+    describes it (``description``), and what is its code
+    (``formula_source``: a digest of each formula's source, by start date).
     """
     record = {}
     for name, variable in system.variables.items():
@@ -172,9 +180,11 @@ def record_variables(system: TaxBenefitSystem) -> dict:
 
 
 def _changes_from(baseline: dict, other: dict) -> dict:
-    """What ``other`` changes from ``baseline``: its entries that differ, and
-    the keys it lacks. A reformed system is recorded this way, so a record
-    holds one full tree per side.
+    """Return what ``other`` changes from ``baseline``.
+
+    That is its entries that differ (``changed``), and the keys it lacks
+    (``removed``). A reformed system is recorded this way, so a record holds
+    one full tree per side.
     """
     return {
         "changed": {
@@ -199,9 +209,10 @@ def _system_changes(
 def _record_built_system(
     parameters: dict, variables: dict, build: Callable[[], TaxBenefitSystem]
 ) -> dict:
-    """What the system ``build()`` returns changes from the baseline's
-    records, or the error building it raised. The system is dropped before
-    this returns, so a job holds one reformed system at a time.
+    """Return what the system ``build()`` returns changes from the baseline's records.
+
+    If building it raises, the error is returned instead. The system is
+    dropped before this returns, so a job holds one reformed system at a time.
     """
     try:
         recorded = _system_changes(parameters, variables, build())
@@ -218,8 +229,10 @@ def record_systems(
     reform_systems: Mapping[str, TaxBenefitSystem | BaseException] | None = None,
     switch_systems: Mapping[str, TaxBenefitSystem | BaseException] | None = None,
 ) -> dict:
-    """The baseline system's parameters and variables in full, and for each
-    reformed system what it changes from the baseline. A value in
+    """Record a baseline system in full, and what each reformed system changes.
+
+    The record holds the baseline system's parameters and variables in full,
+    and for each reformed system what it changes from the baseline. A value in
     ``reform_systems`` or ``switch_systems`` may be the exception raised while
     building that system.
     """
@@ -259,7 +272,7 @@ def _is_true_or_false(parameter: Parameter) -> bool:
 
 
 def _boolean_leaves(system: TaxBenefitSystem, path: str) -> list:
-    """The paths of the true/false parameters at or under ``path``."""
+    """Return the paths of the true/false parameters at or under ``path``."""
     node = _parameter_at_path(system.parameters, path)
     return [
         leaf_path
@@ -269,9 +282,12 @@ def _boolean_leaves(system: TaxBenefitSystem, path: str) -> list:
 
 
 def _system_under(package: ModuleType, plan: dict, changes: dict) -> TaxBenefitSystem:
-    """The system a simulation runs on under ``changes``, built the way the
-    country package builds one for a household, so reforms a package derives
-    from switched-on parameters apply too.
+    """Return the system a simulation runs on under ``changes``.
+
+    It is built the way the country package builds one for a household (the
+    households file's first household, in the first compared year), so
+    reforms a package derives from switched-on parameters apply too. Raises
+    ``LookupError`` if the households file has no household.
     """
     households = (plan.get("households") or {}).get("households") or []
     if not households:

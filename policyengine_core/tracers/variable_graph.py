@@ -1,3 +1,5 @@
+"""Draw the variables a full tracer's calculations read as an HTML graph."""
+
 from __future__ import annotations
 
 import contextlib
@@ -23,6 +25,18 @@ if typing.TYPE_CHECKING:
 
 
 class VariableGraph:
+    """The graph of the variables a ``FullTracer``'s calculations read.
+
+    ``visualize`` writes it as an HTML page with pyvis. Each variable is a
+    graph node, and each edge points from a variable read to the variable
+    whose calculation read it. A node's hover text lists, by period, the
+    values of the variable's calculations the drawing reaches. Only the first
+    calculation of a variable it reaches has its reads followed: a later one
+    adds its value to the hover text, but the calculations it read get no
+    values or edges from it, and are missing unless another calculation
+    reached reads them.
+    """
+
     _full_tracer: tracers.FullTracer
 
     NETWORK_OPTIONS = """
@@ -43,6 +57,7 @@ class VariableGraph:
     """
 
     def __init__(self, full_tracer: tracers.FullTracer) -> None:
+        """Create the graph of what ``full_tracer`` recorded."""
         self._full_tracer = full_tracer
 
     def tree(
@@ -51,6 +66,14 @@ class VariableGraph:
         max_depth: int | None = None,
         output_vars: list[str] | None = None,
     ) -> VisualizeNode:
+        """Return a list of ``VisualizeNode``, one for each of the tracer's trees.
+
+        Each node holds the nodes of the calculations it read, down to
+        ``max_depth`` levels: a calculation deeper than that is replaced by an
+        empty list. With ``aggregate``, each node's value text gives the
+        average, maximum and minimum of the value. A node whose variable is in
+        ``output_vars`` gets the root color.
+        """
         if output_vars is None:
             output_vars = []
         depth = 1
@@ -167,6 +190,14 @@ class VariableGraph:
 
 
 class VisualizeNode:
+    """One traced calculation as a node of the variable graph.
+
+    It holds the variable's ``name``, the nodes of the calculations it read
+    (``children``), its value as text (``period: value``), and whether it is
+    a leaf (it read no other calculation) or a root (its variable is in
+    ``output_vars``).
+    """
+
     DEFAULT_COLOR = "#BFD0DF"
     LEAF_COLOR = "#0099FF"
     ROOT_COLOR = "#7B61FF"
@@ -179,6 +210,11 @@ class VisualizeNode:
         aggregate=False,
         output_vars: list[str] | None = None,
     ) -> None:
+        """Make the graph node of ``node``'s calculation, with ``children``.
+
+        With ``aggregate``, the value text gives the average, maximum and
+        minimum of the value instead of the value.
+        """
         if output_vars is None:
             output_vars = []
         self.node = node
@@ -222,6 +258,11 @@ class VisualizeNode:
         return f"{self.node.period}: {formatted_value}"
 
     def color(self) -> str:
+        """Return the node's color, by whether it is a root or a leaf.
+
+        That is ``ROOT_COLOR`` for a root, else ``LEAF_COLOR`` for a leaf, else
+        ``DEFAULT_COLOR``.
+        """
         if self.is_root:
             return self.ROOT_COLOR
         if self.is_leaf:

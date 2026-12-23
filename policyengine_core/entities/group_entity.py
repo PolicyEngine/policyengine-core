@@ -1,3 +1,5 @@
+"""The ``GroupEntity`` class: an entity, such as a household, made of members."""
+
 from collections.abc import Mapping, Sequence
 from typing import Any, List
 
@@ -17,7 +19,9 @@ class GroupEntity(Entity):
         plural: The ``key``, pluralised.
         label: A summary description.
         doc: A full description.
-        roles: The list of :class:`.Role` of the group entity.
+        roles: The descriptions of the group entity's roles: one dictionary per
+            :class:`.Role`, with a ``key`` and optionally a ``label``,
+            ``plural``, ``doc``, ``max`` and ``subroles``.
         containing_entities: The list of keys of group entities whose members
             are guaranteed to be a superset of this group's entities.
 
@@ -36,6 +40,14 @@ class GroupEntity(Entity):
         roles: Sequence[Mapping[str, Any]],
         containing_entities: list[str] = (),
     ) -> None:
+        """Build the group entity's roles from their descriptions.
+
+        Each role is also set as an attribute named by its key in upper case. A
+        role with ``subroles`` gets one :class:`.Role` per subrole key, each also set
+        as an attribute and allowed one member, and its own maximum becomes the
+        number of subroles. ``flattened_roles`` lists the roles, with each role that
+        has subroles replaced by its subroles.
+        """
         super().__init__(key, plural, label, doc)
         self.roles_description = roles
         self.roles = []

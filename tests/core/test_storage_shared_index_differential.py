@@ -33,8 +33,10 @@ st = hypothesis.strategies
 
 
 class _EagerIndexStorage:
-    """The storage with an empty set of shared keys and an empty set of
-    derived keys in every instance.
+    """``InMemoryStorage`` as it was when every instance owned both key sets.
+
+    Every instance starts with an empty set of shared keys and an empty set
+    of derived keys.
     """
 
     def __init__(self, is_eternal):

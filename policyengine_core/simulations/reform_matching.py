@@ -86,9 +86,10 @@ _LISTED_IN_A_REASON = 10
 
 
 class _PathMatcher:
-    """Whether a path is one of a set of paths, lies above one or lies
-    under one, by components. Every path lies under the root's path,
-    ``""``.
+    """A test of whether a path is one of a set of paths, or above or under one.
+
+    A path matches if it is one of the set's paths, lies above one or lies
+    under one, by components. Every path lies under the root's path, ``""``.
     """
 
     def __init__(self, paths: Iterable[str]) -> None:
@@ -127,11 +128,13 @@ class _PathMatcher:
 
 @dataclasses.dataclass(frozen=True)
 class KeyClassification:
-    """Which recorded keys a reform run recomputes, which it may take from
-    the baseline run, and why it may take none (see the module's
-    documentation). ``flagged`` keys may also be ``recomputed``; neither
-    is ever ``reusable``. Each ``conditional`` key is ``reusable``. With a
-    ``refusal``, every set is empty.
+    """Which recorded keys a reform run recomputes or reuses, or why it reuses none.
+
+    The classification says which recorded keys a reform run recomputes, which
+    it may take from the baseline run, and why it may take none (see the
+    module's documentation). ``flagged`` keys may also be ``recomputed``;
+    neither is ever ``reusable``. Each ``conditional`` key is ``reusable``.
+    With a ``refusal``, every set is empty.
     """
 
     recomputed: frozenset[DependencyKey] = frozenset()
@@ -156,10 +159,12 @@ def _refuse(reason: str) -> KeyClassification:
 
 
 def _current_law_system_of(simulation):
-    """The system current law's values come from: the one the simulation
-    compares with, or, for a simulation that does not compare with current
-    law, its class's ``default_tax_benefit_system_instance``. Read without
-    a declared current-law call, and without building the current-law copy.
+    """Return the system that current law's values come from.
+
+    That is the one the simulation compares with, or, for a simulation that
+    does not compare with current law, its class's
+    ``default_tax_benefit_system_instance``. Read without a declared
+    current-law call, and without building the current-law copy.
     """
     if simulation._current_law_source().compares:
         return simulation._current_law_system()
@@ -167,11 +172,12 @@ def _current_law_system_of(simulation):
 
 
 def _definition_origin(variable: Variable) -> tuple[str, ...]:
-    """Where a variable's class was defined. Each system build loads every
-    file of a country package's variables folder as a new module, so a
-    class from that folder is named by the file's path in the folder
-    (``module_name``, which the loader sets on the class) and its qualified
-    name; any other class by its module and qualified name.
+    """Return where a variable's class was defined.
+
+    Each system build loads every file of a country package's variables folder
+    as a new module, so a class from that folder is named by the file's path
+    in the folder (``module_name``, which the loader sets on the class) and
+    its qualified name; any other class by its module and qualified name.
     """
     variable_class = type(variable)
     file_in_variables_folder = variable_class.__dict__.get("module_name")
@@ -187,8 +193,10 @@ def _definition_origin(variable: Variable) -> tuple[str, ...]:
 def _variable_differences(
     reform_system: TaxBenefitSystem, current_law_system: TaxBenefitSystem
 ) -> list[str]:
-    """How the reform's variables differ from current law's, compared by
-    name, neutralisation and where each class was defined.
+    """Return how the reform's variables differ from current law's.
+
+    The variables are compared by name, neutralisation and where each class
+    was defined. Each difference is a text such as ``"adds <names>"``.
     """
 
     def definitions(
@@ -232,9 +240,11 @@ def _branch_paths_and_ancestors(branch_path: BranchPath) -> Iterable[BranchPath]
 
 
 def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassification:
-    """Sort a baseline run's recorded keys into those a reform run must
-    recompute, those flagged for a declared current-law call and those it
-    may reuse (see the module's documentation), or refuse, with the reason.
+    """Sort a baseline run's recorded keys into recomputed, flagged and reusable.
+
+    The keys are sorted into those a reform run must recompute, those
+    flagged for a declared current-law call and those it may reuse (see the
+    module's documentation); or the classification refuses, with the reason.
 
     ``reform_simulation`` is the reform run's simulation; current law's
     system is the one it compares with, or, if it does not compare with

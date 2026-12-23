@@ -1,3 +1,5 @@
+"""The ``Parameter`` class: the values of one parameter over time."""
+
 import copy
 import os
 from collections.abc import Iterator
@@ -60,6 +62,15 @@ class Parameter(AtInstantLike):
     interpolated: bool = False
 
     def __init__(self, name: str, data: dict, file_path: str | None = None) -> None:
+        """Read the parameter's values, description, metadata and documentation.
+
+        ``data`` is either a dictionary with a ``values`` key, beside
+        ``description``, ``metadata`` and ``documentation``, or a dictionary of
+        dates to values. Values marked ``expected`` are skipped. ``values_list``
+        gets one :class:`.ParameterAtInstant` per date, newest first. Raises
+        ``ParameterParsingError`` when ``data`` or its values are not a dictionary,
+        a key is not a date, or a date is given twice.
+        """
         self.name: str = name
         self.file_path: str | None = file_path
         _validate_parameter(self, data, data_type=dict)
@@ -122,6 +133,10 @@ class Parameter(AtInstantLike):
         self.modified: bool = False
 
     def __repr__(self) -> str:
+        """Return one text line per value, ``<date>: <value>``, newest first.
+
+        A null value prints as ``null``.
+        """
         return os.linesep.join(
             [
                 "{}: {}".format(
@@ -133,11 +148,13 @@ class Parameter(AtInstantLike):
         )
 
     def __eq__(self, other) -> bool:
+        """Return whether ``other`` has the same name and the same values."""
         return (self.name == other.name) and (self.values_list == other.values_list)
 
     def clone(self) -> Self:
-        """Copy this parameter and its values, with no parent (see
-        ``ParameterNode.clone``).
+        """Copy this parameter and its values, with no parent.
+
+        See ``ParameterNode.clone``.
         """
         clone = empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
@@ -247,11 +264,17 @@ class Parameter(AtInstantLike):
         return self
 
     def mark_as_modified(self) -> None:
+        """Set ``modified`` on this parameter and on each node above it.
+
+        Each ``ParameterNode`` above, brackets included, also adds one to its
+        ``_change_count``; a ``ParameterScale`` in the chain has no count.
+        """
         self.modified = True
         if getattr(self, "parent", None) is not None:
             self.parent.mark_as_modified()
 
     def get_descendants(self) -> Iterator[Never]:
+        """Return an empty iterator: a parameter has no descendants."""
         return iter(())
 
     def _get_at_instant(self, instant: str) -> float | None:
@@ -263,6 +286,12 @@ class Parameter(AtInstantLike):
     def relative_change(
         self, start_instant: Instant | str, end_instant: Instant | str
     ) -> float | None:
+        """Return the change in value from ``start_instant`` to ``end_instant``.
+
+        The change is relative: ``end / start - 1``. Returns ``None`` when the
+        parameter has no value at one of the two instants, or at both. A start
+        value of ``0`` raises ``ZeroDivisionError``.
+        """
         start_value = self._get_at_instant(_history_date(str(start_instant)))
         end_value = self._get_at_instant(_history_date(str(end_instant)))
         if end_value is None or start_value is None:

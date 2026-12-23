@@ -1,3 +1,5 @@
+"""Helpers that check test results, and tools for tests, data files and comparisons."""
+
 import json
 import os
 from typing import Protocol
@@ -19,7 +21,16 @@ def assert_near(
     message: str = "",
     relative_error_margin: float | None = None,
 ) -> None:
-    """:param value: Value returned by the test
+    """Assert that ``value`` is within the error margins of ``target_value``.
+
+    With neither margin given, the absolute margin is 0. An ``EnumArray`` is
+    compared by item name (``assert_enum_equals``), datetime values must also
+    be equal (``assert_datetime_equals``), and a string ``target_value`` is
+    first evaluated with ``eval_expression``. Values are compared as float32
+    when ``value`` is float32, and as float64 otherwise. A value outside a
+    margin raises ``AssertionError``.
+
+    :param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails
@@ -82,6 +93,10 @@ def assert_near(
 def assert_datetime_equals(
     value: np.ndarray, target_value: ArrayLike, message: str = ""
 ) -> None:
+    """Assert that every element of ``value`` equals ``target_value``.
+
+    The ``AssertionError`` message starts with ``message``.
+    """
     if not (value == target_value).all():
         msg = f"{message}{value} differs from {target_value}."
         raise AssertionError(msg)
@@ -90,6 +105,10 @@ def assert_datetime_equals(
 def assert_enum_equals(
     value: EnumArray, target_value: object, message: str = ""
 ) -> None:
+    """Assert that the item names of the ``EnumArray`` ``value`` equal ``target_value``.
+
+    The ``AssertionError`` message starts with ``message``.
+    """
     decoded = value.decode_to_str()
     if not (decoded == target_value).all():
         msg = f"{message}{decoded} differs from {target_value}."
@@ -97,6 +116,7 @@ def assert_enum_equals(
 
 
 def indent(text: str) -> str:
+    """Return ``text`` with two spaces added at the start of each of its lines."""
     return "  {}".format(text.replace(os.linesep, f"{os.linesep}  "))
 
 
@@ -114,6 +134,13 @@ def get_trace_tool_link(
     api_url: str,
     trace_tool_url: str,
 ) -> str:
+    """Build a link to a trace tool for ``scenario`` and ``variables``.
+
+    The link is ``trace_tool_url`` with a query string holding the scenario
+    and variables as JSON (``simulation``) and ``api_url``. The function calls
+    ``urllib.urlencode``, which Python 3 does not have, so a call raises
+    ``AttributeError``.
+    """
     scenario_json = scenario.to_json()
     simulation_json = {
         "scenarios": [scenario_json],
@@ -132,6 +159,11 @@ def get_trace_tool_link(
 
 
 def eval_expression(expression: str) -> np.ndarray | str:
+    """Evaluate the text ``expression`` with ``numexpr``.
+
+    Return ``expression`` unchanged if ``numexpr`` raises ``KeyError`` or
+    ``TypeError`` (for a name it does not know, for instance).
+    """
     try:
         return numexpr.evaluate(expression)
     except (KeyError, TypeError):

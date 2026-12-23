@@ -326,7 +326,7 @@ class _VariableAttributes:
         return None
 
     def parse_formula_name(self, attribute_name: str) -> datetime.date:
-        """Returns the starting date of a formula based on its name.
+        """Return the starting date of a formula based on its name.
 
         Valid dated name formats are : 'formula', 'formula_YYYY', 'formula_YYYY_MM' and
         'formula_YYYY_MM_DD' where YYYY, MM and DD are a year, month and day.
@@ -335,6 +335,10 @@ class _VariableAttributes:
             - `formula` is `0001-01-01` (minimal date in Python)
             - `formula_YYYY` is `YYYY-01-01`
             - `formula_YYYY_MM` is `YYYY-MM-01`
+            - `formula_YYYY_MM_DD` is `YYYY-MM-DD`
+
+        Raises ``ValueError`` for any other name, or a name with an invalid
+        date.
         """
 
         def raise_error() -> Never:

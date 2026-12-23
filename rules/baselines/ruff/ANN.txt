@@ -119,9 +119,6 @@ policyengine_core/tools/test_runner.py: ANN003
 policyengine_core/tools/test_runner.py: ANN201
 policyengine_core/tools/test_runner.py: ANN202
 policyengine_core/tracers/computation_log.py: ANN001
-policyengine_core/tracers/dependency_recorder.py: ANN401
-policyengine_core/tracers/dependency_recorder.py: ANN401
-policyengine_core/tracers/dependency_recorder.py: ANN401
 policyengine_core/tracers/full_tracer.py: ANN001
 policyengine_core/tracers/variable_graph.py: ANN001
 policyengine_core/tracers/variable_graph.py: ANN001

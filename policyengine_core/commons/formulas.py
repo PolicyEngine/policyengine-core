@@ -1,3 +1,10 @@
+"""Helpers that formulas call to combine variables, choose values and uprate inputs.
+
+They select values by thresholds or conditions, sum or multiply variables across
+entities, add formulas that uprate or carry over input variables, and index into
+parameters only where a condition holds.
+"""
+
 import json
 import logging
 from collections.abc import Callable, Sequence
@@ -31,7 +38,7 @@ def apply_thresholds(
     thresholds: ArrayLike[float],
     choices: ArrayLike[float],
 ) -> ArrayType[float]:
-    """Makes a choice based on an input and thresholds.
+    """Make a choice based on an input and thresholds.
 
     From a list of ``choices``, this function selects one of these values
     based on a list of inputs, depending on the value of each ``input`` within
@@ -173,7 +180,7 @@ def for_each_variable(
     group_agg_func: str = "add",
     options: list[str] | None = None,
 ) -> ArrayLike:
-    """Applies operations to lists of variables.
+    """Apply operations to lists of variables.
 
     Args:
         entity (Population): The entity population, as passed in formulas.
@@ -187,7 +194,12 @@ def for_each_variable(
             call. Defaults to None.
 
     Raises:
-        ValueError: If any target variable is not at or below the target entity level.
+        ValueError: If ``entity`` is the person entity and a variable belongs to a
+            group entity. Other mixes don't raise: a person variable requested for
+            a group is combined over each group's persons with ``group_agg_func``,
+            and a variable of another group entity is read without ``options``
+            (so ``ADD`` and ``DIVIDE`` are not applied to it), divided equally
+            among its group's persons, then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.  With an empty list of variables,
@@ -239,7 +251,7 @@ def add(
     variables: list[str],
     options: list[str] | None = None,
 ) -> ArrayLike:
-    """Sums a list of variables.
+    """Sum a list of variables.
 
     Args:
         entity (Population): The entity population, as passed in formulas.
@@ -249,7 +261,12 @@ def add(
             call. Defaults to None.
 
     Raises:
-        ValueError: If any target variable is not at or below the target entity level.
+        ValueError: If ``entity`` is the person entity and a variable belongs to a
+            group entity. Other mixes don't raise: a person variable requested for
+            a group is summed over each group's persons, and a variable of another
+            group entity is read without ``options`` (so ``ADD`` and ``DIVIDE``
+            are not applied to it), divided equally among its group's persons,
+            then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.
@@ -264,7 +281,7 @@ def and_(
     variables: list[str],
     options: list[str] | None = None,
 ) -> ArrayLike:
-    """Performs a logical and operation on a list of variables.
+    """Perform a logical and operation on a list of variables.
 
     Args:
         entity (Population): The entity population, as passed in formulas.
@@ -274,7 +291,12 @@ def and_(
             call. Defaults to None.
 
     Raises:
-        ValueError: If any target variable is not at the target entity level.
+        ValueError: If ``entity`` is the person entity and a variable belongs to a
+            group entity. Other mixes don't raise: a person variable requested for
+            a group is summed, not combined with a logical and, over each group's
+            persons, and a variable of another group entity is read without
+            ``options`` (so ``ADD`` and ``DIVIDE`` are not applied to it), divided
+            equally among its group's persons, then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.
@@ -300,11 +322,11 @@ MONTHS_IN_YEAR = 12
 
 
 def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
-    """Calculates the amounts over a threshold.
+    """Calculate the amounts over a threshold.
 
     Args:
         amount (ArrayLike): The amount to calculate for.
-        threshold_1 (float): The threshold.
+        threshold (float): The threshold.
 
     Returns:
         ArrayLike: The amounts over the threshold.
@@ -317,7 +339,7 @@ def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
 def amount_between(
     amount: ArrayLike, threshold_1: float, threshold_2: float
 ) -> ArrayLike:
-    """Calculates the amounts between two thresholds.
+    """Calculate the amounts between two thresholds.
 
     Args:
         amount (ArrayLike): The amount to calculate for.
@@ -347,10 +369,12 @@ def random(population: Population) -> Never:
 
 
 def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
-    """Returns true if the value is in the list of targets.
+    """Return true if the value is in the list of targets.
 
     Args:
         values (ArrayLike): The values to test.
+        *targets (list): The values to compare with. A single list given as the
+            only target is read as the list of targets.
 
     Returns:
         ArrayLike: True if the value is in the list of targets.
@@ -364,30 +388,34 @@ def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
 def between(
     values: ArrayLike, lower: float, upper: float, inclusive: str = "both"
 ) -> ArrayLike:
-    """Returns true if values are between lower and upper.
+    """Return true if values are between lower and upper.
 
     Args:
         values (ArrayLike): The input array.
         lower (float): The lower bound.
         upper (float): The upper bound.
-        inclusive (bool, optional): Whether to include or exclude the bounds. Defaults
-            to True.
+        inclusive (str, optional): Which bounds to include, as pandas'
+            ``Series.between`` reads it: "both", "neither", "left" or "right".
+            Defaults to "both".
 
     Returns:
-        ArrayLike: The resulting array.
+        ArrayLike: The resulting array, as a pandas ``Series`` of booleans.
 
     """
     return pd.Series(values).between(lower, upper, inclusive=inclusive)
 
 
 def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
-    """Attaches a formula applying an uprating factor to input variables.
+    """Attach a formula applying an uprating factor to input variables.
 
-    It goes back as far as 2015.
+    By default it goes back as far as 2015 (see ``start_year``).
 
     Args:
-        by (str, optional): The name of the parameter (under parameters.uprating).
-            Defaults to None (no uprating applied).
+        by (str, optional): The dotted name of the parameter, from the root of the
+            parameter tree, whose growth from last year to this year multiplies
+            last year's value. Defaults to None (no uprating applied).
+        start_year (int, optional): The year from which the added formula applies;
+            it names the formula ``formula_<start_year>``. Defaults to 2015.
 
     Returns:
         Callable: A class decorator.
@@ -449,11 +477,18 @@ def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
 
 
 def carried_over(variable: type) -> type:
+    """Give the input variable ``variable`` a formula that copies last year's value.
+
+    Calls ``uprated()`` with no parameter: from 2015, the variable's value for a
+    period is its value for ``period.last_year``. Returns the same class, and raises
+    ``ValueError`` as ``uprated`` does when the variable has a formula, ``adds``,
+    ``subtracts`` or ``uprating``.
+    """
     return uprated()(variable)
 
 
 def sum_of_variables(variables: list[str] | str) -> Callable:
-    """Returns a function that sums the values of a list of variables.
+    """Return a function that sums the values of a list of variables.
 
     Args:
         variables (Union[List[str], str]): A list of variable names.
@@ -495,17 +530,18 @@ def index_(
     where: ArrayLike,
     fill: float = 0,
 ) -> ArrayLike:
-    """Indexes into a object, but only when a condition is true. This improves
-    performance over `np.where`, which will index all values and then filter the result.
+    """Index into an object, but only where a condition is true.
+
+    This improves performance over `np.where`, which will index all values and then
+    filter the result.
 
     Args:
         into (Parameter): The parameter to index into.
         indices (Union[ArrayLike, List[ArrayLike]]): The full, un-filtered index array.
-            Can be a list of arrays
-            for sequential indexing.
+            Can be a list of arrays for sequential indexing.
         where (ArrayLike): A filter for indexing.
-        fill (float, optional): The value to fill where `index_where` is False. Defaults
-            to 0.
+        fill (float, optional): The value to fill where ``where`` is False.
+            Defaults to 0.
 
     Returns:
         ArrayLike: The indexed result.

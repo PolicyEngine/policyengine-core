@@ -1,3 +1,5 @@
+"""Copying a parameter node's metadata to its descendants, when the node asks."""
+
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
@@ -5,9 +7,12 @@ from policyengine_core.parameters.parameter_node import ParameterNode
 
 @_timed_step(counted_tree=_returned_tree)
 def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
-    """Passes parameter metadata to descendents where this is specified.
+    """Pass parameter metadata to descendents where this is specified.
 
-    Breakdown metadata is ignored.
+    A node passes its metadata on when it has a true
+    ``propagate_metadata_to_children`` key. Only ``root``'s descendants are
+    checked: ``root`` itself never passes its metadata on. The ``breakdown``,
+    ``label``, ``name`` and ``description`` metadata are not passed on.
 
     Args:
         root (ParameterNode): The root node.

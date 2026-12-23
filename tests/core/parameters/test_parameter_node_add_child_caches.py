@@ -1,5 +1,7 @@
-"""``ParameterNode.add_child`` clears the nodes at instant cached by the node it
-changes and by every node above it.
+"""``ParameterNode.add_child`` clears the cached nodes at instant up the tree.
+
+It clears the nodes at instant cached by the node it changes and by every node
+above it.
 
 A node at instant lists the children its parameter node had when it was
 built. Without clearing, a node at instant cached before ``add_child`` was

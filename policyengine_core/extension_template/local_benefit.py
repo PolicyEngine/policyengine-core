@@ -1,4 +1,4 @@
-"""This file defines an additional variable for the modelled legislation.
+"""Variable that the extension template adds to the country template: a local benefit.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -19,6 +19,8 @@ from policyengine_core.variables import Variable
 
 
 class local_town_child_allowance(Variable):
+    """Monthly local benefit of a household: a fixed amount for each child."""
+
     value_type = float
     entity = Household
     definition_period = MONTH

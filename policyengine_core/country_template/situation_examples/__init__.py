@@ -1,4 +1,8 @@
-"""This file provides a function to load json example situations."""
+"""Example situations of the country template, read from JSON files in this folder.
+
+``single`` and ``couple`` are read from ``single.json`` and ``couple.json``; the
+folder's ``housing.json`` isn't read here.
+"""
 
 import json
 import os

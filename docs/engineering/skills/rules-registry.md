@@ -474,10 +474,12 @@ What counts:
   on Windows) call; and `_environment_python`'s `nt` branch in
   `policyengine_core/tools/_version_comparison/environments.py`.
 - **Code that runs only in a subprocess counts as not run,** because
-  coverage.py measures only the test process: for example the recorder that
-  `policyengine-core compare-versions` runs in a Python process of its own for
-  each side (`policyengine_core/tools/_version_comparison/recorder.py`), or
-  package code that only a script the tests start with `python -I` imports.
+  coverage.py measures only the test process: for example `main` in
+  `policyengine_core/tools/_version_comparison/recorder.py`, which
+  `policyengine-core compare-versions` runs as a script in a Python process of
+  its own for each side, and which the tests run only that way (they call the
+  recorder's other functions directly), or package code that only a script the
+  tests start with `python -I` imports.
 - **Lines that only the country template's YAML tests run count as not run,**
   because `make test-country-template` runs them with `policyengine-core test`
   outside `coverage run`.

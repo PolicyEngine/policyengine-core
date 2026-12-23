@@ -141,7 +141,8 @@ jobs:
   # on Windows count as not run: atomic_write's win32 branch in
   # policyengine_core/data/dataset.py, the methods of WindowsAtomicFileManager
   # in policyengine_core/tools/win_file_manager.py, which only that branch and
-  # a test skipped off Windows call, and _environment_python's nt branch in
+  # test_atomic_write_windows (whose body runs only on Windows) call, and
+  # _environment_python's nt branch in
   # policyengine_core/tools/_version_comparison/environments.py.
   diff-coverage:
     name: Changed-line coverage

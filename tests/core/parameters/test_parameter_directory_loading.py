@@ -82,3 +82,19 @@ def test_reference_directory_still_loads(tmp_path):
     reference_node = tree.children["reference"]
     assert isinstance(reference_node, ParameterNode)
     assert sorted(reference_node.children) == ["amount"]
+
+
+def test_file_names_split_at_their_extension_as_os_path_splitext_splits_them(
+    tmp_path,
+):
+    # ``..yaml`` has no extension and ``README.`` is the folder's README, as
+    # os.path.splitext reads them; Path.stem and Path.suffix read both
+    # differently on Python 3.11 to 3.13.
+    (tmp_path / "amount.yaml").write_text("values:\n  2020-01-01: 100\n")
+    (tmp_path / "..yaml").write_text("values:\n  2020-01-01: 200\n")
+    (tmp_path / "README.").write_text("# Benefits\nWhat each benefit pays.\n")
+
+    tree = ParameterNode("", directory_path=str(tmp_path))
+
+    assert sorted(tree.children) == ["amount"]
+    assert tree.metadata["label"] == "Benefits"

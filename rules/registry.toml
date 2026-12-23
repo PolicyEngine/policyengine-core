@@ -325,33 +325,9 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/B.txt"
-count = 190
+count = 6
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bugbear rules, listed so they can be fixed in later pull requests"
-issue = 732
-[[rule.ci]]
-workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "make quality-check"
-
-
-[[rule]]
-id = "core.quality.ruff-baseline-flake8-blind-except"
-category = "quality"
-statement = "Ruff's flake8-blind-except rules (BLE) are ignored by ruff check only while rules/baselines/ruff/BLE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
-rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
-scope = ["**/*.py", "**/*.ipynb"]
-tier = "mechanical"
-status = "ratcheted"
-autofix = false
-[rule.enforcer]
-kind = "quality-guard"
-name = "ruff-baselines"
-[rule.baseline]
-file = "rules/baselines/ruff/BLE.txt"
-count = 52
-[rule.downgrade]
-reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-blind-except rules, listed so they can be fixed in later pull requests"
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
@@ -424,30 +400,6 @@ file = "rules/baselines/ruff/D.txt"
 count = 1416
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
-issue = 732
-[[rule.ci]]
-workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "make quality-check"
-
-
-[[rule]]
-id = "core.quality.ruff-baseline-flake8-datetimez"
-category = "quality"
-statement = "Ruff's flake8-datetimez rules (DTZ) are ignored by ruff check only while rules/baselines/ruff/DTZ.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
-rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
-scope = ["**/*.py", "**/*.ipynb"]
-tier = "mechanical"
-status = "ratcheted"
-autofix = false
-[rule.enforcer]
-kind = "quality-guard"
-name = "ruff-baselines"
-[rule.baseline]
-file = "rules/baselines/ruff/DTZ.txt"
-count = 6
-[rule.downgrade]
-reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-datetimez rules, listed so they can be fixed in later pull requests"
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
@@ -709,7 +661,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PTH.txt"
-count = 216
+count = 40
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-use-pathlib rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -781,7 +733,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/S.txt"
-count = 87
+count = 3
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bandit rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1042,7 +994,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 8193
+count = 8192
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1892,7 +1844,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 70
+count = 192
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them. max_count: stage 1.5's fix tasks add the explained suppressions Anthony approved on 2026-12-16 (question 7 of 1.5); 1.5 · 20 removes it."
 issue = 699

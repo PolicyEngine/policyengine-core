@@ -81,6 +81,7 @@ as a lower bound on the model's dependencies.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 import json
@@ -332,12 +333,12 @@ def trace_yaml_tests(
                     calculated_formulas.add(
                         _formula_key(system, name, calculation_period)
                     )
-                except Exception:  # what ran before the error is still traced
+                except Exception:  # noqa: BLE001  # what ran before the error is still traced
                     stats["outputErrors"] += 1
             collect_edges(simulation, readers, consumers)
             covered_formulas |= calculated_formulas & _formulas_run(system, simulation)
             stats["tests"] += 1
-        except Exception:  # unbuildable situation: skip it
+        except Exception:  # noqa: BLE001  # unbuildable situation: skip it
             stats["failed"] += 1
         if progress and index % 500 == 0:
             progress(f"  {index} tests traced ({file.name})")
@@ -364,12 +365,11 @@ def trace_microdata(
         else:
             periods = [year, f"{year}-01"]
         for period in periods:
-            try:
+            # A formula failure goes on to the next period.
+            with contextlib.suppress(Exception):
                 simulation.calculate(name, period)
                 stats["variables"] += 1
                 break
-            except Exception:  # any formula failure just skips the variable
-                continue
         else:
             stats["failed"] += 1
         if progress and index % 500 == 0:

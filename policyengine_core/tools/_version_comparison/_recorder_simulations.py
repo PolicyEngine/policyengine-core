@@ -321,7 +321,7 @@ def _run_households(plan: dict, package, reform_name, names=None) -> dict:
     record = {"kind": "households", "reform": reform_name, "runs": {}, "error": None}
     try:
         reform = _reform_for(plan, reform_name, system)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
         record["error"] = describe_error(error)
         return record
     variables = _household_variables(plan, "household")
@@ -344,14 +344,14 @@ def _run_households(plan: dict, package, reform_name, names=None) -> dict:
                     for variable_name in variables:
                         try:
                             _calculate(simulation, variable_name, year)
-                        except Exception as error:
+                        except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                             run["errors"][f"{variable_name}|{year}"] = describe_error(
                                 error
                             )
                 run["arrays"] = record_simulation_arrays(
                     simulation, log.clones, keep_values=True
                 )
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                 run["error"] = describe_error(error)
             runs[household["name"]] = run
     return record

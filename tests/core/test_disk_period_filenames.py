@@ -167,7 +167,7 @@ def test_portable_write_after_legacy_restore_wins_on_restore(
     storage = OnDiskStorage(str(tmp_path), preserve_storage_dir=True)
     storage.restore()
     storage.put(np.array([2.0]), period)
-    names = os.listdir(tmp_path)
+    names = [child.name for child in tmp_path.iterdir()]
     assert len(names) == 2
     monkeypatch.setattr(
         os, "listdir", lambda directory: sorted(names, reverse=reverse_listing)

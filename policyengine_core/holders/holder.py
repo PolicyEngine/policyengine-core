@@ -2,7 +2,7 @@ import os
 import tempfile
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
-import numpy
+import numpy as np
 import psutil
 from numpy.typing import ArrayLike
 
@@ -44,7 +44,7 @@ __all__ = [
 
 
 class Holder(_HolderPartialInputs):
-    """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
+    """A holder keeps a variable's values once calculated or set as an input."""
 
     # Formula inputs that won a conversion, by branch, storage period and tier.
     # Clones can share this immutable set. Reform replay keeps the same slots
@@ -67,7 +67,7 @@ class Holder(_HolderPartialInputs):
         self._spread_partial_inputs: dict[tuple[Period, str], tuple] = {}
         # For an input of a variable without a formula: which records
         # supplied it, where some did not (see ``set_input_mask``).
-        self._input_masks: dict[tuple[Period, str], numpy.ndarray] = {}
+        self._input_masks: dict[tuple[Period, str], np.ndarray] = {}
 
         # By default, do not activate on-disk storage, or variable dropping
         self._disk_storage = None
@@ -119,7 +119,7 @@ class Holder(_HolderPartialInputs):
         )
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
-        """Copy the holder just enough to be able to run a new simulation without modifying the original simulation.
+        """Copy the holder just enough to run a new simulation, leaving this one as is.
 
         With ``share_arrays``, the new holder's in-memory storage shares
         this holder's arrays and copies each one when it is first read,
@@ -164,7 +164,7 @@ class Holder(_HolderPartialInputs):
         return new
 
     def create_disk_storage(
-        self, directory: str = None, preserve: bool = False
+        self, directory: str | None = None, preserve: bool = False
     ) -> OnDiskStorage:
         """Create storage for this holder, or a named directory for a dump.
 
@@ -214,13 +214,13 @@ class Holder(_HolderPartialInputs):
             return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
-            if any(isinstance(x, numpy.ma.MaskedArray) for x in (stored, array)):
+            if any(isinstance(x, np.ma.MaskedArray) for x in (stored, array)):
                 # The comparison below does not see the masks.
                 return False
-            given = numpy.asarray(array)
+            given = np.asarray(array)
             return bool(
-                numpy.array_equal(stored, given)
-                and numpy.array_equal(numpy.signbit(stored), numpy.signbit(given))
+                np.array_equal(stored, given)
+                and np.array_equal(np.signbit(stored), np.signbit(given))
             )
         except Exception:  # values that cannot be compared are not equal
             return False
@@ -281,6 +281,7 @@ class Holder(_HolderPartialInputs):
             default_value = self._get_array_from_storage(period, "default")
             if default_value is not None:
                 return default_value
+        return None
 
     def get_memory_usage(self) -> dict:
         """Get data about the memory the holder's values keep in use.
@@ -305,15 +306,15 @@ class Holder(_HolderPartialInputs):
         Example:
         >>> holder.get_memory_usage()
         >>> {
-        >>>    'nb_arrays': 12,  # The holder contains the variable values for 12 different periods
-        >>>    'nb_cells_by_array': 100, # There are 100 entities (e.g. persons) in our simulation
+        >>>    'nb_arrays': 12,  # Values for 12 different periods
+        >>>    'nb_cells_by_array': 100, # 100 entities (e.g. persons) in the simulation
         >>>    'cell_size': 8,  # Each value takes 8B of memory
         >>>    'dtype': dtype('float64')  # Each value is a float 64
-        >>>    'total_nb_bytes': 9600  # 12 distinct arrays of 800B; an array stored for several periods counts once
-        >>>    'shared_nb_bytes': 0  # No memory it refers to was counted for another holder
-        >>>    'fast_cache_nb_bytes': 0  # The fast cache holds nothing beyond the stored arrays
+        >>>    'total_nb_bytes': 9600  # 12 distinct arrays of 800B, each counted once
+        >>>    'shared_nb_bytes': 0  # None of it was counted for another holder
+        >>>    'fast_cache_nb_bytes': 0  # The fast cache holds no more than the arrays
         >>>    'nb_requests': 24  # The variable has been computed 24 times
-        >>>    'nb_requests_by_array': 2  # Each array stored has been on average requested twice
+        >>>    'nb_requests_by_array': 2  # Each array was requested twice on average
         >>>    }
 
         """
@@ -334,10 +335,10 @@ class Holder(_HolderPartialInputs):
         ``fast_cache_nb_bytes`` starts at zero; the caller adds the fast
         cache's arrays.
         """
-        usage = dict(
-            nb_cells_by_array=self.population.count,
-            dtype=self.variable.dtype,
-        )
+        usage = {
+            "nb_cells_by_array": self.population.count,
+            "dtype": self.variable.dtype,
+        }
 
         usage.update(self._memory_storage._memory_usage(counter))
         usage["fast_cache_nb_bytes"] = 0
@@ -345,19 +346,19 @@ class Holder(_HolderPartialInputs):
         if self.simulation.trace:
             nb_requests = self.simulation.tracer.get_nb_requests(self.variable.name)
             usage.update(
-                dict(
-                    nb_requests=nb_requests,
-                    nb_requests_by_array=(
+                {
+                    "nb_requests": nb_requests,
+                    "nb_requests_by_array": (
                         nb_requests / float(usage["nb_arrays"])
                         if usage["nb_arrays"] > 0
-                        else numpy.nan
+                        else np.nan
                     ),
-                )
+                }
             )
 
         return usage
 
-    def get_known_periods(self, branch_name: str = None) -> list[Period]:
+    def get_known_periods(self, branch_name: str | None = None) -> list[Period]:
         """Get the list of periods the variable value is known for.
 
         With ``branch_name``, list each period ``get_array(period,
@@ -413,7 +414,10 @@ class Holder(_HolderPartialInputs):
         >>> [12, 14]
 
 
-        If a ``set_input`` property has been set for the variable, this method may accept inputs for periods not matching the ``definition_period`` of the variable. To read more about this, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
+        If a ``set_input`` property has been set for the variable, this method may
+        accept inputs for periods not matching the ``definition_period`` of the
+        variable. To read more about this, check the `documentation
+        <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
 
         Custom handlers store replayable inputs with ``holder._set`` or
         ``holder.set_input``. Values written through ``put_in_cache`` are
@@ -527,7 +531,7 @@ class Holder(_HolderPartialInputs):
                 the mask does not fit (see ``set_input``).
 
         """
-        mask = numpy.asarray(mask, dtype=bool)
+        mask = np.asarray(mask, dtype=bool)
         if mask.all() or self.variable.is_neutralized:
             return
         partial_inputs.check_takes_mask(self.variable)
@@ -567,20 +571,23 @@ class Holder(_HolderPartialInputs):
         if is_input and user_input_contexts and branch_name == "default":
             branch_name = user_input_contexts[-1]
         value = self._to_array(value, validate_nan=validate_nan)
-        if self.variable.definition_period != periods.ETERNITY:
-            if period is None:
-                raise ValueError(
-                    "A period must be specified to set values, except for variables with periods.ETERNITY as as period_definition."
-                )
+        if self.variable.definition_period != periods.ETERNITY and period is None:
+            msg = (
+                "A period must be specified to set values, except for variables "
+                "with periods.ETERNITY as as period_definition."
+            )
+            raise ValueError(msg)
 
         recorder = getattr(simulation, "_dependency_recorder", None)
         previous = None if recorder is None else self._stored_value(period, branch_name)
         should_store_on_disk = (
             self._on_disk_storable
             # numpy.save cannot serialize the mask.
-            and not isinstance(value, numpy.ma.MaskedArray)
+            and not isinstance(value, np.ma.MaskedArray)
             and self._memory_storage.get(period, branch_name) is None
-            and psutil.virtual_memory().percent  # If there is already a value in memory, replace it and don't put a new value in the disk storage
+            # If there is already a value in memory, replace it and don't put a new
+            # value in the disk storage
+            and psutil.virtual_memory().percent
             >= self.simulation.memory_config.max_memory_occupation_pc
         )
 
@@ -707,7 +714,7 @@ class Holder(_HolderPartialInputs):
         self._set(period, value, branch_name, is_input=False, derived=derived)
 
     def default_array(self) -> ArrayLike:
-        """Return a new array of the appropriate length for the entity, filled with the variable default values."""
+        """Return a new array of the entity's length holding the variable's default."""
         return self.variable.default_array(self.population.count)
 
 

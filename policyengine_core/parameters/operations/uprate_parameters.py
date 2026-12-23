@@ -103,9 +103,9 @@ def uprate_parameters(root: ParameterNode) -> ParameterNode:
 
 def normalize_uprating_metadata(meta: dict | str) -> dict:
     if meta == "self":
-        return dict(parameter="self")
+        return {"parameter": "self"}
     if isinstance(meta, str):
-        return dict(parameter=meta)
+        return {"parameter": meta}
     return meta
 
 
@@ -116,10 +116,11 @@ def get_uprating_dependency_name(parameter: Parameter) -> str | None:
     meta = normalize_uprating_metadata(meta)
     dependency_name = meta.get("parameter") if isinstance(meta, dict) else None
     if not isinstance(dependency_name, str):
-        raise ValueError(
+        msg = (
             f"Failed to uprate {parameter.name}: its uprating metadata "
             f"{meta!r} has no `parameter` that names an index."
         )
+        raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
     if dependency_name == "self":
         return None
     return dependency_name
@@ -289,7 +290,7 @@ def sort_parameters_by_uprating_dependencies(
                 for index, visiting_parameter in enumerate(visiting)
                 if id(visiting_parameter) == parameter_id
             )
-            cycle = visiting[cycle_start:] + [parameter]
+            cycle = [*visiting[cycle_start:], parameter]
             raise ValueError(
                 "Cyclic uprating dependency detected: "
                 + " -> ".join(parameter.name for parameter in cycle)
@@ -325,6 +326,43 @@ def sort_parameters_by_uprating_dependencies(
 
 class _Projection(ParameterAtInstant):
     """A generated index-date value, never a new anchor, even after cloning."""
+
+
+def _cadence_options_checked(
+    cadence_meta: dict, parameter: Parameter, uprating_parameter: Parameter
+) -> dict:
+    """Check a parameter's cadence settings and return its cadence options."""
+    cadence_options_test = [
+        cadence_meta.get("start"),
+        cadence_meta.get("end"),
+        cadence_meta.get("enactment"),
+    ]
+
+    # Ensure that all options are properly defined
+    if not all(cadence_options_test):
+        msg = (
+            f"Failed to uprate {parameter.name} using cadence; start, "
+            "end, and enactment must all be provided"
+        )
+        raise SyntaxError(msg)
+
+    # Construct cadence options object
+    cadence_options = construct_cadence_options(cadence_meta, parameter)
+
+    # Ensure that end comes after start and enactment comes after end
+    if cadence_options["end"] <= cadence_options["start"]:
+        msg = (
+            f"Failed to uprate {parameter.name} using "
+            f"{uprating_parameter.name}: end must come after start"
+        )
+        raise ValueError(msg)
+    if cadence_options["enactment"] <= cadence_options["end"]:
+        msg = (
+            f"Failed to uprate {parameter.name} using "
+            f"{uprating_parameter.name}: enactment must come after end"
+        )
+        raise ValueError(msg)
+    return cadence_options
 
 
 def uprate_parameter(
@@ -381,30 +419,9 @@ def uprate_parameter(
     # required values are present
     cadence_meta = meta.get("at_defined_interval")
     if cadence_meta:
-        cadence_options_test = [
-            cadence_meta.get("start"),
-            cadence_meta.get("end"),
-            cadence_meta.get("enactment"),
-        ]
-
-        # Ensure that all options are properly defined
-        if not all(cadence_options_test):
-            raise SyntaxError(
-                f"Failed to uprate {parameter.name} using cadence; start, end, and enactment must all be provided"
-            )
-
-        # Construct cadence options object
-        cadence_options = construct_cadence_options(cadence_meta, parameter)
-
-        # Ensure that end comes after start and enactment comes after end
-        if cadence_options["end"] <= cadence_options["start"]:
-            raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: end must come after start"
-            )
-        if cadence_options["enactment"] <= cadence_options["end"]:
-            raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
-            )
+        cadence_options = _cadence_options_checked(
+            cadence_meta, parameter, uprating_parameter
+        )
 
         # Determine the first date from which to start uprating -
         # this should be the first application date (month, day)
@@ -436,9 +453,12 @@ def uprate_parameter(
         uprater_at_start = uprating_parameter(last_instant)
 
         if uprater_at_start is None:
-            raise ValueError(
-                f"Failed to uprate using {uprating_parameter.name} at {last_instant} for {parameter.name} because the uprating parameter is not defined at {last_instant}."
+            msg = (
+                f"Failed to uprate using {uprating_parameter.name} at "
+                f"{last_instant} for {parameter.name} because the uprating "
+                f"parameter is not defined at {last_instant}."
             )
+            raise ValueError(msg)
 
         occupied = {v.instant_str for v in parameter.values_list}
 

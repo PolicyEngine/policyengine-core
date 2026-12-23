@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Union
 
 from policyengine_core._step_timings import (
@@ -14,6 +13,8 @@ from policyengine_core.parameters import Parameter, ParameterAtInstant, Paramete
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from policyengine_core.simulations import Simulation
 from policyengine_core.periods import (
     Instant,
@@ -97,7 +98,8 @@ class Reform(TaxBenefitSystem):
 
     All reforms must subclass `Reform` and implement a method `apply()`.
 
-    In this method, the reform can add or replace variables and call `modify_parameters` to modify the parameters of the legislation.
+    In this method, the reform can add or replace variables and call `modify_parameters`
+    to modify the parameters of the legislation.
 
     Example:
         >>> from policyengine_core import reforms
@@ -105,11 +107,15 @@ class Reform(TaxBenefitSystem):
         >>>
         >>> def modify_my_parameters(parameters):
         >>>     # Add new parameters
-        >>>     new_parameters = load_parameter_file(name='reform_name', file_path='path_to_yaml_file.yaml')
+        >>>     new_parameters = load_parameter_file(
+        >>>         name='reform_name', file_path='path_to_yaml_file.yaml'
+        >>>     )
         >>>     parameters.add_child('reform_name', new_parameters)
         >>>
         >>>     # Update a value
-        >>>     parameters.taxes.some_tax.some_param.update(period=some_period, value=1000.0)
+        >>>     parameters.taxes.some_tax.some_param.update(
+        >>>         period=some_period, value=1000.0
+        >>>     )
         >>>
         >>>    return parameters
         >>>
@@ -121,10 +127,10 @@ class Reform(TaxBenefitSystem):
 
     """
 
-    name: str = None
+    name: str | None = None
     """The name of the reform. This is used to identify the reform in the UI."""
 
-    country_id: str = None
+    country_id: str | None = None
     """The country id of the reform, if one was given."""
 
     parameter_values: dict = None
@@ -153,7 +159,8 @@ class Reform(TaxBenefitSystem):
         self.decomposition_file_path = baseline.decomposition_file_path
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
-            raise Exception(f"Reform {self.key} must define an `apply` function")
+            msg = f"Reform {self.key} must define an `apply` function"
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         _call_step(
             "Reform.apply",
             self.apply,
@@ -194,7 +201,7 @@ class Reform(TaxBenefitSystem):
         )
         if self.baseline is not None and hasattr(self.baseline, "key"):
             baseline_full_key = self.baseline.full_key
-            key = ".".join([baseline_full_key, key])
+            key = f"{baseline_full_key}.{key}"
         return key
 
     @_timed_step(counted_tree=_system_tree)
@@ -203,10 +210,12 @@ class Reform(TaxBenefitSystem):
     ) -> None:
         """Make modifications on the parameters of the legislation.
 
-        Call this function in `apply()` if the reform asks for legislation parameter modifications.
+        Call this function in `apply()` if the reform asks for legislation parameter
+        modifications.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
+            modifier_function: A function that takes a :obj:`.ParameterNode` and should
+                return an object of the same type.
 
         """
         baseline_parameters = self.baseline.parameters
@@ -222,15 +231,18 @@ class Reform(TaxBenefitSystem):
             self._clear_parameter_caches(baseline_parameters_copy, reform_parameters)
         if not isinstance(reform_parameters, ParameterNode):
             return ValueError(
-                f"modifier_function {modifier_function.__name__} in module {modifier_function.__module__} must return a ParameterNode"
+                f"modifier_function {modifier_function.__name__} in module "
+                f"{modifier_function.__module__} must return a "
+                "ParameterNode"
             )
         self.parameters = reform_parameters
+        return None
 
     @staticmethod
     def from_dict(
         parameter_values: dict,
-        country_id: str = None,
-        name: str = None,
+        country_id: str | None = None,
+        name: str | None = None,
     ) -> Reform:
         """Create a reform from a dictionary of parameters.
 
@@ -317,9 +329,9 @@ class Reform(TaxBenefitSystem):
 def set_parameter(
     path: Parameter | str,
     value: float,
-    period: str = None,
-    start: str = None,
-    stop: str = None,
+    period: str | None = None,
+    start: str | None = None,
+    stop: str | None = None,
     return_modifier=False,
 ) -> Reform:
     if stop is not None:
@@ -342,14 +354,15 @@ def set_parameter(
                         name, index = name.split("[")
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
-                    except:
-                        raise ValueError(
-                            "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
+                    except Exception as error:
+                        msg = (
+                            "Invalid bracket syntax (should be e.g. "
+                            "tax.brackets[3].rate"
                         )
-            except:
-                raise ValueError(
-                    f"Could not find the parameter {path} (failed at {name})."
-                )
+                        raise ValueError(msg) from error
+            except Exception as error:
+                msg = f"Could not find the parameter {path} (failed at {name})."
+                raise ValueError(msg) from error
         node.update(period=period, value=value, start=start, stop=stop)
         return parameters
 

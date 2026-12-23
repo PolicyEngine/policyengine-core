@@ -6,7 +6,7 @@ from policyengine_core.entities.role import Role
 
 
 class Entity:
-    """Represents an entity (e.g. a person, a household, etc.) on which calculations can be run."""
+    """Represents an entity (e.g. a person or a household) on which calculations run."""
 
     # Whether the entity's population stands on its own, with no members (see
     # ``RootEntity``). A class attribute, so entities pickled by an earlier
@@ -31,8 +31,9 @@ class Entity:
         self._tax_benefit_system = tax_benefit_system
 
     def check_role_validity(self, role: Any) -> None:
-        if role is not None and not type(role) == Role:
-            raise ValueError(f"{role} is not a valid role")
+        if role is not None and type(role) is not Role:
+            msg = f"{role} is not a valid role"
+            raise ValueError(msg)
 
     def get_variable(self, variable_name: str, check_existence: bool = False):
         return self._tax_benefit_system.get_variable(variable_name, check_existence)
@@ -44,8 +45,14 @@ class Entity:
         if variable_entity.key != self.key:
             message = os.linesep.join(
                 [
-                    f"You tried to compute the variable '{variable_name}' for the entity '{self.plural}';",
-                    f"however the variable '{variable_name}' is defined for '{variable_entity.plural}'.",
+                    (
+                        f"You tried to compute the variable '{variable_name}' "
+                        f"for the entity '{self.plural}';"
+                    ),
+                    (
+                        f"however the variable '{variable_name}' is defined "
+                        f"for '{variable_entity.plural}'."
+                    ),
                     "Learn more about entities in our documentation:",
                     "<https://openfisca.org/doc/coding-the-legislation/50_entities.html>.",
                 ]

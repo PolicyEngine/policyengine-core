@@ -1,8 +1,8 @@
 """Where current-law values come from, and the part of ``Simulation`` reading them."""
 
-from typing import TYPE_CHECKING, Optional, cast
+from __future__ import annotations
 
-from numpy.typing import ArrayLike
+from typing import TYPE_CHECKING, cast
 
 from policyengine_core import periods
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
@@ -17,11 +17,13 @@ from policyengine_core.simulations.current_law_values import (
     check_population,
     prepare_supplied_values,
 )
-from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.variables import Variable
 
 
 class _CurrentLawSource:
@@ -41,9 +43,9 @@ class _CurrentLawSource:
 
     def __init__(
         self,
-        owner: "Simulation",
+        owner: Simulation,
         compares: bool,
-        simulation: Optional["Simulation"] = None,
+        simulation: Simulation | None = None,
         assigned: bool = False,
     ):
         self.owner = owner
@@ -52,7 +54,7 @@ class _CurrentLawSource:
         self.assigned = assigned
         self.building = False
 
-    def get(self, make_read_only: bool) -> "Simulation":
+    def get(self, make_read_only: bool) -> Simulation:
         """The current-law copy, built first if there is none yet.
 
         With ``make_read_only``, as for a declared call, a copy core built is
@@ -61,11 +63,12 @@ class _CurrentLawSource:
         copy = self.simulation
         if copy is None:
             if self.building:
-                raise RuntimeError(
+                msg = (
                     "The current-law copy of this simulation was requested while "
                     "it was being built. _build_current_law_simulation must not "
                     "read current-law values or the baseline alias."
                 )
+                raise RuntimeError(msg)
             self.building = True
             try:
                 copy = self.owner._build_current_law_simulation()
@@ -82,8 +85,8 @@ class _CurrentLawSource:
         return copy
 
     def for_announced_branch(
-        self, source: "Simulation", clone: "Simulation"
-    ) -> "_CurrentLawSource":
+        self, source: Simulation, clone: Simulation
+    ) -> _CurrentLawSource:
         """The record for a clone of ``source`` announced as a branch.
 
         ``get_branch`` replaces it with ``source``'s own record once the
@@ -107,11 +110,11 @@ class _CurrentLawSource:
 
     def for_clone(
         self,
-        source: "Simulation",
-        clone: "Simulation",
+        source: Simulation,
+        clone: Simulation,
         debug: bool,
         trace: bool,
-    ) -> "_CurrentLawSource":
+    ) -> _CurrentLawSource:
         """The record for a clone of ``source``, whose record this is.
 
         A copy not built yet is not shared: the clone builds its own from its
@@ -196,7 +199,7 @@ class _CurrentLawReads(_Measurements):
         return self._current_law_source().compares
 
     @property
-    def current_law_system(self) -> "TaxBenefitSystem":
+    def current_law_system(self) -> TaxBenefitSystem:
         """The tax-benefit system of current law, without building a copy.
 
         For a simulation that compares with current law, the system its
@@ -208,7 +211,7 @@ class _CurrentLawReads(_Measurements):
         self._report_current_law_call("current_law_system")
         return self._current_law_system()
 
-    def _current_law_system(self) -> "TaxBenefitSystem":
+    def _current_law_system(self) -> TaxBenefitSystem:
         source = self._current_law_source()
         if not source.compares:
             return self.tax_benefit_system
@@ -216,7 +219,7 @@ class _CurrentLawReads(_Measurements):
             return source.simulation.tax_benefit_system
         return source.owner.default_tax_benefit_system_instance
 
-    def current_law_simulation(self) -> "Simulation":
+    def current_law_simulation(self) -> Simulation:
         """The simulation that calculates this simulation's current-law values.
 
         For a simulation that compares with current law, the current-law
@@ -295,16 +298,18 @@ class _CurrentLawReads(_Measurements):
         refuse_on_read_only(self, "supply_current_law_values")
         current_law = self._current_law_source()
         if current_law.owner is not self:
-            raise ValueError(
+            msg = (
                 "This simulation reads the current-law copy of the simulation "
                 "it was branched from (it is a branch, or a clone of one); "
                 "supply current-law values to that simulation."
             )
+            raise ValueError(msg)
         if current_law.simulation is not None and not current_law.assigned:
-            raise ValueError(
+            msg = (
                 "Current-law values must be supplied before the simulation's "
                 "current-law copy is built, and this simulation has built it."
             )
+            raise ValueError(msg)
         check_population(cast("Simulation", self), values)
         system = self._current_law_system()
         supplied = prepare_supplied_values(values, system)
@@ -403,14 +408,15 @@ class _CurrentLawReads(_Measurements):
             variable_name, check_existence=True
         )
         if not variable.current_law_read:
-            raise UndeclaredCurrentLawReadError(
+            msg = (
                 f'The variable "{variable_name}" does not declare '
                 "current_law_read = True, so formulas may not read its "
                 f"current-law value with {call}(). Declare it on the variable."
             )
+            raise UndeclaredCurrentLawReadError(msg)
         return variable
 
-    def _seed_current_law_copy(self, copy: "Simulation") -> None:
+    def _seed_current_law_copy(self, copy: Simulation) -> None:
         """Store the supplied values in a current-law copy just built.
 
         Each is stored as a calculated value (as a formula's result is), so it
@@ -443,7 +449,7 @@ class _CurrentLawReads(_Measurements):
             )
 
     @property
-    def baseline(self) -> Optional["Simulation"]:
+    def baseline(self) -> Simulation | None:
         """Deprecated alias: use the declared current-law calls instead.
 
         The current-law copy for a simulation that compares with current law
@@ -469,12 +475,11 @@ class _CurrentLawReads(_Measurements):
         except AttributeError as error:
             # Raised from a property, it would make ``getattr(simulation,
             # "baseline", None)`` return ``None`` as if there were no copy.
-            raise RuntimeError(
-                f"Building the current-law copy of this simulation failed: {error}"
-            ) from error
+            msg = f"Building the current-law copy of this simulation failed: {error}"
+            raise RuntimeError(msg) from error
 
     @baseline.setter
-    def baseline(self, simulation: Optional["Simulation"]) -> None:
+    def baseline(self, simulation: Simulation | None) -> None:
         # It would change the values a read-only simulation's formulas read.
         refuse_on_read_only(self, "Assigning baseline")
         # A simulation saved by an earlier core keeps ``baseline`` in its
@@ -487,7 +492,7 @@ class _CurrentLawReads(_Measurements):
             assigned=simulation is not None,
         )
 
-    def _make_current_law_branch(self, system: "TaxBenefitSystem") -> "Simulation":
+    def _make_current_law_branch(self, system: TaxBenefitSystem) -> Simulation:
         """A new branch named ``baseline`` that calculates under ``system``.
 
         Registered in ``branches`` under the name, also on a read-only

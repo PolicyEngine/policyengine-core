@@ -218,10 +218,12 @@ def test_the_report_lists_each_stage_with_both_sides_and_the_difference(benchmar
     text = benchmark.render_report(report)
     import_rows = [row for row in text.splitlines() if row.startswith("| import")]
     household_rows = [row for row in text.splitlines() if row.startswith("| household")]
-    assert import_rows and household_rows
+    assert import_rows
+    assert household_rows
     assert any("10.00 s" in row and "8.00 s" in row for row in import_rows)
     assert any("-2.00 s" in row and "-20.0%" in row for row in import_rows)
-    assert "3.47.0" in text and "3.48.0" in text
+    assert "3.47.0" in text
+    assert "3.48.0" in text
     assert "test CPU" in text
 
 
@@ -271,7 +273,7 @@ def test_the_population_sample_is_written_and_read_back(
     assert sample_path.is_file()
     assert information["households"] == 1
     frame = pd.read_pickle(sample_path)
-    assert frame["household_id__ETERNITY"].nunique() == 1
+    assert len(set(frame["household_id__ETERNITY"])) == 1
 
 
 def test_a_dataset_named_by_a_relative_file_path_is_found_from_any_folder(
@@ -339,6 +341,24 @@ def test_the_reform_stage_applies_the_reform(benchmark, template_plan):
     assert "no_such_rate" in failed["error"]["message"]
 
 
+def test_a_stage_with_no_runner_is_recorded_as_a_plan_error(benchmark, template_plan):
+    record = benchmark.measure_stage(template_plan, "no_such_stage")
+    assert record["error"]["type"] == "PlanError"
+    assert record["error"]["message"] == "no stage named 'no_such_stage'"
+    assert record["wall_seconds"] is None
+    assert record["rss_before_bytes"] is None
+
+
+def test_the_population_stage_without_its_sample_is_recorded_as_a_plan_error(
+    benchmark, template_plan
+):
+    record = benchmark.measure_stage(template_plan, "population")
+    assert record["error"]["type"] == "PlanError"
+    assert record["error"]["message"] == "the population stage needs its sample"
+    assert record["wall_seconds"] is None
+    assert record["rss_before_bytes"] is None
+
+
 def test_the_system_build_stage_builds_a_system(benchmark, template_plan):
     record = benchmark.measure_stage(template_plan, "system_build")
     assert record["error"] is None
@@ -387,7 +407,8 @@ def test_a_core_without_the_measuring_tools_is_recorded_as_lacking_them(
     monkeypatch.delattr(_Measurements, "count_calculations")
     built = benchmark.measure_stage(template_plan, "system_build", counted=True)
     calculated = benchmark.measure_stage(template_plan, "household", counted=True)
-    assert built["error"] is None and calculated["error"] is None
+    assert built["error"] is None
+    assert calculated["error"] is None
     assert built["step_timings"] is None
     assert "record_step_timings" in built["unavailable"]["step_timings"]
     assert calculated["calculation_counts"] is None

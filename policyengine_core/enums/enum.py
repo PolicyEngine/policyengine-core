@@ -91,7 +91,8 @@ class Enum(enum.Enum):
             positions = np.searchsorted(sorted_names, array)
             # Clip positions to valid range to avoid IndexError
             positions = np.clip(positions, 0, len(sorted_names) - 1)
-            # For non-matches, return 0 (first enum value) to match old np.select behaviour
+            # For non-matches, return 0 (first enum value) to match old np.select
+            # behaviour
             matches = sorted_names[positions] == array
             indices = np.where(matches, sorted_indices[positions], 0)
             # Raise error for invalid values to prevent silent data corruption
@@ -99,14 +100,16 @@ class Enum(enum.Enum):
             if np.any(invalid_mask):
                 invalid_values = np.unique(array[invalid_mask])
                 valid_names = [item.name for item in cls]
-                raise ValueError(
+                msg = (
                     f"Invalid value(s) {invalid_values.tolist()} for enum "
                     f"{cls.__name__}. Valid values are: {valid_names}"
                 )
+                raise ValueError(msg)
         elif array.dtype.kind in {"i", "u"}:
             # Integer array - already indices
             indices = array
         else:
-            raise ValueError(f"Unsupported array dtype: {array.dtype}")
+            msg = f"Unsupported array dtype: {array.dtype}"
+            raise ValueError(msg)
 
         return EnumArray(indices.astype(ENUM_ARRAY_DTYPE), cls)

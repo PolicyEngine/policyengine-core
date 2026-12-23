@@ -1,19 +1,24 @@
 """The part of ``Simulation`` that runs formulas and checks their results."""
 
-from typing import Any
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, SpiralError
 from policyengine_core.parameters import get_parameter
-from policyengine_core.periods import Instant, Period
-from policyengine_core.populations import Population
 from policyengine_core.simulations._simulation_reforms import _ReformApplication
 from policyengine_core.tracers import TracingParameterNode
-from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.periods import Instant, Period
+    from policyengine_core.populations import Population
+    from policyengine_core.variables import Variable
 
 
 class _FormulaRuns(_ReformApplication):
@@ -38,7 +43,7 @@ class _FormulaRuns(_ReformApplication):
     def _run_formula(
         self, variable: str, population: Population, period: Period
     ) -> ArrayLike:
-        """Find the ``variable`` formula for the given ``period`` if it exists, and apply it to ``population``."""
+        """Apply ``variable``'s formula for ``period``, if any, to ``population``."""
         formula = variable.get_formula(period)
         if self.trace and (formula is not None or variable.adds or variable.subtracts):
             self.tracer.record_formula_run()
@@ -51,10 +56,14 @@ class _FormulaRuns(_ReformApplication):
                             self.tax_benefit_system.parameters,
                             variable.adds,
                         )
-                    except:
-                        raise ValueError(
-                            f"In the variable '{variable.name}', the 'adds' attribute is a string '{variable.adds}' that does not match any parameter."
+                    except Exception as error:
+                        msg = (
+                            f"In the variable '{variable.name}', the "
+                            "'adds' attribute is a string "
+                            f"'{variable.adds}' that does not match any "
+                            "parameter."
                         )
+                        raise ValueError(msg) from error
                     adds_list = adds_parameter(period.start)
                     if self.trace:
                         self._record_parameter_read(
@@ -80,10 +89,14 @@ class _FormulaRuns(_ReformApplication):
                                     parameter.name, period.start, added_value
                                 )
                             values = values + added_value
-                        except:
-                            raise ValueError(
-                                f"In the variable '{variable.name}', the 'adds' attribute is a list that contains a string '{added_variable}' that does not match any variable or parameter."
+                        except Exception as error:
+                            msg = (
+                                f"In the variable '{variable.name}', the "
+                                "'adds' attribute is a list that contains "
+                                f"a string '{added_variable}' that does "
+                                "not match any variable or parameter."
                             )
+                            raise ValueError(msg) from error
             if variable.subtracts is not None and len(variable.subtracts) > 0:
                 if isinstance(variable.subtracts, str):
                     try:
@@ -91,10 +104,14 @@ class _FormulaRuns(_ReformApplication):
                             self.tax_benefit_system.parameters,
                             variable.subtracts,
                         )
-                    except:
-                        raise ValueError(
-                            f"In the variable '{variable.name}', the 'subtracts' attribute is a string '{variable.subtracts}' that does not match any parameter."
+                    except Exception as error:
+                        msg = (
+                            f"In the variable '{variable.name}', the "
+                            "'subtracts' attribute is a string "
+                            f"'{variable.subtracts}' that does not match "
+                            "any parameter."
                         )
+                        raise ValueError(msg) from error
                     subtracts_list = subtracts_parameter(period.start)
                     if self.trace:
                         self._record_parameter_read(
@@ -127,10 +144,15 @@ class _FormulaRuns(_ReformApplication):
                                     subtracted_value,
                                 )
                             values = values - subtracted_value
-                        except:
-                            raise ValueError(
-                                f"In the variable '{variable.name}', the 'subtracts' attribute is a list that contains a string '{subtracted_variable}' that does not match any variable or parameter."
+                        except Exception as error:
+                            msg = (
+                                f"In the variable '{variable.name}', the "
+                                "'subtracts' attribute is a list that "
+                                "contains a string "
+                                f"'{subtracted_variable}' that does not "
+                                "match any variable or parameter."
                             )
+                            raise ValueError(msg) from error
             return values
 
         parameters_at = self.tax_benefit_system.parameters
@@ -157,21 +179,34 @@ class _FormulaRuns(_ReformApplication):
     def _check_period_consistency(self, period: Period, variable: Variable) -> None:
         """Check that a period matches the variable definition_period"""
         if variable.definition_period == periods.ETERNITY:
-            return  # For variables which values are constant in time, all periods are accepted
+            # For variables which values are constant in time, all periods are accepted
+            return
 
         if variable.definition_period == periods.MONTH and period.unit != periods.MONTH:
-            raise ValueError(
-                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole month. You can use the ADD option to sum '{variable.name}' over the requested period, or change the requested period to 'period.first_month'."
+            msg = (
+                f"Unable to compute variable '{variable.name}' for period "
+                f"{period}: '{variable.name}' must be computed for a whole "
+                "month. You can use the ADD option to sum "
+                f"'{variable.name}' over the requested period, or change "
+                "the requested period to 'period.first_month'."
             )
+            raise ValueError(msg)
 
         if variable.definition_period == periods.YEAR and period.unit != periods.YEAR:
-            raise ValueError(
-                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole year. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
+            msg = (
+                f"Unable to compute variable '{variable.name}' for period "
+                f"{period}: '{variable.name}' must be computed for a whole "
+                "year. You can use the DIVIDE option to get an estimate "
+                f"of {variable.name} by dividing the yearly value by 12, "
+                "or change the requested period to 'period.this_year'."
             )
+            raise ValueError(msg)
 
         if period.size != 1:
-            raise ValueError(
-                "Unable to compute variable '{0}' for period {1}: '{0}' must be computed for a whole {2}. You can use the ADD option to sum '{0}' over the requested period.".format(
+            msg = (
+                "Unable to compute variable '{0}' for period {1}: '{0}' "
+                "must be computed for a whole {2}. You can use the ADD "
+                "option to sum '{0}' over the requested period.".format(
                     variable.name,
                     period,
                     (
@@ -181,6 +216,7 @@ class _FormulaRuns(_ReformApplication):
                     ),
                 )
             )
+            raise ValueError(msg)
 
     def _cast_formula_result(self, value: Any, variable: str) -> ArrayLike:
         if variable.value_type == Enum and not isinstance(value, EnumArray):
@@ -198,12 +234,13 @@ class _FormulaRuns(_ReformApplication):
     # ----- Handle circular dependencies in a calculation ----- #
 
     def _check_for_cycle(self, variable: str, period: Period) -> None:
-        """Raise an exception in the case of a circular definition, where evaluating a variable for
-        a given period loops around to evaluating the same variable/period pair. Also guards, as
-        a heuristic, against "quasicircles", where the evaluation of a variable at a period involves
-        the same variable at a different period.
+        """Raise an exception in the case of a circular definition, where evaluating a
+        variable for a given period loops around to evaluating the same variable/period
+        pair. Also guards, as a heuristic, against "quasicircles", where the evaluation
+        of a variable at a period involves the same variable at a different period.
         """
-        # The last frame is the current calculation, so it should be ignored from cycle detection
+        # The last frame is the current calculation, so it should be ignored from cycle
+        # detection
         previous_periods = [
             frame["period"]
             for frame in self.tracer.stack[:-1]
@@ -221,19 +258,26 @@ class _FormulaRuns(_ReformApplication):
                     found_last_frame = True
                 i -= 1
             raise CycleError(
-                f"Circular definition detected on formula {variable}@{period}. The circle is:\n\nNormal computation tree:\n"
+                "Circular definition detected on formula "
+                f"{variable}@{period}. The circle is:\n\nNormal "
+                "computation tree:\n"
                 + "\n".join(
-                    f"  {frame['name']}@{frame['period']} (branch {frame['branch_name']})"
+                    f"  {frame['name']}@{frame['period']} (branch "
+                    f"{frame['branch_name']})"
                     for frame in self.tracer.stack[:i]
                 )
                 + "\n\nCycle start:\n"
                 + "\n".join(
-                    f"  >> {frame['name']}@{frame['period']} (branch {frame['branch_name']})"
+                    f"  >> {frame['name']}@{frame['period']} (branch "
+                    f"{frame['branch_name']})"
                     for frame in self.tracer.stack[i:]
                 )
             )
         spiral = len(previous_periods) >= self.max_spiral_loops
         if spiral:
             self.invalidate_spiral_variables(variable)
-            message = f"Quasicircular definition detected on formula {variable}@{period} involving {self.tracer.stack}"
+            message = (
+                "Quasicircular definition detected on formula "
+                f"{variable}@{period} involving {self.tracer.stack}"
+            )
             raise SpiralError(message, variable)

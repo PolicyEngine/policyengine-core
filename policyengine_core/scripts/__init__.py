@@ -12,7 +12,9 @@ def add_tax_benefit_system_arguments(parser, country_only: bool = False):
         "-c",
         "--country-package",
         action="store",
-        help='country package to use. If not provided, an automatic detection will be attempted by scanning the python packages installed in your environment which name contains the word "policyengine".',
+        help="country package to use. If not provided, an automatic detection "
+        "will be attempted by scanning the python packages installed in "
+        'your environment which name contains the word "policyengine".',
     )
     if country_only:
         return parser
@@ -44,16 +46,22 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
             [
                 traceback.format_exc(),
                 f"Could not import module `{country_package_name}`.",
-                "Are you sure it is installed in your environment? If so, look at the stack trace above to determine the origin of this error.",
+                (
+                    "Are you sure it is installed in your environment? If so, "
+                    "look at the stack trace above to determine the origin of "
+                    "this error."
+                ),
                 "See more at <https://github.com/openfisca/country-template#installing>.",
             ]
         )
 
         raise ImportError(message)
     if not hasattr(country_package, "CountryTaxBenefitSystem"):
-        raise ImportError(
-            f"`{country_package_name}` does not seem to be a valid Openfisca country package."
+        msg = (
+            f"`{country_package_name}` does not seem to be a valid "
+            "Openfisca country package."
         )
+        raise ImportError(msg)
 
     country_package = importlib.import_module(country_package_name)
     tax_benefit_system = country_package.CountryTaxBenefitSystem()
@@ -88,14 +96,18 @@ def detect_country_package(required_export: str | None = None) -> str:
     installed_country_packages.append(country_template.__name__)
 
     if len(installed_country_packages) == 0:
-        raise ImportError(
-            "No country package has been detected on your environment. If your country package is installed but not detected, please use the --country-package option."
+        msg = (
+            "No country package has been detected on your environment. If "
+            "your country package is installed but not detected, please "
+            "use the --country-package option."
         )
+        raise ImportError(msg)
     if len(installed_country_packages) > 1:
         log.warning(
-            "Several country packages detected : `{}`. Using `{}` by default. To use another package, please use the --country-package option.".format(
-                ", ".join(installed_country_packages),
-                installed_country_packages[0],
-            )
+            "Several country packages detected : `%s`. Using `%s` by "
+            "default. To use another package, please use the "
+            "--country-package option.",
+            ", ".join(installed_country_packages),
+            installed_country_packages[0],
         )
     return installed_country_packages[0]

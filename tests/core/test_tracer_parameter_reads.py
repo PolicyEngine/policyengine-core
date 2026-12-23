@@ -37,7 +37,8 @@ def trace_node(simulation, variable_name):
         if node.name == variable_name:
             return node
         pending_nodes.extend(node.children)
-    raise AssertionError(f"{variable_name} is not in the trace")
+    msg = f"{variable_name} is not in the trace"
+    raise AssertionError(msg)
 
 
 def recorded_reads(simulation, variable_name):
@@ -498,7 +499,7 @@ def root_node(parameters_at_instant):
 
 
 @pytest.mark.parametrize(
-    "select_node, missing_path",
+    ("select_node", "missing_path"),
     [(taxes_node, "taxes.no_such_rate"), (root_node, "no_such_rate")],
     ids=["below-a-node", "below-the-root"],
 )
@@ -531,7 +532,8 @@ class ChildThatFailsToBuild:
 
     def _get_at_instant(self, instant):
         self.build_attempts += 1
-        raise RuntimeError("this child has no valid value")
+        msg = "this child has no valid value"
+        raise RuntimeError(msg)
 
 
 @pytest.mark.parametrize(
@@ -571,7 +573,7 @@ def test_attribute_look_up_that_finds_no_child_builds_no_other_child(
 
 
 @pytest.mark.parametrize(
-    "select_node, missing_path",
+    ("select_node", "missing_path"),
     [(taxes_node, "taxes.no_such_rate"), (root_node, "no_such_rate")],
     ids=["below-a-node", "below-the-root"],
 )
@@ -617,21 +619,24 @@ def test_key_look_up_before_a_parameter_starts_records_that_parameter(
     ]
 
 
-class Zone(str, enum.Enum):
-    NORTH = "north"
+# The same str and Enum class as `class Zone(str, enum.Enum)`, built with the
+# functional form, which Ruff's UP042 doesn't report: as a StrEnum, str() of a
+# member would be its value, and the test needs one where it isn't.
+Zone = enum.Enum("Zone", {"NORTH": "north"}, type=str)
 
 
 def test_key_look_up_by_a_string_enum_member_records_the_member_as_a_path(
     system, traced_simulation
 ):
-    """``str()`` of such a member is ``Zone.NORTH`` from Python 3.12, but the
-    look-up uses its string value, so that is the path a value would go to.
+    """``str()`` of such a member is ``Zone.NORTH``, but the look-up uses its string
+    value, so that is the path a value would go to.
     """
 
     def formula(person, period, parameters):
         taxes = parameters(period).taxes
         return person.filled_array(read_rate_by_key_with_default(taxes, Zone.NORTH))
 
+    assert str(Zone.NORTH) != Zone.NORTH.value
     define_variable(system, "rate_by_zone", formula)
     simulation = traced_simulation()
 

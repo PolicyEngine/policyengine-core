@@ -19,7 +19,9 @@ class _HolderInputs(_HolderStorage):
     ) -> None:
         """If ``period`` is ``None``, remove all known values of the variable.
 
-        If ``period`` is not ``None``, only remove all values for any period included in period (e.g. if period is "2017", values for "2017-01", "2017-07", etc. would be removed)
+        If ``period`` is not ``None``, only remove all values for any period included in
+        period (e.g. if period is "2017", values for "2017-01", "2017-07", etc. would be
+        removed)
 
         A deleted value set with ``set_input`` stops counting as an input, so
         a value calculated later for the same period is not taken for one.
@@ -309,7 +311,7 @@ class _HolderInputs(_HolderStorage):
         return dropped
 
     def _record_inputs(self, since: int | None = None) -> None:
-        """Record in the simulation's history each input stored at ``since`` or later."""
+        """Record in the simulation's history each input stored from ``since`` on."""
         recorder = getattr(
             getattr(self, "simulation", None), "_dependency_recorder", None
         )
@@ -364,6 +366,14 @@ class _HolderInputs(_HolderStorage):
         if number is None and self._disk_storage is not None:
             number = self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
         return number
+
+    def stored_after(self, sequence: int) -> list[tuple[str, Period]]:
+        """List the branch and period of each value stored after ``sequence``."""
+        return [
+            (branch_name, period)
+            for branch_name, period in cast("Holder", self).get_known_branch_periods()
+            if (self._stored_sequence_number(period, branch_name) or 0) > sequence
+        ]
 
     def _mark_derived_except(self, kept) -> None:
         """Mark every stored value derived except those stored for the

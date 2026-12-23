@@ -10,7 +10,7 @@ log = logging.getLogger(__name__)
 if typing.TYPE_CHECKING:
     from policyengine_core.parameters import ParameterNodeAtInstant
 
-    TaxScales = typing.Optional[taxscales.MarginalRateTaxScale]
+    TaxScales = taxscales.MarginalRateTaxScale | None
 
 
 def combine_tax_scales(
@@ -37,8 +37,9 @@ def combine_tax_scales(
 
         else:
             log.info(
-                f"Skipping {child_name} with value {child} "
-                "because it is not a marginal rate tax scale",
+                "Skipping %s with value %s because it is not a marginal rate tax scale",
+                child_name,
+                child,
             )
 
     return combined_tax_scales

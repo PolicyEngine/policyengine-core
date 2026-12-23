@@ -13,8 +13,10 @@ changes a parameter path that decides it.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Iterable
-from typing import FrozenSet
+from typing import TYPE_CHECKING, FrozenSet
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @dataclasses.dataclass(frozen=True)
@@ -43,8 +45,9 @@ class StructuralReformReport:
         for field in dataclasses.fields(self):
             value: Iterable[str] = getattr(self, field.name)
             if isinstance(value, str):
-                raise TypeError(
+                msg = (
                     f"StructuralReformReport.{field.name} takes an iterable of "
                     f"strings, not the string {value!r}."
                 )
+                raise TypeError(msg)
             object.__setattr__(self, field.name, frozenset(value))

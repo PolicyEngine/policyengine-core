@@ -1,16 +1,22 @@
 """The part of ``SimulationBuilder`` that expands a situation along its axes."""
 
-from typing import Any
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.simulations._builder_entities import (
+    _buffer_input,
     _BuilderState,
     _input_key,
 )
-from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.variables import Variable
 
 
 def _axis_flags(variable: Variable, values: ArrayLike) -> np.ndarray:
@@ -58,6 +64,15 @@ def _axis_values(
     else:
         values = start + mesh.ravel() * (stop - start) / (count - 1)
     return _axis_flags(variable, values) if variable.value_type is bool else values
+
+
+def _axis_row(index: int | None, size: int, count: int) -> int | None:
+    """Return the record that an axis changes in every cell, if there is one.
+
+    An index such as -1 changes only the last cell, or none.
+    """
+    first = slice(index, None).indices(size)[0]
+    return first if first < count else None
 
 
 class _AxisExpansion(_BuilderState):
@@ -119,7 +134,7 @@ class _AxisExpansion(_BuilderState):
                 )
 
         # Scale the "prototype" situation, repeating it cell_count times
-        for entity_name in self.entity_counts.keys():
+        for entity_name in self.entity_counts:
             # Adjust counts
             self.axes_entity_counts[entity_name] = (
                 self.get_count(entity_name) * cell_count
@@ -147,7 +162,7 @@ class _AxisExpansion(_BuilderState):
                 self.axes_memberships[entity_name] = adjusted_memberships
 
         # Now generate input values along the specified axes
-        # TODO - factor out the common logic here
+        # The one-axis and several-axes branches below repeat some of their logic.
         if len(axes) == 1 and len(axes[0]):
             parallel_axes = axes[0]
             first_axis = parallel_axes[0]
@@ -168,7 +183,8 @@ class _AxisExpansion(_BuilderState):
                     variable, axis, axis_count
                 )
                 # Set input
-                self.input_buffer[axis_name][key] = array
+                row = _axis_row(axis_index, array.size, axis_entity_step_size)
+                _buffer_input(self, axis_name, key, row, array)
         else:
             first_axes_count: list[int] = [
                 parallel_axes[0]["count"] for parallel_axes in axes
@@ -195,6 +211,7 @@ class _AxisExpansion(_BuilderState):
                     array[axis_index::axis_entity_step_size] = _axis_values(
                         variable, axis, axis_count, mesh
                     )
-                    self.input_buffer[axis_name][key] = array
+                    row = _axis_row(axis_index, array.size, axis_entity_step_size)
+                    _buffer_input(self, axis_name, key, row, array)
 
         self.has_axes = True

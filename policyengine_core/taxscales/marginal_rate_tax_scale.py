@@ -4,13 +4,13 @@ import bisect
 import itertools
 import typing
 
-import numpy
+import numpy as np
 
 from policyengine_core import taxscales
 from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[numpy.int_, numpy.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class MarginalRateTaxScale(RateTaxScaleLike):
@@ -30,12 +30,28 @@ class MarginalRateTaxScale(RateTaxScaleLike):
                 tax_scale.thresholds[-1],
             )
 
+    def _open_brackets(self) -> tuple[list, list]:
+        """Return the thresholds and rates of the brackets that cover some base.
+
+        Where brackets share a threshold, only the last one does: each of the
+        others ends where it starts.
+        """
+        thresholds, rates = self.thresholds, self.rates
+        if len(set(thresholds)) == len(thresholds):
+            return thresholds, rates
+        kept = [
+            i
+            for i, threshold in enumerate(thresholds)
+            if threshold not in thresholds[i + 1 : i + 2]
+        ]
+        return [thresholds[i] for i in kept], [rates[i] for i in kept]
+
     def calc(
         self,
         tax_base: NumericalArray,
         factor: float = 1.0,
         round_base_decimals: int | None = None,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Compute the tax amount for the given tax bases by applying a taxscale.
 
         :param ndarray tax_base: Array of the tax bases.
@@ -54,69 +70,61 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         >>> tax_scale.calc(tax_base)
         [0.0, 5.0]
         """
-        base1 = numpy.tile(tax_base, (len(self.thresholds), 1)).T
-        factor = numpy.ones(len(tax_base)) * factor
+        thresholds, rates = self._open_brackets()
+        base1 = np.tile(tax_base, (len(thresholds), 1)).T
+        factor = np.ones(len(tax_base)) * factor
 
-        # To avoid the creation of:
-        #
-        #   numpy.nan = 0 * numpy.inf
-        #
-        # We use:
-        #
-        #   numpy.finfo(float_).eps
-        thresholds1 = numpy.outer(
-            factor + numpy.finfo(numpy.float64).eps,
-            numpy.array(self.thresholds + [numpy.inf]),
+        # Adding the machine epsilon of a float (np.finfo(np.float64).eps) to
+        # the factor keeps a zero factor from multiplying an infinite threshold,
+        # which would give NaN (zero times infinity).
+        thresholds1 = np.outer(
+            factor + np.finfo(np.float64).eps,
+            np.array([*thresholds, np.inf]),
         )
 
         if round_base_decimals is not None:
-            thresholds1 = numpy.round(thresholds1, round_base_decimals)
+            thresholds1 = np.round(thresholds1, round_base_decimals)
 
-        a = numpy.maximum(
-            numpy.minimum(base1, thresholds1[:, 1:]) - thresholds1[:, :-1], 0
-        )
+        a = np.maximum(np.minimum(base1, thresholds1[:, 1:]) - thresholds1[:, :-1], 0)
 
         if round_base_decimals is None:
-            return numpy.dot(self.rates, a.T)
+            return np.dot(rates, a.T)
 
-        r = numpy.tile(self.rates, (len(tax_base), 1))
-        b = numpy.round(a, round_base_decimals)
-        return numpy.round(r * b, round_base_decimals).sum(axis=1)
+        r = np.tile(rates, (len(tax_base), 1))
+        b = np.round(a, round_base_decimals)
+        return np.round(r * b, round_base_decimals).sum(axis=1)
 
     def combine_bracket(
         self,
         rate: float,
         threshold_low: int = 0,
-        threshold_high: int | bool = False,
+        threshold_high: int | bool | None = False,
     ) -> None:
+        # A limit of 0 is a limit, although 0 == False.
+        limit = None if threshold_high is False else threshold_high
+
         # Insert threshold_low and threshold_high without modifying rates
         if threshold_low not in self.thresholds:
             index = bisect.bisect_right(self.thresholds, threshold_low) - 1
             self.add_bracket(threshold_low, self.rates[index])
 
-        if threshold_high and threshold_high not in self.thresholds:
-            index = bisect.bisect_right(self.thresholds, threshold_high) - 1
-            self.add_bracket(threshold_high, self.rates[index])
+        if limit is not None and limit not in self.thresholds:
+            index = bisect.bisect_right(self.thresholds, limit) - 1
+            self.add_bracket(limit, self.rates[index])
 
-        # Use add_bracket to add rates where they belongs
+        # Add the rate to every bracket from threshold_low up to threshold_high
         i = self.thresholds.index(threshold_low)
+        j = len(self.thresholds) if limit is None else self.thresholds.index(limit)
 
-        if threshold_high:
-            j = self.thresholds.index(threshold_high) - 1
-
-        else:
-            j = len(self.thresholds) - 1
-
-        while i <= j:
-            self.add_bracket(self.thresholds[i], rate)
-            i += 1
+        for k in range(i, j):
+            self.rates[k] += rate
 
     def marginal_rates(
         self,
         tax_base: NumericalArray,
         factor: float = 1.0,
         round_base_decimals: int | None = None,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Compute the marginal tax rates relevant for the given tax bases.
 
         :param ndarray tax_base: Array of the tax bases.
@@ -142,12 +150,12 @@ class MarginalRateTaxScale(RateTaxScaleLike):
             round_base_decimals,
         )
 
-        return numpy.array(self.rates)[bracket_indices]
+        return np.array(self.rates)[bracket_indices]
 
     def rate_from_bracket_indice(
         self,
-        bracket_indice: numpy.int_,
-    ) -> numpy.float64:
+        bracket_indice: np.int_,
+    ) -> np.float64:
         """Compute the relevant tax rates for the given bracket indices.
 
         :param: ndarray bracket_indice: Array of the bracket indices.
@@ -168,19 +176,20 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         array([0.  , 0.25, 0.1 ])
         """
         if bracket_indice.max() > len(self.rates) - 1:
-            raise IndexError(
+            msg = (
                 f"bracket_indice parameter ({bracket_indice}) "
                 f"contains one or more bracket indice which is unavailable "
                 f"inside current {self.__class__.__name__} :\n"
                 f"{self}"
             )
+            raise IndexError(msg)
 
-        return numpy.array(self.rates)[bracket_indice]
+        return np.array(self.rates)[bracket_indice]
 
     def rate_from_tax_base(
         self,
         tax_base: NumericalArray,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Compute the relevant tax rates for the given tax bases.
 
         :param: ndarray tax_base: Array of the tax bases.
@@ -214,6 +223,8 @@ class MarginalRateTaxScale(RateTaxScaleLike):
 
             If net = gross_revenue - tax_scale.calc(gross_revenue)
             Then gross = tax_scale.inverse().calc(net)
+
+        The inverse leaves out brackets that end where they start.
         """
         # Threshold of net revenue.
         net_threshold: int = 0
@@ -233,7 +244,9 @@ class MarginalRateTaxScale(RateTaxScaleLike):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        thresholds, rates = self._open_brackets()
+
+        for threshold, rate in zip(thresholds, rates):
             if threshold == 0:
                 previous_rate = 0
                 theta = 0
@@ -266,7 +279,8 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         same tax at every base. With two or more brackets,
         ``LinearAverageRateTaxScale.calc`` keeps the average rate of the last
         finite threshold above it. That matches this scale's tax only when
-        the top rate is that average rate.
+        the top rate is that average rate. Brackets that end where they start
+        are left out.
 
         :raises ValueError: if no average rate scale levies the tax at every
             threshold or, for one bracket, at every base. This is so for one
@@ -279,26 +293,29 @@ class MarginalRateTaxScale(RateTaxScaleLike):
             unit=self.unit,
         )
 
-        if not self.thresholds:
+        thresholds, rates = self._open_brackets()
+
+        if not thresholds:
             average_tax_scale.add_bracket(0, 0)
             return average_tax_scale
 
         # A first threshold of 0 stays the integer 0, as it has always been.
-        first_threshold = self.thresholds[0] if self.thresholds[0] != 0 else 0
+        first_threshold = thresholds[0] if thresholds[0] != 0 else 0
 
-        if len(self.thresholds) == 1:
+        if len(thresholds) == 1:
             # As for longer scales, rates past the paired ones are ignored.
-            rate = self.rates[0]
+            rate = rates[0]
             if first_threshold != 0 and rate != 0:
                 # The tax is rate * (base - threshold) from the threshold up,
                 # so the average rate is rate * (1 - threshold / base). A
                 # linear average rate scale cannot follow it.
-                raise ValueError(
+                msg = (
                     f"{self.__class__.__name__}.to_average cannot convert one "
                     f"bracket with threshold {first_threshold} and rate "
                     f"{rate}: no linear average rate scale levies its tax. "
                     "Only one bracket with threshold 0 or rate 0 converts."
                 )
+                raise ValueError(msg)
             # From 0, the average rate is the rate at every base. At rate 0 it
             # is 0 at every base. Starting at a rate of 0 and interpolating
             # toward infinity would levy no tax.
@@ -311,10 +328,10 @@ class MarginalRateTaxScale(RateTaxScaleLike):
 
         i = 0
         previous_threshold = first_threshold
-        previous_rate = self.rates[0]
+        previous_rate = rates[0]
 
         for threshold, rate in itertools.islice(
-            zip(self.thresholds, self.rates),
+            zip(thresholds, rates),
             1,
             None,
         ):
@@ -325,11 +342,12 @@ class MarginalRateTaxScale(RateTaxScaleLike):
                 # Every average rate taxes a base of 0 at 0.
                 average_tax_scale.add_bracket(threshold, 0)
             else:
-                raise ValueError(
+                msg = (
                     f"{self.__class__.__name__}.to_average cannot convert a "
                     f"threshold of 0 at which the tax is {i}: an average rate "
                     "scale taxes a base of 0 at 0."
                 )
+                raise ValueError(msg)
             previous_threshold = threshold
             previous_rate = rate
 

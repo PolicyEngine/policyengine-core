@@ -66,7 +66,8 @@ class Parameter(AtInstantLike):
         self.metadata: dict = {}
         self.documentation: str | None = None
 
-        # Normal parameter declaration: the values are declared under the 'values' key: parse the description and metadata.
+        # Normal parameter declaration: the values are declared under the 'values' key:
+        # parse the description and metadata.
         if data.get("values"):
             # 'unit' and 'reference' are only listed here for backward compatibility
             self.metadata.update(data.get("metadata", {}))
@@ -86,8 +87,13 @@ class Parameter(AtInstantLike):
             try:
                 instant_str = _history_date(key)
             except (TypeError, ValueError) as exc:
+                msg = (
+                    f"Invalid property '{key}' in '{self.name}'. "
+                    "Properties must be valid YYYY-MM-DD instants, such "
+                    "as 2017-01-15."
+                )
                 raise ParameterParsingError(
-                    f"Invalid property '{key}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
+                    msg,
                     file_path,
                 ) from exc
 
@@ -153,17 +159,27 @@ class Parameter(AtInstantLike):
     ):
         """Change the value for a given period.
 
-        :param period: Period where the value is modified. If set, `start` and `stop` should be `None`.
-        :param start: Start of the period. Instance of `policyengine_core.Instant`. If set, `period` should be `None`.
-        :param stop: Stop of the period. Instance of `policyengine_core.Instant`. If set, `period` should be `None`.
-        :param value: New value. If `None`, the parameter is removed from the legislation parameters for the given period.
-        :param remove_after: If `True`, the value given here becomes the last value in the parameter history (uprating will apply on the next interval if only `start` given, or after the period if `period` given).
+        :param period: Period where the value is modified. If set, `start` and `stop`
+            should be `None`.
+        :param start: Start of the period. Instance of `policyengine_core.Instant`. If
+            set, `period` should be `None`.
+        :param stop: Stop of the period. Instance of `policyengine_core.Instant`. If
+            set, `period` should be `None`.
+        :param value: New value. If `None`, the parameter is removed from the
+            legislation parameters for the given period.
+        :param remove_after: If `True`, the value given here becomes the last value in
+            the parameter history (uprating will apply on the next interval if only
+            `start` given, or after the period if `period` given).
         """
         if period is not None:
             if start is not None or stop is not None:
-                raise TypeError(
-                    "Wrong input for 'update' method: use either 'update(period, value = value)' or 'update(start = start, stop = stop, value = value)'. You cannot both use 'period' and 'start' or 'stop'."
+                msg = (
+                    "Wrong input for 'update' method: use either "
+                    "'update(period, value = value)' or 'update(start = "
+                    "start, stop = stop, value = value)'. You cannot both "
+                    "use 'period' and 'start' or 'stop'."
                 )
+                raise TypeError(msg)
             if isinstance(period, str):
                 period = get_period(period)
             start = period.start

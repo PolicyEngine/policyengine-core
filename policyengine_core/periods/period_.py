@@ -2,21 +2,26 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, datetime, timedelta
-from typing import List
+from typing import TYPE_CHECKING, List
 
 from policyengine_core import periods
 from policyengine_core.periods import config, helpers
-from policyengine_core.periods.instant_ import Instant
+
+if TYPE_CHECKING:
+    from policyengine_core.periods.instant_ import Instant
 
 
 class Period(tuple):
     """Toolbox to handle date intervals.
 
-    A period is a triple (unit, start, size), where unit is either "month" or "year", where start format is a
+    A period is a triple (unit, start, size), where unit is either "month" or "year",
+    where start format is a
     (year, month, day) triple, and where size is an integer > 1.
 
     Since a period is a triple it can be used as a dictionary key.
     """
+
+    __slots__ = ()
 
     def __repr__(self) -> str:
         """Transform period to to its Python representation as a string.
@@ -183,12 +188,12 @@ class Period(tuple):
             # to build ``range(self.size)`` below would crash with a
             # cryptic ``TypeError: 'float' object cannot be interpreted as
             # an integer``. Fail fast with a clear message instead (bug H7).
-            raise ValueError(
-                "ETERNITY periods cannot be subdivided into finite periods."
-            )
+            msg = "ETERNITY periods cannot be subdivided into finite periods."
+            raise ValueError(msg)
 
         if helpers.unit_weight(self.unit) < helpers.unit_weight(unit):
-            raise ValueError(f"Cannot subdivide {self.unit} into {unit}")
+            msg = f"Cannot subdivide {self.unit} into {unit}"
+            raise ValueError(msg)
 
         if unit == config.YEAR:
             return [self.this_year.offset(i, config.YEAR) for i in range(self.size)]
@@ -203,8 +208,9 @@ class Period(tuple):
             return [
                 self.first_day.offset(i, config.DAY) for i in range(self.size_in_days)
             ]
+        return None
 
-    def offset(self, offset: int, unit: str = None) -> Period:
+    def offset(self, offset: int, unit: str | None = None) -> Period:
         """Increment (or decrement) the given period with offset units.
 
         >>> period('day', 2014).offset(1)
@@ -347,7 +353,10 @@ class Period(tuple):
         )
 
     def contains(self, other: Period) -> bool:
-        """Returns ``True`` if the period contains ``other``. For instance, ``period(2015)`` contains ``period(2015-01)``"""
+        """Returns ``True`` if the period contains ``other``.
+
+        For instance, ``period(2015)`` contains ``period(2015-01)``
+        """
         return self.start <= other.start and self.stop >= other.stop
 
     @property
@@ -372,7 +381,8 @@ class Period(tuple):
             return self[2]
         if self[0] == config.YEAR:
             return self[2] * 12
-        raise ValueError(f"Cannot calculate number of months in {self[0]}")
+        msg = f"Cannot calculate number of months in {self[0]}"
+        raise ValueError(msg)
 
     @property
     def size_in_days(self) -> int:
@@ -383,7 +393,7 @@ class Period(tuple):
         >>> period('year', '2012', 1).size_in_days
         366
         """
-        unit, instant, length = self
+        unit, _instant, length = self
 
         if unit == config.DAY:
             return length
@@ -391,7 +401,8 @@ class Period(tuple):
             last_day = self.start.offset(length, unit).offset(-1, config.DAY)
             return (last_day.date - self.start.date).days + 1
 
-        raise ValueError(f"Cannot calculate number of days in {unit}")
+        msg = f"Cannot calculate number of days in {unit}"
+        raise ValueError(msg)
 
     @property
     def start(self) -> periods.Instant:

@@ -10,15 +10,15 @@ from policyengine_core.parameters.helpers import _validate_parameter
 class ParameterAtInstant:
     """A value of a parameter at a given instant."""
 
-    _allowed_keys = set(["value", "metadata"])
+    _allowed_keys: typing.ClassVar[set[str]] = {"value", "metadata"}
 
     def __init__(
         self,
         name: str,
         instant_str: str,
-        data: dict = None,
-        file_path: str = None,
-        metadata: dict = None,
+        data: dict | None = None,
+        file_path: str | None = None,
+        metadata: dict | None = None,
     ):
         """:param str name: name of the parameter, e.g. "taxes.some_tax.some_param"
         :param str instant_str: Date of the value in the format `YYYY-MM-DD`.
@@ -26,7 +26,7 @@ class ParameterAtInstant:
         """
         self.name: str = name
         self.instant_str: str = instant_str
-        self.file_path: str = file_path
+        self.file_path: str | None = file_path
         self.metadata: dict = {}
 
         # Accept { 2015-01-01: 4000 }
@@ -36,10 +36,7 @@ class ParameterAtInstant:
 
         if metadata is not None:
             self.metadata.update(metadata)  # Inherit metadata from Parameter
-        try:
-            self.metadata.update(data.get("metadata", {}))
-        except Exception as e:
-            raise e
+        self.metadata.update(data.get("metadata", {}))
         self.validate(data)
         self.value: float = data["value"]
 
@@ -48,8 +45,9 @@ class ParameterAtInstant:
         try:
             value = data["value"]
         except KeyError:
+            msg = f"Missing 'value' property for {self.name}"
             raise ParameterParsingError(
-                f"Missing 'value' property for {self.name}",
+                msg,
                 self.file_path,
             )
         self.validate_value(self.name, value, self.file_path)
@@ -58,8 +56,12 @@ class ParameterAtInstant:
     def validate_value(name: str, value: object, file_path: str | None = None) -> None:
         """Check a history or reform value before writing it."""
         if not isinstance(value, ALLOWED_PARAM_TYPES):
+            msg = (
+                f"Value in {name} has type {type(value)}, which is not one "
+                f"of the allowed types ({ALLOWED_PARAM_TYPES}): {value}"
+            )
             raise ParameterParsingError(
-                f"Value in {name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
+                msg,
                 file_path,
             )
 

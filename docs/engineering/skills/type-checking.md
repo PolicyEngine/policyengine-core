@@ -224,8 +224,9 @@ section still names it fails the guard on every pull request.
   list is: the comment hides the error without fixing it. Two registry rules
   cover it. `core.quality.inline-suppressions-only-shrink` counts every
   `type: ignore` and `pyright: ignore` comment with the repository's other
-  suppressions, and the total may not grow, so a new one is allowed only in
-  place of one removed. `core.quality.suppressions-explained` requires each to
-  name the rule in brackets and give a reason after it:
+  suppressions, and the total may not grow, except up to the `max_count` a
+  person recorded for the rule on the base branch; beyond it a new one is
+  allowed only in place of one removed. `core.quality.suppressions-explained`
+  requires each to name the rule in brackets and give a reason after it:
   `# pyright: ignore[reportAttributeAccessIssue]  # <reason>`. If suppressing
   is the only way, stop and report it, as above.

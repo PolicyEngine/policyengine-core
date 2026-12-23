@@ -151,6 +151,17 @@ class StoreHistory:
             stored[period] = sequence_number
             self._journal.append((variable_name, period, sequence_number))
 
+    def forget_store(self, variable_name: str, period: Period, since: int) -> None:
+        """Forget the first store for ``period`` if it is numbered after ``since``.
+
+        For a value the simulation never held, such as one stored only on a
+        copy of its population. The journal keeps the number: a history that
+        merges this one may then drop more values than it needs to.
+        """
+        stored = self._first_stored.get(variable_name, {})
+        if stored.get(period, since) > since:
+            del stored[period]
+
     def record_derived(self, variable_name: str, sequence_number: int):
         listener = _mark_listener
         if listener is not None:
@@ -243,7 +254,9 @@ class StoreHistory:
         self._merged = weakref.WeakKeyDictionary()
 
     def earliest_dependency(self, variable_name: str, period: Period) -> int | None:
-        """The first sequence number from which a value may depend on ``variable_name`` at ``period``.
+        """The first sequence number from which a value may depend on a variable.
+
+        The variable is ``variable_name``, at ``period``.
 
         This is the earliest recorded store of the variable for any period
         that shares a day with ``period``, the earliest recorded derivation

@@ -225,7 +225,8 @@ class CalculationCounts:
         another), ``calculations``, ``calculation_seconds``,
         ``formula_runs``, ``formula_seconds`` and, when peak memory is
         counted, ``peak_bytes`` (the highest over the record's formula
-        runs; ``None`` for a variable that ran no formula). ``caches`` has one record per cache and branch:
+        runs; ``None`` for a variable that ran no formula). ``caches`` has one record
+        per cache and branch:
         ``cache``, ``branch``, ``parent_branches`` (both ``None`` for the
         period-parsing caches, which serve the whole process), ``hits`` and
         ``misses``.

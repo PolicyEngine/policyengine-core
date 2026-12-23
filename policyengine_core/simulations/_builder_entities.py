@@ -1,19 +1,17 @@
 """Group positions, and the part of ``SimulationBuilder`` that declares entities."""
 
+from __future__ import annotations
+
 import typing
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
-from policyengine_core.entities import Entity, Role
 from policyengine_core.errors import SituationParsingError, VariableNotFoundError
 from policyengine_core.holders import set_input_divide_by_period as divide
 from policyengine_core.holders.holder import parse_boolean_input
-from policyengine_core.periods import Period
-from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
     check_type,
     transform_to_strict_syntax,
@@ -21,6 +19,11 @@ from policyengine_core.simulations.helpers import (
 from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.entities import Entity, Role
+    from policyengine_core.periods import Period
+    from policyengine_core.populations import GroupPopulation, Population
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
@@ -126,10 +129,11 @@ def _group_positions_by_lookup(
             count=len(persons_group_ids),
         )
     except TypeError as error:
-        raise ValueError(
+        msg = (
             f"Person {entity_key} IDs ({persons_group_ids.dtype}) cannot be "
             f"matched with the declared {entity_key} IDs ({group_ids.dtype})."
-        ) from error
+        )
+        raise ValueError(msg) from error
     undeclared = positions < 0
     if undeclared.any():
         _raise_undeclared_group_ids(
@@ -141,16 +145,37 @@ def _group_positions_by_lookup(
 
 
 def _raise_repeated_group_ids(entity_key: str, repeated: list) -> None:
-    raise ValueError(
-        f"{entity_key} IDs must be unique, but these repeat: {repeated[:5]}."
-    )
+    msg = f"{entity_key} IDs must be unique, but these repeat: {repeated[:5]}."
+    raise ValueError(msg)
 
 
 def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -> None:
-    raise ValueError(
+    msg = (
         f"{count} person(s) belong to {entity_key} IDs that were not "
         f"declared: {undeclared[:5]}."
     )
+    raise ValueError(msg)
+
+
+def _buffer_input(
+    builder: _BuilderState, name: str, key: str, row: int | None, array: np.ndarray
+) -> None:
+    """Buffer the array and note that ``row`` gave its value for this period.
+
+    An array gets no note, because nothing says whose values it holds, if
+    something else buffered it or ``row`` is ``None``.
+    """
+    before = builder.input_buffer[name].get(key)
+    builder.input_buffer[name][key] = array
+    noted = builder.input_rows.setdefault(name, {})
+    known, rows = noted.pop(key, (None, set()))
+    if row is None:
+        return
+    if before is None:
+        noted[key] = array, {row}
+    elif before is known:
+        rows.add(row)
+        noted[key] = array, rows
 
 
 class _BuilderState:
@@ -166,6 +191,7 @@ class _BuilderState:
     entity_ids: dict[Any, list[int]]
     has_axes: bool
     input_buffer: dict[str, dict[str, np.ndarray]]
+    input_rows: dict[str, dict[str, tuple[np.ndarray, set[int]]]]
     memberships: dict[Any, list[int]]
     persons_plural: str
     populations: dict[Any, Population]
@@ -200,22 +226,26 @@ class _BuilderState:
             array = array.astype(np.float64)
         return key, array
 
-    # Returns the total number of instances of this entity, including when there is replication along axes
+    # Returns the total number of instances of this entity, including when there is
+    # replication along axes
     def get_count(self, entity_name):
         return self.axes_entity_counts.get(entity_name, self.entity_counts[entity_name])
 
-    # Returns the ids of instances of this entity, including when there is replication along axes
+    # Returns the ids of instances of this entity, including when there is replication
+    # along axes
     def get_ids(self, entity_name):
         return self.axes_entity_ids.get(entity_name, self.entity_ids[entity_name])
 
-    # Returns the memberships of individuals in this entity, including when there is replication along axes
+    # Returns the memberships of individuals in this entity, including when there is
+    # replication along axes
     def get_memberships(self, entity_name):
         # Return empty array for the "persons" entity
         return self.axes_memberships.get(
             entity_name, self.memberships.get(entity_name, [])
         )
 
-    # Returns the roles of individuals in this entity, including when there is replication along axes
+    # Returns the roles of individuals in this entity, including when there is
+    # replication along axes
     def get_roles(self, entity_name):
         # Return empty array for the "persons" entity
         return self.axes_roles.get(entity_name, self.roles.get(entity_name, []))
@@ -292,12 +322,14 @@ class _EntityDeclaration(_BuilderState):
         roles_array = np.array(roles)
         if roles_array.ndim != 1 or len(roles_array) != len(persons_group_assignment):
             # ``members_role`` is indexed like ``members_entity_id``: one entry
-            # per membership. Other shapes can make queries fail or broadcast incorrectly.
-            raise ValueError(
+            # per membership. Other shapes can make queries fail or broadcast
+            # incorrectly.
+            msg = (
                 f"Got {roles_array.size} {group_population.entity.key} role(s) "
                 f"for {len(persons_group_assignment)} person(s); give one role "
                 "per person."
             )
+            raise ValueError(msg)
         group_population.members_entity_id = group_positions(
             group_population.ids,
             persons_group_assignment,
@@ -316,15 +348,18 @@ class _EntityDeclaration(_BuilderState):
             )
 
     def explicit_singular_entities(
-        self, tax_benefit_system: "TaxBenefitSystem", input_dict: dict
+        self, tax_benefit_system: TaxBenefitSystem, input_dict: dict
     ) -> dict:
-        """Preprocess ``input_dict`` to explicit entities defined using the single-entity shortcut
+        """Preprocess ``input_dict`` to make single-entity shortcuts explicit entities
 
         Example:
         >>> simulation_builder.explicit_singular_entities(
             {'persons': {'Javier': {}, }, 'household': {'parents': ['Javier']}}
             )
-        >>> {'persons': {'Javier': {}}, 'households': {'household': {'parents': ['Javier']}}
+        >>> {
+            'persons': {'Javier': {}},
+            'households': {'household': {'parents': ['Javier']}}
+        }
 
         """
         axes = input_dict.get("axes")
@@ -351,7 +386,7 @@ class _EntityDeclaration(_BuilderState):
         return result
 
     def add_person_entity(self, entity: Entity, instances_json: dict) -> list[int]:
-        """Add the simulation's instances of the persons entity as described in ``instances_json``."""
+        """Add the simulation's persons, as ``instances_json`` describes them."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
         self.persons_plural = entity.plural
@@ -404,7 +439,7 @@ class _EntityDeclaration(_BuilderState):
         entity: Entity,
         instances_json: dict,
     ) -> None:
-        """Add all instances of one of the model's entities as described in ``instances_json``."""
+        """Add the instances ``instances_json`` lists of one of the model's entities."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
 
@@ -494,7 +529,9 @@ class _EntityDeclaration(_BuilderState):
         if person_id not in persons_ids:
             raise SituationParsingError(
                 [entity_plural, entity_id, role_id],
-                f"Unexpected value: {person_id}. {person_id} has been declared in {entity_id} {role_id}, but has not been declared in {persons_plural}.",
+                f"Unexpected value: {person_id}. {person_id} has been "
+                f"declared in {entity_id} {role_id}, but has not been "
+                f"declared in {persons_plural}.",
             )
         if person_id not in persons_to_allocate:
             raise SituationParsingError(
@@ -518,7 +555,11 @@ class _EntityDeclaration(_BuilderState):
                 if self.default_period is None:
                     raise SituationParsingError(
                         path_in_json,
-                        "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
+                        "Can't deal with type: expected object. Input "
+                        "variables should be set for specific periods. For "
+                        "instance: {'salary': {'2017-01': 2000, '2017-02': "
+                        "2500}}, or {'birth_date': {'ETERNITY': "
+                        "'1980-01-01'}}.",
                     )
                 variable_values = {self.default_period: variable_values}
 
@@ -567,7 +608,7 @@ class _EntityDeclaration(_BuilderState):
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][key] = array
+        _buffer_input(self, variable.name, key, instance_index, array)
         self._record_supplied(entity, variable, instance_index, period_str, given=True)
 
     def place_people_in_no_group(

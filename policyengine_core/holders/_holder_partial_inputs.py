@@ -226,7 +226,11 @@ class _HolderPartialInputs(_HolderInputs):
         return array, values
 
     def _ignore_neutralized_input(self, array: ArrayLike) -> None:
-        warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
+        warning_message = (
+            "You cannot set a value for the variable "
+            f"{self.variable.name}, as it has been neutralized. The value "
+            f"you provided ({array}) will be ignored."
+        )
         warnings.warn(warning_message, Warning, stacklevel=2)
 
     def _set_spread_partial_input(
@@ -646,9 +650,11 @@ class _HolderPartialInputs(_HolderInputs):
         except (TypeError, ValueError):
             return
         if contains_nan:
-            raise ValueError(
-                f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
+            msg = (
+                f'Unable to set value for variable "{self.variable.name}", '
+                "as the input contains NaN values."
             )
+            raise ValueError(msg)
 
     def _to_array(
         self, value: Any, validate_nan: bool = False, *, divide: bool = False
@@ -658,7 +664,8 @@ class _HolderPartialInputs(_HolderInputs):
         if not isinstance(value, np.ndarray):
             value = np.asarray(value)
         if value.ndim == 0:
-            # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
+            # 0-dim arrays are casted to scalar when they interact with float. We don't
+            # want that.
             value = value.reshape(1)
         _check_input_length(self.variable, value, self.population.count)
         if validate_nan:
@@ -678,9 +685,13 @@ class _HolderPartialInputs(_HolderInputs):
             try:
                 value = value.astype(dtype)
             except ValueError:
-                raise ValueError(
-                    f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
+                msg = (
+                    f'Unable to set value "{value}" for variable '
+                    f'"{self.variable.name}", as the variable dtype '
+                    f'"{self.variable.dtype}" does not match the value '
+                    f'dtype "{value.dtype}".'
                 )
+                raise ValueError(msg)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         return value

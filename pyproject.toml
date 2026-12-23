@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.49.38"
+version = "3.49.44"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -141,8 +141,8 @@ name = "Removed"
 showcontent = true
 
 [tool.ruff]
-# .github and scripts hold scripts, not packages, so they have no __init__.py.
-namespace-packages = [".github", "scripts"]
+# .github, docs and scripts hold scripts, not packages, so they have no __init__.py.
+namespace-packages = [".github", "docs", "scripts"]
 
 [tool.ruff.lint]
 # Every Ruff rule, as API v1 selects them (rule core.quality.ruff-lint).
@@ -157,10 +157,9 @@ ignore = [
     # Rule families core doesn't meet yet. Each stays here only while
     # rules/baselines/ruff/<prefix>.txt lists its findings, which the
     # ruff-baselines check compares with Ruff's (python -m scripts.ruff_baselines).
-    "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "D", "DTZ", "E", "EM", "ERA",
-    "EXE", "F", "FBT", "FIX", "FLY", "G", "ICN", "INP", "ISC", "LOG", "N",
-    "NPY", "PD", "PERF", "PGH", "PIE", "PL", "PT", "PTH", "PYI", "RET", "RUF",
-    "S", "SIM", "SLF", "SLOT", "T20", "TC", "TD", "TID", "TRY", "UP", "W",
+    "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "D", "DTZ", "E", "EM", "F",
+    "FBT", "G", "ICN", "N", "PD", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM",
+    "SLF", "TRY", "UP",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -170,6 +169,9 @@ ignore = [
     "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607",
     "S608", "SLF001", "T201", "TID253",
 ]
+# Test classes set list attributes as country packages do
+# (rule core.quality.tests-country-package-conventions).
+"tests/**" = ["RUF012"]
 # unittest tests use self.assert* (rule core.quality.unittest-ruff-exemptions).
 "scripts/*/tests/**" = ["PT"]
 # CI scripts (rule core.quality.ci-cd-scripts-ruff-exemptions).

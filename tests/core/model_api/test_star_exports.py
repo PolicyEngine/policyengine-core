@@ -98,13 +98,14 @@ NAMES_COUNTRY_PACKAGES_READ = [
     "where",
 ]
 
-#: The names formula files may use: the 39 that policyengine-us, -uk, -canada,
+#: The names formula files may use: the 40 that policyengine-us, -uk, -canada,
 #: -il or -ng read outside tests, plus ADD, DIVIDE and random.
 APPROVED_NAMES = [
     "ADD",
     "ArrayLike",
     "BENEFIT",
     "Callable",
+    "DAY",
     "DIVIDE",
     "ETERNITY",
     "Enum",
@@ -194,16 +195,16 @@ def test_model_api_keeps_the_names_country_packages_read():
 
 
 def test_approved_names():
-    """``model_api`` approves 42 names, and lists them first in ``__all__``.
+    """``model_api`` approves 43 names, and lists them first in ``__all__``.
 
-    The other 38 names a star import used to hand over follow them, so no
+    The other 37 names a star import used to hand over follow them, so no
     formula file loses one before core 4.0.0.
     """
     approved = getattr(model_api_module, "APPROVED_NAMES", ())
     assert sorted(approved) == sorted(APPROVED_NAMES)
-    assert len(approved) == 42
+    assert len(approved) == 43
     exported = getattr(model_api_module, "__all__", [])
-    assert exported[:42] == list(approved)
+    assert exported[:43] == list(approved)
     assert sorted(exported) == sorted(NAMES_COUNTRY_PACKAGES_READ)
 
 

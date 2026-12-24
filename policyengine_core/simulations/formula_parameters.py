@@ -10,10 +10,7 @@ if TYPE_CHECKING:
 
     from policyengine_core.parameters import ParameterNode, ParameterNodeAtInstant
     from policyengine_core.periods import Instant, Period
-    from policyengine_core.tracers import (
-        TracingParameterNode,
-        TracingParameterNodeAtInstant,
-    )
+    from policyengine_core.tracers import TracingParameterNode
 
 
 class FormulaParameters:
@@ -29,9 +26,10 @@ class FormulaParameters:
       ``parameters.taxes.income_tax_rate(period)``.
 
     Core makes one for each formula it runs. It is not a ``ParameterNode``.
-    In a traced simulation, what is read through it is recorded in the
-    simulation's tracer, and what is read through ``current_law`` is recorded
-    apart from the rest.
+    In a traced simulation, both calls return a view of the node at the
+    instant (a ``TracingParameterNodeAtInstant``) that gives the same values
+    and records what is read through it in the simulation's tracer; what is
+    read through ``current_law`` is recorded apart from the rest.
     """
 
     def __init__(
@@ -50,13 +48,13 @@ class FormulaParameters:
 
     def __call__(
         self, period: Instant | Period | datetime.date | str | int | tuple
-    ) -> ParameterNodeAtInstant | TracingParameterNodeAtInstant:
+    ) -> ParameterNodeAtInstant:
         """Return the simulation's own parameters on the first day of ``period``."""
         return self._tree(period)
 
     def current_law(
         self, period: Instant | Period | datetime.date | str | int | tuple
-    ) -> ParameterNodeAtInstant | TracingParameterNodeAtInstant:
+    ) -> ParameterNodeAtInstant:
         """Return current law's parameters on the first day of ``period``.
 
         They are the parameters of the system the simulation's current-law

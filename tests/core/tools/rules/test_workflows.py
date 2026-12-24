@@ -1,6 +1,7 @@
 """Tests for the GitHub Actions subset reader.
 
-They are pinned against both repos' real PR workflows.
+They are pinned against both repos' real PR workflows. The functions at the end
+check how the guard reads the steps of a repository's own actions.
 """
 
 from __future__ import annotations
@@ -8,14 +9,19 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+import pytest
+
 from policyengine_core.tools._rules.workflows import JobBlock, RunBlock, parse_jobs
+from tests.core.tools.rules.support import REGISTRY, WORKFLOW, Repo
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
 class RealWorkflowTest(unittest.TestCase):
     def test_policyengine_api_pr_workflow(self) -> None:
-        jobs, problems = parse_jobs((FIXTURES / "policyengine_api_pr.yml").read_text())
+        jobs, problems = parse_jobs(
+            (FIXTURES / "policyengine_api_pr.yml").read_text(encoding="utf-8")
+        )
         self.assertEqual(problems, [])
         self.assertIn("make test", jobs["test"].run_text)
         self.assertIn("ruff format --check", jobs["lint"].run_text)
@@ -26,7 +32,7 @@ class RealWorkflowTest(unittest.TestCase):
 
     def test_policyengine_sim_api_pr_workflow(self) -> None:
         jobs, problems = parse_jobs(
-            (FIXTURES / "policyengine_sim_api_pr.yml").read_text()
+            (FIXTURES / "policyengine_sim_api_pr.yml").read_text(encoding="utf-8")
         )
         self.assertEqual(problems, [])
         self.assertIn(
@@ -324,6 +330,144 @@ class JobParsingTest(unittest.TestCase):
         self.assertEqual(list(jobs), ["a", "b"])
         self.assertEqual(jobs["b"].name, "B")
         self.assertEqual(problems, ["unexpected line at job level: '- stray'"])
+
+
+FORMAT_STEP = """      - name: Format
+        run: |
+          pip install ruff
+          ruff format --check .
+"""
+ACTION = """
+name: Lint
+description: Check the formatting.
+runs:
+  using: composite
+  steps:
+    # The lint job's only step runs this action.
+    - name: Format
+      shell: bash
+      run: |
+        pip install ruff
+        ruff format --check .
+"""
+FORMAT_NOT_RUN = (
+    "[ex.quality.format] ci: job 'lint' in .github/workflows/pr.yml does not run "
+    "'ruff format --check'. Fix: correct rule.ci.invocation, or make the job run it."
+)
+
+
+def workflow_using(action: str) -> str:
+    """Return the example workflow with ``action`` in place of its Format step."""
+    assert FORMAT_STEP in WORKFLOW
+    return WORKFLOW.replace(FORMAT_STEP, f"      - uses: {action}\n")
+
+
+def files_with_action(path: str, text: str = ACTION) -> dict[str, str]:
+    """Return the files of a repository whose lint job runs its own action."""
+    return {
+        ".github/workflows/pr.yml": workflow_using("./.github/actions/lint"),
+        path: text,
+    }
+
+
+@pytest.mark.parametrize("name", ["action.yaml", "action.yml"])
+def test_a_local_actions_commands_count_as_the_jobs(name: str) -> None:
+    with Repo(files_with_action(f".github/actions/lint/{name}")) as repo:
+        assert repo.messages() == []
+
+
+def test_a_command_the_action_lost_is_reported() -> None:
+    action = ".github/actions/lint/action.yaml"
+    with Repo(files_with_action(action)) as repo:
+        repo.edit(action, "ruff format --check .", "ruff check .")
+        assert repo.messages() == [FORMAT_NOT_RUN]
+
+
+def test_an_action_inside_an_action_counts() -> None:
+    outer = """
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/format
+    - uses: ./.github/actions/lint
+"""
+    files = files_with_action(".github/actions/lint/action.yaml", outer)
+    files[".github/actions/format/action.yml"] = ACTION
+    with Repo(files) as repo:
+        assert repo.messages() == []
+
+
+def test_a_step_an_enforcer_names_may_be_an_actions() -> None:
+    registry = REGISTRY.replace(
+        'kind = "ruff"\nmode = "format"', 'kind = "workflow-job"\nstep = "Format"'
+    ).replace("ruff format --check", "ruff check")
+    action = ".github/actions/lint/action.yaml"
+    files = files_with_action(action, ACTION.replace("format --check", "check"))
+    with Repo({**files, "rules/registry.toml": registry}) as repo:
+        assert repo.messages() == []
+        repo.edit(action, "name: Format", "name: Other")
+        assert repo.messages() == [
+            (
+                "[ex.quality.format] enforcer: job 'lint' has no step named like "
+                "'Format'. Fix: fix enforcer.step."
+            )
+        ]
+
+
+def test_a_check_that_only_an_action_runs_needs_a_rule() -> None:
+    before, rule, after = REGISTRY.partition('[[rule]]\nid = "ex.quality.format"')
+    _, next_rule, rest = after.partition("[[rule]]\n")
+    registry = (before + next_rule + rest).replace(
+        'job = "typecheck"\ninvocation = "mypy"',
+        'job = "typecheck"\ninvocation = "mypy"\n[[rule.ci]]\n'
+        'workflow = ".github/workflows/pr.yml"\njob = "lint"\ninvocation = "pip"',
+    )
+    assert rule
+    files = files_with_action(".github/actions/lint/action.yaml")
+    with Repo({**files, "rules/registry.toml": registry}) as repo:
+        assert repo.messages() == [
+            (
+                "[registry] hidden-rule: CI runs 'ruff format' but no rule describes "
+                "it. Fix: add a ruff format rule."
+            )
+        ]
+
+
+def test_an_action_that_does_not_exist_is_reported_once() -> None:
+    registry = REGISTRY.replace('job = "typecheck"', 'job = "lint"').replace(
+        'invocation = "mypy"', 'invocation = "pip"'
+    )
+    workflow = workflow_using("./.github/actions/lint")
+    with Repo(
+        {"rules/registry.toml": registry, ".github/workflows/pr.yml": workflow}
+    ) as repo:
+        messages = repo.messages()
+    assert [message for message in messages if "actions/lint" in message] == [
+        (
+            "[registry] ci: job 'lint' in .github/workflows/pr.yml uses "
+            "./.github/actions/lint, which holds no action.yml or action.yaml. "
+            "Fix: add the action file, or correct the step's uses."
+        )
+    ]
+
+
+def test_an_action_the_reader_cannot_read_is_reported() -> None:
+    action = ACTION.replace("name: Lint", "name: &name Lint\nalias: *name")
+    with Repo(files_with_action(".github/actions/lint/action.yaml", action)) as repo:
+        (message,) = repo.messages()
+    assert ".github/actions/lint/action.yaml: line 3: YAML anchors/aliases" in message
+
+
+@pytest.mark.parametrize(
+    "uses", ["PolicyEngine/actions/lint@v1", "./core/.github/actions/lint"]
+)
+def test_an_action_from_elsewhere_is_read_by_its_name_only(uses: str) -> None:
+    files = {
+        ".github/workflows/pr.yml": workflow_using(uses),
+        ".github/actions/lint/action.yaml": ACTION,
+    }
+    with Repo(files) as repo:
+        assert repo.messages() == [FORMAT_NOT_RUN]
 
 
 if __name__ == "__main__":

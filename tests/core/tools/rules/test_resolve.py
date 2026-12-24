@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import unittest
 
+import pytest
+
 from policyengine_core.tools._rules.model import (
     CiRef,
     Enforcer,
@@ -14,7 +16,7 @@ from policyengine_core.tools._rules.model import (
     Tier,
 )
 from policyengine_core.tools._rules.resolve import resolve_ci, resolve_proof_ci
-from tests.core.tools.rules.support import Repo
+from tests.core.tools.rules.support import REGISTRY, Repo
 
 PR_WORKFLOW = ".github/workflows/pr.yml"
 WORKFLOW = """
@@ -230,6 +232,107 @@ class TestCoverageTest(unittest.TestCase):
             self.proof_messages(rule),
             [not_collected("proof", "tests/unit/test_p.py", UNITTEST)],
         )
+
+
+BOUNDARIES = "tests/unit/test_boundaries.py"
+FIRST_NODE = f'"{BOUNDARIES}::test_routes_have_no_sql"'
+SECOND_NODE = f'"{BOUNDARIES}::TestServices::test_no_http"'
+WHOLE_FILE = REGISTRY.replace(FIRST_NODE, f'"{BOUNDARIES}"')
+
+
+def messages_for(registry: str, boundaries: str | None = None) -> list[str]:
+    """Return what the guard reports for a registry and its boundary tests."""
+    files = {"rules/registry.toml": registry}
+    if boundaries is not None:
+        files[BOUNDARIES] = boundaries
+    with Repo(files) as repo:
+        return repo.messages()
+
+
+def test_a_node_may_name_a_whole_file() -> None:
+    only_whole_files = WHOLE_FILE.replace(SECOND_NODE, f'"{BOUNDARIES}"')
+    assert messages_for(only_whole_files) == []
+
+
+@pytest.mark.parametrize(
+    "tests",
+    [
+        (
+            "import unittest\n\nclass Boundaries(unittest.TestCase):\n"
+            "    def test_no_http(self): pass\n"
+        ),
+        (
+            "from unittest import IsolatedAsyncioTestCase\n\n"
+            "class Boundaries(IsolatedAsyncioTestCase):\n"
+            "    async def test_no_http(self): pass\n"
+        ),
+    ],
+)
+def test_unittest_classes_hold_tests_whatever_their_name(tests: str) -> None:
+    registry = WHOLE_FILE.replace(
+        SECOND_NODE, f'"{BOUNDARIES}::Boundaries::test_no_http"'
+    )
+    assert messages_for(registry, tests) == []
+
+
+def test_a_whole_file_without_a_test_is_reported() -> None:
+    registry = WHOLE_FILE.replace(SECOND_NODE, f'"{BOUNDARIES}"')
+    fix = "Fix: point enforcer.nodes at an existing test, or restore the test."
+    assert messages_for(registry, "def helper():\n    pass\n") == [
+        f"[ex.layers.no-sql-in-routes] enforcer: {BOUNDARIES} has no test. {fix}",
+        f"[ex.layers.services-no-http] enforcer: {BOUNDARIES} has no test. {fix}",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("node", "problem"),
+    [
+        ("tests/unit/test_none.py", "test file tests/unit/test_none.py does not exist"),
+        (f"{BOUNDARIES}::", f"'{BOUNDARIES}::' names no test after '::'"),
+        ("tests/unit/cases.yaml", "tests/unit/cases.yaml is not a Python file"),
+    ],
+)
+def test_a_node_that_names_no_test_file_is_reported(node: str, problem: str) -> None:
+    messages = messages_for(REGISTRY.replace(FIRST_NODE, f'{FIRST_NODE}, "{node}"'))
+    assert messages == [
+        (
+            f"[ex.layers.no-sql-in-routes] enforcer: {problem}. Fix: point "
+            "enforcer.nodes at an existing test, or restore the test."
+        )
+    ]
+
+
+def test_an_ignored_test_may_be_a_whole_file() -> None:
+    ignore = f'ignore_tests = [{{ node = "{BOUNDARIES}", reason = "Checks nothing." }}]'
+    globs = 'guard_test_globs = ["tests/**/test_*boundar*.py"]'
+    registry = REGISTRY.replace(globs, f"{globs}\n{ignore}")
+    tests = "def test_routes_have_no_sql(): pass\n\ndef test_new(): pass\n\n"
+    tests += "class TestServices:\n    def test_no_http(self): pass\n"
+    assert messages_for(registry, tests) == []
+    assert messages_for(registry.replace(f'"{BOUNDARIES}", r', '"tests/a.py", r')) == [
+        (
+            "[registry] hidden-rule: discovery.ignore_tests: test file tests/a.py does "
+            "not exist. Fix: name a test or a file that holds one, or remove the entry."
+        )
+    ]
+
+
+def test_a_proof_names_one_test() -> None:
+    proof = f"""[rule.proof]
+bad_fixture = "docs/guide.md"
+good_fixture = "docs/guide.md"
+test = "{BOUNDARIES}"
+
+[[rule]]
+id = "ex.layers.services-no-http"
+"""
+    registry = REGISTRY.replace('[[rule]]\nid = "ex.layers.services-no-http"\n', proof)
+    assert messages_for(registry) == [
+        (
+            f"[ex.layers.no-sql-in-routes] proof: proof.test {BOUNDARIES} names a "
+            "whole file. Fix: point proof.test at the test that runs the fixtures."
+        )
+    ]
 
 
 if __name__ == "__main__":

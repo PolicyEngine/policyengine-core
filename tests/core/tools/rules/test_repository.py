@@ -97,8 +97,8 @@ class LoadTest(unittest.TestCase):
                 (
                     "[registry] schema: unknown key 'scripts_dir' in repository. Fix: "
                     "remove it or use one of ['file_exception_directories', "
-                    "'packages', 'pr_workflow', 'rule_prefix', 'script_directories', "
-                    "'test_directories']."
+                    "'generated_docs', 'packages', 'pr_workflow', 'rule_prefix', "
+                    "'script_directories', 'test_directories']."
                 ),
             ],
         )
@@ -143,6 +143,40 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(
             repository.rule_id("dependencies.lock-committed"),
             "emitter.dependencies.lock-committed",
+        )
+
+
+class GeneratedDocsTest(unittest.TestCase):
+    """``generated_docs = false`` turns off rules.md and the AGENTS.md block."""
+
+    def test_the_guard_asks_for_no_rendered_views(self) -> None:
+        text = REGISTRY.replace(
+            REPOSITORY_TABLE, REPOSITORY_TABLE + "generated_docs = false\n"
+        )
+        with Repo({"rules/registry.toml": text}, render=False) as repo:
+            self.assertEqual(repo.messages(), [])
+
+    def test_the_guard_asks_for_them_otherwise(self) -> None:
+        text = REGISTRY.replace(
+            REPOSITORY_TABLE, REPOSITORY_TABLE + "generated_docs = true\n"
+        )
+        for registry in (REGISTRY, text):
+            with Repo({"rules/registry.toml": registry}, render=False) as repo:
+                self.assertEqual(len(repo.messages()), 2)
+
+    def test_the_setting_is_true_or_false(self) -> None:
+        text = REGISTRY.replace(
+            REPOSITORY_TABLE, REPOSITORY_TABLE + 'generated_docs = "no"\n'
+        )
+        self.assertEqual(
+            schema_problems(text),
+            [
+                (
+                    "[registry] schema: repository.generated_docs must be true or "
+                    "false. Fix: set generated_docs = false, or remove it to have "
+                    "rules.md and the AGENTS.md block generated."
+                ),
+            ],
         )
 
 

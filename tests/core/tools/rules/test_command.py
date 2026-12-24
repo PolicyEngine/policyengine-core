@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,6 +13,7 @@ from tests.core.tools.rules.support import Repo
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     RunCommand = Callable[..., tuple[int, list[str], list[str]]]
 
@@ -41,6 +43,20 @@ def run_command(
 NO_BASE_NOTE = (
     "note: no base ref (set --base-ref or GITHUB_BASE_REF); baseline comparison skipped"
 )
+DUPLICATE_CATEGORY = (
+    "  - [registry] schema: duplicate category 'layers'. "
+    "Fix: give each category a unique id."
+)
+COMMANDS = ["validate", "render", "guard"]
+
+
+def with_duplicate_category(repo: Repo) -> None:
+    """Append a second category with an existing id, which validation rejects."""
+    repo.write(
+        "rules/registry.toml",
+        repo.read("rules/registry.toml")
+        + '\n[[category]]\nid = "layers"\ntitle = "Layers again"\n',
+    )
 
 
 def test_guard_runs_on_another_repository(run_command: RunCommand) -> None:
@@ -67,6 +83,112 @@ def test_guard_runs_on_another_repository(run_command: RunCommand) -> None:
                 "discovery.ignore_tests with a reason."
             ),
             "rules: failed",
+        ],
+        [],
+    )
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_a_repository_without_a_registry_is_a_usage_error(
+    run_command: RunCommand, tmp_path: Path, command: str
+) -> None:
+    named = run_command("rules", command, "--root", str(tmp_path))
+    with contextlib.chdir(tmp_path):
+        looked_for = run_command("rules", command)
+    prefix = "policyengine-core rules: "
+    assert named == (2, [], [f"{prefix}{tmp_path} has no rules/registry.toml"])
+    assert looked_for == (
+        2,
+        [],
+        [
+            (
+                f"{prefix}no rules/registry.toml in {tmp_path} or a "
+                "folder above it; name the repository's folder with --root"
+            )
+        ],
+    )
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [(), ("other",), ("validate", "--base-ref", "main"), ("guard", "--unknown")],
+)
+def test_a_wrong_argument_is_a_usage_error(
+    run_command: RunCommand, arguments: tuple[str, ...]
+) -> None:
+    code, printed, errors = run_command("rules", *arguments)
+    assert (code, printed) == (2, [])
+    assert errors[0].startswith("usage: ")
+
+
+def test_validate_passes_a_valid_registry(run_command: RunCommand) -> None:
+    with Repo() as repo:
+        result = run_command("rules", "validate", "--root", str(repo.root))
+    assert result == (0, ["rules: passed"], [])
+
+
+def test_validate_lists_the_violations(run_command: RunCommand) -> None:
+    with Repo(render=False) as repo:
+        with_duplicate_category(repo)
+        result = run_command("rules", "validate", "--root", str(repo.root))
+    assert result == (1, [DUPLICATE_CATEGORY, "rules: failed"], [])
+
+
+def test_render_writes_both_views(run_command: RunCommand) -> None:
+    with Repo(render=False) as repo:
+        result = run_command("rules", "render", "--root", str(repo.root))
+        assert result == (0, ["wrote docs/generated/rules.md", "wrote AGENTS.md"], [])
+        assert (repo.root / "docs/generated/rules.md").is_file()
+        assert "BEGIN GENERATED: rules (policyengine-core rules render)" in repo.read(
+            "AGENTS.md"
+        )
+
+
+def test_render_refuses_an_invalid_registry(run_command: RunCommand) -> None:
+    with Repo(render=False) as repo:
+        with_duplicate_category(repo)
+        result = run_command("rules", "render", "--root", str(repo.root))
+        assert not (repo.root / "docs/generated/rules.md").exists()
+    assert result == (
+        1,
+        ["render refused: fix the registry first", DUPLICATE_CATEGORY, "rules: failed"],
+        [],
+    )
+
+
+def test_render_says_when_the_registry_has_no_views(run_command: RunCommand) -> None:
+    with Repo(render=False) as repo:
+        repo.edit(
+            "rules/registry.toml",
+            'packages = ["."]',
+            'packages = ["."]\ngenerated_docs = false',
+        )
+        instructions = repo.read("AGENTS.md")
+        result = run_command("rules", "render", "--root", str(repo.root))
+        assert repo.read("AGENTS.md") == instructions
+        assert not (repo.root / "docs/generated/rules.md").exists()
+    assert result == (0, ["nothing to write: generated_docs is false"], [])
+
+
+def test_guard_compares_with_the_base_ref(run_command: RunCommand) -> None:
+    with Repo() as repo:
+        git = ["git", "-c", "user.email=t@example.com", "-c", "user.name=t"]
+        for arguments in (["init"], ["add", "."], ["commit", "-m", "Base"]):
+            subprocess.run(
+                [*git, *arguments], cwd=repo.root, check=True, capture_output=True
+            )
+        repo.edit("rules/registry.toml", 'id = "ex.quality.types"', 'id = "ex.new"')
+        repo.render()
+        result = run_command(
+            "rules", "guard", "--root", str(repo.root), "--base-ref", "HEAD"
+        )
+    assert result == (
+        0,
+        [
+            "note: rule ex.quality.types was removed",
+            "note: rule ex.new is new",
+            "rules: passed",
         ],
         [],
     )

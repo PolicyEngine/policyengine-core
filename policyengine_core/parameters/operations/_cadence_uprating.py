@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from numbers import Integral
 from typing import TYPE_CHECKING, cast
 
 # rrule is purposely imported this way to allow for programmatic
@@ -195,13 +196,16 @@ def _matching_date(
     without one). Months have different lengths, so counting months and days
     back from the enactment date can miss the configured day. That count serves
     only the dates that aren't an anniversary of the configured one: on a
-    monthly or daily cadence, or after an ``effective`` date with another month
-    or day.
+    monthly cadence, or after an ``effective`` date with another month or day.
     """
     if cadence_options.get("interval", "year") == "year":
         years = relativedelta(years=date.year - cadence_options[known].year)
         if date == cadence_options[known] + years:
             return cadence_options[wanted] + years
+    # Subtracting a relativedelta isn't always adding its reverse, so count from
+    # the earlier date to the later one, whichever is wanted.
+    if cadence_options[wanted] > cadence_options[known]:
+        return date + relativedelta(cadence_options[wanted], cadence_options[known])
     return date - relativedelta(cadence_options[known], cadence_options[wanted])
 
 
@@ -255,7 +259,13 @@ def uprate_by_cadence(
         has_value_on_enactment = False
         while history and history[-1].instant_str <= enactment_instant:
             entry = history.pop()
-            reference_value = getattr(entry, "_unrounded_cadence_value", entry.value)
+            reference_value = entry.value
+            carried_value = getattr(entry, "_unrounded_cadence_value", None)
+            # An exact multiple serves only while the value it stands for is there
+            if carried_value is not None and (
+                carry_unrounded or float(carried_value) == entry.value
+            ):
+                reference_value = carried_value
             has_value_on_enactment = entry.instant_str == enactment_instant
         if has_value_on_enactment or reference_value is None:
             continue
@@ -388,7 +398,7 @@ def construct_uprater_self(parameter: Parameter, meta: dict, anchor: str) -> Par
     last_instant = instant(anchor)
     interval = meta.get("interval", "year")
     number = meta.get("number", 10)
-    if isinstance(number, bool) or not isinstance(number, int) or number < 0:
+    if isinstance(number, bool) or not isinstance(number, Integral) or number < 0:
         raise _self_error(parameter, "`number` must be a whole number, 0 or more")
     start_instant = instant(meta.get("from", last_instant.offset(-1, interval)))
     end_instant = instant(meta.get("to", last_instant))

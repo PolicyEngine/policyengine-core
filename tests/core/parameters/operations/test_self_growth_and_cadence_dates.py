@@ -184,3 +184,36 @@ def test_cadence_grows_from_the_exact_rounded_amount(*, rerun: bool) -> None:
         "2027-07-01": 1.3333333333333333,
         "2028-07-01": 1.3333333333333333,
     }
+
+
+def test_monthly_cadence_reaches_the_last_window_the_index_covers() -> None:
+    cadence = {
+        "start": "2020-01-12",
+        "end": "2020-02-12",
+        "enactment": "2020-04-06",
+        "interval": "month",
+    }
+    index: dict[str, float] = {
+        "2019-01-01": 100,
+        "2020-05-01": 110,
+        "2020-05-15": 121,
+        "2020-06-01": 133,
+    }
+    values = {"2020-01-06": 100}
+    projected = _projections(
+        _tree(values, {"at_defined_interval": cadence}, index), values
+    )
+    # The window that ends on 12 May takes effect on 6 July.
+    assert max(projected) == "2020-07-06"
+    assert projected["2020-07-06"] == pytest.approx(110)
+
+
+def test_cadence_grows_from_a_projection_somebody_replaced() -> None:
+    cadence = {"start": "2015-10-01", "end": "2016-10-01", "enactment": "2017-04-01"}
+    index: dict[str, float] = {"2015-10-01": 2, "2016-10-01": 3}
+    uprating = {"at_defined_interval": cadence, "rounding": 0.01}
+    root = uprate_parameters(_tree({"2016-04-01": 2}, uprating, index))
+    get_parameter(root, "amount").values_list[0].value = 50
+    get_parameter(root, "index").update(start=Instant((2017, 10, 1)), value=6)
+    uprate_parameters(root)
+    assert get_parameter(root, "amount")("2018-04-01") == 100

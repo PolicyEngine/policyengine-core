@@ -330,7 +330,10 @@ source archive and the wheel at <code class="docutils literal notranslate"><span
 archive to hold only <code class="docutils literal notranslate"><span class="pre">policyengine_core/</span></code>, <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">README.md</span></code>,
 <code class="docutils literal notranslate"><span class="pre">LICENSE</span></code> and <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> (the <code class="docutils literal notranslate"><span class="pre">only-include</span></code> list in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s
 <code class="docutils literal notranslate"><span class="pre">[tool.hatch.build.targets.sdist]</span></code>), plus the <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> and <code class="docutils literal notranslate"><span class="pre">PKG-INFO</span></code>
-hatchling adds (rule <code class="docutils literal notranslate"><span class="pre">core.distributions.archive-holds-only-the-package</span></code>);</p></li>
+hatchling adds (rule <code class="docutils literal notranslate"><span class="pre">core.distributions.archive-holds-only-the-package</span></code>),
+and the wheel to hold the data files core reads from an installed copy,
+today <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/public_names.json</span></code> (rule
+<code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code>), before the install check;</p></li>
 <li><p>an install check in the same script: it installs the wheel with
 <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span></code>, resolving core’s dependencies from PyPI as a user’s
 install does, into a new virtual environment in a temporary folder outside

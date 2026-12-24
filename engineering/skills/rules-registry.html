@@ -860,6 +860,51 @@ compare with, for example
 <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">changed-line-coverage</span> <span class="pre">COMPARE_WITH=upstream/master</span></code>. diff-cover lists
 each changed file’s lines that didn’t run.</p>
 </section>
+<section id="public-names">
+<h2>Public names<a class="headerlink" href="#public-names" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code>:
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/public_names.json</span></code> lists core’s public names,
+as the two keys below define them, so a pull request that adds, removes or
+renames one shows it in its diff. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code>
+(<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.public_names</span></code>) writes it from the code, and
+<code class="docutils literal notranslate"><span class="pre">tests/core/test_public_names.py::test_public_names_file_matches_the_code</span></code>
+fails when the two differ, naming each name that was added or removed. After
+changing a public name on purpose, run <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code> and commit the
+file. The file has two keys:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">modules</span></code>: the names of each public module that <code class="docutils literal notranslate"><span class="pre">PUBLIC_MODULES</span></code> in
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/__init__.py</span></code> lists, today
+<code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> and <code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api</span></code>. A module’s names are
+its <code class="docutils literal notranslate"><span class="pre">__all__</span></code> when it declares one; otherwise every name it holds that
+doesn’t start with an underscore, apart from core’s own submodules. Other
+libraries’ names stay, such as <code class="docutils literal notranslate"><span class="pre">numpy</span></code> imported as <code class="docutils literal notranslate"><span class="pre">np</span></code>, since
+<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_core.model_api</span> <span class="pre">import</span> <span class="pre">*</span></code> gives them too.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">classes</span></code>: for each class among those names that core defines, keyed by
+its name, its public members: methods, properties, class attributes,
+annotated attributes and the attributes its methods set on <code class="docutils literal notranslate"><span class="pre">self</span></code> (or a
+class method on <code class="docutils literal notranslate"><span class="pre">cls</span></code>), inherited ones included. They come from every base
+class core defines, private ones included, so moving members into a private
+base class changes nothing, and from no other, so members Python or another
+library defines, such as <code class="docutils literal notranslate"><span class="pre">Enum.name</span></code>, are left out and the file is the same
+on every Python version.</p></li>
+</ul>
+<p>A name that starts with an underscore, <code class="docutils literal notranslate"><span class="pre">__call__</span></code> and the other special methods
+included, is never listed. Nor is an attribute that the class’s methods never
+set on <code class="docutils literal notranslate"><span class="pre">self</span></code>, but code sets on an instance from outside, such as
+<code class="docutils literal notranslate"><span class="pre">Parameter.parent</span></code>, which <code class="docutils literal notranslate"><span class="pre">ParameterNode.add_child</span></code> sets on each child and
+<code class="docutils literal notranslate"><span class="pre">Parameter.clone</span></code> on its copy, or one whose name comes from data, such as a
+simulation’s entity attributes. The file holds names only, not signatures. The
+test collects the names in a new Python process, which imports only the public
+modules, so a change another test makes to a core class can’t reach them. The
+collector stops unless it runs from the root of its own checkout and has
+imported that checkout’s core, so it can’t describe another copy’s code. The
+file ships in the wheel, where core’s own code reads it with
+<code class="docutils literal notranslate"><span class="pre">read_public_names()</span></code>, and <code class="docutils literal notranslate"><span class="pre">.github/check_distributions.py</span></code> refuses a wheel
+without it.</p>
+<p>The file lists what is public today, not what should be: a pull request can
+still add a public name by regenerating the file, and the reviewer sees it in
+the diff.</p>
+</section>
 <section id="dependencies">
 <h2>Dependencies<a class="headerlink" href="#dependencies" title="Permalink to this heading">#</a></h2>
 <p>Core’s own installs and tests use the versions <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records, so CI and
@@ -1358,6 +1403,7 @@ copy the new commit here and record it.</p>
 </li>
 <li><a class="reference internal" href="#file-length">File length</a></li>
 <li><a class="reference internal" href="#coverage-of-changed-lines">Coverage of changed lines</a></li>
+<li><a class="reference internal" href="#public-names">Public names</a></li>
 <li><a class="reference internal" href="#dependencies">Dependencies</a><ul>
 <li><a class="reference internal" href="#declared-dependencies">Declared dependencies</a></li>
 </ul>

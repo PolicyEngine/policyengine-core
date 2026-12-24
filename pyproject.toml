@@ -187,6 +187,19 @@ ignore = [
 # Command-line scripts (rule core.quality.command-line-scripts-ruff-exemptions).
 "scripts/**" = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
 
+[tool.ruff.lint.flake8-tidy-imports]
+# Libraries that load only inside the function that needs them, so importing
+# policyengine_core loads none of them: h5py for HDF5 files, huggingface_hub
+# for Hugging Face downloads and uploads, psutil for the memory check before a
+# value is stored on disk, pyvis for VariableGraph's drawing, and requests for
+# dataset downloads. TID253 refuses an import of one at the top level of a
+# module, but not one under `if TYPE_CHECKING:` or inside a module-level `if`
+# or `try` block, and PLC0415 accepts one inside a function without a
+# suppression. tests/smoke/test_libraries_that_load_when_used.py checks that
+# importing core loads none of them, also through an import in such a block
+# or through another library.
+banned-module-level-imports = ["h5py", "huggingface_hub", "psutil", "pyvis", "requests"]
+
 # coverage.py's settings, which make test reads (rule
 # core.quality.diff-coverage). source makes coverage.py measure every module
 # in a package directory under policyengine_core (one with an __init__.py),

@@ -487,10 +487,6 @@ policyengine_core/reforms/reform.py :: reportReturnType :: Type "(parameters: Pa
 policyengine_core/reforms/reform.py :: reportReturnType :: Type "ValueError" is not assignable to return type "None"
 policyengine_core/reforms/reform.py :: reportReturnType :: Type "type[reform]" is not assignable to return type "Reform"
 policyengine_core/reforms/reform.py :: reportReturnType :: Type "type[reform]" is not assignable to return type "Reform"
-policyengine_core/scripts/run_data.py :: reportCallIssue :: Object of type "DataFrame" is not callable
-policyengine_core/scripts/run_data.py :: reportCallIssue :: Object of type "File" is not callable
-policyengine_core/scripts/run_data.py :: reportCallIssue :: Object of type "HDFStore" is not callable
-policyengine_core/scripts/run_data.py :: reportCallIssue :: Object of type "ndarray[_AnyShape, dtype[Any]]" is not callable
 policyengine_core/scripts/simulation_generator.py :: reportAttributeAccessIssue :: Cannot assign to attribute "members_entity_id" for class "Population"
 policyengine_core/scripts/simulation_generator.py :: reportAttributeAccessIssue :: Cannot assign to attribute "members_role" for class "Population"
 policyengine_core/scripts/simulation_generator.py :: reportPossiblyUnboundVariable :: "legacy_role" is possibly unbound

@@ -70,9 +70,9 @@ def test_parameter_cache_lookups_are_counted_only_while_a_block_is_open(
     lookups = []
     count_parameter_cache = _calculation_counts.count_parameter_cache
 
-    def record_lookup(cache, hit):
+    def record_lookup(cache, *, hit):
         lookups.append(cache)
-        count_parameter_cache(cache, hit)
+        count_parameter_cache(cache, hit=hit)
 
     monkeypatch.setattr(_calculation_counts, "count_parameter_cache", record_lookup)
     simulation = _simulation()
@@ -102,7 +102,7 @@ def test_nested_blocks_count_until_the_last_one_ends(monkeypatch):
     monkeypatch.setattr(
         _calculation_counts,
         "count_parameter_cache",
-        lambda cache, _hit: lookups.append(cache),
+        lambda cache, *, hit: lookups.append((cache, hit)),
     )
     outer, inner = _simulation(), _simulation()
 

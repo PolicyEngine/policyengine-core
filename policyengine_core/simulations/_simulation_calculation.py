@@ -203,7 +203,7 @@ class _Calculation(_CachedCalculation):
             if _fast_cache is not None:
                 _cached = _fast_cache.get(_fast_key)
                 if counts is not None:
-                    counts._count_cache(self, COMPUTED_VALUES, _cached is not None)
+                    counts._count_cache(self, COMPUTED_VALUES, hit=_cached is not None)
                 if _cached is not None:
                     if _dependency_recordings_open():
                         # Served without calculating: still a use of this

@@ -86,6 +86,7 @@ def _record_holders(
     simulation: Simulation,
     label: str,
     arrays: dict,
+    *,
     keep_values: bool,
     first_seen: dict,
 ) -> None:
@@ -112,7 +113,9 @@ def _record_holders(
                     equal_to_first.append(key)
                     continue
                 first_seen.setdefault(key, values)
-                arrays[f"{label}|{key}"] = describe_array(values, keep_values)
+                arrays[f"{label}|{key}"] = describe_array(
+                    values, keep_values=keep_values
+                )
     if equal_to_first:
         listing = "\n".join(sorted(equal_to_first))
         arrays[f"{label}|{EQUAL_TO_FIRST}"] = {
@@ -140,12 +143,15 @@ def _record_holders(
         if stored is not None and _same_array(stored, values):
             continue
         arrays[f"{label}|{variable_name}|fast cache|{period}"] = describe_array(
-            values, keep_values
+            values, keep_values=keep_values
         )
 
 
 def record_simulation_arrays(
-    root: Simulation, clones: Iterable[Simulation] = (), keep_values: bool = False
+    root: Simulation,
+    clones: Iterable[Simulation] = (),
+    *,
+    keep_values: bool = False,
 ) -> dict:
     """Return every array stored in ``root``, its branches and baseline, and ``clones``.
 
@@ -169,7 +175,9 @@ def record_simulation_arrays(
         if id(simulation) in seen:
             return
         seen.add(id(simulation))
-        _record_holders(simulation, label, arrays, keep_values, first_seen)
+        _record_holders(
+            simulation, label, arrays, keep_values=keep_values, first_seen=first_seen
+        )
         # The current-law copy first: a branch shares its parent's, and core
         # keeps it in ``branches`` in some versions and not in others, so it
         # is labelled ``<label>/baseline`` whichever branches there are.

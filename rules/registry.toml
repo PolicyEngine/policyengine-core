@@ -163,7 +163,7 @@ invocation = "make quality-check"
 [[rule]]
 id = "core.quality.tests-country-package-conventions"
 category = "quality"
-statement = "Test files set list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar`, as country packages do, because core's base classes declare them as instance attributes (RUF012)."
+statement = "Test files define variables, formulas, reforms, enums and tax-benefit systems as country packages do: classes named after what they define, formulas and reform `apply` functions whose first parameter is what core passes, and list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar` (N801, N805, RUF012)."
 rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
 scope = ["tests/**/*.py"]
 tier = "mechanical"
@@ -173,7 +173,7 @@ autofix = false
 kind = "ruff"
 mode = "per-file-ignore"
 pattern = "tests/**"
-codes = ["RUF012"]
+codes = ["N801", "N805", "RUF012"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "quality"
@@ -253,7 +253,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/A.txt"
-count = 14
+count = 7
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-builtins rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -301,7 +301,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/ARG.txt"
-count = 31
+count = 16
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-unused-arguments rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -493,7 +493,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/FBT.txt"
-count = 270
+count = 160
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-boolean-trap rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -565,7 +565,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/N.txt"
-count = 599
+count = 53
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pep8-naming rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -936,6 +936,33 @@ nodes = [
     "tests/core/test_no_network.py::test_smoke_tests_keep_network_access",
 ]
 [[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+# The Changed-line coverage job is the check. A pull request that changes no
+# measured line in policyengine_core passes it, so the proof runs the
+# Makefile's command on fixtures in temporary git repositories instead.
+[[rule]]
+id = "core.quality.diff-coverage"
+category = "quality"
+statement = "pr.yaml's Changed-line coverage job (make changed-line-coverage) fails a pull request unless at least 80% of the lines it changes in policyengine_core that coverage.py measures ran in the Test job's four Ubuntu runs, a line counting as run if any of them ran it. coverage.py measures every module in a package directory under policyengine_core (one with an __init__.py), whether or not a test imports it, apart from the lines pyproject.toml's [tool.coverage.report] patterns leave out; policyengine_core/country_template/tests/test_microsimulation.py is not measured, because its folder has no __init__.py and make test runs it only through make test-country-template, outside coverage run. Lines that run only on Windows count as not run, and a changed file outside policyengine_core is never counted."
+rationale = "docs/engineering/skills/rules-registry.md#coverage-of-changed-lines"
+scope = ["policyengine_core/**/*.py"]
+tier = "metric"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "diff-coverage"
+invocation = "make changed-line-coverage"
+[rule.proof]
+below_fixture = "rules/fixtures/core.quality.diff-coverage/below_threshold.toml"
+above_fixture = "rules/fixtures/core.quality.diff-coverage/at_threshold.toml"
+threshold = 80
+test = "tests/core/test_diff_coverage.py::test_rule_proof_diff_coverage"
 workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
@@ -1876,9 +1903,8 @@ invocation = "make quality-check"
 file = "rules/baselines/noqa-comments.txt"
 count = 277
 [rule.downgrade]
-reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them. max_count: stage 1.5's fix tasks add the explained suppressions Anthony approved on 2026-12-16 (question 7 of 1.5); 1.5 · 20 removes it."
+reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699
-max_count = 363
 [rule.proof]
 bad_fixture = "scripts/rules/tests/fixtures/noqa_comments/bad.toml"
 good_fixture = "scripts/rules/tests/fixtures/noqa_comments/good.toml"

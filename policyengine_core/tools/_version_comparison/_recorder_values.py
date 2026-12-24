@@ -83,6 +83,7 @@ def _digest(*parts: object) -> str:
 
 def describe_array(
     values: Any,  # noqa: ANN401  # any array; EnumArray methods are called after hasattr
+    *,
     keep_values: bool = False,
 ) -> dict:
     """Describe an array for the comparison.

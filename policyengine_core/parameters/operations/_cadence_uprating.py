@@ -300,16 +300,16 @@ def uprate_by_cadence(
 def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> dict:
     # Define all settings with fixed input options
     # so as to test that input is valid
-    FIXED_OPTIONS = {"interval": ["year", "month", "day"]}
+    fixed_options = {"interval": ["year", "month", "day"]}
 
     # All of these will be converted to datetime objects
-    DATE_KEYS = ["start", "end", "enactment", "effective"]
+    date_keys = ["start", "end", "enactment", "effective"]
 
     # All of these will remain strings
-    STRING_KEYS = ["interval"]
+    string_keys = ["interval"]
 
     cadence_options = {}
-    for key in DATE_KEYS:
+    for key in date_keys:
         if cadence_settings.get(key) is None:
             continue
 
@@ -331,14 +331,14 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
 
         cadence_options[key] = parse(cadence_settings[key])
 
-    for key in STRING_KEYS:
+    for key in string_keys:
         if cadence_settings.get(key) is None:
             continue
 
-        if FIXED_OPTIONS.get(key):
+        if fixed_options.get(key):
             value = cadence_settings.get(key)
-            if str(value).lower() not in FIXED_OPTIONS[key]:
-                valid_options = ", ".join(str(x) for x in FIXED_OPTIONS[key])
+            if str(value).lower() not in fixed_options[key]:
+                valid_options = ", ".join(str(x) for x in fixed_options[key])
                 msg = (
                     f"Unable to uprate {parameter.name}: {key} in cadence "
                     "settings contains invalid value; valid options are "

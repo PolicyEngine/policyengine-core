@@ -354,9 +354,9 @@ class _VariableAttributes:
             return datetime.date.min
 
         # YYYY or YYYY_MM or YYYY_MM_DD
-        FORMULA_REGEX = r"formula_(\d{4})(?:_(\d{2}))?(?:_(\d{2}))?$"
+        formula_regex = r"formula_(\d{4})(?:_(\d{2}))?(?:_(\d{2}))?$"
 
-        match = re.match(FORMULA_REGEX, attribute_name)
+        match = re.match(formula_regex, attribute_name)
         if not match:
             raise_error()
         date_str = "-".join(

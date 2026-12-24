@@ -291,7 +291,7 @@ def test_storage_pickled_before_stores_were_numbered_still_stores():
 # ----- Reads outside a frame, reads before settling, idle simulations ----- #
 
 
-def _in_thread(call, copy_context=False):
+def _in_thread(call, *, copy_context=False):
     """Run ``call`` in a thread started with an empty (or a copied) context."""
     import contextvars
     import threading
@@ -327,13 +327,15 @@ def test_value_read_from_own_branch_in_a_thread_is_read_again_after_a_change(
 
     def result(person, period):
         worker = person.simulation.branches["worker"]
-        doubled = _in_thread(lambda: worker.calculate("doubled", period), copy_context)
+        doubled = _in_thread(
+            lambda: worker.calculate("doubled", period), copy_context=copy_context
+        )
 
         def change():
             return worker.calculate("changes_source", period)
 
         if change_in_a_thread:
-            _in_thread(change, copy_context)
+            _in_thread(change, copy_context=copy_context)
         else:
             change()
         return doubled

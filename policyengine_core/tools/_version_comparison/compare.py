@@ -591,14 +591,14 @@ def _compare_population(
         part,
         {f"export|{column}": value for column, value in baseline["export"].items()},
         {f"export|{column}": value for column, value in candidate["export"].items()},
-        category_for=lambda variable: "input records",
+        category_for=lambda _variable: "input records",
     )
     _add_array_differences(
         comparison,
         part,
         baseline["inputs"],
         candidate["inputs"],
-        category_for=lambda variable: "input records",
+        category_for=lambda _variable: "input records",
     )
     _add_array_differences(
         comparison,

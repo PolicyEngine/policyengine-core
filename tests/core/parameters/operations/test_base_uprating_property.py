@@ -25,11 +25,10 @@ Over the domain generated here:
 6. The values base mode adds depend on the explicit values only through the
    base amount and the last explicit instant.
 7. Every chained-mode parameter gets exactly the values, or the error, that
-   the implementation before base mode gives it
-   (``tests/fixtures/chained_uprating_reference.py``, a frozen copy of the
-   module at 7c84d941b), including at rounding boundaries, where a change to
-   the arithmetic before rounding shows. Three such boundaries are also
-   pinned as literals.
+   the independent reference gives it after accounting for occupied dates,
+   self projection counts and fractional rounding
+   (``tests/fixtures/chained_uprating_reference.py``). The checks include
+   rounding boundaries with literal expected values.
 8. ``base.floor: true`` changes nothing where the index is at or above its
    base-period level, to the last bit, and gives exactly the base where the
    index is below it, so a positive base never projects below itself.
@@ -48,19 +47,19 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-import copy  # noqa: E402
-import math  # noqa: E402
-import sys  # noqa: E402
-from dataclasses import dataclass, replace  # noqa: E402
-from decimal import Inexact, localcontext  # noqa: E402
-from fractions import Fraction  # noqa: E402
-from typing import Optional  # noqa: E402
+import copy
+import math
+import sys
+from dataclasses import dataclass, replace
+from decimal import Inexact, localcontext
+from fractions import Fraction
+from typing import NamedTuple
 
-from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.parameters import ParameterNode, uprate_parameters  # noqa: E402
-from tests.fixtures.chained_uprating_reference import (  # noqa: E402
+from policyengine_core.parameters import ParameterNode, uprate_parameters
+from tests.fixtures.chained_uprating_reference import (
     reference_uprate_parameters,
 )
 
@@ -95,7 +94,7 @@ def index_paths(draw, first_year: int, last_year: int) -> dict:
 
 @st.composite
 def roundings(draw):
-    """A ``rounding`` block in one of the forms chained mode also reads."""
+    """Draw a ``rounding`` block in one of the forms chained mode also reads."""
     interval = draw(INTERVALS)
     form = draw(st.sampled_from(["mapping", "bare"]))
     if form == "bare":
@@ -131,7 +130,7 @@ class BaseModeCase:
             meta["rounding"] = self.rounding
         return meta
 
-    def uprate(self, values: Optional[dict] = None, index: Optional[dict] = None):
+    def uprate(self, values: dict | None = None, index: dict | None = None):
         root = ParameterNode(
             data={
                 "amount": {
@@ -153,7 +152,7 @@ class BaseModeCase:
 
 
 @st.composite
-def base_mode_cases(draw, rounded: Optional[bool] = None) -> BaseModeCase:
+def base_mode_cases(draw, *, rounded: bool | None = None) -> BaseModeCase:
     first_year = draw(st.integers(1995, 2010))
     last_year = draw(st.integers(first_year + 1, 2040))
     index = draw(index_paths(first_year, last_year))
@@ -291,7 +290,7 @@ FLOAT_NOISE_UP_CASE = BaseModeCase(
 
 
 def decimal(number) -> Fraction:
-    """The exact value of the decimal a number prints as."""
+    """Return the exact value of the decimal a number prints as."""
     if isinstance(number, float):
         return Fraction(repr(number))
     return Fraction(number)
@@ -306,7 +305,7 @@ def round_intervals(intervals: Fraction, rounding_type: str) -> int:
 
 
 def exact_value(case: BaseModeCase, instant_str: str) -> float:
-    """The unique rounded value of the recorded decimal inputs."""
+    """Return the unique rounded value of the recorded decimal inputs."""
     rounding_type, interval = rounding_rule(case.rounding)
     step = decimal(interval)
     base = decimal(case.base_value)
@@ -333,12 +332,15 @@ EXACT_EXAMPLES = [
 ]
 
 
-def with_examples(*extra_args):
-    """Add each of EXACT_EXAMPLES as a Hypothesis example, then ``extra_args``."""
+def with_examples(**extra_arguments):
+    """Add each of EXACT_EXAMPLES as a Hypothesis example, with ``extra_arguments``.
+
+    Each example passes ``case`` and the extra arguments by name.
+    """
 
     def decorate(test):
         for case in reversed(EXACT_EXAMPLES):
-            test = example(case, *extra_args)(test)
+            test = example(case=case, **extra_arguments)(test)
         return test
 
     return decorate
@@ -363,7 +365,7 @@ def test_the_increase_is_a_whole_number_of_intervals(case):
 
 @PROPERTY_SETTINGS
 @given(base_mode_cases(rounded=True), st.booleans())
-@with_examples(False)
+@with_examples(floor=False)
 def test_each_value_is_the_exact_rounded_increase(case, floor):
     case = replace(case, floor=floor) if floor else case
     for instant_str, value in case.projected(case.uprate()):
@@ -371,7 +373,7 @@ def test_each_value_is_the_exact_rounded_increase(case, floor):
 
 
 @pytest.mark.parametrize(
-    "case, expected",
+    ("case", "expected"),
     [
         (FLOAT_NOISE_CASE, 1_960.0),
         (FLOAT_NOISE_UP_CASE, 110.0),
@@ -403,7 +405,7 @@ def one_step_case(base, index_at_base, index_at_t, rounding_type, interval):
 
 
 @pytest.mark.parametrize(
-    "case, expected",
+    ("case", "expected"),
     [
         # Exact increases a few billionths of an interval from a multiple
         # must remain on the recorded side of that multiple.
@@ -458,30 +460,53 @@ def test_a_large_base_does_not_erase_a_decimal_shortfall():
     assert case.uprate()("2021-01-01") == 10_000_000.01
 
 
+class _ComputedInputCase(NamedTuple):
+    """One uprating step from computed inputs, and the amount it rounds to."""
+
+    base: float
+    index_at_base: float
+    index_at_t: float
+    rounding_type: str
+    interval: float
+    expected: float
+
+
+def _computed_input_case_id(case: _ComputedInputCase) -> str:
+    """Name a case as pytest named its six values: joined with hyphens."""
+    return "-".join(str(value) for value in case)
+
+
 @pytest.mark.parametrize(
-    "base, index_at_base, index_at_t, rounding_type, interval, expected",
+    "computed_input_case",
     [
         # Computed inputs use their recorded decimal, on either side of a
         # boundary or tie. Their intended precision cannot be inferred.
-        (100.0, 0.1, 0.1 + 0.2, "upwards", 100, 400.0),
-        (100.0, 0.4, 0.7 + 0.1, "downwards", 100, 100.0),
-        (100.0, 0.1, 0.35 + 0.1, "nearest", 100, 400.0),
-        (1_000.0, 100.0, 100.0 + 0.1 + 0.6, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 100.0 + 0.2 + 0.4, "upwards", 1, 1_007.0),
-        (1_000.0, 100.0, 100.699999999 + 1e-14, "downwards", 1, 1_006.0),
-        (100.0, 0.1 + 0.2, 0.6, "downwards", 100, 100.0),
-        (0.1 + 0.7, 1.0, 2.0, "downwards", 0.1, 1.5),
-        (300.0, 100.0, 103.0, "downwards", 0.1 + 0.2, 308.7),
-        (1_000.0, 100.0, 100.69999999999713, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 100.69999999999928, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 299.99999999999784, "downwards", 1, 2_999.0),
+        _ComputedInputCase(100.0, 0.1, 0.1 + 0.2, "upwards", 100, 400.0),
+        _ComputedInputCase(100.0, 0.4, 0.7 + 0.1, "downwards", 100, 100.0),
+        _ComputedInputCase(100.0, 0.1, 0.35 + 0.1, "nearest", 100, 400.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.0 + 0.1 + 0.6, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.0 + 0.2 + 0.4, "upwards", 1, 1_007.0),
+        _ComputedInputCase(
+            1_000.0, 100.0, 100.699999999 + 1e-14, "downwards", 1, 1_006.0
+        ),
+        _ComputedInputCase(100.0, 0.1 + 0.2, 0.6, "downwards", 100, 100.0),
+        _ComputedInputCase(0.1 + 0.7, 1.0, 2.0, "downwards", 0.1, 1.5),
+        _ComputedInputCase(300.0, 100.0, 103.0, "downwards", 0.1 + 0.2, 308.7),
+        _ComputedInputCase(1_000.0, 100.0, 100.69999999999713, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.69999999999928, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 299.99999999999784, "downwards", 1, 2_999.0),
     ],
+    ids=_computed_input_case_id,
 )
-def test_computed_inputs_round_their_recorded_decimal(
-    base, index_at_base, index_at_t, rounding_type, interval, expected
-):
-    case = one_step_case(base, index_at_base, index_at_t, rounding_type, interval)
-    assert case.uprate()("2021-01-01") == expected
+def test_computed_inputs_round_their_recorded_decimal(computed_input_case):
+    case = one_step_case(
+        computed_input_case.base,
+        computed_input_case.index_at_base,
+        computed_input_case.index_at_t,
+        computed_input_case.rounding_type,
+        computed_input_case.interval,
+    )
+    assert case.uprate()("2021-01-01") == computed_input_case.expected
 
 
 def test_exact_rounding_does_not_depend_on_the_decimal_context():
@@ -493,7 +518,7 @@ def test_exact_rounding_does_not_depend_on_the_decimal_context():
 
 
 @pytest.mark.parametrize(
-    "rounding_type, high, expected",
+    ("rounding_type", "high", "expected"),
     [
         ("downwards", 100.699999999999, 50_300.0),
         ("nearest", 100.749999999999, 50_350.0),
@@ -606,7 +631,9 @@ def test_without_rounding_base_and_chained_mode_agree(case, explicit_path):
         instant for instant, _ in chained_pairs
     ]
     last = year_instant(last_explicit_year)
-    for (instant_str, base_value), (_, chained_value) in zip(base_pairs, chained_pairs):
+    for (instant_str, base_value), (_, chained_value) in zip(
+        base_pairs, chained_pairs, strict=False
+    ):
         if instant_str > last and last_explicit_year == case.base_year:
             assert base_value == chained_value
         else:
@@ -644,7 +671,9 @@ def test_floor_holds_the_index_ratio_at_one(case):
         instant_str for instant_str, _ in unfloored
     ]
     index_at_base = case.index[year_instant(case.base_year)]
-    for (instant_str, value), (_, unfloored_value) in zip(floored, unfloored):
+    for (instant_str, value), (_, unfloored_value) in zip(
+        floored, unfloored, strict=False
+    ):
         if case.index[instant_str] >= index_at_base:
             assert value == unfloored_value
         else:
@@ -778,7 +807,7 @@ CHAINED_NEAREST_UP = chained_case(
 
 
 def uprating_outcome(data: dict, uprate) -> object:
-    """The values each parameter ends up with, or the error uprating raises."""
+    """Return the values each parameter ends up with, or the error uprating raises."""
     try:
         root = uprate(ParameterNode(data=copy.deepcopy(data)))
     except Exception as error:  # noqa: BLE001 - the error is the outcome
@@ -805,7 +834,7 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
 
 
 @pytest.mark.parametrize(
-    "case, expected",
+    ("case", "expected"),
     [
         (CHAINED_JUST_BELOW_A_MULTIPLE, 1_950.0),
         (CHAINED_JUST_ABOVE_A_MULTIPLE, 120.0),
@@ -814,8 +843,11 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
     ],
 )
 def test_chained_mode_keeps_its_float_rounding(case, expected):
-    """Chained mode rounds the float product, so float error and half-to-even
-    stay as they were; only base mode rounds exact decimals."""
+    """Check that chained mode keeps its float rounding of whole intervals.
+
+    Whole intervals in chained mode retain float products and half-to-even
+    rounding.
+    """
     root = uprate_parameters(ParameterNode(data=copy.deepcopy(case.data)))
     assert root.amount("2021-01-01") == expected
 

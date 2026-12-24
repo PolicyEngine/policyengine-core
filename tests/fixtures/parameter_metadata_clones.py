@@ -7,8 +7,8 @@ clone shares with its source.
 
 ``deep_clone`` copies a tree the way Core did before clones shared nested
 metadata: every metadata dict is deep-copied. It is the reference the
-differential tests compare ``clone`` against. ``interpolate_in_place`` is the
-same for ``interpolate_parameters``.
+differential tests compare ``clone`` against. ``interpolate_in_place`` works
+out the values ``interpolate_parameters`` should give, without calling it.
 
 ``snapshot`` turns a tree into plain data, so two trees, or one tree before
 and after an edit, can be compared with ``==``.
@@ -20,6 +20,7 @@ own methods, replacing a nested metadata value with a new one, and Core's
 """
 
 import copy
+import itertools
 
 from policyengine_core import commons
 from policyengine_core.parameters import (
@@ -41,7 +42,10 @@ def reference(label):
 
 
 def tree_data():
-    """A tree with metadata, nested where it can be, on every kind of object."""
+    """Return the data of a tree with metadata on every kind of object.
+
+    The metadata is nested where it can be.
+    """
     return {
         "metadata": {"label": "Root", "reference": reference("root")},
         "benefit": {
@@ -123,46 +127,43 @@ def deep_clone(item):
 
 
 def interpolate_in_place(root):
-    """``interpolate_parameters`` as Core had it, with its completion marker.
+    """Fill ``root`` in place with the values ``interpolate_parameters`` should give.
 
-    The reference for the values interpolation gives. It marks a dict that
-    several objects can share, so compare it only on parameters that each
-    have their own.
+    The values are worked out apart from ``interpolate_parameters``, and
+    ``root`` is returned.
+
+    Each gap between two consecutive numeric values is filled at every
+    interval before the later value, on a straight line between the two. A
+    gap with a null value at either end stays empty. It marks the
+    ``interpolation`` dict, which several objects can share, so compare it
+    only on parameters that each have their own.
     """
     for parameter in root.get_descendants():
-        if isinstance(parameter, Parameter):
-            if "interpolation" in parameter.metadata and not parameter.metadata[
-                "interpolation"
-            ].get("completed", False):
-                interpolated_entries = []
-                for i in range(len(parameter.values_list) - 1):
-                    start = instant(parameter.values_list[::-1][i].instant_str)
-                    num_intervals = 1
-                    interval_size = parameter.metadata["interpolation"]["interval"]
-                    parameter_dates = [
-                        at_instant.instant_str for at_instant in parameter.values_list
-                    ]
-                    while (
-                        str(start.offset(num_intervals, interval_size))
-                        < parameter_dates[0]
-                    ):
-                        num_intervals += 1
-                    for j in range(1, num_intervals):
-                        start_str = str(start.offset(j, interval_size))
-                        start_value = parameter.values_list[::-1][i].value
-                        end_value = parameter.values_list[::-1][i + 1].value
-                        new_value = (
-                            start_value + (end_value - start_value) * j / num_intervals
-                        )
-                        interpolated_entries += [
-                            ParameterAtInstant(
-                                parameter.name, start_str, data=new_value
-                            )
-                        ]
-                for entry in interpolated_entries:
-                    parameter.values_list.append(entry)
-                parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
-                parameter.metadata["interpolation"]["completed"] = True
+        if not isinstance(parameter, Parameter):
+            continue
+        metadata = parameter.metadata.get("interpolation")
+        if metadata is None or metadata.get("completed", False):
+            continue
+        interval = metadata["interval"]
+        known = sorted(parameter.values_list, key=lambda item: item.instant_str)
+        filled = []
+        for earlier, later in itertools.pairwise(known):
+            if earlier.value is None or later.value is None:
+                continue
+            start = instant(earlier.instant_str)
+            steps = 1
+            while str(start.offset(steps, interval)) < later.instant_str:
+                steps += 1
+            for j in range(1, steps):
+                value = earlier.value + (later.value - earlier.value) * j / steps
+                filled.append(
+                    ParameterAtInstant(
+                        parameter.name, str(start.offset(j, interval)), data=value
+                    )
+                )
+        parameter.values_list.extend(filled)
+        parameter.values_list.sort(key=lambda item: item.instant_str, reverse=True)
+        metadata["completed"] = True
     return root
 
 
@@ -204,7 +205,7 @@ def snapshot(item):
 
 
 def replaced(value):
-    """A new value in place of a metadata value, leaving the old one alone."""
+    """Return a new value in place of a metadata value, leaving the old one alone."""
     if isinstance(value, dict):
         return {**value, "replaced": True}
     if isinstance(value, list):
@@ -212,31 +213,22 @@ def replaced(value):
     return ("replaced", value)
 
 
-def apply_edit(root, edit):
-    """Make ``edit`` on the tree under ``root``.
-
-    Positions index ``objects(root)`` or ``parameters(root)`` modulo their
-    length, so any position names something in any tree.
-    """
+def _edit_parameter(root, edit):
     kind = edit[0]
-    if kind == "propagate":
-        propagate_parameter_metadata(root)
-        return
-    if kind == "interpolate":
-        interpolate_parameters(root)
-        return
-    if kind in ("update", "set value", "remove value"):
-        parameter = parameters(root)[edit[1] % len(parameters(root))]
-        if kind == "update":
-            _, _, year, value = edit
-            parameter.update(period=f"year:{year}:1", value=value)
-        elif kind == "set value":
-            _, _, position, value = edit
-            values = parameter.values_list
-            values[position % len(values)].value = value
-        elif len(parameter.values_list) > 1:
-            parameter.values_list.pop(edit[2] % len(parameter.values_list))
-        return
+    parameter = parameters(root)[edit[1] % len(parameters(root))]
+    if kind == "update":
+        _, _, year, value = edit
+        parameter.update(period=f"year:{year}:1", value=value)
+    elif kind == "set value":
+        _, _, position, value = edit
+        values = parameter.values_list
+        values[position % len(values)].value = value
+    elif len(parameter.values_list) > 1:
+        parameter.values_list.pop(edit[2] % len(parameter.values_list))
+
+
+def _edit_metadata(root, edit):
+    kind = edit[0]
     found = objects(root)
     metadata = found[edit[1] % len(found)].metadata
     if kind == "set key":
@@ -254,4 +246,22 @@ def apply_edit(root, edit):
         for key, value in list(metadata.items()):
             metadata[key] = replaced(value)
     else:
-        raise ValueError(f"Unknown edit {edit!r}")
+        msg = f"Unknown edit {edit!r}"
+        raise ValueError(msg)
+
+
+def apply_edit(root, edit):
+    """Make ``edit`` on the tree under ``root``.
+
+    Positions index ``objects(root)`` or ``parameters(root)`` modulo their
+    length, so any position names something in any tree.
+    """
+    kind = edit[0]
+    if kind == "propagate":
+        propagate_parameter_metadata(root)
+    elif kind == "interpolate":
+        interpolate_parameters(root)
+    elif kind in ("update", "set value", "remove value"):
+        _edit_parameter(root, edit)
+    else:
+        _edit_metadata(root, edit)

@@ -1,15 +1,17 @@
 import json
+import pkgutil
 import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType
 
 import pytest
 
-import policyengine_core.country_template as country_template
+from policyengine_core import country_template
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     Microsimulation,
 )
+from policyengine_core.country_template.data import CountryTemplateDataset
 from policyengine_core.country_template.entities import Person
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import MONTH
@@ -24,7 +26,6 @@ from policyengine_core.tools.dependency_map import (
     trace_yaml_tests,
     write_dependency_map,
 )
-from policyengine_core.tracers import FullTracer
 from policyengine_core.variables import Variable
 
 TESTS_ROOT = Path(country_template.__file__).resolve().parent / "tests"
@@ -78,7 +79,8 @@ class raises_without_salary(Variable):
     def formula(person, period, parameters):
         salary = person("salary", period)
         if not salary.any():
-            raise ValueError("no salary")
+            msg = "no salary"
+            raise ValueError(msg)
         return salary * parameters(period).taxes.income_tax_rate
 
 
@@ -178,9 +180,13 @@ class replacement_payment(Variable):
 def test_formula_reading_another_variables_abolition_switch_keeps_its_edge(
     system, make_simulation
 ):
-    """A formula that reads another variable's switch changes with it. Core's
-    check of each variable's own switch is not the formula's read, and is not
-    recorded."""
+    """Check that reading another variable's abolition parameter keeps the edge.
+
+    A formula that reads another variable's ``gov.abolitions`` parameter
+    changes with it, so the map records the formula among that parameter's
+    readers. Core's check of each variable's own abolition parameter is not
+    the formula's read, and is not recorded.
+    """
     system.parameters.add_child(
         "gov",
         ParameterNode(
@@ -567,8 +573,14 @@ class rate_read_through_the_root(Variable):
 
 
 class RootTracingMicrosimulation(Microsimulation):
-    """Hands its tracer to its own parameter root when tracing is switched on,
-    as policyengine-us's simulations do."""
+    """A microsimulation that gives its tracer to its own parameter root.
+
+    Every assignment to ``trace``, false included, hands the tracer, the trace
+    setting and the branch name to the root. policyengine-us's simulations do
+    that only when ``trace`` is set true and the simulation owns its system,
+    copying the root first when it is shared, and leave the root as it is when
+    ``trace`` is set false (``SPMSimulationMixin._isolate_parameter_tracing``).
+    """
 
     @property
     def trace(self) -> bool:
@@ -749,6 +761,37 @@ def run_command(monkeypatch, *arguments: str) -> int:
     with pytest.raises(SystemExit) as command_exit:
         policyengine_command.main()
     return command_exit.value.code
+
+
+@pytest.mark.parametrize("population", ["microdata", "both"])
+def test_command_needs_microsimulation_only_for_microdata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, population: str
+) -> None:
+    yaml_only = ModuleType("policyengine_yaml")
+    yaml_only.__file__ = country_template.__file__
+    vars(yaml_only)["CountryTaxBenefitSystem"] = CountryTaxBenefitSystem
+    monkeypatch.setitem(sys.modules, yaml_only.__name__, yaml_only)
+    monkeypatch.setitem(sys.modules, "policyengine_full", country_template)
+    names = ["policyengine_core", yaml_only.__name__, "policyengine_full"]
+    monkeypatch.setattr(
+        pkgutil, "iter_modules", lambda: [(None, n, True) for n in names]
+    )
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", tmp_path / "data.h5")
+    output = tmp_path / "map.json"
+    args = (
+        "dependency-map",
+        "--output",
+        str(output),
+        "--households",
+        "1",
+        "--year",
+        "2022",
+    )
+
+    assert run_command(monkeypatch, *args) == 0
+    assert json.loads(output.read_text())["model"]["package"] == yaml_only.__name__
+    assert run_command(monkeypatch, *args, "--population", population) == 0
+    assert json.loads(output.read_text())["model"]["package"] == "policyengine_full"
 
 
 def test_command_says_when_tests_were_skipped(tmp_path: Path, monkeypatch, capsys):

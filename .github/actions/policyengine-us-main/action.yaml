@@ -1,0 +1,51 @@
+name: Set up policyengine-us with this Core
+description: >-
+  Check out a policyengine-us commit into ./policyengine-us, install it from
+  its lock as its CI does, and replace the locked Core with the Core checkout
+  in ./core.
+inputs:
+  ref:
+    description: The policyengine-us commit to check out.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Checkout policyengine-us
+      uses: actions/checkout@v6
+      with:
+        repository: PolicyEngine/policyengine-us
+        ref: ${{ inputs.ref }}
+        path: policyengine-us
+        persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.14"
+    # setup-uv reads version-file from working-directory: the jobs check this
+    # core out into ./core, so it reads core/.github/uv-version.txt. Its cache
+    # key then hashes core's uv.lock, as core's own jobs' keys do, so a suffix
+    # keeps policyengine-us's packages in a cache of their own.
+    - name: Install uv
+      uses: astral-sh/setup-uv@v8.1.0
+      with:
+        version-file: .github/uv-version.txt
+        working-directory: core
+        cache-suffix: policyengine-us-main
+    # As policyengine-us's setup-system-ca action does before its tests.
+    - name: Update system certificate authorities
+      shell: bash
+      run: bash core/.github/update-certificate-authorities.sh
+    # update_itemization.sh turns off default branching, as policyengine-us's
+    # CI does before its tests.
+    - name: Install policyengine-us
+      shell: bash
+      working-directory: policyengine-us
+      run: bash ../core/.github/install-policyengine-us.sh
+    # The checkout replaces the locked Core even at the same version number,
+    # the script checks that it was installed from the checkout, and the
+    # dependency set must still resolve, apart from policyengine-us's own upper
+    # limit on Core.
+    - name: Install this Core
+      shell: bash
+      working-directory: policyengine-us
+      run: bash ../core/.github/install-core-into-policyengine-us.sh

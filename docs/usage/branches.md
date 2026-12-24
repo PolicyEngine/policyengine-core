@@ -11,6 +11,14 @@ branch.set_input("tax_unit_itemizes", 2026, itemizes)
 tax_if_itemizing = branch.calculate("income_tax", 2026)
 ```
 
+New branch names cannot contain a colon (`:`). Core uses the first colon
+in an in-memory storage key to separate the branch name from the period.
+Period strings such as `year:2027-02` remain valid.
+
+`get_branch` and `temporary_branch` raise `ValueError` before cloning or
+registering a new branch whose name contains a colon. `get_branch` still
+returns the current simulation or an existing branch if the name matches.
+
 ## What a branch starts with
 
 The first `get_branch(name)` call returns a new branch holding every value its
@@ -19,6 +27,34 @@ with the same name return that branch as it is. What the parent stores after
 the branch is created does not reach the branch, and what the branch stores
 does not reach the parent. A branch of a branch reads its own values first,
 then its parent's, then those of the simulation at the root.
+
+## Temporary branches
+
+A formula that needs a branch only while it calculates, and should leave
+nothing behind, uses `temporary_branch`:
+
+```python
+with simulation.temporary_branch("raised_earnings") as branch:
+    branch.set_input("employment_income", 2026, raised_earnings)
+    raised_net_income = branch.calculate("household_net_income", 2026)
+```
+
+The branch is made by `get_branch`, so it starts with everything described
+above. The simulation holds it in `branches` only while the block runs: when
+the block ends, normally or by raising, the branch is removed, unless the block
+already removed it or put another branch under its name. A read-only
+simulation (see `make_read_only`) never keeps it, so each block gets a new
+branch and there is nothing to remove.
+
+Without `clone_system=True` the branch shares the simulation's tax-benefit
+system, so a change to the system or its parameters made through the branch
+also changes the simulation, and stays after the block. Use
+`clone_system=True` for such changes, as described under "Dropping calculated
+values" below.
+
+A name the simulation already holds, or its own branch name, raises
+`ValueError` before the block runs, because `get_branch` would return that
+branch or the simulation itself.
 
 ## Inputs set on a branch
 
@@ -150,7 +186,13 @@ therefore settle without exhausting the retry budget.
 An input set again with the value the branch already reads for that very
 period, as an input (not through a `set_input` helper that spreads it over
 other periods, and not `-0.0` for `0.0`), does not trigger branch dependency
-invalidation or count as an input change. An input stored for the very period
+invalidation or count as an input change. One exception is an input a formula
+supplied for the requested period during a month-to-year ADD or year-to-month
+DIVIDE. Repeating that conversion uses the formula's input. Replacing it
+explicitly makes the conversion use its source periods again, so the branch
+invalidates dependent calculations even if the new amount is the same.
+
+An input stored for the very period
 being calculated after the calculation began (by its own formula, say; under the
 branch's name or any it reads, such as `default` through `Holder.set_input`) is the result,
 as it would be had it been set first.
@@ -169,6 +211,14 @@ calculates them from inputs it has not yet replaced, so if it calculated
 anything (through `calculate`, `calculate_add` or `_calculate`), the branch
 drops again, by the same rule, once the handler returns or raises (the inputs
 it stored before raising stay).
+
+When a situation gives a variable for different periods in different rows, the
+builder sets each group of rows with the same periods on its own copy of the
+population (`holder.population`), so it can call the handler more than once for
+the same period. `holder.simulation` is still the real simulation, which doesn't
+see what the handler has stored on that copy. So a handler that reads its own
+stores, or sets another variable, should do so through
+`holder.population.get_holder(...)`.
 
 If there is no such record, branch dependency invalidation drops nothing. That is
 the case when a formula creates the branch while it is still calculating the

@@ -1,17 +1,39 @@
+"""The ``Reform`` class, a tax-benefit system changed from a baseline system.
+
+``Reform.from_dict`` builds a reform class from parameter values, and
+``set_parameter`` builds one that sets a single parameter.
+"""
+
 from __future__ import annotations
 
-import copy
-from typing import Callable, Union, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Union
 
-from policyengine_core.parameters import ParameterNode, Parameter
+from policyengine_core._step_timings import (
+    _call_step,
+    _returned_tree,
+    _system_tree,
+    _timed_step,
+)
+from policyengine_core.parameters import Parameter, ParameterAtInstant, ParameterNode
+from policyengine_core.parameters.parameter_node import deepcopy_without_reads
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.reforms.structural_reform_report import (
+        StructuralReformReport,
+    )
     from policyengine_core.simulations import Simulation
 from policyengine_core.periods import (
-    period as period_,
-    instant as instant_,
+    Instant,
     Period,
+)
+from policyengine_core.periods import (
+    instant as instant_,
+)
+from policyengine_core.periods import (
+    period as period_,
 )
 
 # ---------------------------------------------------------------------------
@@ -27,30 +49,36 @@ _SCALAR_REFORM_PERIOD = "year:2000:100"
 """Window applied for the ``{path: scalar}`` shorthand (a value with no period)."""
 
 
-def _eternity_update_kwargs(value) -> dict:
+def _eternity_update_kwargs(value: object) -> dict:
     """``"ETERNITY"`` -> the value applies for all time."""
     return {"value": value}
 
 
-def _range_update_kwargs(period_key: str, value) -> dict:
+def _range_update_kwargs(period_key: str, value: object) -> dict:
     """``"start.stop"`` -> the bounded interval ``[start, stop]``."""
     start, stop = period_key.split(".")
     return {"start": instant_(start), "stop": instant_(stop), "value": value}
 
 
-def _bounded_period_update_kwargs(period_key: str, value) -> dict:
-    """Compound period (``"year:2026:5"``, ``"month:2026-01:3"``) -> that
-    bounded period only."""
+def _bounded_period_update_kwargs(period_key: str, value: object) -> dict:
+    """Return update arguments that apply ``value`` over a compound period only.
+
+    The key is a compound period such as ``"year:2026:5"`` or
+    ``"month:2026-01:3"``, and the value applies over that bounded period only.
+    """
     return {"period": period_(period_key), "value": value}
 
 
-def _from_instant_update_kwargs(period_key: str, value) -> dict:
-    """Bare ISO instant (``"2026"`` / ``"2026-01"`` / ``"2026-01-01"``) -> the
-    value applies from that instant onward (``stop`` omitted)."""
+def _from_instant_update_kwargs(period_key: str, value: object) -> dict:
+    """Return update arguments that apply ``value`` from a bare ISO instant onward.
+
+    The key is an instant such as ``"2026"``, ``"2026-01"`` or ``"2026-01-01"``;
+    the value applies from that instant onward (``stop`` omitted).
+    """
     return {"start": instant_(period_key), "value": value}
 
 
-def _period_key_update_kwargs(period_key, value) -> dict:
+def _period_key_update_kwargs(period_key: object, value: object) -> dict:
     """Translate one ``period_key`` into ``Parameter.update`` kwargs.
 
     Non-string keys (e.g. an int year) are coerced to ``str`` so they behave
@@ -66,36 +94,43 @@ def _period_key_update_kwargs(period_key, value) -> dict:
     return _from_instant_update_kwargs(period_key, value)
 
 
-def _update_start_instant(update_kwargs: dict):
-    """Instant an update begins at, used to order application so a
-    later-starting key can't clobber an earlier one via ``stop=None``.
-    Value-only (``ETERNITY``) updates sort first, as the all-time base."""
+def _update_start_instant(update_kwargs: dict) -> Instant:
+    """Return the instant an update begins at, used to order the updates.
+
+    Updates are applied in this order so a later-starting key can't clobber an
+    earlier one via ``stop=None``. Value-only (``ETERNITY``) updates sort
+    first, as the all-time base.
+    """
     if "start" in update_kwargs:
         return update_kwargs["start"]
     if "period" in update_kwargs:
         return update_kwargs["period"].start
-    return instant_("0001-01-01")
+    return Instant((1, 1, 1))
 
 
 class Reform(TaxBenefitSystem):
-    """A modified TaxBenefitSystem
+    """A modified TaxBenefitSystem.
 
     All reforms must subclass `Reform` and implement a method `apply()`.
 
-    In this method, the reform can add or replace variables and call `modify_parameters` to modify the parameters of the legislation.
+    In this method, the reform can add or replace variables and call `modify_parameters`
+    to modify the parameters of the legislation.
 
-        Example:
-
+    Example:
         >>> from policyengine_core import reforms
         >>> from policyengine_core.parameters import load_parameter_file
         >>>
         >>> def modify_my_parameters(parameters):
         >>>     # Add new parameters
-        >>>     new_parameters = load_parameter_file(name='reform_name', file_path='path_to_yaml_file.yaml')
+        >>>     new_parameters = load_parameter_file(
+        >>>         name='reform_name', file_path='path_to_yaml_file.yaml'
+        >>>     )
         >>>     parameters.add_child('reform_name', new_parameters)
         >>>
         >>>     # Update a value
-        >>>     parameters.taxes.some_tax.some_param.update(period=some_period, value=1000.0)
+        >>>     parameters.taxes.some_tax.some_param.update(
+        >>>         period=some_period, value=1000.0
+        >>>     )
         >>>
         >>>    return parameters
         >>>
@@ -104,23 +139,23 @@ class Reform(TaxBenefitSystem):
         >>>        self.add_variable(some_variable)
         >>>        self.update_variable(some_other_variable)
         >>>        self.modify_parameters(modifier_function = modify_my_parameters)
+
     """
 
-    name: str = None
+    name: str | None = None
     """The name of the reform. This is used to identify the reform in the UI."""
 
-    country_id: str = None
+    country_id: str | None = None
     """The country id of the reform, if one was given."""
 
     parameter_values: dict = None
     """The parameter values a reform created by :meth:`Reform.from_dict` applies."""
 
-    simulation: "Simulation" = None
+    simulation: Simulation = None
 
-    def __init__(self, baseline: TaxBenefitSystem):
-        """
-        :param baseline: Baseline TaxBenefitSystem.
-        """
+    @_timed_step()
+    def __init__(self, baseline: TaxBenefitSystem) -> None:
+        """:param baseline: Baseline TaxBenefitSystem."""
         super().__init__(baseline.entities)
         self.baseline = baseline
         # Clone the parameter tree so in-place mutations inside ``apply()``
@@ -139,15 +174,38 @@ class Reform(TaxBenefitSystem):
         self.decomposition_file_path = baseline.decomposition_file_path
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
-            raise Exception(
-                "Reform {} must define an `apply` function".format(self.key)
-            )
-        self.apply()
+            msg = f"Reform {self.key} must define an `apply` function"
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
+        _call_step(
+            "Reform.apply",
+            self.apply,
+            lambda _arguments, _result: self.parameters,
+        )
 
-    def __getattr__(self, attribute):
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the baseline system
+        """Return the baseline system's value for an attribute the reform lacks."""
         return getattr(self.baseline, attribute)
 
-    def preprocess_situation(self, situation: dict, default_period=None) -> dict:
+    def structural_reform_report(self) -> StructuralReformReport | None:
+        """Return the structural reform report of the system this reform was built on.
+
+        ``TaxBenefitSystem`` defines the hook, so ``__getattr__`` never
+        reaches the country's override.
+        """
+        return self.baseline.structural_reform_report()
+
+    def preprocess_situation(
+        self, situation: dict, default_period: str | int | Period | None = None
+    ) -> dict:
+        """Return ``situation`` as preprocessed by the country system's hook.
+
+        The hook is ``preprocess_situation``, and the country system is the first
+        baseline, through any chain of reforms, that is not a ``Reform``. Its
+        class's hook runs with this reform as the system. A hook set on the
+        country system instance is called as it is, with only ``situation`` and
+        ``default_period``: a plain function receives no system, and a bound
+        method runs bound to its own instance.
+        """
         # TaxBenefitSystem defines a no-op hook, so ``__getattr__`` never
         # reaches the country's override. Run the country system's hook with
         # this reform as the system, so the hook reads the reformed parameters
@@ -165,43 +223,58 @@ class Reform(TaxBenefitSystem):
 
     @property
     def full_key(self) -> str:
+        """The reform's key, preceded by its baseline's full key and a dot.
+
+        The baseline's full key is left out if the baseline has no ``key``.
+        """
         key = self.key
-        assert key is not None, "key was not set for reform {} (name: {!r})".format(
-            self, self.name
-        )
+        if key is None:
+            msg = f"key was not set for reform {self} (name: {self.name!r})"
+            raise AssertionError(msg)
         if self.baseline is not None and hasattr(self.baseline, "key"):
             baseline_full_key = self.baseline.full_key
-            key = ".".join([baseline_full_key, key])
+            key = f"{baseline_full_key}.{key}"
         return key
 
+    @_timed_step(counted_tree=_system_tree)
     def modify_parameters(
         self, modifier_function: Callable[[ParameterNode], ParameterNode]
     ) -> None:
         """Make modifications on the parameters of the legislation.
 
-        Call this function in `apply()` if the reform asks for legislation parameter modifications.
+        Call this function in `apply()` if the reform asks for legislation parameter
+        modifications.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
+            modifier_function: A function that takes a :obj:`.ParameterNode` and should
+                return an object of the same type.
+
         """
         baseline_parameters = self.baseline.parameters
-        baseline_parameters_copy = copy.deepcopy(baseline_parameters)
-        reform_parameters = modifier_function(baseline_parameters_copy)
+        baseline_parameters_copy = _call_step(
+            "copy.deepcopy",
+            lambda: deepcopy_without_reads(baseline_parameters),
+            _returned_tree,
+        )
+        reform_parameters = None
+        try:
+            reform_parameters = modifier_function(baseline_parameters_copy)
+        finally:
+            self._clear_parameter_caches(baseline_parameters_copy, reform_parameters)
         if not isinstance(reform_parameters, ParameterNode):
             return ValueError(
-                "modifier_function {} in module {} must return a ParameterNode".format(
-                    modifier_function.__name__,
-                    modifier_function.__module__,
-                )
+                f"modifier_function {modifier_function.__name__} in module "
+                f"{modifier_function.__module__} must return a "
+                "ParameterNode"
             )
         self.parameters = reform_parameters
-        self._parameters_at_instant_cache = {}
+        return None
 
     @staticmethod
     def from_dict(
         parameter_values: dict,
-        country_id: str = None,
-        name: str = None,
+        country_id: str | None = None,
+        name: str | None = None,
     ) -> Reform:
         """Create a reform from a dictionary of parameters.
 
@@ -209,6 +282,9 @@ class Reform(TaxBenefitSystem):
             parameter_values: A mapping of ``path -> {period_key: value}``
                 (or the ``path -> scalar`` shorthand, applied across
                 ``year:2000:100``).
+            country_id: The country ID, stored on the reform class as
+                ``country_id``.
+            name: The reform's name, stored on the reform class as ``name``.
 
         Period-key formats, interpreted per parameter (see the module-level
         ``_*_update_kwargs`` helpers):
@@ -216,7 +292,7 @@ class Reform(TaxBenefitSystem):
               the value applies **from that instant onward**, flattening any
               later scheduled breakpoints (e.g. uprating). The instant is
               literal: ``{"2026-06-01": v}`` applies from 1 June 2026, so an
-              annual value read at 1 January 2026 is still the baseline — use
+              annual value read at 1 January 2026 is still the baseline - use
               ``"2026-01-01"`` for a full-year-onward change. To keep later
               breakpoints, bound the change with a range instead.
             * Range ``"start.stop"`` (e.g. ``"2026-01-01.2027-12-31"``): the
@@ -231,37 +307,52 @@ class Reform(TaxBenefitSystem):
         start instant are applied in their given order (the last wins for any
         overlap). Non-string keys are coerced to ``str``.
 
-        Invalid input raises during construction **before any parameter is
-        modified**: a malformed period key or bad value yields no partial
-        reform, and errors from ``Parameter.update`` propagate rather than
-        being silently swallowed.
+        The reform checks every path, period and value before applying any update.
+        An error inside a custom parameter's update method can leave partial changes.
 
         Returns:
             A reform.
+
         """
 
         class reform(Reform):
-            def apply(self):
-                for path, period_values in parameter_values.items():
-                    parameter = self.parameters.get_child(path)
+            def apply(self) -> None:
+                pending: list[tuple[Parameter, dict]] = []
+                # Reading the parameters can make a country package copy them.
+                root = self.parameters if parameter_values else None
+                for path, change in parameter_values.items():
+                    parameter = root.get_child(path) if root is not None else None
+                    if not isinstance(parameter, Parameter):
+                        message = f"'{path}' is not a parameter."
+                        raise TypeError(message)
+                    period_values = change
                     if not isinstance(period_values, dict):
-                        # Scalar shorthand: apply across the default window.
-                        parameter.update(
-                            period=_SCALAR_REFORM_PERIOD, value=period_values
-                        )
-                        continue
-                    # Translate every entry to update kwargs FIRST, so a
-                    # malformed key raises before any parameter is mutated (no
-                    # partial reform). Then apply in ascending start-instant
-                    # order; the stable sort keeps same-start entries in their
-                    # given order (last wins on overlap).
+                        period_values = {_SCALAR_REFORM_PERIOD: change}
                     updates = [
                         _period_key_update_kwargs(period_key, value)
                         for period_key, value in period_values.items()
                     ]
                     updates.sort(key=_update_start_instant)
-                    for update_kwargs in updates:
-                        parameter.update(**update_kwargs)
+                    for update in updates:
+                        # Instants check calendar dates only when formatted.
+                        start = _update_start_instant(update)
+                        period = update.get("period")
+                        if period is not None and period.size <= 0:
+                            message = f"Period size for '{path}' must be positive."
+                            raise ValueError(message)
+                        stop = period.stop if period else update.get("stop")
+                        dates = f"{start}.{stop}" if stop else str(start)
+                        name = f"{path}[{dates}]"
+                        if stop is not None and stop < start:
+                            message = f"Range {name} ends before it starts."
+                            raise ValueError(message)
+                        ParameterAtInstant.validate_value(name, update["value"])
+                        pending.append((parameter, update))
+
+                for parameter, update in pending:
+                    parameter.update(**update)
+                if pending and self._parameters_at_instant_cache is not None:
+                    self._parameters_at_instant_cache.clear()
 
         reform.country_id = country_id
         reform.parameter_values = parameter_values
@@ -271,13 +362,22 @@ class Reform(TaxBenefitSystem):
 
 
 def set_parameter(
-    path: Union[Parameter, str],
+    path: Parameter | str,
     value: float,
-    period: str = None,
-    start: str = None,
-    stop: str = None,
+    period: str | None = None,
+    start: str | None = None,
+    stop: str | None = None,
     return_modifier=False,
 ) -> Reform:
+    """Build a reform class that sets the value of one parameter.
+
+    ``path`` is a ``Parameter`` or its dot-separated name, in which a step such
+    as ``rates[2]`` selects bracket 2 of the scale ``rates``. The modifier calls
+    the parameter's ``update`` with ``value`` and either ``period`` or ``start``
+    and ``stop``. With ``return_modifier``, return the modifier function, which
+    takes and returns a parameter tree, instead of a reform class. The modifier
+    raises ``ValueError`` when the path does not lead to a node.
+    """
     if stop is not None:
         stop = instant_(stop)
 
@@ -287,9 +387,11 @@ def set_parameter(
     if isinstance(path, Parameter):
         path = path.name
 
-    def modifier(parameters: ParameterNode):
+    def modifier(parameters: ParameterNode) -> ParameterNode:
         node = parameters
-        for name in path.split("."):
+        for segment in path.split("."):
+            # The error below names the text before a bracket once it is split off.
+            name = segment
             try:
                 if "[" not in name:
                     node = node.children[name]
@@ -298,14 +400,15 @@ def set_parameter(
                         name, index = name.split("[")
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
-                    except:
-                        raise ValueError(
-                            "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
+                    except Exception as error:
+                        msg = (
+                            "Invalid bracket syntax (should be e.g. "
+                            "tax.brackets[3].rate"
                         )
-            except:
-                raise ValueError(
-                    f"Could not find the parameter {path} (failed at {name})."
-                )
+                        raise ValueError(msg) from error
+            except Exception as error:
+                msg = f"Could not find the parameter {path} (failed at {name})."
+                raise ValueError(msg) from error
         node.update(period=period, value=value, start=start, stop=stop)
         return parameters
 
@@ -313,7 +416,7 @@ def set_parameter(
         return modifier
 
     class reform(Reform):
-        def apply(self):
+        def apply(self) -> None:
             self.modify_parameters(modifier)
 
     return reform

@@ -1,0 +1,58 @@
+# Ruff's pep8-naming findings (N) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/country_template/reforms/add_dynamic_variable.py: N801
+policyengine_core/country_template/reforms/add_new_tax.py: N801
+policyengine_core/country_template/reforms/add_new_tax.py: N801
+policyengine_core/country_template/reforms/add_new_tax.py: N801
+policyengine_core/country_template/reforms/add_new_tax.py: N805
+policyengine_core/country_template/reforms/flat_social_security_contribution.py: N801
+policyengine_core/country_template/reforms/flat_social_security_contribution.py: N801
+policyengine_core/country_template/reforms/flat_social_security_contribution.py: N805
+policyengine_core/country_template/reforms/modify_social_security_taxation.py: N801
+policyengine_core/country_template/reforms/removal_basic_income.py: N801
+policyengine_core/country_template/variables/benefits.py: N801
+policyengine_core/country_template/variables/benefits.py: N801
+policyengine_core/country_template/variables/benefits.py: N801
+policyengine_core/country_template/variables/benefits.py: N801
+policyengine_core/country_template/variables/benefits.py: N801
+policyengine_core/country_template/variables/benefits.py: N805
+policyengine_core/country_template/variables/benefits.py: N805
+policyengine_core/country_template/variables/benefits.py: N805
+policyengine_core/country_template/variables/benefits.py: N805
+policyengine_core/country_template/variables/benefits.py: N805
+policyengine_core/country_template/variables/benefits.py: N805
+policyengine_core/country_template/variables/demographics.py: N801
+policyengine_core/country_template/variables/demographics.py: N801
+policyengine_core/country_template/variables/demographics.py: N805
+policyengine_core/country_template/variables/housing.py: N801
+policyengine_core/country_template/variables/housing.py: N801
+policyengine_core/country_template/variables/housing.py: N801
+policyengine_core/country_template/variables/housing.py: N801
+policyengine_core/country_template/variables/ids.py: N801
+policyengine_core/country_template/variables/ids.py: N801
+policyengine_core/country_template/variables/ids.py: N801
+policyengine_core/country_template/variables/ids.py: N801
+policyengine_core/country_template/variables/ids.py: N801
+policyengine_core/country_template/variables/ids.py: N801
+policyengine_core/country_template/variables/ids.py: N805
+policyengine_core/country_template/variables/income.py: N801
+policyengine_core/country_template/variables/income.py: N801
+policyengine_core/country_template/variables/income.py: N805
+policyengine_core/country_template/variables/stats.py: N801
+policyengine_core/country_template/variables/stats.py: N801
+policyengine_core/country_template/variables/stats.py: N805
+policyengine_core/country_template/variables/stats.py: N805
+policyengine_core/country_template/variables/taxes.py: N801
+policyengine_core/country_template/variables/taxes.py: N801
+policyengine_core/country_template/variables/taxes.py: N801
+policyengine_core/country_template/variables/taxes.py: N805
+policyengine_core/country_template/variables/taxes.py: N805
+policyengine_core/country_template/variables/taxes.py: N805
+policyengine_core/extension_template/local_benefit.py: N801
+policyengine_core/extension_template/local_benefit.py: N805
+policyengine_core/reforms/reform.py: N801
+policyengine_core/reforms/reform.py: N801
+policyengine_core/tools/test_runner.py: N801

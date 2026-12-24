@@ -15,6 +15,8 @@ random datasets, group entities and default roles.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -22,16 +24,24 @@ import pytest
 from policyengine_core.country_template import entities
 from policyengine_core.data import Dataset
 from policyengine_core.entities import build_entity
-from policyengine_core.periods import ETERNITY
+from policyengine_core.periods import ETERNITY, period
 from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import simulation_dumper
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 Household = entities.Household
 
 
 def in_memory_dataset(data, data_format=Dataset.ARRAYS, time_period="2024"):
-    """A dataset whose ``load`` returns ``data``, like ``Dataset.from_dataframe``."""
+    """Build a dataset whose ``load`` returns ``data``.
+
+    It is built as ``Dataset.from_dataframe`` builds one: an instance of a new
+    ``Dataset`` subclass, here with the given ``data_format`` and
+    ``time_period``.
+    """
     return type(
         "InMemoryDataset",
         (Dataset,),
@@ -91,7 +101,7 @@ def test_unique_default_requires_explicit_roles_when_capacity_exceeded(
     tax_benefit_system, default_role
 ):
     with pytest.raises(
-        ValueError, match="default role.*at most 1.*person_household_role"
+        ValueError, match=r"default role.*at most 1.*person_household_role"
     ):
         simulate(
             tax_benefit_system,
@@ -134,7 +144,7 @@ def test_unique_default_with_one_person_per_group_supports_projection(
     ).tolist() == [0, 0]
 
 
-@pytest.mark.parametrize("capacity, persons", [(0, 0), (0, 1), (2, 2), (2, 3)])
+@pytest.mark.parametrize(("capacity", "persons"), [(0, 0), (0, 1), (2, 2), (2, 3)])
 def test_default_respects_noncompound_role_capacity(capacity, persons):
     unit = build_entity(
         key="unit",
@@ -159,7 +169,7 @@ def test_default_respects_noncompound_role_capacity(capacity, persons):
 
 
 @pytest.mark.parametrize(
-    "default_role, encoded", [("child", "child"), ("member", "unknown")]
+    ("default_role", "encoded"), [("child", "child"), ("member", "unknown")]
 )
 def test_dataset_default_roles_survive_dump_restore(
     tax_benefit_system, tmp_path, default_role, encoded
@@ -270,7 +280,7 @@ def test_flat_file_gives_one_role_per_person(tax_benefit_system):
 
 
 @pytest.mark.parametrize(
-    "default_role, expected_role",
+    ("default_role", "expected_role"),
     [
         ("child", Household.CHILD),
         ("second_parent", Household.SECOND_PARENT),
@@ -366,6 +376,119 @@ def test_role_column_overrides_the_default(tax_benefit_system, role_column):
     assert household.nb_persons(role=Household.CHILD).tolist() == [2]
 
 
+@pytest.mark.parametrize("role_column", ["person_household_role__2024", "role"])
+def test_subsample_keeps_roles_without_a_variable(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+    role_column: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    del isolated_tax_benefit_system.variables["person_household_role"]
+    frame = pd.DataFrame(
+        {
+            "person_id": [11, 12, 13],
+            "person_household_id": [10, 10, 10],
+            role_column: ["child", "first_parent", "child"],
+            "household_weight": [1.0, 1.0, 1.0],
+        }
+    )
+    simulation = simulate(
+        isolated_tax_benefit_system,
+        Dataset.from_dataframe(frame, "2024"),
+        default_role="first_parent",
+    )
+
+    simulation.subsample(n=1, seed=0)
+
+    household = simulation.populations["household"]
+    assert list(household.members_role) == [
+        Household.CHILD,
+        Household.FIRST_PARENT,
+        Household.CHILD,
+    ]
+    assert "do not match any variable" not in caplog.text
+
+
+def test_subsample_uses_recorded_ids_and_roles(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    simulation = simulate(
+        tax_benefit_system,
+        in_memory_dataset(
+            {
+                "person_id": np.array([1, 2]),
+                "household_id": np.array([10]),
+                "person_household_id": np.array([10, 10]),
+                "person_household_role": np.array(["first_parent", "child"]),
+                "household_weight": np.array([1.0]),
+            }
+        ),
+    )
+    eternity = period(ETERNITY)
+    assert eternity is not None
+    simulation.set_input("person_id", eternity, [101, 102])
+    simulation.set_input("person_household_id", eternity, [50, 50])
+    simulation.set_input("person_household_role", eternity, ["child", "first_parent"])
+
+    simulation.subsample(n=1, seed=0)
+
+    household = simulation.populations["household"]
+    np.testing.assert_array_equal(simulation.persons.ids, [101, 102])
+    np.testing.assert_array_equal(household.ids, [50])
+    assert list(household.members_role) == [Household.CHILD, Household.FIRST_PARENT]
+
+
+@pytest.mark.parametrize("kind", ["i", "U", "S"])
+def test_sampled_ids_without_variables_survive_dump_restore(
+    isolated_tax_benefit_system: TaxBenefitSystem, tmp_path: Path, kind: str
+) -> None:
+    system = isolated_tax_benefit_system
+    for name in (
+        "person_id",
+        "household_id",
+        "person_household_id",
+        "person_household_role",
+    ):
+        del system.variables[name]
+    people = np.array([101, 102, 103, 104], dtype=kind)
+    groups = np.array([10, 200, 300], dtype=kind)
+    memberships = groups[[1, 0, 1, 2]]
+    simulation = simulate(
+        system,
+        in_memory_dataset(
+            {
+                "person_id": people,
+                "household_id": groups,
+                "person_household_id": memberships,
+                "person_household_role": np.array([0, 0, 2, 0]),
+                "household_weight": np.array([1.0, 1.0, 0.0]),
+            }
+        ),
+    )
+
+    simulation.subsample(n=2, seed=0)
+    simulation_dumper.dump_simulation(simulation, tmp_path)
+    restored = simulation_dumper.restore_simulation(tmp_path, system)
+    frame = simulation.dataset.load()
+    assert isinstance(frame, pd.DataFrame)
+    reloaded = simulate(system, Dataset.from_dataframe(frame, "2024"))
+
+    for sample in (simulation, restored, reloaded):
+        ids = np.asarray(sample.persons.ids)
+        household = sample.populations["household"]
+        labels = np.asarray(household.ids)
+        assert ids.dtype.kind == labels.dtype.kind == kind
+        np.testing.assert_array_equal(ids, people[:3])
+        np.testing.assert_array_equal(labels, groups[:2])
+        np.testing.assert_array_equal(
+            labels[household.members_entity_id], memberships[:3]
+        )
+        assert list(household.members_role) == [
+            Household.FIRST_PARENT,
+            Household.FIRST_PARENT,
+            Household.CHILD,
+        ]
+
+
 @pytest.mark.parametrize("roles", [["first_parent"], [["first_parent"]] * 3, "child"])
 @pytest.mark.parametrize("group_ids", [[10], [10, 10], [20]])
 def test_join_rejects_invalid_role_shapes(tax_benefit_system, roles, group_ids):
@@ -416,7 +539,7 @@ def test_bounded_default_rejects_previously_queryable_assignment(role_column):
     if role_column is None:
         # Uniform assignment would produce 3 holders, exceeding max=2.
         with pytest.raises(
-            ValueError, match="default role.*at most 2.*person_unit_role"
+            ValueError, match=r"default role.*at most 2.*person_unit_role"
         ):
             simulate(system, dataset)
         return

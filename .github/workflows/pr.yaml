@@ -2,26 +2,57 @@ name: Pull request
 on:
   pull_request:
     branches: [master]
+    # The default types, and ready_for_review to start the policyengine-us and
+    # policyengine-uk jobs, which skip drafts, when a draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # A new push to a pull request supersedes the run on its previous head. Cancel
-# that run instead of letting its 19 jobs (8 Test, 8 smoke, 3 checks) keep
-# holding org-wide shared runners. From 2026-10-06 to 10-08, 21 of 55 PR runs
-# were superseded while still running, and finishing them used 850
-# runner-minutes (26% of this workflow).
+# that run instead of letting its jobs (8 Test, 8 smoke, 4 checks, and on a PR
+# that isn't a draft about 12 policyengine-us main jobs and 12 policyengine-uk
+# main jobs) keep holding org-wide shared runners. From 2026-10-06 to 10-08,
+# 21 of 55 PR runs were superseded while still running, and finishing them
+# used 850 runner-minutes (26% of this workflow).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  Lint:
+  quality:
+    name: Quality checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    # The guard looks up the tracking issue of each [rule.downgrade] with the
+    # job's token.
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The guard reads the base branch's registry to refuse a weaker rule.
+          fetch-depth: 0
+          persist-credentials: false
       - name: Install uv
+        # No python-version: uv then uses .python-version, as make quality
+        # does locally, and Pyright's list of tolerated errors was written on
+        # that version.
         uses: astral-sh/setup-uv@v8.1.0
-      - name: Check formatting
-        run: uvx ruff format --check .
+        with:
+          version-file: .github/uv-version.txt
+      # Each step runs in the locked environment, so the locked Ruff and
+      # shellcheck come first on PATH, and python -S leaves site-packages out,
+      # so the tools' tests import only the standard library. make
+      # quality-check doesn't run these two, so the pre-commit hook doesn't.
+      - name: Test the rules tool
+        run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/rules/tests -t .
+      - name: Test the Ruff baseline check
+        run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .
+      # uv lock --check, Ruff, Pyright and every quality guard, as the
+      # pre-commit hook runs them (rule core.quality.make-quality).
+      - name: Run the quality checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make quality-check
   lint-workflows:
     name: Lint workflows
     runs-on: ubuntu-latest
@@ -33,8 +64,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Run actionlint
-        # rhysd/actionlint 1.7.12. The image bundles shellcheck and pyflakes,
-        # which actionlint runs on `run:` scripts.
+        # rhysd/actionlint 1.7.12. The image bundles shellcheck, which
+        # actionlint runs on `run:` scripts, and pyflakes, which it runs only
+        # on steps with `shell: python` (this repository has none).
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         with:
           args: -color
@@ -44,15 +76,15 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The script compares the pull request with the base branch's
+          # history to find a Dependabot pull request that changes only uv.lock.
+          fetch-depth: 0
       - name: Check for changelog fragment
-        run: |
-          FRAGMENTS=$(find changelog.d -type f ! -name '.gitkeep' | wc -l)
-          if [ "$FRAGMENTS" -eq 0 ]; then
-            echo "::error::No changelog fragment found in changelog.d/"
-            echo "Add one with: echo 'Description.' > changelog.d/\$(git branch --show-current).<type>.md"
-            echo "Types: added, changed, fixed, removed, breaking"
-            exit 1
-          fi
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 .github/check_changelog.py
   Test:
     strategy:
       matrix:
@@ -63,6 +95,10 @@ jobs:
     # Slowest observed 2026-10-06..08: 16 minutes (Windows). Fail a hung job
     # instead of holding a shared runner for the 6-hour default.
     timeout-minutes: 45
+    # make install, make test and make documentation create and use .venv
+    # with the matrix's Python instead of .python-version's.
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
@@ -78,19 +114,98 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Install package
         run: make install
       - name: Run tests
         run: make test
+      # The Changed-line coverage job reads the four Ubuntu runs' reports.
+      # overwrite replaces an earlier attempt's report when a failed run is
+      # run again.
+      - name: Keep the coverage report
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-ubuntu-${{ matrix.python-version }}
+          path: coverage.xml
+          overwrite: true
+          if-no-files-found: error
       - uses: codecov/codecov-action@v6
-      - name: Build package
-        run: make build
       - name: Test documentation builds
         run: make documentation
+  # Rule core.quality.diff-coverage: at least 80% of the lines a pull request
+  # changes in policyengine_core that coverage.py measures ran in the Test
+  # job's four Ubuntu runs (Python 3.11 to 3.14), a line counting as run if
+  # any of them ran it. The Windows runs are left out, so lines that run only
+  # on Windows count as not run: atomic_write's win32 branch in
+  # policyengine_core/data/dataset.py, the methods of WindowsAtomicFileManager
+  # in policyengine_core/tools/win_file_manager.py, which only that branch and
+  # test_atomic_write_windows (whose body runs only on Windows) call, and
+  # _environment_python's nt branch in
+  # policyengine_core/tools/_version_comparison/environments.py.
+  diff-coverage:
+    name: Changed-line coverage
+    runs-on: ubuntu-latest
+    needs: Test
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          # diff-cover compares with the merge commit's first parent, which a
+          # depth-1 clone lacks.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
+      - name: Download the Ubuntu runs' coverage reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-ubuntu-*
+          path: ${{ runner.temp }}/coverage
+      - name: Install package
+        run: make install
+      # The checkout is GitHub's merge of the pull request into its base
+      # branch, so HEAD^1 is the base branch as it is now, and the base
+      # branch's own changes since the pull request left it aren't counted.
+      - name: Check the coverage of the changed lines
+        run: make changed-line-coverage COVERAGE_REPORTS="$RUNNER_TEMP/coverage/*/coverage.xml" COMPARE_WITH=HEAD^1
+  # The source archive and the wheel are built and checked once, here, rather
+  # than in each of the 8 Test runs. push.yaml's Publish job runs the same
+  # make build before uploading them to PyPI.
+  build-packages:
+    name: Build and check distributions
+    runs-on: ubuntu-latest
+    # The install check resolves core's dependencies from PyPI into a new
+    # environment, on top of the build. Fail a hang instead of holding a
+    # shared runner for the 6-hour default.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install uv
+        # No python-version: uv run then uses .python-version, as it does
+        # locally.
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
+      - name: Build and check the source archive and the wheel
+        # Builds the source archive, then the wheel from it, into dist/, then
+        # runs twine check --strict and .github/check_distributions.py on them
+        # (rule core.distributions.package-builds).
+        run: make build
   SmokeTestForMultipleVersions:
     name: Test Core and country packages (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    needs: Lint
+    needs: quality
     # Slowest observed 2026-10-06..08: 4.5 minutes.
     timeout-minutes: 20
     strategy:
@@ -107,6 +222,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Install Core and the legacy country smoke bundle
         # Resolve the checkout and all country dependencies together so a later
         # install cannot replace Core or pair the US model with an SPM
@@ -121,3 +238,473 @@ jobs:
         env:
           RUN_SMOKE_TESTS: "0"
           POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # The one check of this workflow for master's ruleset to require by name.
+  # It needs every other job but the policyengine-us and policyengine-uk jobs,
+  # whose rules are advisory, and passes only when each of them succeeded: a
+  # skipped job counts as a failure, as a failed or cancelled one does (rule
+  # core.ci.required-checks). always() runs it even when a job it needs
+  # failed, since GitHub counts a skipped required check as passed. A job
+  # added to this workflow is added to its needs.
+  required:
+    name: Required checks
+    if: always()
+    needs: [quality, lint-workflows, check-changelog, Test, diff-coverage, build-packages, SmokeTestForMultipleVersions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job it needs to succeed
+        env:
+          RESULTS: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') && 'passed' || '' }}
+        run: test -n "$RESULTS"
+  # policyengine-us main's Python tests with this Core, on PRs marked ready.
+  # From 2026-10-01 to 12-03, Core releases broke policyengine-us main's
+  # Python tests four times (3.32.15-16, 3.33.13, 3.39.0, 3.41.0) and none of
+  # its YAML tests, so the YAML tests are left out. The jobs check out the
+  # commit of policyengine-us's latest successful release run and run its
+  # Python tests as that run did (its python-tests.yaml): the Rest shards from
+  # its own planner, Microsimulation, SPM and the contrib Python tests. Compare
+  # sets the results against that run's JUnit reports
+  # (.github/country_main_tests.py).
+  PolicyEngineUSPlan:
+    name: "policyengine-us main: plan"
+    # Dependabot's pull requests change only uv.lock, which none of these jobs
+    # reads, so they skip them, as drafts do.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    needs: quality
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+      baseline: ${{ steps.release.outputs.baseline }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    env:
+      PYTHONUNBUFFERED: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      # Successful first attempts only: a failed run can lack a lost runner's
+      # reports, and a re-run keeps an earlier attempt's. The Core version
+      # comes from the run's SPM log, for the summary.
+      - name: Download the latest successful release run's reports
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash core/.github/download-policyengine-us-reports.sh
+      - name: Set up policyengine-us with this Core
+        uses: ./core/.github/actions/policyengine-us-main
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+      # policyengine-us's planner, with the release run's reports as timings.
+      - name: Plan the Rest Python shards
+        id: plan
+        working-directory: policyengine-us
+        env:
+          RUN: ${{ steps.release.outputs.run }}
+        run: uv run --frozen --no-sync python policyengine_us/tests/rest_python_shards.py plan --timings ../released --source "release run $RUN" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Keep the release run's reports for the comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-us-released
+          path: released
+  PolicyEngineUSRest:
+    name: "policyengine-us main: Rest Python (shard ${{ matrix.shard }})"
+    runs-on: ubuntu-latest
+    needs: PolicyEngineUSPlan
+    # The planner aims at 25 minutes a shard, as in policyengine-us.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.PolicyEngineUSPlan.outputs.matrix) }}
+    env:
+      PYTHONUNBUFFERED: 1
+      OMP_NUM_THREADS: 4
+      OPENBLAS_NUM_THREADS: 4
+      MKL_NUM_THREADS: 4
+      VECLIB_MAXIMUM_THREADS: 4
+      NUMEXPR_NUM_THREADS: 4
+      OMP_WAIT_POLICY: PASSIVE
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Set up policyengine-us with this Core
+        uses: ./core/.github/actions/policyengine-us-main
+        with:
+          ref: ${{ needs.PolicyEngineUSPlan.outputs.sha }}
+      # In this and the other test jobs, a failing test fails the step but not
+      # the job: compare sorts the failures out, and reports any test that a
+      # stopped run left out. A file that fails to import must not stop the
+      # others, as a Core change can cause that.
+      - name: Run the shard's Rest Python tests
+        continue-on-error: true
+        working-directory: policyengine-us
+        env:
+          PYTEST_ADDOPTS: "--continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
+          REST_PYTHON_PROCESSES: ${{ matrix.processes }}
+        run: bash ../core/.github/run-policyengine-us-rest-shard.sh
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-us-candidate-rest-${{ matrix.shard }}
+          path: candidate/*.xml
+  PolicyEngineUSMicrosimulation:
+    name: "policyengine-us main: Microsimulation"
+    runs-on: ubuntu-latest
+    needs: PolicyEngineUSPlan
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      PYTHONUNBUFFERED: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Set up policyengine-us with this Core
+        uses: ./core/.github/actions/policyengine-us-main
+        with:
+          ref: ${{ needs.PolicyEngineUSPlan.outputs.sha }}
+      # Some tests compare with a reference commit, which policyengine-us's
+      # Microsimulation job fetches first.
+      - name: Fetch the commits policyengine-us's Python tests read
+        working-directory: policyengine-us
+        run: bash ../core/.github/fetch-policyengine-us-test-commits.sh
+      - name: Run the microsimulation tests
+        continue-on-error: true
+        working-directory: policyengine-us
+        env:
+          PYTEST_ADDOPTS: "--junitxml=simulation-microsimulation.xml --continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
+        run: uv run --frozen --no-sync make test-microsimulation
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-us-candidate-microsimulation
+          path: policyengine-us/simulation-*.xml
+  PolicyEngineUSSPM:
+    name: "policyengine-us main: SPM"
+    runs-on: ubuntu-latest
+    needs: PolicyEngineUSPlan
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      PYTHONUNBUFFERED: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Set up policyengine-us with this Core
+        uses: ./core/.github/actions/policyengine-us-main
+        with:
+          ref: ${{ needs.PolicyEngineUSPlan.outputs.sha }}
+      - name: Run the SPM tests
+        continue-on-error: true
+        working-directory: policyengine-us
+        env:
+          PYTEST_ADDOPTS: "--junitxml=simulation-spm.xml --continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
+        run: uv run --frozen --no-sync make test-other-python-spm
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-us-candidate-spm
+          path: policyengine-us/simulation-spm.xml
+  PolicyEngineUSContrib:
+    name: "policyengine-us main: Contrib Python"
+    runs-on: ubuntu-latest
+    needs: PolicyEngineUSPlan
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      PYTHONUNBUFFERED: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Set up policyengine-us with this Core
+        uses: ./core/.github/actions/policyengine-us-main
+        with:
+          ref: ${{ needs.PolicyEngineUSPlan.outputs.sha }}
+      # The files `make test-policy-contrib-python` runs. The release run
+      # keeps no report of them but passed them all, so compare counts any
+      # failure as a break. With no list of what ran to check against, the
+      # script's run fails here if pytest stops early.
+      - name: Run the contrib Python tests
+        working-directory: policyengine-us
+        env:
+          PYTEST_ADDOPTS: "-p no:unraisableexception -p no:threadexception"
+        run: bash ../core/.github/run-policyengine-us-contrib-tests.sh
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-us-candidate-contrib
+          path: candidate/contrib-python.xml
+  PolicyEngineUSCompare:
+    name: "policyengine-us main: compare"
+    runs-on: ubuntu-latest
+    needs:
+      - PolicyEngineUSPlan
+      - PolicyEngineUSRest
+      - PolicyEngineUSMicrosimulation
+      - PolicyEngineUSSPM
+      - PolicyEngineUSContrib
+    # Compares whatever the test jobs reported, but stops when the run is
+    # cancelled.
+    if: ${{ !cancelled() && needs.PolicyEngineUSPlan.result == 'success' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # The result goes on the PR as a check and a comment.
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Download the release run's reports
+        uses: actions/download-artifact@v4
+        with:
+          name: policyengine-us-released
+          path: released
+      - name: Download this Core's reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: policyengine-us-candidate-*
+          path: candidate
+      # A test this Core breaks is a warning here and a neutral check on the
+      # PR, since the change may be intended; a comparison that cannot be
+      # trusted fails the job. The job summary keeps the full result, which
+      # PRs from forks cannot post.
+      - name: Compare this Core's runs with the release run
+        env:
+          BASELINE: ${{ needs.PolicyEngineUSPlan.outputs.baseline }}
+        run: python3 core/.github/country_main_tests.py compare --package us released candidate --baseline "$BASELINE" --summary "$GITHUB_STEP_SUMMARY" --json result.json
+      # A test job that failed set up, lost its runner or, for the contrib
+      # tests, stopped early, ran less than compare can see.
+      - name: Check every test job finished
+        env:
+          REST: ${{ needs.PolicyEngineUSRest.result }}
+          MICROSIMULATION: ${{ needs.PolicyEngineUSMicrosimulation.result }}
+          SPM: ${{ needs.PolicyEngineUSSPM.result }}
+          CONTRIB: ${{ needs.PolicyEngineUSContrib.result }}
+        run: bash core/.github/check-policyengine-us-jobs-finished.sh
+      - name: Report the result on the PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 core/.github/country_main_tests.py report --package us result.json
+  # policyengine-uk main's tests with this Core, on PRs that aren't drafts. The
+  # jobs check out the commit policyengine-uk's latest successful release run
+  # (its versioning.yaml) tested and run its tests with that run's commands
+  # (its test-suite.yaml), plus options of core's own that the steps name:
+  # the Python tests of shards 1 to 9, with policyengine-uk's own shard
+  # command, and the YAML policy tests. Shard 10 holds the tests that need a
+  # licensed dataset, so it is left out, and no job is given a dataset token.
+  # Compare sets the results against the release run's outcome logs
+  # (.github/country_main_tests.py).
+  PolicyEngineUKPlan:
+    name: "policyengine-uk main: plan"
+    # Dependabot's pull requests change only uv.lock, which none of these jobs
+    # reads, so they skip them, as drafts do.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    # The test jobs' runner, so this job's install check sees their packages.
+    runs-on: ubuntu-24.04-arm
+    needs: quality
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+      baseline: ${{ steps.release.outputs.baseline }}
+    env:
+      PYTHONUNBUFFERED: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      # Successful first attempts only, whose outcome logs haven't expired;
+      # the commit is the one the run tested, which its release manifest
+      # names.
+      - name: Download the latest successful release run's test outcomes
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash core/.github/download-policyengine-uk-outcomes.sh
+      # Installs once before the ten test jobs do, so a Core that conflicts
+      # with policyengine-uk's other packages fails here.
+      - name: Set up policyengine-uk with this Core
+        uses: ./core/.github/actions/policyengine-uk-main
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+      - name: Keep the release run's outcomes for the comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-uk-released
+          path: released
+  PolicyEngineUKPython:
+    name: "policyengine-uk main: Python (shard ${{ matrix.shard }}/10)"
+    # The runner policyengine-uk's test-suite.yaml runs its tests on, so
+    # floating-point results match its release run's.
+    runs-on: ubuntu-24.04-arm
+    needs: PolicyEngineUKPlan
+    # policyengine-uk's own limit for a shard. Shards 1 to 9 took 28 to 48
+    # minutes in its release run of 2026-12-21, and up to 73 with coverage.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    env:
+      PYTHONUNBUFFERED: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Set up policyengine-uk with this Core
+        uses: ./core/.github/actions/policyengine-uk-main
+        with:
+          ref: ${{ needs.PolicyEngineUKPlan.outputs.sha }}
+      # A failing test fails the step but not the job: compare sorts the
+      # failures out, and reports any test that a stopped run left out.
+      # PYTHONPATH holds policyengine-uk's outcome log plugin and core's
+      # plugin that stops Hypothesis shrinking failing property tests: when a
+      # Core breaks many of them, shrinking can run the runner out of memory.
+      - name: Run the shard's Python tests
+        continue-on-error: true
+        working-directory: policyengine-uk
+        env:
+          PYTHONPATH: ${{ github.workspace }}/policyengine-uk/.github:${{ github.workspace }}/core/.github
+          SHARD: ${{ matrix.shard }}
+        run: bash ../core/.github/run-policyengine-uk-python-shard.sh
+      - name: Keep the outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-uk-candidate-python-${{ matrix.shard }}
+          path: candidate/outcomes-${{ matrix.shard }}.jsonl
+  PolicyEngineUKYAML:
+    name: "policyengine-uk main: YAML"
+    runs-on: ubuntu-24.04-arm
+    needs: PolicyEngineUKPlan
+    # 15 minutes in policyengine-uk's release run of 2026-12-21, set up
+    # included.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      PYTHONUNBUFFERED: 1
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Set up policyengine-uk with this Core
+        uses: ./core/.github/actions/policyengine-uk-main
+        with:
+          ref: ${{ needs.PolicyEngineUKPlan.outputs.sha }}
+      # policyengine-uk's own YAML command. Core's test command runs pytest,
+      # which reads PYTEST_ADDOPTS: core's plugin gives each YAML case its own
+      # node ID, which Core's YAML collector doesn't, and policyengine-uk's
+      # records each case's outcome. A failing YAML test doesn't fail the step,
+      # but tests that stop before they all ran do: the release run kept no
+      # record of them from which compare could find the rest missing. A YAML
+      # file that fails to collect must not stop the others.
+      - name: Run the YAML policy tests
+        working-directory: policyengine-uk
+        env:
+          PYTHONPATH: ${{ github.workspace }}/policyengine-uk/.github:${{ github.workspace }}/core/.github
+          PYTEST_ADDOPTS: "--continue-on-collection-errors -p yaml_case_node_ids -p pytest_outcome_log --outcome-log=../candidate/outcomes-yaml.jsonl"
+        run: bash ../core/.github/run-policyengine-uk-yaml-tests.sh
+      - name: Keep the outcomes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: policyengine-uk-candidate-yaml
+          path: candidate/outcomes-yaml.jsonl
+  PolicyEngineUKCompare:
+    name: "policyengine-uk main: compare"
+    runs-on: ubuntu-latest
+    needs:
+      - PolicyEngineUKPlan
+      - PolicyEngineUKPython
+      - PolicyEngineUKYAML
+    # Compares whatever the test jobs recorded, but stops when the run is
+    # cancelled.
+    if: ${{ !cancelled() && needs.PolicyEngineUKPlan.result == 'success' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # The result goes on the PR as a check and a comment.
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          path: core
+          persist-credentials: false
+      - name: Download the release run's outcomes
+        uses: actions/download-artifact@v4
+        with:
+          name: policyengine-uk-released
+          path: released
+      - name: Download this Core's outcomes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: policyengine-uk-candidate-*
+          path: candidate
+      # A test this Core breaks is a warning here and a neutral check on the
+      # PR, since the change may be intended; a comparison that cannot be
+      # trusted fails the job. The job summary keeps the full result, which
+      # PRs from forks cannot post.
+      - name: Compare this Core's runs with the release run
+        env:
+          BASELINE: ${{ needs.PolicyEngineUKPlan.outputs.baseline }}
+        run: python3 core/.github/country_main_tests.py compare --package uk released candidate --baseline "$BASELINE" --summary "$GITHUB_STEP_SUMMARY" --json result.json
+      # A test job that failed set up or lost its runner ran less than
+      # compare can see.
+      - name: Check every test job finished
+        env:
+          PYTHON_TESTS: ${{ needs.PolicyEngineUKPython.result }}
+          YAML_TESTS: ${{ needs.PolicyEngineUKYAML.result }}
+        run: bash core/.github/check-policyengine-uk-jobs-finished.sh
+      - name: Report the result on the PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 core/.github/country_main_tests.py report --package uk result.json

@@ -29,6 +29,8 @@ properties are in ``test_carry_over_order_property.py``.
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 import numpy as np
 import pytest
 
@@ -56,7 +58,7 @@ def _after(system, inputs, requests, variable, period):
 
 
 @pytest.mark.parametrize(
-    "variable,earlier_input,later_period,between",
+    ("variable", "earlier_input", "later_period", "between"),
     [
         ("carried", "2012", "2014", "2013"),
         ("carried_count", "2012", "2014", "2013"),
@@ -73,7 +75,7 @@ def test_calculated_later_period_does_not_hide_earlier_input(
 
 
 @pytest.mark.parametrize(
-    "variable,earlier,later,between",
+    ("variable", "earlier", "later", "between"),
     [
         ("carried", "2012", "2014", "2013"),
         ("carried_monthly", "2012-01", "2012-06", "2012-03"),
@@ -93,7 +95,9 @@ def test_inputs_are_stored_in_any_order(system):
 
 
 @pytest.mark.parametrize(
-    "first,second", [("2013", "2013-01"), ("2013-01", "2013")], ids=["year", "month"]
+    ("first", "second"),
+    [("2013", "2013-01"), ("2013-01", "2013")],
+    ids=["year", "month"],
 )
 def test_inputs_starting_together_carry_the_one_ending_last(system, first, second):
     values = {"2013": [1, 1], "2013-01": [2, 2]}
@@ -106,7 +110,7 @@ def test_inputs_starting_together_carry_the_one_ending_last(system, first, secon
 
 
 @pytest.mark.parametrize(
-    "first,second", [("2013", "year:2013:2"), ("year:2013:2", "2013")]
+    ("first", "second"), [("2013", "year:2013:2"), ("year:2013:2", "2013")]
 )
 def test_inputs_at_one_unit_starting_together_carry_the_one_ending_last(
     system, first, second
@@ -122,8 +126,11 @@ def test_inputs_at_one_unit_starting_together_carry_the_one_ending_last(
 
 @pytest.mark.parametrize("reverse", [False, True], ids=["month-first", "day-first"])
 def test_inputs_with_the_same_extent_carry_the_larger_unit(system, reverse):
-    """Two inputs covering the same days in other units than the variable's
-    resolve the same way whichever was stored first."""
+    """Check that of two inputs covering the same days, the larger unit carries.
+
+    Two inputs covering the same days in other units than the variable's
+    resolve the same way whichever was stored first.
+    """
     values = {"month:2013-01:2": [10, 10], "day:2013-01-01:59": [20, 20]}
     order = list(values)[::-1] if reverse else list(values)
     inputs = {"year_input_without_helper": {key: values[key] for key in order}}
@@ -133,12 +140,17 @@ def test_inputs_with_the_same_extent_carry_the_larger_unit(system, reverse):
 
 
 @pytest.mark.parametrize(
-    "stored,asked",
+    ("stored", "asked"),
     [("day:9999-12-30:3", "9999-12-31"), ("day:2012-01-01:4000000", "2013-01-01")],
 )
 def test_an_input_ending_after_the_last_date_carries(system, stored, asked):
-    """A period that ends after 9999-12-31 has no ``stop`` (it raises
-    ``OverflowError``); its input carries all the same."""
+    """Check that an input whose period ends after 9999-12-31 still carries.
+
+    For a day period that ends after 9999-12-31, as here, ``stop`` raises
+    ``OverflowError``. For a month or a year period, ``stop`` returns an instant
+    past year 9999, which ``str()`` and ``datetime.date`` reject with
+    ``ValueError``. Its input carries all the same.
+    """
     inputs = {"day_input_without_helper": {stored: [10, 20]}}
     np.testing.assert_array_equal(
         alone(system, inputs, "day_input_without_helper", asked), [10, 20]
@@ -197,9 +209,12 @@ def test_of_two_inputs_ending_after_the_last_date_the_later_carries(
 def test_inputs_in_two_units_ending_after_the_last_date_carry_the_later(
     system, months_first
 ):
-    """800 days from 1 February 9999 end after 24 months from the same day.
+    """Check that of two inputs ending after 9999-12-31, the one ending later carries.
+
+    800 days from 1 February 9999 end after 24 months from the same day.
     The larger unit and the string order both favour the months, so only
-    the end picks the days."""
+    the end picks the days.
+    """
     values = {"day:9999-02-01:800": [8, 8], "month:9999-02:24": [24, 24]}
     order = list(values)[::-1] if months_first else list(values)
     inputs = {"year_input_without_helper": {key: values[key] for key in order}}
@@ -265,8 +280,11 @@ def test_input_set_after_a_period_defaulted_still_carries(system):
 
 @pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
 def test_fallback_defaults_are_cached_only_on_branches(system, on_branch):
-    """Only branches invalidate these defaults when earlier inputs arrive.
-    Before a later stored period, neither root nor branch caches them."""
+    """Check that fallback defaults are cached on branches, not on the root.
+
+    Only branches invalidate these defaults when earlier inputs arrive.
+    Before a later stored period, neither root nor branch caches them.
+    """
     built = simulation(system, {})
     if on_branch:
         built = built.get_branch("fallback_defaults")
@@ -296,8 +314,11 @@ def test_branch_input_is_not_hidden_by_a_value_the_parent_carried(system):
 
 
 def test_derived_mark_belongs_to_the_branch_that_stored_the_value(system):
-    """A value calculated on one branch does not make another branch's input
-    for the same period derived."""
+    """Check that a value's derived mark belongs to the branch that stored it.
+
+    A value calculated on one branch does not make another branch's input
+    for the same period derived.
+    """
 
     def build():
         built = simulation(system, {"carried": {"2011": [7, 7]}})
@@ -341,31 +362,56 @@ def test_add_over_an_input_period_keeps_it_an_input(system):
     np.testing.assert_array_equal(built.calculate("carried", "2013"), [7, 8])
 
 
+class _AddOrDivideCase(NamedTuple):
+    """An input, the ADD or DIVIDE request over it, and where it is made."""
+
+    on_branch: bool
+    variable: str
+    input_period: str
+    kind: str
+    request_period: str
+    later_period: str
+
+
+_ADD_OR_DIVIDE_REQUESTS = [
+    # The sum over the two years would replace the two-year input.
+    ("year_input_without_helper", "year:2012:2", "add", "year:2012:2", "2014"),
+    # The twelfth of 2012 would replace the January input.
+    ("year_input_without_helper", "2012-01", "divide", "2012-01", "2014"),
+    # The sum of the months would replace the year input.
+    ("month_input_without_helper", "2013", "add", "2013", "2014-01"),
+]
+
+
+def _add_or_divide_case_id(case: _AddOrDivideCase) -> str:
+    """Name a case as the two stacked parametrize marks named it before."""
+    where = "branch" if case.on_branch else "simulation"
+    return "-".join((where, *case[1:]))
+
+
 @pytest.mark.parametrize(
-    "variable,input_period,kind,request_period,later_period",
+    "add_or_divide_case",
     [
-        # The sum over the two years would replace the two-year input.
-        ("year_input_without_helper", "year:2012:2", "add", "year:2012:2", "2014"),
-        # The twelfth of 2012 would replace the January input.
-        ("year_input_without_helper", "2012-01", "divide", "2012-01", "2014"),
-        # The sum of the months would replace the year input.
-        ("month_input_without_helper", "2013", "add", "2013", "2014-01"),
+        _AddOrDivideCase(on_branch, *request)
+        for on_branch in (False, True)
+        for request in _ADD_OR_DIVIDE_REQUESTS
     ],
+    ids=_add_or_divide_case_id,
 )
-@pytest.mark.parametrize("on_branch", [False, True], ids=["simulation", "branch"])
-def test_add_or_divide_never_replaces_an_input(
-    system, variable, input_period, kind, request_period, later_period, on_branch
-):
+def test_add_or_divide_never_replaces_an_input(system, add_or_divide_case):
+    variable = add_or_divide_case.variable
+    input_period = add_or_divide_case.input_period
+    later_period = add_or_divide_case.later_period
     inputs = {variable: {input_period: [120, 24]}}
     expected = alone(system, inputs, variable, later_period)
     np.testing.assert_array_equal(expected, [120, 24])
     built = simulation(system, inputs)
-    if on_branch:
+    if add_or_divide_case.on_branch:
         built = built.get_branch("reform")
-    if kind == "add":
-        built.calculate_add(variable, request_period)
+    if add_or_divide_case.kind == "add":
+        built.calculate_add(variable, add_or_divide_case.request_period)
     else:
-        built.calculate_divide(variable, request_period)
+        built.calculate_divide(variable, add_or_divide_case.request_period)
     holder = built.get_holder(variable)
     np.testing.assert_array_equal(
         holder.get_array(periods.period(input_period), built.branch_name), [120, 24]
@@ -374,8 +420,11 @@ def test_add_or_divide_never_replaces_an_input(
 
 
 def test_add_over_an_anchored_year_keeps_the_anchored_input(system):
-    """``set_input`` stores a month of a yearly flow at the year starting
-    then; ``ADD`` over that year is a single calendar-year sub-period."""
+    """Check that ``ADD`` over a year that starts mid-year keeps that year's input.
+
+    ``set_input`` stores a month of a yearly flow at the year starting
+    then; ``ADD`` over that year is a single calendar-year sub-period.
+    """
     inputs = {"carried": {"2012": [1, 2], "2013-06": [5, 6]}}
     expected = alone(system, inputs, "carried", "2014")
     np.testing.assert_array_equal(expected, [5, 6])
@@ -385,8 +434,11 @@ def test_add_over_an_anchored_year_keeps_the_anchored_input(system):
 
 
 def test_month_cache_of_a_year_input_does_not_carry_into_the_next_year(system):
-    """policyengine-us computes ``monthly_age`` from ``age`` one month at a
-    time; each month of a yearly flow caches a twelfth of the year (#557)."""
+    """Check that a year input's cached months do not carry into the next year.
+
+    policyengine-us computes ``monthly_age`` from ``age`` one month at a
+    time; each month of a yearly flow caches a twelfth of the year (#557).
+    """
     inputs = {"carried": {"2024": [40, 6]}}
     built = simulation(system, inputs)
     for month in range(1, 13):
@@ -396,8 +448,11 @@ def test_month_cache_of_a_year_input_does_not_carry_into_the_next_year(system):
 
 
 def test_own_unit_input_wins_over_an_input_at_another_unit(system):
-    """As before 3.24.0, and as in #557: the year input, not the later month
-    input of a variable with no ``set_input`` helper."""
+    """Check that an input in the variable's own unit wins over one in another unit.
+
+    As before 3.24.0, and as in #557: the year input carries, not the later
+    month input, for a variable with no ``set_input`` helper.
+    """
     inputs = {"year_input_without_helper": {"2024": [120, 12], "2024-12": [9, 9]}}
     np.testing.assert_array_equal(
         alone(system, inputs, "year_input_without_helper", "2025"), [120, 12]
@@ -448,9 +503,12 @@ def test_deleting_a_branch_input_does_not_expose_the_ancestor_twelfth(system):
 
 @pytest.mark.parametrize("delete_first", [True, False], ids=["deleted", "replaced"])
 def test_a_value_written_straight_to_storage_is_not_derived(system, delete_first):
-    """The mark is stored with the value: a value written later at the same
+    """Check that a value written straight to the storage is not taken as derived.
+
+    The mark is stored with the value: a value written later at the same
     key, even straight to the storage as ``apply_reform``'s input replay
-    does, is not taken for a derived one."""
+    does, is not taken for a derived one.
+    """
     built = simulation(system, {"carried": {"2012": [7, 8]}})
     built.calculate("carried", "2013")
     holder = built.get_holder("carried")
@@ -464,8 +522,11 @@ def test_a_value_written_straight_to_storage_is_not_derived(system, delete_first
 
 
 def test_carry_over_in_a_branch_copies_only_the_array_it_reads(system):
-    """Deciding which periods are inputs reads no shared array (#556): the
-    branch copies only the input it carries."""
+    """Check that carry-over on a branch copies only the input it carries.
+
+    Deciding which periods are inputs reads no shared array (#556): the
+    branch copies only the input it carries.
+    """
     built = simulation(
         system, {"carried": {"2012": [1, 1], "2014": [2, 2], "2016": [3, 3]}}
     )
@@ -478,8 +539,11 @@ def test_carry_over_in_a_branch_copies_only_the_array_it_reads(system):
 
 
 def _marks(storage):
-    """A storage's own record of which values are which: an in-memory
-    storage records its inputs, an on-disk one its derived values."""
+    """Return a storage's own record of which of its values are which.
+
+    An in-memory storage records its inputs (``_inputs``), an on-disk one its
+    derived values (``_derived``).
+    """
     return storage._derived if isinstance(storage, OnDiskStorage) else storage._inputs
 
 
@@ -492,23 +556,29 @@ def test_storages_keep_the_derived_mark_with_the_value(on_disk, tmp_path):
     )
     year = periods.period("2013")
     value = np.array([1.0, 2.0])
-    assert not storage.has(year) and not storage.is_derived(year)
+    assert not storage.has(year)
+    assert not storage.is_derived(year)
     storage.put(value, year, derived=True)
-    assert storage.has(year) and storage.is_derived(year)
-    assert not storage.has(year, "reform") and not storage.is_derived(year, "reform")
+    assert storage.has(year)
+    assert storage.is_derived(year)
+    assert not storage.has(year, "reform")
+    assert not storage.is_derived(year, "reform")
     clone = storage.clone()
     assert clone.is_derived(year)
     storage.put(value, year)
-    assert storage.has(year) and not storage.is_derived(year)
+    assert storage.has(year)
+    assert not storage.is_derived(year)
     assert clone.is_derived(year)
     storage.put(value, year, derived=True)
     storage.delete(year)
-    assert not storage.has(year) and not storage.is_derived(year)
+    assert not storage.has(year)
+    assert not storage.is_derived(year)
     assert not _marks(storage)
     storage.put(value, year, derived=True)
     storage.put(value, year, "reform", derived=True)
     storage.delete(branch_name="reform")
-    assert storage.is_derived(year) and not storage.has(year, "reform")
+    assert storage.is_derived(year)
+    assert not storage.has(year, "reform")
     storage.delete()
     assert not _marks(storage)
     storage.put(value, year)
@@ -532,8 +602,11 @@ def test_carry_over_reads_derived_marks_from_disk_storage(system):
 
 
 def test_a_default_cached_before_an_input_does_not_become_an_uprating_base(system):
-    """With no input at or before 2012 the default is not cached for an
-    uprated variable, so 2014 still carries the 2013-01 input."""
+    """Check that a default calculated before an input is not an uprating base.
+
+    With no input at or before 2012 the default is not cached for an
+    uprated variable, so 2014 still carries the 2013-01 input.
+    """
     inputs = {"uprated_input_without_helper": {"2013-01": [10, 20]}}
     expected = alone(system, inputs, "uprated_input_without_helper", "2014")
     np.testing.assert_array_equal(expected, [10, 20])
@@ -547,8 +620,11 @@ def test_a_default_cached_before_an_input_does_not_become_an_uprating_base(syste
 
 
 def test_a_value_calculated_while_an_input_is_set_stays_on_its_own_branch(system):
-    """A ``set_input`` helper that calculates writes the calculated value to
-    the simulation's own branch, as a derived value, not to the input's."""
+    """Check that a value calculated while an input is set stays on its own branch.
+
+    A ``set_input`` helper that calculates writes the calculated value to
+    the simulation's own branch, as a derived value, not to the input's.
+    """
     built = simulation(system, {"carried": {"2012": [1, 2]}})
     holder = built.get_holder("formula_until_2013")
     holder.set_input(periods.period("2012"), np.array([20.0, 20.0]), "other")
@@ -573,8 +649,11 @@ def test_a_value_calculated_while_an_input_is_set_stays_on_its_own_branch(system
 
 
 def test_carry_over_reads_provenance_in_one_pass(system, monkeypatch):
-    """With many calculated periods and deep branches, a decision makes one
-    pass over the stored keys instead of walking the branches per period."""
+    """Check that a carry-over decision reads the stored keys in one pass.
+
+    With many calculated periods and deep branches, a decision makes one
+    pass over the stored keys instead of walking the branches per period.
+    """
     from policyengine_core.holders import Holder
 
     built = simulation(system, {"carried": {"1900": [1, 1]}})
@@ -676,8 +755,11 @@ def test_rebuilding_a_disk_index_reads_files_as_inputs(system):
 
 
 def test_a_value_in_memory_takes_precedence_over_one_on_disk(system):
-    """``get_array`` reads memory before disk for the same key, and so does
-    the input test."""
+    """Check that a value in memory takes precedence over one on disk.
+
+    ``get_array`` reads memory before disk for the same key, and so does
+    the test of which periods are inputs (``get_input_periods``).
+    """
     built = simulation(system, {})
     holder = built.get_holder("carried")
     holder._disk_storage = holder.create_disk_storage()
@@ -705,8 +787,9 @@ def test_storages_pickled_without_marks_still_work(on_disk, tmp_path):
         state.pop(name, None)
     old = type(storage).__new__(type(storage))
     old.__setstate__(state)
-    restored = pickle.loads(pickle.dumps(old))
-    assert restored.has(year) and not restored.is_derived(year)
+    restored = pickle.loads(pickle.dumps(old))  # noqa: S301  # reads a pickle this test wrote itself
+    assert restored.has(year)
+    assert not restored.is_derived(year)
     restored.clone()
     restored.put(np.array([20.0]), periods.period("2013"), derived=True)
     assert restored.is_derived(periods.period("2013"))

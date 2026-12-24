@@ -1,0 +1,45 @@
+# Ruff's flake8-use-pathlib findings (PTH) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/data_storage/on_disk_storage.py: PTH103
+policyengine_core/data_storage/on_disk_storage.py: PTH118
+policyengine_core/data_storage/on_disk_storage.py: PTH118
+policyengine_core/data_storage/on_disk_storage.py: PTH118
+policyengine_core/data_storage/on_disk_storage.py: PTH208
+policyengine_core/tools/simulation_dumper.py: PTH100
+policyengine_core/tools/simulation_dumper.py: PTH102
+policyengine_core/tools/simulation_dumper.py: PTH102
+policyengine_core/tools/simulation_dumper.py: PTH102
+policyengine_core/tools/simulation_dumper.py: PTH102
+policyengine_core/tools/simulation_dumper.py: PTH110
+policyengine_core/tools/simulation_dumper.py: PTH110
+policyengine_core/tools/simulation_dumper.py: PTH110
+policyengine_core/tools/simulation_dumper.py: PTH112
+policyengine_core/tools/simulation_dumper.py: PTH112
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH118
+policyengine_core/tools/simulation_dumper.py: PTH123
+policyengine_core/tools/simulation_dumper.py: PTH123
+policyengine_core/tools/simulation_dumper.py: PTH123
+policyengine_core/tools/simulation_dumper.py: PTH208
+policyengine_core/tools/simulation_dumper.py: PTH208

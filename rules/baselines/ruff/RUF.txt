@@ -1,0 +1,27 @@
+# Ruff's Ruff-specific rules findings (RUF) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/charts/bar.py: RUF013
+policyengine_core/charts/bar.py: RUF013
+policyengine_core/charts/bar.py: RUF013
+policyengine_core/experimental/memory_config.py: RUF013
+policyengine_core/experimental/memory_config.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF013
+policyengine_core/simulations/individual_sim.py: RUF015
+policyengine_core/simulations/individual_sim.py: RUF015
+policyengine_core/simulations/individual_sim.py: RUF015

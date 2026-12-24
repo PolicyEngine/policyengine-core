@@ -1,46 +1,55 @@
+"""Base class for tax scales whose brackets hold amounts."""
+
 import abc
 import bisect
 import os
-import typing
 
-from policyengine_core import tools
+from policyengine_core import _text_helpers
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 
 class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
-    """
-    Base class for various types of amount-based tax scales: single amount,
-    marginal amount...
-    """
+    """Base class for amount-based tax scales: single amount, marginal amount, etc."""
 
-    amounts: typing.List
+    amounts: list
 
     def __init__(
         self,
-        name: typing.Optional[str] = None,
-        option: typing.Any = None,
-        unit: typing.Any = None,
+        name: str | None = None,
+        option: object = None,
+        unit: object = None,
     ) -> None:
+        """Store the name, option and unit, and start with no thresholds or amounts."""
         super().__init__(name, option, unit)
         self.amounts = []
 
     def __repr__(self) -> str:
-        return tools.indent(
+        """Return the thresholds and amounts as indented YAML-style text."""
+        return _text_helpers.indent(
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  amount: {amount}"
-                    for (threshold, amount) in zip(self.thresholds, self.amounts)
+                    for (threshold, amount) in zip(
+                        self.thresholds, self.amounts, strict=False
+                    )
                 ]
             )
         )
 
     def add_bracket(
         self,
-        threshold: int,
-        amount: typing.Union[int, float],
+        threshold: float,
+        amount: float,
     ) -> None:
+        """Add ``amount`` to the bracket at ``threshold``, or insert a bracket there.
+
+        Where brackets share ``threshold``, ``amount`` goes to the last of them.
+        Thresholds stay in ascending order. ``insert_bracket`` adds a new bracket
+        at a threshold already in the scale instead.
+        """
         if threshold in self.thresholds:
-            i = self.thresholds.index(threshold)
+            # The last bracket there: see insert_bracket.
+            i = self.thresholds.index(threshold) + self.thresholds.count(threshold) - 1
             self.amounts[i] += amount
 
         else:
@@ -48,8 +57,24 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
             self.thresholds.insert(i, threshold)
             self.amounts.insert(i, amount)
 
+    def insert_bracket(self, threshold: float, amount: float) -> None:
+        """Put a bracket after any others at its threshold.
+
+        Those others then end where they start. ``add_bracket`` adds the
+        amounts together instead.
+        """
+        i = bisect.bisect_right(self.thresholds, threshold)
+        self.thresholds.insert(i, threshold)
+        self.amounts.insert(i, amount)
+
     def to_dict(self) -> dict:
-        return {
-            str(threshold): self.amounts[index]
+        """Return a dictionary from each threshold, as a string, to its amount.
+
+        Where brackets share a threshold, the last one's amount is kept.
+        """
+        # Where brackets share a threshold, the last one applies.
+        amounts = {
+            threshold: self.amounts[index]
             for index, threshold in enumerate(self.thresholds)
         }
+        return {str(threshold): amount for threshold, amount in amounts.items()}

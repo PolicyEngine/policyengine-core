@@ -6,7 +6,7 @@ independent of the original. These pass on the current implementation and
 guard the behaviour a later fix must keep.
 """
 
-import policyengine_core.country_template as country_template
+from policyengine_core import country_template
 from policyengine_core.enums import Enum
 from policyengine_core.model_api import Reform, Variable
 from policyengine_core.periods import MONTH
@@ -57,7 +57,7 @@ def test_clone_update_variable_label_only():
     system = reform(country_template.CountryTaxBenefitSystem())
     clone = system.get_variable("disposable_income").clone()
 
-    assert clone.value_type == float  # inherited from baseline
+    assert clone.value_type is float  # inherited from baseline
     assert clone.entity.key == "person"
     assert clone.definition_period == MONTH
     assert clone.label == "Updated label only"  # the override
@@ -77,7 +77,7 @@ def test_clone_update_variable_adds_only():
     system = reform(country_template.CountryTaxBenefitSystem())
     clone = system.get_variable("disposable_income").clone()
 
-    assert clone.value_type == float
+    assert clone.value_type is float
     assert clone.adds == ["salary"]
     assert len(clone.formulas) > 0  # inherited formula preserved
 
@@ -97,7 +97,7 @@ def test_clone_reformed_system_with_update_variable():
     cloned_system = system.clone()  # clones every variable; must not raise
 
     cloned = cloned_system.get_variable("disposable_income")
-    assert cloned.value_type == float
+    assert cloned.value_type is float
     assert cloned.label == "Updated label only"
     assert len(cloned.formulas) > 0
 
@@ -132,7 +132,7 @@ def test_neutralize_reform_updated_variable():
     # neutralize" path must not crash for an update_variable variable.
     variable = _reform_updated_disposable_income(label="Updated label only")
     neutralized = get_neutralized_variable(variable)
-    assert neutralized.value_type == float
+    assert neutralized.value_type is float
     assert neutralized.is_neutralized is True
 
 
@@ -140,7 +140,7 @@ def test_annualize_reform_updated_variable():
     # get_annualized_variable clones the variable; must work for a reform var.
     variable = _reform_updated_disposable_income(label="Updated label only")
     annualized = get_annualized_variable(variable)
-    assert annualized.value_type == float
+    assert annualized.value_type is float
     assert len(annualized.formulas) > 0  # inherited formula preserved
 
 

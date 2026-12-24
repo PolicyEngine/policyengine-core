@@ -1,27 +1,61 @@
+"""The ``Period`` class: a span of time, as a (unit, start, size) tuple."""
+
 from __future__ import annotations
 
 import calendar
-from datetime import datetime, date, timedelta
-from typing import List
+from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING, List
 
 from policyengine_core import periods
 from policyengine_core.periods import config, helpers
-from policyengine_core.periods.instant_ import Instant
+
+if TYPE_CHECKING:
+    from policyengine_core.periods.instant_ import Instant
+
+_MONTHS_PER_YEAR = 12
+_DECEMBER = 12
+_LAST_DAY_OF_DECEMBER = 31
+# The month number that one past December reaches before it wraps to January.
+_MONTH_AFTER_DECEMBER = 13
+
+
+def _one_year_string(year: int, month: int) -> str:
+    """Write a period one year long that starts on the first day of ``month``."""
+    if month == 1:
+        # civil year starting from january
+        return str(year)
+    # rolling year
+    return f"{config.YEAR}:{year}-{month:02d}"
+
+
+def _days_string(unit: str, year: int, month: int, day: int, size: int) -> str:
+    """Write a period of ``size`` days that starts on the date."""
+    if size == 1:
+        return f"{year}-{month:02d}-{day:02d}"
+    return f"{unit}:{year}-{month:02d}-{day:02d}:{size}"
+
+
+def _check_year_unit(unit: object) -> None:
+    """Raise `AssertionError` unless the unit is a year, as `Period.stop` did."""
+    if unit != "year":
+        msg = f"Invalid unit: {unit} of type {type(unit)}"
+        raise AssertionError(msg)
 
 
 class Period(tuple):
-    """
-    Toolbox to handle date intervals.
+    """Toolbox to handle date intervals.
 
-    A period is a triple (unit, start, size), where unit is either "month" or "year", where start format is a
+    A period is a triple (unit, start, size), where unit is either "month" or "year",
+    where start format is a
     (year, month, day) triple, and where size is an integer > 1.
 
     Since a period is a triple it can be used as a dictionary key.
     """
 
+    __slots__ = ()
+
     def __repr__(self) -> str:
-        """
-        Transform period to to its Python representation as a string.
+        """Transform period to to its Python representation as a string.
 
         >>> repr(period('year', 2014))
         "Period(('year', Instant((2014, 1, 1)), 1))"
@@ -30,11 +64,10 @@ class Period(tuple):
         >>> repr(period('day', '2014-2-3'))
         "Period(('day', Instant((2014, 2, 3)), 1))"
         """
-        return "{}({})".format(self.__class__.__name__, super(Period, self).__repr__())
+        return f"{self.__class__.__name__}({super().__repr__()})"
 
     def __str__(self) -> str:
-        """
-        Transform period to a string.
+        """Transform period to a string.
 
         >>> str(period(YEAR, 2014))
         '2014'
@@ -58,47 +91,43 @@ class Period(tuple):
         >>> str(period(MONTH, '2012-3', size = 12))
         'year:2012-03'
         """
-
         unit, start_instant, size = self
         if unit == config.ETERNITY:
             return "ETERNITY"
         year, month, day = start_instant
 
         # 1 year long period
-        if unit == config.MONTH and size == 12 or unit == config.YEAR and size == 1:
-            if month == 1:
-                # civil year starting from january
-                return str(year)
-            else:
-                # rolling year
-                return "{}:{}-{:02d}".format(config.YEAR, year, month)
+        if (unit == config.MONTH and size == _MONTHS_PER_YEAR) or (
+            unit == config.YEAR and size == 1
+        ):
+            return _one_year_string(year, month)
         # simple month
         if unit == config.MONTH and size == 1:
-            return "{}-{:02d}".format(year, month)
+            return f"{year}-{month:02d}"
         # several civil years
         if unit == config.YEAR and month == 1:
-            return "{}:{}:{}".format(unit, year, size)
+            return f"{unit}:{year}:{size}"
 
         if unit == config.DAY:
-            if size == 1:
-                return "{}-{:02d}-{:02d}".format(year, month, day)
-            else:
-                return "{}:{}-{:02d}-{:02d}:{}".format(unit, year, month, day, size)
+            return _days_string(unit, year, month, day, size)
 
         # complex period
-        return "{}:{}-{:02d}:{}".format(unit, year, month, size)
+        return f"{unit}:{year}-{month:02d}:{size}"
 
     @property
     def date(self) -> datetime.date:
-        assert self.size == 1, (
-            '"date" is undefined for a period of size > 1: {}'.format(self)
-        )
+        """The start date of a period of size 1, as a ``datetime.date``.
+
+        For a longer period, raises ``AssertionError``.
+        """
+        if self.size != 1:
+            msg = f'"date" is undefined for a period of size > 1: {self}'
+            raise AssertionError(msg)
         return self.start.date
 
     @property
     def days(self) -> int:
-        """
-        Count the number of days in period.
+        """Count the number of days in period.
 
         >>> period('day', 2014).days
         365
@@ -123,7 +152,15 @@ class Period(tuple):
         """
         return (self.stop.date - self.start.date).days + 1
 
-    def intersection(self, start: Instant, stop: Instant):
+    def intersection(self, start: Instant, stop: Instant) -> Period | None:
+        """Return the part of the period from ``start`` to ``stop``, both included.
+
+        A ``None`` bound sets no limit. Returns ``None`` when the period and the
+        bounds don't overlap, and the period itself when it lies within them.
+        Otherwise the result is in years when it runs from 1 January to 31 December,
+        in months when it runs from the first day of a month to the last day of a
+        month, and in days otherwise.
+        """
         if start is None and stop is None:
             return self
         period_start = self[1]
@@ -141,8 +178,8 @@ class Period(tuple):
         if (
             intersection_start.day == 1
             and intersection_start.month == 1
-            and intersection_stop.day == 31
-            and intersection_stop.month == 12
+            and intersection_stop.day == _LAST_DAY_OF_DECEMBER
+            and intersection_stop.month == _DECEMBER
         ):
             return self.__class__(
                 (
@@ -177,75 +214,80 @@ class Period(tuple):
         )
 
     def get_subperiods(
-        self, unit: str, *, calendar_aligned: bool = False
-    ) -> List["Period"]:
-        """
-        Partition this period into pieces of the given unit.
+        self, unit: str, *, calendar_aligned: bool = True
+    ) -> list[Period]:
+        """Split the period into periods of unit ``unit``.
 
-        Year and month boundaries follow the original start date's
-        anniversaries. If an internal anniversary does not exist, the piece
-        spans multiple years or months. Day pieces include both endpoints.
+        Years and months are calendar ones by default, as many as the period
+        has, from the one it starts in. Inputs are stored by calendar year and
+        month, so formulas read them with these. When the period starts later
+        in its first year or month, they begin before it and end before it does.
 
-        With ``calendar_aligned``, return one calendar year or month per
-        requested unit, starting in the calendar year or month of this
-        period's first day. Use these pieces to read calendar-based values.
-        Day pieces always follow the actual dates.
+        With ``calendar_aligned=False``, they split the period exactly, on the
+        anniversaries of its first day. Where a month or year has no such day,
+        as with the 31st, one piece runs on to the next one that does.
+
+        Days always run from the period's first to its last.
 
         Examples:
-
         >>> period('2017').get_subperiods(MONTH)
         >>> [period('2017-01'), period('2017-02'), ... period('2017-12')]
 
         >>> period('year:2014:2').get_subperiods(YEAR)
         >>> [period('2014'), period('2015')]
+
+        >>> period('year:2014-03:2').get_subperiods(YEAR)
+        >>> [period('2014'), period('2015')]
+
+        >>> period('year:2014-03:2').get_subperiods(YEAR, calendar_aligned=False)
+        >>> [period('year:2014-03'), period('year:2015-03')]
+
         """
         if self.unit == config.ETERNITY:
             # ``ETERNITY`` periods carry ``size=float("inf")``; any attempt
             # to build ``range(self.size)`` below would crash with a
             # cryptic ``TypeError: 'float' object cannot be interpreted as
             # an integer``. Fail fast with a clear message instead (bug H7).
-            raise ValueError(
-                "ETERNITY periods cannot be subdivided into finite periods."
-            )
+            msg = "ETERNITY periods cannot be subdivided into finite periods."
+            raise ValueError(msg)
 
         if helpers.unit_weight(self.unit) < helpers.unit_weight(unit):
-            raise ValueError("Cannot subdivide {0} into {1}".format(self.unit, unit))
+            msg = f"Cannot subdivide {self.unit} into {unit}"
+            raise ValueError(msg)
 
         if self.size <= 0:
             return []
 
-        if unit in (config.YEAR, config.MONTH):
-            count = self.size if unit == config.YEAR else self.size_in_months
-            if calendar_aligned:
-                first = self.this_year if unit == config.YEAR else self.first_month
-                return [first.offset(i) for i in range(count)]
-            subperiods = []
-            start = self.start
-            size = 1
-            for _ in range(1, count):
-                next_start = start.offset(size, unit)
-                if next_start.day != start.day:
-                    size += 1
-                    continue
-                subperiods.append(start.period(unit, size))
-                start = next_start
-                size = 1
-            subperiods.append(start.period(unit, size))
-            return subperiods
+        if unit in (config.YEAR, config.MONTH) and not calendar_aligned:
+            return self._split_on_anniversaries(unit)
+
+        if unit == config.YEAR:
+            return [self.this_year.offset(i, config.YEAR) for i in range(self.size)]
+
+        if unit == config.MONTH:
+            return [
+                self.first_month.offset(i, config.MONTH)
+                for i in range(self.size_in_months)
+            ]
 
         if unit == config.DAY:
             return [self.first_day.offset(i, config.DAY) for i in range(self.days)]
+        return None
 
-    def _get_unit_subperiods(self, unit: str) -> List["Period"]:
-        """Return one piece per unit, using calendar slots for grouped pieces."""
-        pieces = self.get_subperiods(unit, calendar_aligned=False)
-        if any(piece.size != 1 for piece in pieces):
-            return self.get_subperiods(unit, calendar_aligned=True)
-        return pieces
+    def _split_on_anniversaries(self, unit: str) -> list[Period]:
+        """Split the period into years or months that start on its first day's date."""
+        count = self.size if unit == config.YEAR else self.size_in_months
+        # A year or month without that day gives an earlier one, so it starts nothing
+        steps = [
+            i for i in range(count) if self.start.offset(i, unit).day == self.start.day
+        ]
+        return [
+            self.start.offset(step, unit).period(unit, following - step)
+            for step, following in zip(steps, [*steps[1:], count], strict=True)
+        ]
 
-    def offset(self, offset: int, unit: str = None) -> "Period":
-        """
-        Increment (or decrement) the given period with offset units.
+    def offset(self, offset: int, unit: str | None = None) -> Period:
+        """Increment (or decrement) the given period with offset units.
 
         >>> period('day', 2014).offset(1)
         Period(('day', Instant((2014, 1, 2)), 365))
@@ -387,15 +429,15 @@ class Period(tuple):
         )
 
     def contains(self, other: Period) -> bool:
-        """
-        Returns ``True`` if the period contains ``other``. For instance, ``period(2015)`` contains ``period(2015-01)``
+        """Return ``True`` if the period contains ``other``.
+
+        For instance, ``period(2015)`` contains ``period(2015-01)``.
         """
         return self.start <= other.start and self.stop >= other.stop
 
     @property
     def size(self) -> int:
-        """
-        Return the size of the period.
+        """Return the size of the period.
 
         >>> period('month', '2012-2-29', 4).size
         4
@@ -404,8 +446,7 @@ class Period(tuple):
 
     @property
     def size_in_months(self) -> int:
-        """
-        Return the size of the period in months.
+        """Return the size of the period in months.
 
         >>> period('month', '2012-2-29', 4).size_in_months
         4
@@ -416,19 +457,19 @@ class Period(tuple):
             return self[2]
         if self[0] == config.YEAR:
             return self[2] * 12
-        raise ValueError("Cannot calculate number of months in {0}".format(self[0]))
+        msg = f"Cannot calculate number of months in {self[0]}"
+        raise ValueError(msg)
 
     @property
     def size_in_days(self) -> int:
-        """
-        Return the size of the period in days.
+        """Return the size of the period in days.
 
         >>> period('month', '2012-2-29', 4).size_in_days
         28
         >>> period('year', '2012', 1).size_in_days
         366
         """
-        unit, instant, length = self
+        unit, _instant, length = self
 
         if unit == config.DAY:
             return length
@@ -436,12 +477,12 @@ class Period(tuple):
             last_day = self.start.offset(length, unit).offset(-1, config.DAY)
             return (last_day.date - self.start.date).days + 1
 
-        raise ValueError("Cannot calculate number of days in {0}".format(unit))
+        msg = f"Cannot calculate number of days in {unit}"
+        raise ValueError(msg)
 
     @property
     def start(self) -> periods.Instant:
-        """
-        Return the first day of the period as an Instant instance.
+        """Return the first day of the period as an Instant instance.
 
         >>> period('month', '2012-2-29', 4).start
         Instant((2012, 2, 29))
@@ -450,8 +491,7 @@ class Period(tuple):
 
     @property
     def stop(self) -> periods.Instant:
-        """
-        Return the last day of the period as an Instant instance.
+        """Return the last day of the period as an Instant instance.
 
         >>> period('year', 2014).stop
         Instant((2014, 12, 31))
@@ -487,13 +527,11 @@ class Period(tuple):
         else:
             if unit == "month":
                 month += size
-                while month > 12:
+                while month > _MONTHS_PER_YEAR:
                     year += 1
-                    month -= 12
+                    month -= _MONTHS_PER_YEAR
             else:
-                assert unit == "year", "Invalid unit: {} of type {}".format(
-                    unit, type(unit)
-                )
+                _check_year_unit(unit)
                 year += size
             day -= 1
             if day < 1:
@@ -506,7 +544,7 @@ class Period(tuple):
                 month_last_day = calendar.monthrange(year, month)[1]
                 if day > month_last_day:
                     month += 1
-                    if month == 13:
+                    if month == _MONTH_AFTER_DECEMBER:
                         year += 1
                         month = 1
                     day -= month_last_day
@@ -514,39 +552,42 @@ class Period(tuple):
 
     @property
     def unit(self) -> str:
+        """The period's unit: ``day``, ``month``, ``year`` or ``eternity``."""
         return self[0]
-
-    @property
-    def starts_midmonth(self) -> bool:
-        """Whether a month or year starts after the first of its month."""
-        return self.unit in (config.MONTH, config.YEAR) and self.start.day != 1
 
     # Reference periods
 
     @property
-    def last_3_months(self) -> "Period":
+    def last_3_months(self) -> Period:
+        """The three months before the month the period starts in."""
         return self.first_month.start.period("month", 3).offset(-3)
 
     @property
-    def last_month(self) -> "Period":
+    def last_month(self) -> Period:
+        """The month before the month the period starts in."""
         return self.first_month.offset(-1)
 
     @property
-    def last_year(self) -> "Period":
+    def last_year(self) -> Period:
+        """The calendar year before the year the period starts in."""
         return self.start.offset("first-of", "year").period("year").offset(-1)
 
     @property
-    def n_2(self) -> "Period":
+    def n_2(self) -> Period:
+        """The calendar year two years before the year the period starts in."""
         return self.start.offset("first-of", "year").period("year").offset(-2)
 
     @property
-    def this_year(self) -> "Period":
+    def this_year(self) -> Period:
+        """The calendar year the period starts in."""
         return self.start.offset("first-of", "year").period("year")
 
     @property
-    def first_month(self) -> "Period":
+    def first_month(self) -> Period:
+        """The month the period starts in."""
         return self.start.offset("first-of", "month").period("month")
 
     @property
-    def first_day(self) -> "Period":
+    def first_day(self) -> Period:
+        """The period's first day, as a period of one day."""
         return self.start.period("day")

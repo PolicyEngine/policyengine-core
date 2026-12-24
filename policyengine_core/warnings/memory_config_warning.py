@@ -1,6 +1,5 @@
-class MemoryConfigWarning(UserWarning):
-    """
-    Custom warning for MemoryConfig.
-    """
+"""The ``MemoryConfigWarning`` warning, emitted when a ``MemoryConfig`` is created."""
 
-    pass
+
+class MemoryConfigWarning(UserWarning):
+    """Custom warning for MemoryConfig."""

@@ -1,21 +1,25 @@
-class ParameterNotFoundError(AttributeError):
-    """
-    Exception raised when a parameter is not found in the parameters.
-    """
+"""The ``ParameterNotFoundError`` exception, for a parameter missing at an instant."""
 
-    def __init__(self, name, instant_str, variable_name=None):
-        """
+
+class ParameterNotFoundError(AttributeError):
+    """Exception raised when a parameter is not found in the parameters."""
+
+    def __init__(
+        self, name: str, instant_str: str, variable_name: str | None = None
+    ) -> None:
+        """Store the parameter's name, instant and variable, and build the message.
+
         :param name: Name of the parameter
-        :param instant_str: Instant where the parameter does not exist, in the format `YYYY-MM-DD`.
-        :param variable_name: If the parameter was queried during the computation of a variable, name of that variable.
+        :param instant_str: Instant where the parameter does not exist, in the format
+            `YYYY-MM-DD`.
+        :param variable_name: If the parameter was queried during the computation of a
+            variable, name of that variable.
         """
         self.name = name
         self.instant_str = instant_str
         self.variable_name = variable_name
-        message = "The parameter '{}'".format(name)
+        message = f"The parameter '{name}'"
         if variable_name is not None:
-            message += " requested by variable '{}'".format(variable_name)
-        message += (" was not found in the {} tax and benefit system.").format(
-            instant_str
-        )
-        super(ParameterNotFoundError, self).__init__(message)
+            message += f" requested by variable '{variable_name}'"
+        message += f" was not found in the {instant_str} tax and benefit system."
+        super().__init__(message)

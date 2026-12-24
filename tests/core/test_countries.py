@@ -3,9 +3,7 @@ import pytest
 from policyengine_core import periods, populations, tools
 from policyengine_core.errors import (
     VariableNameConflictError,
-    VariableNotFoundError,
 )
-from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
 PERIOD = periods.period("2016-01")
@@ -53,13 +51,17 @@ def test_bareme(simulation):
 
 @pytest.mark.parametrize("simulation", [({}, PERIOD)], indirect=True)
 def test_non_existing_variable(simulation):
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match="Variable non_existent_variable does not exist"
+    ):
         simulation.calculate("non_existent_variable", PERIOD)
 
 
 @pytest.mark.parametrize("simulation", [({}, PERIOD)], indirect=True)
 def test_divide_option_on_month_defined_variable(simulation):
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match="only variables defined yearly can be divided over time"
+    ):
         simulation.person("disposable_income", PERIOD, options=[populations.DIVIDE])
 
 
@@ -67,7 +69,7 @@ def test_divide_option_on_month_defined_variable(simulation):
 def test_divide_option_with_complex_period(simulation):
     quarter = PERIOD.last_3_months
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(ValueError, match="DIVIDE option can only be used") as error:
         simulation.household("housing_tax", quarter, options=[populations.DIVIDE])
 
     error_message = str(error.value)

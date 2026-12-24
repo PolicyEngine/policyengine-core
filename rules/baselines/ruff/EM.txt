@@ -1,0 +1,12 @@
+# Ruff's flake8-errmsg findings (EM) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/experimental/memory_config.py: EM101
+policyengine_core/simulations/individual_sim.py: EM101
+policyengine_core/taxscales/abstract_rate_tax_scale.py: EM102
+policyengine_core/taxscales/abstract_tax_scale.py: EM102
+policyengine_core/taxscales/abstract_tax_scale.py: EM102
+policyengine_core/taxscales/abstract_tax_scale.py: EM102
+policyengine_core/tools/simulation_dumper.py: EM102

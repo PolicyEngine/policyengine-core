@@ -1,5 +1,7 @@
-"""Simulations that store every value on disk, for the tests of the folder
-they store values in (``Simulation.data_storage_dir``).
+"""Simulations that store every value on disk, for tests of their storage folder.
+
+The tests cover the folder simulations store values in
+(``Simulation.data_storage_dir``).
 
 Shared by ``tests/core/test_data_storage_dir.py`` (examples) and
 ``tests/core/test_data_storage_dir_property.py`` (properties).
@@ -8,10 +10,10 @@ Shared by ``tests/core/test_data_storage_dir.py`` (examples) and
 from __future__ import annotations
 
 import contextlib
-import os
 import shutil
 import tempfile
 import warnings
+from pathlib import Path
 
 import numpy as np
 
@@ -59,8 +61,8 @@ with warnings.catch_warnings():
     STORE_ON_DISK = MemoryConfig(max_memory_occupation=0)
 
 
-def disk_simulation(data_storage_dir: str = None):
-    """A simulation of ``PEOPLE`` people that stores every value on disk.
+def disk_simulation(data_storage_dir: str | None = None):
+    """Build a simulation of ``PEOPLE`` people that stores every value on disk.
 
     With ``data_storage_dir``, the simulation stores them in that folder.
     """
@@ -79,8 +81,11 @@ def disk_simulation(data_storage_dir: str = None):
 
 
 def values(variable: str, seed: int) -> np.ndarray:
-    """Values of ``variable`` for ``PEOPLE`` people, different for each seed
-    (each of ``len(Level) ** PEOPLE`` seeds in a row, for ``disk_level``)."""
+    """Return values of ``variable`` for ``PEOPLE`` people, different for each seed.
+
+    For ``disk_level``, each of ``len(Level) ** PEOPLE`` seeds in a row gives
+    different values.
+    """
     if variable == "disk_level":
         digits = seed // len(Level) ** np.arange(PEOPLE)
         return (digits % len(Level)).astype(np.int16)
@@ -88,7 +93,7 @@ def values(variable: str, seed: int) -> np.ndarray:
 
 
 def read(simulation, variable: str, period: str):
-    """The value stored for ``variable`` at ``period``, read from disk.
+    """Return the value stored for ``variable`` at ``period``, read from disk.
 
     Read through the holder, past the simulation's in-memory caches, so a
     value whose file is gone fails to read.
@@ -114,5 +119,9 @@ def temporary_folders():
 
 
 def storage_folders(folder: str) -> list:
-    """The folders simulations made (``openfisca_*``) in ``folder``."""
-    return sorted(name for name in os.listdir(folder) if name.startswith("openfisca_"))
+    """Return the folders simulations made (``openfisca_*``) in ``folder``."""
+    return sorted(
+        child.name
+        for child in Path(folder).iterdir()
+        if child.name.startswith("openfisca_")
+    )

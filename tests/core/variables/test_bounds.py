@@ -1,8 +1,9 @@
-import policyengine_core.country_template as country_template
-from policyengine_core.country_template.entities import Person
-from policyengine_core.variables import Variable
-from policyengine_core.periods import YEAR
 from test_variables import get_message
+
+from policyengine_core import country_template
+from policyengine_core.country_template.entities import Person
+from policyengine_core.periods import YEAR
+from policyengine_core.variables import Variable
 
 tax_benefit_system = country_template.CountryTaxBenefitSystem()
 
@@ -73,7 +74,8 @@ def test_variable__wrong_type():
     except ValueError as e:
         message = get_message(e)
         assert message.startswith(
-            "Invalid value 'string' for attribute 'max_value' in variable 'variable__wrong_type'. "
+            "Invalid value 'string' for attribute 'max_value' in variable "
+            "'variable__wrong_type'. "
             "Must be of type '(<class 'float'>, <class 'int'>)'."
         )
     assert not tax_benefit_system.variables.get("variable__wrong_type")

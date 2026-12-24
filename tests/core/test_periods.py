@@ -1,9 +1,9 @@
-# -*- coding: utf-8 -*-
-
+from itertools import pairwise
+from typing import Any, cast
 
 import pytest
 
-from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, period
+from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, instant, period
 
 first_jan = Instant((2014, 1, 1))
 first_march = Instant((2014, 3, 1))
@@ -80,7 +80,7 @@ def test_parsing_several_years():
 
 
 def test_wrong_syntax_several_years():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2014:2")
 
 
@@ -96,7 +96,7 @@ def test_parsing_several_months():
 
 
 def test_wrong_syntax_several_months():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2014-3:3")
 
 
@@ -112,7 +112,7 @@ def test_parsing_several_days():
 
 
 def test_wrong_syntax_several_days():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2014-2-3:2")
 
 
@@ -155,13 +155,19 @@ def test_2_years_size_in_days():
 # Misc
 
 
+@pytest.mark.parametrize("key", ["2020\n", "2020-01\n", "2020-01-01\n"])
+def test_instant_rejects_trailing_newline(key: str) -> None:
+    with pytest.raises(ValueError, match="not a valid instant"):
+        instant(key)
+
+
 def test_wrong_date():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2006-31-03")
 
 
 def test_ambiguous_period():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("month:2014")
 
 
@@ -171,22 +177,22 @@ def test_deprecated_signature():
 
 
 def test_wrong_argument():
-    with pytest.raises(ValueError):
-        period({})
+    with pytest.raises(ValueError, match="Expected a period"):
+        period(cast("Any", {}))
 
 
 def test_wrong_argument_1():
-    with pytest.raises(ValueError):
-        period([])
+    with pytest.raises(ValueError, match="Expected a period"):
+        period(cast("Any", []))
 
 
 def test_none():
-    with pytest.raises(ValueError):
-        period(None)
+    with pytest.raises(ValueError, match="Expected a period"):
+        period(cast("Any", None))
 
 
 def test_empty_string():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("")
 
 
@@ -233,51 +239,57 @@ def test_subperiods(test):
         assert subperiods[0] == first
         assert subperiods[-1] == last
 
-        check_subperiods(*test)
-
-
-def test_subperiods_keep_rolling_year_start():
-    years = period("year:2014-03:2").get_subperiods(YEAR)
-
-    assert (years[0].start, years[-1].stop, sum(year.days for year in years)) == (
-        Instant((2014, 3, 1)),
-        Instant((2016, 2, 29)),
-        731,
-    )
+    check_subperiods(*test)
 
 
 @pytest.mark.parametrize(
-    "value, stop, length",
-    [
-        ("month:1900-01-02", Instant((1900, 2, 1)), 1),
-        ("year:1900-01-02", Instant((1901, 1, 1)), 12),
-    ],
-)
-def test_subperiods_keep_midmonth_start(value, stop, length):
-    months = period(value).get_subperiods(MONTH)
-
-    assert (months[0].start, months[-1].stop, len(months)) == (
-        Instant((1900, 1, 2)),
-        stop,
-        length,
-    )
-
-
-@pytest.mark.parametrize(
-    "value, stop, length",
+    ("value", "stop", "length"),
     [
         ("month:1900-01-29", Instant((1900, 2, 28)), 31),
         ("year:2012-02-29", Instant((2013, 2, 28)), 366),
+        ("month:2023-01-31", Instant((2023, 3, 2)), 31),
     ],
 )
-def test_subperiods_include_last_day(value, stop, length):
+def test_day_subperiods_include_the_last_day(value, stop, length):
     days = period(value).get_subperiods(DAY)
 
     assert (days[-1].stop, len(days)) == (stop, length)
 
 
 @pytest.mark.parametrize(
-    "parent_unit, subperiod_unit",
+    ("value", "unit", "first", "last"),
+    [
+        ("year:2014-03:2", YEAR, "2014", "2015"),
+        ("year:2024-01-02", MONTH, "2024-01", "2024-12"),
+        ("year:2024-01-31", MONTH, "2024-01", "2024-12"),
+        ("month:2024-01-31:2", MONTH, "2024-01", "2024-02"),
+    ],
+)
+def test_subperiods_are_calendar_ones_by_default(value, unit, first, last):
+    pieces = period(value).get_subperiods(unit)
+
+    assert (pieces[0], pieces[-1]) == (period(first), period(last))
+    assert all(piece.size == 1 for piece in pieces)
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "expected"),
+    [
+        ("year:2014-03:2", YEAR, [("2014-03-01", 1), ("2015-03-01", 1)]),
+        ("month:1900-01-02:2", MONTH, [("1900-01-02", 1), ("1900-02-02", 1)]),
+        ("month:2024-01-31:3", MONTH, [("2024-01-31", 2), ("2024-03-31", 1)]),
+        # 2100 has no 29 February, so the next one is in 2104.
+        ("year:2096-02-29:9", YEAR, [("2096-02-29", 8), ("2104-02-29", 1)]),
+    ],
+)
+def test_exact_subperiods_start_on_anniversaries(value, unit, expected):
+    pieces = period(value).get_subperiods(unit, calendar_aligned=False)
+
+    assert [(str(piece.start), piece.size) for piece in pieces] == expected
+
+
+@pytest.mark.parametrize(
+    ("parent_unit", "unit"),
     [
         (YEAR, YEAR),
         (YEAR, MONTH),
@@ -302,18 +314,22 @@ def test_subperiods_include_last_day(value, stop, length):
         (2012, 12, 31),
     ],
 )
-def test_subperiods_partition_parent(parent_unit, subperiod_unit, size, start):
+def test_exact_subperiods_partition_the_period(parent_unit, unit, size, start):
     parent = Instant(start).period(parent_unit, size)
-    pieces = parent.get_subperiods(subperiod_unit)
+    pieces = parent.get_subperiods(unit, calendar_aligned=False)
 
-    assert pieces[0].start == parent.start
-    assert pieces[-1].stop == parent.stop
-    assert all(piece.unit == subperiod_unit for piece in pieces)
+    assert (pieces[0].start, pieces[-1].stop) == (parent.start, parent.stop)
+    assert all(piece.unit == unit for piece in pieces)
     assert all(
-        parent.start <= piece.start <= piece.stop <= parent.stop for piece in pieces
-    )
-    assert all(
-        left.stop.offset(1, DAY) == right.start
-        for left, right in zip(pieces, pieces[1:])
+        left.stop.offset(1, DAY) == right.start for left, right in pairwise(pieces)
     )
     assert sum(piece.days for piece in pieces) == parent.days
+
+
+@pytest.mark.parametrize("calendar_aligned", [True, False])
+@pytest.mark.parametrize("unit", [YEAR, MONTH, DAY])
+@pytest.mark.parametrize("size", [0, -1])
+def test_periods_without_a_length_have_no_subperiods(unit, size, *, calendar_aligned):
+    parent = Period((unit, Instant((2024, 1, 31)), size))
+
+    assert parent.get_subperiods(unit, calendar_aligned=calendar_aligned) == []

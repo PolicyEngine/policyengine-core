@@ -25,14 +25,19 @@ from __future__ import annotations
 import dis
 import random as _stdlib_random
 from types import ModuleType
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
-import numpy
+import numpy as np
 
 from policyengine_core.errors import NonDeterministicFormulaError
 
-_RANDOM_MODULES = (numpy.random, _stdlib_random)
-_RNG_INSTANCE_TYPES = (numpy.random.Generator, numpy.random.RandomState)
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.variables import Variable
+
+_RANDOM_MODULES = (np.random, _stdlib_random)
+_RNG_INSTANCE_TYPES = (np.random.Generator, np.random.RandomState)
 
 # Scanning is memoised by code object: each unique formula is inspected once,
 # no matter how many tax-benefit systems instantiate the variable.
@@ -40,12 +45,12 @@ _cache: dict = {}
 
 
 def _is_random_module(obj: object) -> bool:
-    """True if ``obj`` is the ``numpy.random`` or stdlib ``random`` module."""
+    """Return whether ``obj`` is the ``numpy.random`` or stdlib ``random`` module."""
     return any(obj is module for module in _RANDOM_MODULES)
 
 
 def _is_random_member(obj: object) -> bool:
-    """True if ``obj`` is a callable / generator that belongs to a random module.
+    """Return whether ``obj`` is a callable or generator from a random module.
 
     Catches ``from numpy.random import default_rng`` / ``from random import
     random`` (imported drawing callables), pre-built ``Generator`` /
@@ -59,16 +64,14 @@ def _is_random_member(obj: object) -> bool:
         return True
     if isinstance(obj, _RNG_INSTANCE_TYPES):
         return True
-    if (
+    return bool(
         module == "policyengine_core.commons.formulas"
         and getattr(obj, "__name__", None) == "random"
-    ):
-        return True
-    return False
+    )
 
 
 def _describe(obj: object) -> str:
-    """A short, human-readable name for the offending reference."""
+    """Return a short, human-readable name for the offending reference."""
     if isinstance(obj, ModuleType):
         return obj.__name__
     module = getattr(obj, "__module__", None)
@@ -80,11 +83,13 @@ def _describe(obj: object) -> str:
     return repr(obj)
 
 
-def _freevars(formula) -> dict:
+def _freevars(formula: Callable[..., object]) -> dict:
     """Map each of a formula's closure variable names to its current value."""
     result: dict = {}
     if formula.__closure__:
-        for name, cell in zip(formula.__code__.co_freevars, formula.__closure__):
+        for name, cell in zip(
+            formula.__code__.co_freevars, formula.__closure__, strict=False
+        ):
             try:
                 result[name] = cell.cell_contents
             except ValueError:
@@ -92,7 +97,9 @@ def _freevars(formula) -> dict:
     return result
 
 
-def _resolve_load(instruction, global_namespace: dict, freevars: dict) -> object:
+def _resolve_load(
+    instruction: dis.Instruction, global_namespace: dict, freevars: dict
+) -> object:
     """Resolve a name-load instruction to the object it loads, or ``None``.
 
     Only global and closure loads are resolved -- never ``LOAD_ATTR`` -- so an
@@ -106,7 +113,7 @@ def _resolve_load(instruction, global_namespace: dict, freevars: dict) -> object
     return None
 
 
-def _referenced_randomness(formula) -> Optional[str]:
+def _referenced_randomness(formula: Callable[..., object]) -> str | None:
     """Describe the randomness a formula references, or ``None``.
 
     A single pass over the bytecode: each global/closure load is checked by
@@ -126,14 +133,14 @@ def _referenced_randomness(formula) -> Optional[str]:
             instruction.opname in ("LOAD_ATTR", "LOAD_METHOD")
             and instruction.argval == "random"
             and previous is not None
-            and _resolve_load(previous, global_namespace, freevars) is numpy
+            and _resolve_load(previous, global_namespace, freevars) is np
         ):
             return "numpy.random"
         previous = instruction
     return None
 
 
-def formula_uses_randomness(formula) -> Optional[str]:
+def formula_uses_randomness(formula) -> str | None:
     """Return a description of the randomness a formula references, or ``None``.
 
     ``formula`` is a plain function (a ``def formula(...)`` collected from a
@@ -148,9 +155,12 @@ def formula_uses_randomness(formula) -> Optional[str]:
     return _cache[code]
 
 
-def check_formula_determinism(variable) -> None:
-    """Raise ``NonDeterministicFormulaError`` if any of a variable's formulas
-    references randomness.
+def check_formula_determinism(variable: Variable) -> None:
+    """Raise an error if any of a variable's formulas references randomness.
+
+    The error is a ``NonDeterministicFormulaError`` that names the variable
+    and what the formula references, as ``formula_uses_randomness``
+    describes it.
 
     Intended to be called from ``Variable.__init__`` alongside
     ``check_computation_modes`` so a randomness-using formula fails fast, at
@@ -159,10 +169,11 @@ def check_formula_determinism(variable) -> None:
     for formula in variable.formulas.values():
         offending = formula_uses_randomness(formula)
         if offending is not None:
-            raise NonDeterministicFormulaError(
+            msg = (
                 f"The formula for '{variable.name}' references {offending}, but "
                 f"rules-engine formulas must be deterministic functions of their "
                 f"inputs. Remove the random call. If you need a stochastic input, "
                 f"compute it once when building the dataset (with a seeded "
                 f"generator) and store it as an input variable instead."
             )
+            raise NonDeterministicFormulaError(msg)

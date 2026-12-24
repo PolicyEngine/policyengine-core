@@ -1,12 +1,21 @@
+"""The ``Microsimulation`` class, a simulation whose entities carry weights.
+
+Its ``calculate``, ``calculate_add`` and ``calculate_divide`` methods return values
+with entity weights (a weighted ``MicroSeries``) to a caller outside a calculation.
+``calculate_dataframe`` returns a weighted ``MicroDataFrame`` wherever it is called
+from, unless ``use_weights`` is false.
+"""
+
 from contextvars import ContextVar, Token
 from typing import Dict, Optional, Tuple, Type
 
-from microdf import MicroDataFrame, MicroSeries
 import numpy as np
 import pandas as pd
+from microdf import MicroDataFrame, MicroSeries
+
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.enums import EnumArray
-from policyengine_core.periods import Period
+from policyengine_core.periods import Instant, Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations.simulation import Simulation
@@ -20,9 +29,9 @@ class _RunningCall:
     when this one started, if any.
     """
 
-    __slots__ = ("running", "enclosing")
+    __slots__ = ("enclosing", "running")
 
-    def __init__(self, enclosing: Optional["_RunningCall"]):
+    def __init__(self, enclosing: Optional["_RunningCall"]) -> None:
         self.running = True
         self.enclosing = enclosing
 
@@ -42,7 +51,7 @@ class _RunningCall:
 # starts with an empty context, so its calls come from outside, unless Python
 # gives new threads a copy of the starting thread's context
 # (``-X thread_inherit_context=1``, the default on free-threaded builds).
-_running_call: ContextVar[Optional[_RunningCall]] = ContextVar(
+_running_call: ContextVar[_RunningCall | None] = ContextVar(
     "_microsimulation_running_call", default=None
 )
 
@@ -56,19 +65,19 @@ def _inside_a_calculation() -> bool:
     return call is not None
 
 
-def _start_call() -> Tuple[_RunningCall, Token]:
+def _start_call() -> tuple[_RunningCall, Token]:
     """Record a call as running; return what ``_end_call`` needs."""
     call = _RunningCall(_running_call.get())
     return call, _running_call.set(call)
 
 
-def _end_call(started: Tuple[_RunningCall, Token]) -> None:
+def _end_call(started: tuple[_RunningCall, Token]) -> None:
     call, token = started
     call.running = False
     _running_call.reset(token)
 
 
-def _decode(values: ArrayLike) -> ArrayLike:
+def _decode(values: ArrayLike) -> ArrayLike | np.ndarray:
     """Decode enum codes to member names.
 
     The twelfth of a code that ``calculate_divide`` returns over a month names
@@ -93,7 +102,10 @@ class Microsimulation(Simulation):
     """
 
     def get_weights(
-        self, variable_name: str, period: Period, map_to: str = None
+        self,
+        variable_name: str,
+        period: Period | Instant | str | int,
+        map_to: str | None = None,
     ) -> ArrayLike:
         """Return weights for a variable's entity from ``household_weight``."""
         time_period = get_period(period)
@@ -146,10 +158,10 @@ class Microsimulation(Simulation):
     def calculate(
         self,
         variable_name: str,
-        period: Period = None,
-        map_to: str = None,
-        use_weights: Optional[bool] = None,
-        decode_enums: Optional[bool] = None,
+        period: Period | Instant | str | int = None,
+        map_to: str | None = None,
+        use_weights: bool | None = None,
+        decode_enums: bool | None = None,
     ) -> MicroSeries:
         """Calculate ``variable_name`` for ``period``.
 
@@ -180,10 +192,10 @@ class Microsimulation(Simulation):
     def calculate_add(
         self,
         variable_name: str,
-        period: Period = None,
-        map_to: str = None,
-        use_weights: Optional[bool] = None,
-        decode_enums: Optional[bool] = None,
+        period: Period | Instant | str | int = None,
+        map_to: str | None = None,
+        use_weights: bool | None = None,
+        decode_enums: bool | None = None,
     ) -> MicroSeries:
         """Sum ``variable_name`` over the subperiods of ``period``.
 
@@ -220,10 +232,10 @@ class Microsimulation(Simulation):
     def calculate_divide(
         self,
         variable_name: str,
-        period: Period = None,
-        map_to: str = None,
-        use_weights: Optional[bool] = None,
-        decode_enums: Optional[bool] = None,
+        period: Period | Instant | str | int = None,
+        map_to: str | None = None,
+        use_weights: bool | None = None,
+        decode_enums: bool | None = None,
     ) -> MicroSeries:
         """Divide the yearly value of ``variable_name`` to match ``period``.
 
@@ -261,7 +273,7 @@ class Microsimulation(Simulation):
         self,
         variable_names: list,
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
         use_weights: bool = True,
     ) -> MicroDataFrame:
         """Calculate ``variable_names`` for ``period`` as a data frame.
@@ -277,7 +289,8 @@ class Microsimulation(Simulation):
 
         for variable_name in variable_names:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
         entities = [
             self.tax_benefit_system.get_variable(variable_name).entity.key
             for variable_name in variable_names

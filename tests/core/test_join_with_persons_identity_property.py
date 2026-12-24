@@ -37,19 +37,19 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-import hypothesis  # noqa: E402
-from hypothesis import example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+import hypothesis
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.data import Dataset  # noqa: E402
-from policyengine_core.entities import build_entity  # noqa: E402
-from policyengine_core.periods import period  # noqa: E402
-from policyengine_core.simulations import Simulation  # noqa: E402
-from policyengine_core.simulations.simulation_builder import (  # noqa: E402
+from policyengine_core.data import Dataset
+from policyengine_core.entities import build_entity
+from policyengine_core.periods import period
+from policyengine_core.simulations import Simulation
+from policyengine_core.simulations.simulation_builder import (
     group_positions,
 )
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-from tests.core.test_join_with_persons_identity import _join  # noqa: E402
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from tests.core.test_join_with_persons_identity import _join
 
 
 @st.composite
@@ -96,8 +96,8 @@ def test_join_matches_dict_oracle(tax_benefit_system, case):
     assert [group_ids[i] for i in members] == persons_group_ids
 
     # Per-group sums and counts, in declared order, match the oracle.
-    totals = {group_id: 0 for group_id in group_ids}
-    for group_id, income in zip(persons_group_ids, incomes):
+    totals = dict.fromkeys(group_ids, 0)
+    for group_id, income in zip(persons_group_ids, incomes, strict=False):
         totals[group_id] += income
     counts = Counter(persons_group_ids)
     assert household.sum(np.array(incomes, dtype=float)).tolist() == [
@@ -108,7 +108,7 @@ def test_join_matches_dict_oracle(tax_benefit_system, case):
     ]
 
     # Projection gives each person their own group's value.
-    value_of = dict(zip(group_ids, group_values))
+    value_of = dict(zip(group_ids, group_values, strict=False))
     assert household.project(np.array(group_values)).tolist() == [
         value_of[group_id] for group_id in persons_group_ids
     ]
@@ -206,7 +206,7 @@ def test_flat_file_group_values_match_first_member_oracle(tax_benefit_system, ca
     )
 
     first_rent = {}
-    for membership, rent in zip(memberships, rents):
+    for membership, rent in zip(memberships, rents, strict=False):
         first_rent.setdefault(membership, rent)
     group_ids = sorted(first_rent)
     assert simulation.persons.count == len(memberships)
@@ -250,7 +250,7 @@ def test_default_role_masks_cover_persons_and_preserve_role_projection(membershi
         np.ones(len(memberships)), role=household.MEMBER
     ).tolist() == [counts[group_id] for group_id in group_ids]
     values = np.arange(len(group_ids)) + 10
-    value_of = dict(zip(group_ids, values.tolist()))
+    value_of = dict(zip(group_ids, values.tolist(), strict=False))
     assert population.project(values, role=household.MEMBER).tolist() == [
         value_of[membership] for membership in memberships
     ]
@@ -336,7 +336,7 @@ def test_zero_selection_rejects_positive_weight_without_rebuilding(
     # Source total = group_count * weight > 0. For this fraction,
     # int(group_count * (0.5 / group_count)) = int(0.5) = 0;
     # the retained total is 0 and cannot conserve the positive source total.
-    with pytest.raises(ValueError, match="household_weight__2024 total.*zero weight"):
+    with pytest.raises(ValueError, match=r"household_weight__2024 total.*zero weight"):
         simulation.subsample(
             frac=0.5 / group_count,
             seed="empty-flat-file-property",

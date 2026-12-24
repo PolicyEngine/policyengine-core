@@ -35,26 +35,29 @@ Examples are in ``test_marginal_rate_tax_scale.py`` and
 
 from __future__ import annotations
 
-import numpy
+import numpy as np
 import pytest
 
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import assume, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import assume, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core import taxscales  # noqa: E402
-
+from policyengine_core import taxscales
 
 NONNEGATIVE_RATES = st.integers(min_value=0, max_value=1_000).map(lambda r: r / 1_000)
 RATES = st.integers(min_value=-1_000, max_value=1_000).map(lambda r: r / 1_000)
 FIRST_THRESHOLDS = st.one_of(st.just(0), st.integers(min_value=-1_000, max_value=1_000))
+ZERO_FIRST_THRESHOLD = st.just(0)
 
 
 @st.composite
 def _brackets(
-    draw, first_threshold=st.just(0), rate=NONNEGATIVE_RATES, min_upper_thresholds=0
+    draw,
+    first_threshold=ZERO_FIRST_THRESHOLD,
+    rate=NONNEGATIVE_RATES,
+    min_upper_thresholds=0,
 ):
     first = draw(first_threshold)
     upper_thresholds = draw(
@@ -67,14 +70,14 @@ def _brackets(
             unique=True,
         )
     )
-    thresholds = [first] + sorted(upper_thresholds)
+    thresholds = [first, *sorted(upper_thresholds)]
     rates = draw(st.lists(rate, min_size=len(thresholds), max_size=len(thresholds)))
     return thresholds, rates
 
 
 def _marginal(thresholds, rates):
     tax_scale = taxscales.MarginalRateTaxScale()
-    for threshold, rate in zip(thresholds, rates):
+    for threshold, rate in zip(thresholds, rates, strict=False):
         tax_scale.add_bracket(threshold, rate)
     return tax_scale
 
@@ -119,19 +122,19 @@ def test_marginal_to_average_round_trips(brackets):
     average = marginal.to_average()
     round_trip = average.to_marginal()
 
-    assert average.thresholds == [*thresholds, numpy.inf]
+    assert average.thresholds == [*thresholds, np.inf]
     assert average.rates[-1] == rates[-1]
     assert round_trip.thresholds == thresholds
     assert round_trip.rates[-1] == rates[-1]
     # Every other rate comes back as the difference of two thresholds' tax,
     # each threshold x average rate, over the bracket's width. Those taxes
     # round to within a few eps of the sum of |rate| x width.
-    eps = numpy.finfo(numpy.float64).eps
-    widths = numpy.diff(numpy.array(thresholds, dtype=float))
-    largest_tax = numpy.abs(numpy.array(rates[:-1])) @ widths
+    eps = np.finfo(np.float64).eps
+    widths = np.diff(np.array(thresholds, dtype=float))
+    largest_tax = np.abs(np.array(rates[:-1])) @ widths
     tolerance = 16 * eps * largest_tax / widths + 1e-12
-    error = numpy.abs(numpy.array(round_trip.rates[:-1]) - rates[:-1])
-    assert numpy.all(error <= tolerance), (error, tolerance)
+    error = np.abs(np.array(round_trip.rates[:-1]) - rates[:-1])
+    assert np.all(error <= tolerance), (error, tolerance)
 
 
 @settings(max_examples=300, deadline=None)
@@ -143,20 +146,18 @@ def test_marginal_to_average_levies_the_tax_at_every_threshold(brackets):
     thresholds, rates = brackets
     assume(not _no_average_scale(thresholds, rates))
     marginal = _marginal(thresholds, rates)
-    tax_base = numpy.array(thresholds, dtype=float)
+    tax_base = np.array(thresholds, dtype=float)
 
     result = marginal.to_average().calc(tax_base)
 
     # Both sides sum bracket taxes: the average scale as it builds its rates,
     # the marginal scale with thresholds scaled by 1 + eps. Bound the rounding
     # by each bracket's endpoint magnitudes times its rate.
-    eps = numpy.finfo(numpy.float64).eps
-    endpoints = numpy.abs(tax_base) + numpy.abs(
-        numpy.append(tax_base[1:], tax_base[-1])
-    )
-    rounding = (len(thresholds) + 8) * eps * (numpy.abs(rates) @ endpoints)
-    numpy.testing.assert_array_less(
-        numpy.abs(result - marginal.calc(tax_base)), 1e-9 + rounding
+    eps = np.finfo(np.float64).eps
+    endpoints = np.abs(tax_base) + np.abs(np.append(tax_base[1:], tax_base[-1]))
+    rounding = (len(thresholds) + 8) * eps * (np.abs(rates) @ endpoints)
+    np.testing.assert_array_less(
+        np.abs(result - marginal.calc(tax_base)), 1e-9 + rounding
     )
 
 
@@ -181,15 +182,15 @@ def test_singleton_marginal_to_average_preserves_calculation(bracket, bases):
     threshold, rate = bracket
     marginal = taxscales.MarginalRateTaxScale()
     marginal.add_bracket(threshold, rate)
-    tax_base = numpy.array([-1_000, -1, 0, 1, 1.5, 1_000, threshold, *bases])
+    tax_base = np.array([-1_000, -1, 0, 1, 1.5, 1_000, threshold, *bases])
 
     average = marginal.to_average()
 
     # One marginal bracket taxes max(base - threshold, 0) * rate. Here that is
     # max(base, 0) * rate from 0, and 0 at rate 0.
-    expected = numpy.maximum(tax_base - threshold, 0) * rate
-    numpy.testing.assert_allclose(average.calc(tax_base), expected, rtol=1e-12)
-    numpy.testing.assert_allclose(
+    expected = np.maximum(tax_base - threshold, 0) * rate
+    np.testing.assert_allclose(average.calc(tax_base), expected, rtol=1e-12)
+    np.testing.assert_allclose(
         average.calc(tax_base), marginal.calc(tax_base), rtol=1e-12
     )
 
@@ -199,7 +200,7 @@ def test_singleton_marginal_to_average_preserves_calculation(bracket, bases):
 def test_average_to_marginal_levies_the_average_rate(brackets):
     thresholds, rates = brackets
     average = taxscales.LinearAverageRateTaxScale()
-    for threshold, rate in zip(thresholds, rates):
+    for threshold, rate in zip(thresholds, rates, strict=False):
         average.add_bracket(threshold, rate)
 
     marginal = average.to_marginal()
@@ -207,27 +208,25 @@ def test_average_to_marginal_levies_the_average_rate(brackets):
     # A linear-average scale's rate at each threshold is the average rate
     # there, so the marginal scale levies threshold x rate at every
     # threshold, and the top rate on the whole base from the last one up.
-    tax_base = numpy.array(thresholds, dtype=float)
+    tax_base = np.array(thresholds, dtype=float)
     above = 2.0 * thresholds[-1] + 1
     # ``MarginalRateTaxScale.calc`` shifts each threshold t by t x eps (it
     # scales them by 1 + eps), which moves the tax by about that much times
     # the bracket's rate. Close thresholds near a million can make that rate
     # large, so bound the rounding by the inputs rather than a fixed 1e-6.
-    eps = numpy.finfo(numpy.float64).eps
-    marginal_rates = numpy.abs(numpy.diff(tax_base * numpy.array(rates))) / (
-        numpy.diff(tax_base)
-    )
+    eps = np.finfo(np.float64).eps
+    marginal_rates = np.abs(np.diff(tax_base * np.array(rates))) / (np.diff(tax_base))
     rounding = 8 * eps * ((marginal_rates * tax_base[1:]).sum() + above)
-    numpy.testing.assert_allclose(
-        marginal.calc(numpy.append(tax_base, above)),
-        numpy.append(tax_base * numpy.array(rates), above * rates[-1]),
+    np.testing.assert_allclose(
+        marginal.calc(np.append(tax_base, above)),
+        np.append(tax_base * np.array(rates), above * rates[-1]),
         rtol=1e-9,
         atol=1e-6 + rounding,
     )
 
 
 @pytest.mark.parametrize(
-    "scale_type, conversion",
+    ("scale_type", "conversion"),
     [
         (taxscales.MarginalRateTaxScale, "to_average"),
         (taxscales.LinearAverageRateTaxScale, "to_marginal"),
@@ -247,7 +246,7 @@ def test_conversions_ignore_surplus_rates(
 ):
     thresholds, rates = brackets
     paired = scale_type()
-    for threshold, rate in zip(thresholds, rates):
+    for threshold, rate in zip(thresholds, rates, strict=False):
         paired.add_bracket(threshold, rate)
     surplus = paired.copy()
     surplus.rates.extend(surplus_rates)

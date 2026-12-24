@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.38.0"
+version = "3.49.53"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -19,7 +19,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
-    "dpath<3",
     "h5py>=3,<4",
     "huggingface_hub>=0.25.1",
     "ipython>=8,<9",
@@ -30,33 +29,45 @@ dependencies = [
     "plotly>=5,<6",
     "psutil>=6,<7",
     "pytest>=8,<10",
+    "python-dateutil>=2.8.2",
     "pyvis>=0.3.2",
+    "pyyaml>=5.1",
     "requests>=2,<3",
     "sortedcontainers<3",
-    "standard-imghdr",
-    "wheel<1",
 ]
 
 [project.optional-dependencies]
 dev = [
     "build",
-    "ruff>=0.9.0",
+    "ruff==0.16.10",
     "coverage",
+    # make changed-line-coverage, which pr.yaml's Changed-line coverage job
+    # runs (rule core.quality.diff-coverage); API v1's range.
+    "diff-cover>=10.6,<11",
     "furo",
     "hypothesis>=6.62,<7",
     "jupyter-book<1",
     "markupsafe==2.0.1",
-    "mypy==0.991",
     "pytest-cov",
     "pytest-rerunfailures>=16.2,<17",
+    # shellcheck for the rules tool's workflow-script tests and checks.
+    "shellcheck-py==0.11.0.1",
     "sphinx==5.0.0",
     "sphinx-argparse==0.4.0",
     "sphinx-math-dollar==1.2.1",
     "towncrier>=24.8.0",
-    "types-PyYAML==6.0.12.2",
-    "types-requests==2.28.11.7",
-    "types-setuptools==65.6.0.2",
-    "types-urllib3==1.26.25.4",
+    # make build checks the built distributions' metadata with twine check.
+    "twine>=7,<8",
+    # Sphinx 5.0.0 (make documentation) imports imghdr, which Python 3.13
+    # removed from the standard library.
+    "standard-imghdr",
+    # The declared-dependencies quality guard (core.dependencies.declared-and-used).
+    "deptry>=0.25.1,<0.26",
+]
+# Reading gs:// dataset URLs (policyengine_core/tools/google_cloud.py).
+gcs = [
+    "google-cloud-storage",
+    "google-auth",
 ]
 
 [project.scripts]
@@ -65,12 +76,44 @@ policyengine-core = "policyengine_core.scripts.policyengine_command:main"
 [project.urls]
 Homepage = "https://github.com/policyengine/policyengine-core"
 
+[tool.uv]
+# uv refuses to run the project with an older release. CI installs the one
+# release .github/uv-version.txt names (rule core.dependencies.uv-version-pinned).
+required-version = ">=0.13"
+# diff-cover, in the dev extra, needs chardet. requests 2.32, which uv.lock
+# records, warns on import when chardet is 6 or later, so every import of
+# policyengine_core in the dev environment would print that warning. Remove
+# this once uv.lock records requests 2.33 or later, which accepts chardet 7.
+constraint-dependencies = ["chardet<6"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# The declared-dependencies quality guard (scripts/rules/declared_dependencies.py)
+# runs deptry on policyengine_core and requires exactly these settings
+# (core.dependencies.declared-and-used), which is enforced: fix a finding
+# instead of hiding it, and never add a deptry ignore setting here.
+[tool.deptry]
+# The guard scans policyengine_core/ itself, and deptry treats only what is in
+# the scanned directory (parameters, simulations, tools, ...) as the project's
+# own modules, so without this it reports every import of policyengine_core.*
+# as an undeclared dependency.
+known_first_party = ["policyengine_core"]
+# The dev extra holds development tools, not runtime dependencies. deptry
+# counts every other extra, here gcs, as runtime dependencies.
+optional_dependencies_dev_groups = ["dev"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["policyengine_core"]
+
+# The source archive holds only what the wheel is built from. hatchling also
+# adds the root .gitignore, whose patterns still leave ignored files under
+# policyengine_core/ out, and writes PKG-INFO. .github/check_distributions.py
+# refuses an archive holding anything else (rule
+# core.distributions.archive-holds-only-the-package).
+[tool.hatch.build.targets.sdist]
+only-include = ["policyengine_core", "pyproject.toml", "README.md", "LICENSE", "CHANGELOG.md"]
 
 [tool.towncrier]
 package = "policyengine_core"
@@ -105,6 +148,74 @@ directory = "removed"
 name = "Removed"
 showcontent = true
 
+[tool.ruff]
+# .github, docs and scripts hold scripts, not packages, so they have no __init__.py.
+namespace-packages = [".github", "docs", "scripts"]
+
 [tool.ruff.lint]
-select = ["E", "F"]
-ignore = ["E402", "E501", "E712", "E713", "E721", "E722", "E741", "F401", "F402", "F403", "F405", "F541", "F811", "F821", "F841"]
+# Every Ruff rule, as API v1 selects them (rule core.quality.ruff-lint).
+select = ["ALL"]
+ignore = [
+    # They conflict with ruff format.
+    "COM812", "ISC001",
+    # They conflict with D211 and D212, which are kept.
+    "D203", "D213",
+    # Copyright notices, which core doesn't use.
+    "CPY001",
+    # Rule families core doesn't meet yet. Each stays here only while
+    # rules/baselines/ruff/<prefix>.txt lists its findings, which the
+    # ruff-baselines check compares with Ruff's (python -m scripts.ruff_baselines).
+    "A", "ANN", "ARG", "B", "C4", "C90", "D", "E", "EM", "F",
+    "FBT", "G", "ICN", "N", "PD", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM",
+    "SLF", "TRY", "UP",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# API v1's exemptions for tests (rule core.quality.tests-ruff-exemptions).
+"**/tests/**" = [
+    "ANN", "ARG001", "ARG002", "ARG005", "D1", "DTZ001", "DTZ011", "INP001",
+    "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607",
+    "S608", "SLF001", "T201", "TID253",
+]
+# Test classes name variables, formulas and reforms, and set list attributes,
+# as country packages do (rule core.quality.tests-country-package-conventions).
+"tests/**" = ["N801", "N805", "RUF012"]
+# unittest tests use self.assert* (rule core.quality.unittest-ruff-exemptions).
+"scripts/*/tests/**" = ["PT"]
+# CI scripts (rule core.quality.ci-cd-scripts-ruff-exemptions).
+".github/**" = ["N999", "S310", "S603", "S607", "T201", "TID253"]
+# Command-line scripts (rule core.quality.command-line-scripts-ruff-exemptions).
+"scripts/**" = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+
+# coverage.py's settings, which make test reads (rule
+# core.quality.diff-coverage). source makes coverage.py measure every module
+# in a package directory under policyengine_core (one with an __init__.py),
+# whether or not a test imports it, and nothing outside it: diff-cover counts
+# no line of a file the report doesn't list, so a module no test imports would
+# otherwise pass whatever its changes. relative_files makes a report written
+# in one checkout name the same files in another, as the Changed-line coverage
+# job reads the Test job's reports.
+[tool.coverage.run]
+source = ["policyengine_core"]
+relative_files = true
+
+# Lines that never run by design, which would otherwise count as not run:
+# imports under `if TYPE_CHECKING:`, where Ruff's TC rules move them, and `...`
+# alone on a line, the body of a Protocol method or another stub.
+# exclude_also keeps coverage.py's default patterns, `# pragma: no cover`
+# among them. coverage.py 7.13's defaults already match these two kinds of
+# line, and more (`if typing.TYPE_CHECKING:`, `def f(): ...` on one line);
+# the two patterns are listed so that these two stay left out whatever a later
+# release's defaults are.
+[tool.coverage.report]
+exclude_also = ['^\s*if TYPE_CHECKING:', '^\s*\.\.\.\s*(#.*)?$']
+
+[tool.pyright]
+# Pyright checks these paths in make quality-check, which pr.yaml's Quality
+# checks job runs: python -m scripts.rules pyright.
+include = ["policyengine_core", "tests"]
+# Pyright's default level, written out so a Pyright upgrade can't change it.
+typeCheckingMode = "standard"
+# CI runs on Linux: check for Linux everywhere, so a run on macOS reports the
+# errors CI reports.
+pythonPlatform = "Linux"

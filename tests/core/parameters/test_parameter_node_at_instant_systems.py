@@ -1,11 +1,10 @@
-"""Nodes at instant that resolve children on first read, as reforms and
-country packages use them.
+"""Nodes at instant used as reforms and country packages use them.
 
-The sharing tests follow how policyengine-us's ``spm.py`` handles parameter
-trees and their caches: a shallow copy of the root with its own cache for a
-traced request, systems that share one ``_parameters_at_instant_cache``, path
-copies that share parameter values, and resetting every cache after editing
-values in place.
+The nodes resolve their children on first read. The sharing tests follow how
+policyengine-us's ``spm.py`` handles parameter trees and their caches: a
+shallow copy of the root with its own cache for a traced request, systems that
+share one ``_parameters_at_instant_cache``, path copies that share parameter
+values, and resetting every cache after editing values in place.
 """
 
 import copy
@@ -75,7 +74,7 @@ def test_a_reform_that_adds_a_parameter_after_reading_reads_it(
 ):
     class AddAllowance(Reform):
         def apply(self):
-            self.parameters(SYSTEM_INSTANT).taxes.income_tax_rate
+            _ = self.parameters(SYSTEM_INSTANT).taxes.income_tax_rate
             self.parameters.taxes.add_child(
                 "allowance",
                 Parameter("taxes.allowance", data={"values": {"2010-01-01": 100}}),
@@ -92,7 +91,7 @@ def test_modify_parameters_copies_partly_read_nodes_onto_the_reform_tree(
 ):
     system = isolated_tax_benefit_system
     # The baseline caches a node for ``benefits`` whose children are not read.
-    system.parameters(SYSTEM_INSTANT).benefits
+    _ = system.parameters(SYSTEM_INSTANT).benefits
 
     def raise_rate(parameters):
         parameters.taxes.income_tax_rate.update(period="2017", value=0.3)
@@ -128,7 +127,7 @@ class RecordingTracer:
 def test_a_shallow_copy_of_the_root_with_its_own_cache_reads_like_the_original():
     tree = build_tree()
     original = tree(INSTANT)
-    original.group.x
+    _ = original.group.x
     # As ``isolate_parameter_tracing``: the copy shares the children and gets
     # its own cache and tracer.
     private = copy.copy(tree)
@@ -171,8 +170,13 @@ def test_systems_sharing_one_cache_read_the_same_nodes(
 
 
 def path_copy(node, parent=None):
-    """Copy the parameter nodes and share the dated values, as policyengine-us's
-    ``copy_parameter_nodes`` does."""
+    """Copy the parameter nodes and share the dated values.
+
+    It copies as policyengine-us's ``copy_parameter_nodes`` does. A copied
+    parameter gets a new ``values_list`` holding the same value objects, and a
+    copied parameter node gets an empty ``_at_instant_cache``. Return the copy
+    of ``node``, with ``parent`` as its parent.
+    """
     copied = object.__new__(type(node))
     copied.__dict__.update(node.__dict__)
     copied.metadata = dict(node.metadata)
@@ -194,7 +198,7 @@ def path_copy(node, parent=None):
 def test_a_path_copy_reads_like_the_original_and_keeps_its_updates():
     tree = build_tree()
     held = tree(INSTANT)
-    held.group.x
+    _ = held.group.x
 
     copied = path_copy(tree)
 
@@ -222,8 +226,8 @@ def test_values_edited_in_place_are_read_once_every_cache_is_cleared(
     isolated_tax_benefit_system,
 ):
     system = isolated_tax_benefit_system
-    system.get_parameters_at_instant(SYSTEM_INSTANT).taxes.income_tax_rate
-    system.parameters(SYSTEM_INSTANT).benefits
+    _ = system.get_parameters_at_instant(SYSTEM_INSTANT).taxes.income_tax_rate
+    _ = system.parameters(SYSTEM_INSTANT).benefits
 
     for value in system.parameters.taxes.income_tax_rate.values_list:
         value.value = 0.5
@@ -242,8 +246,8 @@ def test_values_edited_in_place_are_read_once_the_parents_cache_is_cleared():
     # As policyengine-us's per-capita uprating: edit, then clear the caches
     # above the edited parameter.
     tree = build_tree()
-    tree(INSTANT).group.x
-    tree(INSTANT).flat_rate
+    _ = tree(INSTANT).group.x
+    _ = tree(INSTANT).flat_rate
 
     tree.group.x.values_list[0].value = 0.7
     tree.group.x.parent.clear_parent_cache()
@@ -258,7 +262,7 @@ def test_values_edited_in_place_are_read_once_the_parents_cache_is_cleared():
 def test_a_tree_with_a_scale_cannot_be_read_at_none_as_before():
     tree = build_tree()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'None' is not a valid instant"):
         tree(None)
 
     assert set(tree._at_instant_cache) == set()
@@ -307,15 +311,17 @@ def contribution_after_reform(read_the_scale_first):
 def test_a_reform_of_a_bracket_reads_the_same_whatever_was_calculated_first():
     # ``Parameter.update`` on a bracket's rate clears the caches above the
     # scale, because the bracket's ``parent`` is its scale.
-    assert contribution_after_reform(False) == contribution_after_reform(True)
+    assert contribution_after_reform(
+        read_the_scale_first=False
+    ) == contribution_after_reform(read_the_scale_first=True)
 
 
 @pytest.mark.parametrize("read_the_scale_first", [False, True])
 def test_nodes_requested_after_a_bracket_update_read_it(read_the_scale_first):
     tree = build_tree()
-    tree(INSTANT).flat_rate
+    _ = tree(INSTANT).flat_rate
     if read_the_scale_first:
-        tree(INSTANT).scale
+        _ = tree(INSTANT).scale
 
     tree.scale.brackets[1].rate.update(period="2017", value=0.9)
 
@@ -363,7 +369,7 @@ def test_nodes_requested_after_an_update_below_a_homogenized_node_read_it(
 ):
     tree = homogenized_tree()
     node = tree(INSTANT)
-    node.rates.A.X
+    _ = node.rates.A.X
     if read_the_leaf_first:
         node.rates["B"]["X"]
 

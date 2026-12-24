@@ -1,6 +1,8 @@
+"""Average and marginal rates of a net income against a varying gross income."""
+
 from typing import Optional
 
-import numpy
+import numpy as np
 
 from policyengine_core.types import ArrayLike, ArrayType
 
@@ -8,9 +10,9 @@ from policyengine_core.types import ArrayLike, ArrayType
 def average_rate(
     target: ArrayType[float],
     varying: ArrayLike[float],
-    trim: Optional[ArrayLike[float]] = None,
+    trim: ArrayLike[float] | None = None,
 ) -> ArrayType[float]:
-    """Computes the average rate of a target net income.
+    """Compute the average rate of a target net income.
 
     Given a ``target`` net income, and according to the ``varying`` gross
     income. Optionally, a ``trim`` can be applied consisting of the lower and
@@ -40,22 +42,21 @@ def average_rate(
         array([ nan,  0. , -0.5])
 
     """
-
     average_rate: ArrayType[float]
 
     average_rate = 1 - target / varying
 
     if trim is not None:
-        average_rate = numpy.where(
+        average_rate = np.where(
             average_rate <= max(trim),
             average_rate,
-            numpy.nan,
+            np.nan,
         )
 
-        average_rate = numpy.where(
+        average_rate = np.where(
             average_rate >= min(trim),
             average_rate,
-            numpy.nan,
+            np.nan,
         )
 
     return average_rate
@@ -64,9 +65,9 @@ def average_rate(
 def marginal_rate(
     target: ArrayType[float],
     varying: ArrayType[float],
-    trim: Optional[ArrayLike[float]] = None,
+    trim: ArrayLike[float] | None = None,
 ) -> ArrayType[float]:
-    """Computes the marginal rate of a target net income.
+    """Compute the marginal rate of a target net income.
 
     Given a ``target`` net income, and according to the ``varying`` gross
     income. Optionally, a ``trim`` can be applied consisting of the lower and
@@ -96,21 +97,20 @@ def marginal_rate(
         array([nan, 0.5])
 
     """
-
     marginal_rate: ArrayType[float]
     marginal_rate = +1 - (target[:-1] - target[1:]) / (varying[:-1] - varying[1:])
 
     if trim is not None:
-        marginal_rate = numpy.where(
+        marginal_rate = np.where(
             marginal_rate <= max(trim),
             marginal_rate,
-            numpy.nan,
+            np.nan,
         )
 
-        marginal_rate = numpy.where(
+        marginal_rate = np.where(
             marginal_rate >= min(trim),
             marginal_rate,
-            numpy.nan,
+            np.nan,
         )
 
     return marginal_rate

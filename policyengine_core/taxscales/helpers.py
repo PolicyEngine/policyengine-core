@@ -1,3 +1,5 @@
+"""Helper functions for tax scales."""
+
 from __future__ import annotations
 
 import logging
@@ -10,18 +12,21 @@ log = logging.getLogger(__name__)
 if typing.TYPE_CHECKING:
     from policyengine_core.parameters import ParameterNodeAtInstant
 
-    TaxScales = typing.Optional[taxscales.MarginalRateTaxScale]
+    TaxScales = taxscales.MarginalRateTaxScale | None
 
 
 def combine_tax_scales(
     node: ParameterNodeAtInstant,
     combined_tax_scales: TaxScales = None,
 ) -> TaxScales:
-    """
-    Combine all the MarginalRateTaxScales in the node into a single
-    MarginalRateTaxScale.
-    """
+    """Combine all the MarginalRateTaxScales in the node into one MarginalRateTaxScale.
 
+    Each child of ``node`` that is a ``MarginalRateTaxScale`` is added to
+    ``combined_tax_scales`` with ``add_tax_scale``; other children are logged
+    and skipped. Without ``combined_tax_scales``, the combination starts from a
+    new scale named after the node's first child, with a rate of 0 from 0. An
+    empty node returns ``combined_tax_scales`` as given.
+    """
     name = next(iter(node or []), None)
 
     if name is None:
@@ -39,8 +44,9 @@ def combine_tax_scales(
 
         else:
             log.info(
-                f"Skipping {child_name} with value {child} "
-                "because it is not a marginal rate tax scale",
+                "Skipping %s with value %s because it is not a marginal rate tax scale",
+                child_name,
+                child,
             )
 
     return combined_tax_scales

@@ -1,4 +1,6 @@
 import os
+
+import numpy as np
 import pytest
 
 
@@ -13,4 +15,7 @@ def test_policyengine_us_microsimulation_runs():
     baseline = Microsimulation()
     baseline.subsample(100)
 
-    baseline.calculate("household_net_income")
+    household_net_income = baseline.calculate("household_net_income")
+
+    assert len(household_net_income) > 0
+    assert np.isfinite(household_net_income.values).all()

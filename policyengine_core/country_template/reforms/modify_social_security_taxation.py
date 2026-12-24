@@ -1,26 +1,36 @@
-"""
-This file defines a reform.
+"""Reform that changes the brackets of the social security contribution scale.
 
-A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
+A reform is a set of modifications to be applied to a reference tax and benefit system
+to carry out experiments.
 
 See https://openfisca.org/doc/key-concepts/reforms.html
 """
 
-# Import from openfisca-core the Python objects used to code the legislation in OpenFisca
+# Import from openfisca-core the Python objects used to code the legislation in
+# OpenFisca
 from policyengine_core.parameters import ParameterScaleBracket
 from policyengine_core.reforms import Reform
 
 
 class modify_social_security_taxation(Reform):
-    def apply(self):
-        """
-        Apply reform.
+    """Reform that changes the brackets of ``taxes.social_security_contribution``.
 
-        A reform always defines an `apply` method that builds the reformed tax and benefit system from the reference one.
+    It adds 0.1 to every rate of the second bracket, removes the first bracket,
+    and adds a bracket with a rate of 0.4 from a threshold of 40,000, starting on
+    2017-01-01.
+    """
+
+    def apply(self) -> None:
+        """Apply reform.
+
+        A reform always defines an `apply` method that builds the reformed tax and
+        benefit system from the reference one.
         See https://openfisca.org/doc/coding-the-legislation/reforms.html#writing-a-reform
 
-        Our reform modifies the `social_security_contribution` parameter, which is a scale.
-        This parameter is declared in `parameters/taxes/social_security_contribution.yaml`.
+        Our reform modifies the `social_security_contribution` parameter, which is a
+        scale.
+        This parameter is declared in
+        `parameters/taxes/social_security_contribution.yaml`.
 
         See https://openfisca.org/doc/coding-the-legislation/legislation_parameters.html
         """
@@ -28,8 +38,7 @@ class modify_social_security_taxation(Reform):
 
     @staticmethod
     def modify_brackets(parameters):
-        """
-        Social security taxation reform.
+        """Social security taxation reform.
 
         This function takes an argument `parameters` which is a in-memory representation
         of the YAML parameters. It can be modified and must be returned.

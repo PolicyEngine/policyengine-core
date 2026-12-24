@@ -1,3 +1,540 @@
+## [3.49.53] - 2026-12-24
+
+### Changed
+
+- Pull requests that aren't drafts now run policyengine-uk main's Python and YAML policy tests with the pull request's Core and report each test it breaks in a check and a comment of their own, as the policyengine-us jobs do; the result doesn't stop a merge.
+
+
+## [3.49.52] - 2026-12-24
+
+### Changed
+
+- Importing policyengine_core.country_template no longer builds its system and dataset, or creates a folder; both happen when `system`, `Simulation`, `Microsimulation` or `DATASETS` is first read. Read them by name: `from policyengine_core.country_template import *` no longer gives them. Moved `eval_expression` and `indent` into a private module; `policyengine_core.tools` still provides both.
+
+
+## [3.49.51] - 2026-12-24
+
+### Changed
+
+- Pull requests now fail when fewer than 80% of the lines they change in policyengine_core are run by the tests; coverage now measures every module in policyengine_core.
+
+
+## [3.49.50] - 2026-12-24
+
+### Changed
+
+- Renamed private names and made private boolean parameters keyword-only, keeping every public name and signature.
+
+
+## [3.49.49] - 2026-12-23
+
+### Changed
+
+- Split long functions into smaller private helpers, replaced module-level `global` statements with module state objects, and fixed Ruff's other Pylint findings, without changing calculated values.
+
+
+## [3.49.48] - 2026-12-23
+
+### Changed
+
+- Added type annotations to core's functions and scripts; ten private parameters are now keyword-only.
+
+
+## [3.49.47] - 2026-12-23
+
+### Fixed
+
+- Applying a reform no longer copies the parameter dates already read from current law, which took more time and memory with each date.
+
+
+## [3.49.46] - 2026-12-23
+
+### Changed
+
+- Document every module, class and function Ruff's docstring rules check, and every public member of `Simulation`, `Holder`, `SimulationBuilder` and `TaxBenefitSystem`.
+
+
+## [3.49.45] - 2026-12-23
+
+### Changed
+
+- Fix Ruff's exception-catching, bug-risk, path, time-zone and security findings in core, keeping behaviour.
+
+
+## [3.49.44] - 2026-12-23
+
+### Fixed
+
+- Fix monthly inputs so that one person's yearly amount or flag is unaffected by another person's monthly input. The same fix applies to households and other groups.
+
+
+## [3.49.43] - 2026-12-23
+
+### Fixed
+
+- Fixed reforms that close a tax band, such as setting the UK basic rate limit to £0. The next rate now applies from that threshold, and the scale keeps every bracket in its place. `combine_bracket` now treats an upper limit of 0 as a limit; before, 0 meant no limit.
+
+
+## [3.49.42] - 2026-12-22
+
+### Changed
+
+- Build each exception message before raising it, and pass log values to logging as arguments, so that a record's values are formatted only when it is emitted; the text of every message and log record is unchanged. Ruff now reports print calls (its T20 rules).
+
+
+## [3.49.41] - 2026-12-22
+
+### Changed
+
+- Fix Ruff's style findings in core, keeping every name country packages import. Behaviour changes: bare `except:` blocks that turned any error into a `ValueError` or a fallback value now catch only `Exception`, so `KeyboardInterrupt` and `SystemExit` pass through (`IndividualSim`'s blocks are unchanged); log calls in library code that used the root logger now use module loggers, so they no longer run `logging.basicConfig` on the root logger; and `Period`, `Instant`, `UpratingIndex`, `VariableBreakdown` and `DynamicBreakdown` have empty `__slots__`, so their objects no longer accept new attributes.
+
+
+## [3.49.40] - 2026-12-22
+
+### Fixed
+
+- Core now restores computed text values and string population IDs from simulation dumps without using pickle.
+
+
+## [3.49.39] - 2026-12-22
+
+### Changed
+
+- Move imports that only type annotations use under TYPE_CHECKING and enforce Ruff's TC rules, and let a person allow a rules registry count to rise up to a recorded maximum (`max_count`).
+
+
+## [3.49.38] - 2026-12-22
+
+### Changed
+
+- Split `simulation.py` into private base classes, keeping every member and import path, and enforce the 800-line limit on every Python file.
+
+
+## [3.49.37] - 2026-12-21
+
+### Changed
+
+- Split `simulation_builder.py`, `tax_benefit_system.py` and `holder.py` into private base classes, keeping every class member, import path and step name.
+
+
+## [3.49.36] - 2026-12-21
+
+### Changed
+
+- Split three long files (two package modules and the benchmark script) and two long test files into private parts, keeping every name other code reads importable from its old module.
+
+
+## [3.49.35] - 2026-12-21
+
+### Changed
+
+- Ran Ruff, Pyright, the lock check and the quality guards through one command, `make quality-check`, in one Quality checks job that replaces the Lint, Pyright and Rules registry jobs; `make install` now turns on a pre-commit hook that runs `make quality`; added a Required checks job that passes only when every other pull-request job but the policyengine-us ones succeeded, a PR description check that the first line is `Fixes #N` naming an open issue, and the written rules on bypassing branch rules, on adding inline suppressions and on the one way a formula reads current law.
+
+
+## [3.49.34] - 2026-12-21
+
+### Changed
+
+- Each pull request now builds the source archive and the wheel once and checks them with twine check --strict, a check that the archive holds only the package and its build files, and an install outside the checkout; the source archive leaves out tests, CI files and the rules register; and the changelog check and the release now read changelog fragments through one definition, so a misnamed fragment or one in a folder fails the check and stops the release.
+
+
+## [3.49.33] - 2026-12-21
+
+### Changed
+
+- Every test must now check its outcome (rule core.quality.tests-assert, copied from API v1's asserting-tests check). A pytest test under tests/ without the smoke mark now runs with the credential variables removed, and fails if it looks up or connects to a host other than this machine (rule core.quality.tests-stay-off-the-network).
+
+
+## [3.49.32] - 2026-12-20
+
+### Changed
+
+- Added `CITATION.cff` and a README citation note referencing the PolicyEngine JOSS paper (DOI `10.21105/joss.11115`).
+
+
+## [3.49.31] - 2026-12-20
+
+### Fixed
+
+- The simulation macro cache now returns an `EnumArray` with the variable's possible values when it reads an Enum variable.
+
+
+## [3.49.30] - 2026-12-20
+
+### Fixed
+
+- Raise a `ValueError` that names the parameter, variable and value type when a breakdown refers to a variable other than an `Enum` or `bool`.
+
+
+## [3.49.29] - 2026-12-19
+
+### Fixed
+
+- Fix `ADD` and `DIVIDE` population reads in UK-style microsimulations that raised a `TypeError` for the `unweighted` keyword.
+
+
+## [3.49.28] - 2026-12-19
+
+### Fixed
+
+- Core now checks abolition switches for each source period and consistently applies the requested period’s switch to inputs that formulas supply during conversion.
+
+
+## [3.49.27] - 2026-12-19
+
+### Changed
+
+- Core now uses a float64 running total for ADD and annual flow calculations on plain float32 arrays and rounds once to float32 at the end.
+
+### Fixed
+
+- Core now sums masked months incrementally, accepts its own float32 totals, checks both rounding limits, refreshes stale months, keeps role limits for the people it assigns, rejects partial periods before clearing caches and applies enum checks to NumPy equality.
+- Apply each axis in a group to its own entity, and keep every person in their own role when axes repeat a household.
+- Core now reads `true`, `false`, `1` and `0` in Boolean strings and bytes regardless of case or surrounding whitespace and reports the variable, period and value for other text.
+- Comparing an `EnumArray` with an enum member now matches only if the two enums have the same class name and the same member names.
+- `download_huggingface_dataset` now accepts `repo_type="dataset"`, uses existing logins without prompting and offers one interactive retry if the Hub denies access.
+- Core now warns at load time when a scale bracket never has both a threshold and an amount, rate or average rate, except for positive-infinity end markers.
+- Put everyone in the only group a situation gives for an entity when that group lists nobody, as when it gives no group, instead of leaving it empty beside a new group for each person.
+- Core normalizes parameter dates, validates every dictionary reform entry before applying changes, and refreshes cached values after successful updates.
+- Core now subtracts known inputs in float64 before splitting totals across whole periods, rejects integer or Boolean shares that cannot represent the balance, and lets a span of months select a rolling year.
+- Fix `get_rank` to rank only eligible group members, preserve large integer order, and reject multidimensional criteria or conditions.
+- `GroupPopulation.value_from_person` now raises a descriptive `ValueError` when given a nonunique role.
+- Fix partner lookup when `value_from_partner` receives a raw group population.
+- `Simulation.derivative` now raises `TypeError` for Boolean and Enum targets even when aggregation produces a number, so use a numeric count variable to differentiate a yearly count of monthly flags.
+- Reject new simulation branch names containing a colon before cloning or registering the branch.
+- Reject empty YAML assertion mappings and check included variables for empty results and incompatible result or expected-list shapes.
+- Reject bitwise inversion, unary negation, and subtraction on `EnumArray` category codes, including NumPy writes through identifiable aliases, while preserving inversion and mixed integer subtraction on Boolean comparison masks.
+
+
+## [3.49.26] - 2026-12-19
+
+### Fixed
+
+- Core now raises `ValueError` when two brackets in one parameter scale share a finite threshold on the same date.
+- The YAML test runner now releases each case's simulation and caches only the three most recently used reform systems alongside the plain system for each baseline.
+
+
+## [3.49.25] - 2026-12-18
+
+### Changed
+
+- Keep every workflow and composite-action run step to one command by moving longer steps into tested shell scripts under .github, check those scripts with shellcheck, and require a test for every script a workflow calls and every Python script under .github.
+
+
+## [3.49.24] - 2026-12-18
+
+### Changed
+
+- Core now declares PyYAML and python-dateutil, which it imports, and no longer installs wheel, standard-imghdr or dpath, which it doesn't; users who read gs:// dataset URLs install `policyengine-core[gcs]`, which adds google-cloud-storage and google-auth. A new quality check runs deptry to keep core's declared dependencies matching its imports.
+
+
+## [3.49.23] - 2026-12-18
+
+### Changed
+
+- Install and test core from `uv.lock` with one pinned uv release (0.13.6): `make install` creates the project's `.venv` with `uv sync --frozen --all-extras` (it no longer installs into an activated virtual environment, as it did from 3.49.14), the Makefile and CI run their Python commands through `uv run --frozen`, pull requests check the lock with `uv lock --check`, the release job relocks after each version bump, and Dependabot proposes weekly lock updates that need no changelog fragment and release nothing.
+
+
+## [3.49.22] - 2026-12-18
+
+### Fixed
+
+- True/false inputs to a group listed without members again reach the groups Core creates for its people, as numbers do and as they did in 3.49.18.
+
+
+## [3.49.21] - 2026-12-17
+
+### Fixed
+
+- Test a Core release against policyengine-us even when policyengine-us holds Core below that version, in its uv settings or its dependencies.
+
+
+## [3.49.20] - 2026-12-17
+
+### Fixed
+
+- Flat situations and datasets pass each input's period to `set_input` as written again, so a country's `set_input` override can read the caller's text. 3.49.19 passed the parsed period.
+
+
+## [3.49.19] - 2026-12-17
+
+### Fixed
+
+- Core now parses `true`, `false`, `1` and `0` as boolean inputs, rejects missing or invalid flags and incompatible periods before writing, preserves defaults for households it creates and applies axis overrides across equivalent period spellings.
+
+
+## [3.49.18] - 2026-12-16
+
+### Fixed
+
+- Skip `__pycache__` and hidden subdirectories when loading a parameter directory, so the parameter tree no longer depends on whether Python has written bytecode caches.
+
+
+## [3.49.17] - 2026-12-16
+
+### Changed
+
+- Pull-request CI now fails on a tracked Python file over 800 lines, or a test file over 1,500, apart from the 9 files listed in `rules/baselines/long-files.txt`, a list that may only shrink.
+
+
+## [3.49.16] - 2026-12-16
+
+### Fixed
+
+- Fixed currency amounts in the parameter and simulation documentation so they render as written, and corrected the income tax example to €4,500.
+
+
+## [3.49.15] - 2026-12-16
+
+### Fixed
+
+- `add()` over an empty list of variables now returns zeros for the entity instead of `None`, and `and_()` returns ones; `for_each_variable()` raises `ValueError` for empty lists with `max` or `min`.
+
+
+## [3.49.14] - 2026-12-16
+
+### Fixed
+
+- Fixed the changelog check to count only fragments directly in changelog.d/, reject fragments in subdirectories, and suggest a slug without a slash.
+- `make install` now installs into the active virtual environment instead of passing `--system` when one is activated.
+
+
+## [3.49.13] - 2026-12-16
+
+### Fixed
+
+- Situation errors keep years, numeric IDs and names with slashes as dictionary keys, where 2025 used to print 2,025 empty list entries. A value given for a period its variable doesn't use is now looked for in the right group's input.
+
+
+## [3.49.12] - 2026-12-15
+
+### Fixed
+
+- Deep calculations can again run without hitting Python's recursion limit early when dependency recording is off.
+
+
+## [3.49.11] - 2026-12-15
+
+### Fixed
+
+- When a calculation reaches the spiral limit and returns a default, Core stops writing to the macro cache for the rest of the process. While a variable has a pending invalidation, Core doesn't write that variable to the macro cache for any period.
+
+
+## [3.49.10] - 2026-12-15
+
+### Fixed
+
+- Create the macro-cache folder again before writing to it, so the first calculation after a version upgrade no longer fails with `FileNotFoundError`.
+
+
+## [3.49.9] - 2026-12-14
+
+### Fixed
+
+- `SimulationBuilder` now rejects changes to person or group counts in simulations with inputs or results and restores its own state after a failed build.
+
+
+## [3.49.8] - 2026-12-14
+
+### Fixed
+
+- Parameter uprating now preserves recorded values and end dates, respects self-projection limits on repeat runs, finds leap-day index values, and rounds fractional amounts exactly.
+
+
+## [3.49.7] - 2026-12-14
+
+### Fixed
+
+- `Simulation.subsample` now keeps person IDs, group IDs and roles with distinct keys even without matching variables, and text and byte IDs survive a dump and restore.
+
+
+## [3.49.6] - 2026-12-14
+
+### Fixed
+
+- The `data` and `dependency-map` commands now select a country package with the exports they need, and the template dataset reports its storage status correctly and supports generation.
+
+
+## [3.49.5] - 2026-12-14
+
+### Fixed
+
+- Core now rejects axes that set the same variable for the same entity index and period before either axis can overwrite the other.
+- Fixed stale parameter reads after a reform adds or removes scale brackets in `modify_parameters`.
+
+
+## [3.49.4] - 2026-12-13
+
+### Fixed
+
+- - Report arithmetic errors in entity-based numeric input expressions as situation parsing errors with the input's location.
+- Reject fractional steps for integer-valued inputs in `Simulation.derivative`, including steps represented at extended NumPy precision.
+- Reject unsupported `ignore_variables` and `only_variables` keys in YAML test cases.
+- Apply inline YAML test parameter overrides in all periods and have version comparisons follow each installed Core release’s YAML override behavior.
+- Fix equality and inequality comparisons with raw codes when an `EnumArray` has lost its enum metadata.
+- Support NumPy variable-length string arrays in `concat`.
+- Report the YAML assertion path when a variable is used outside its owning entity's output block, and write header-only performance CSVs when no calculations ran.
+
+
+## [3.49.3] - 2026-12-12
+
+### Changed
+
+- Replaced the mypy setup, which no CI job ran, with a Pyright check in pull-request CI on `policyengine_core` and `tests`, whose list of tolerated errors may only shrink. The `dev` extra no longer installs mypy or the `types-PyYAML`, `types-requests`, `types-setuptools` and `types-urllib3` stubs.
+
+
+## [3.49.2] - 2026-12-11
+
+### Changed
+
+- CI counts inline suppressions (`noqa`, `type: ignore` and `pyright: ignore`), fails when their total rises, and requires each new one to name its codes and give a reason.
+
+
+## [3.49.1] - 2026-12-11
+
+### Changed
+
+- Run `ruff check` in PR CI with every Ruff rule selected, API v1's ignores and test exemptions, and Ruff pinned to 0.16.10. The rule families core doesn't meet yet are listed under `rules/baselines/ruff/`, one file per family, each with a ratcheted rule in `rules/registry.toml`, and the `ruff-baselines` quality guard (`python -m scripts.ruff_baselines`) fails on a finding a file doesn't list or a listed finding that is gone, so each family's findings can only fall. Ruff's safe fixes are applied across the package and tests, with no change to calculated values.
+
+
+## [3.49.0] - 2026-12-11
+
+### Added
+
+- Add `classify_keys()` and `compare_parameter_trees()` in `policyengine_core.simulations.reform_matching`, which work out which values recorded in a baseline run a reform run may reuse, and the `TaxBenefitSystem.structural_reform_report()` hook through which a country package reports its structural reforms.
+
+
+## [3.48.2] - 2026-12-11
+
+### Changed
+
+- Added `scripts/benchmark_country_packages.py` (`make benchmark-country-packages`), which measures a country package's import, system build, reformed simulation, one household and a population sample in two Python environments side by side, with core's step timings, calculation counters and memory figures.
+
+
+## [3.48.1] - 2026-12-11
+
+### Changed
+
+- Added a rules registry, `rules/registry.toml`, with the rules tool that checks it in a new Rules registry job of pull-request CI; CI now also runs `ruff check`, and `CLAUDE.md` only points to `AGENTS.md`.
+
+
+## [3.48.0] - 2026-12-11
+
+### Added
+
+- Add `Simulation.record_dependencies()`, which records what each value a simulation and its branches store was calculated from, for seeded reform runs.
+
+
+## [3.47.1] - 2026-12-11
+
+### Fixed
+
+- Parameter interpolation now fills each gap only up to the next value, and skips the gaps on either side of a null value instead of failing.
+
+
+## [3.47.0] - 2026-12-10
+
+### Added
+
+- Add `record_step_timings`, a `with` block that records how long each step of building a tax-benefit system, deriving a reform system and loading and processing parameters takes, with the size of the parameter tree after each step that produces one.
+
+
+## [3.46.0] - 2026-12-10
+
+### Added
+
+- Added `Simulation.count_calculations()`, which counts calculations, formula runs and their times per variable, period and branch, and hits and misses of the calculation, parameter and period caches, without tracing and without keeping arrays; peak memory per formula is optional.
+
+
+## [3.45.0] - 2026-12-09
+
+### Added
+
+- Added to `get_memory_usage`: `shared_nb_bytes` (memory a holder refers to that an earlier holder's `total_nb_bytes` includes) and `fast_cache_nb_bytes` (memory only the fast cache holds) for each holder (and `shared_nb_bytes` for each in-memory storage), and `by_branch` on simulations, reporting each branch, the current-law copy included, with its memory in the simulation's `total_nb_bytes`.
+
+### Fixed
+
+- `get_memory_usage` on simulations, populations, holders and in-memory storages now reports in `total_nb_bytes` the memory the stored arrays occupy, counting each block of memory once: an array stored for several periods (a year's input divided into months was counted 12 times), the whole array a view keeps in memory, the distinct objects of `object` arrays, and arrays a branch shares with its parent, instead of the first array's size times the number of arrays.
+
+
+## [3.44.2] - 2026-12-09
+
+### Fixed
+
+- The aggregated performance table adds up each variable's calculations in each branch again, counting time spent inside another calculation of the same variable and branch once, and tracer timings use a monotonic clock.
+
+
+## [3.44.1] - 2026-12-09
+
+### Changed
+
+- Added `make compare-template-values`, a local command that calculates a fixed set of variables on the country template under a base version of core and the working tree, and lists every value that differs.
+
+
+## [3.44.0] - 2026-12-09
+
+### Added
+
+- Added the `policyengine-core compare-versions` command, which runs a country package in two Python environments (such as two versions of core or of the package) and reports every difference in its parameter values, variable definitions, calculated values for fixed households and a population sample, and the YAML test cases that check a changed variable.
+
+
+## [3.43.0] - 2026-12-04
+
+### Added
+
+- Add a cadence rounding option that publishes rounded amounts and carries unrounded amounts forward.
+
+
+## [3.42.1] - 2026-12-04
+
+### Changed
+
+- Run all of policyengine-us main's Python tests, not a list of 13 files, against the Core under test on PRs marked ready, compare them with policyengine-us's latest successful release run, post the result as one bot comment whether or not anything breaks, and tell agents to wait for that comment.
+
+
+## [3.42.0] - 2026-12-03
+
+### Added
+
+- Added stored current-law values: `export_current_law_values` saves a simulation's registered current-law values with each entity's ID array as a `CurrentLawValues` (one versioned HDF5 file through `save` and `load`), and a reform simulation given them through `current_law_values=` or `supply_current_law_values` checks each ID array, raising `CurrentLawValuesMismatchError` naming the entity on a mismatch, then returns them for declared reads, and through `supplied_current_law_value`, without building its current-law copy; `subsample` and `build_from_populations` drop them with a logged warning.
+
+
+## [3.41.0] - 2026-12-03
+
+### Added
+
+- Added declared current-law reads: `Population.current_law` for variables that set `current_law_read = True`, `Simulation.compares_with_current_law`, `Simulation.current_law_system` and `Simulation.current_law_simulation()`, each reported to the tracer through `record_current_law_call`.
+
+### Changed
+
+- A reform simulation no longer branches its current-law copy while it is constructed: the copy is built from the inputs held when first needed, without calculated values, and the first declared current-law call makes it read-only; `Simulation.baseline` is deprecated and assigning it replaces the copy.
+
+
+## [3.40.1] - 2026-12-02
+
+### Changed
+
+- Add a PR job that runs policyengine-us main's Core-facing tests with the Core release and then with the Core under test. Tests the change breaks appear as a neutral check and a PR comment; the job fails only when a run is incomplete.
+
+
+## [3.40.0] - 2026-12-02
+
+### Added
+
+- Added `Simulation.temporary_branch`, a context manager that gives a new branch for one `with` block and removes it from `branches` when the block ends or raises; a read-only simulation never keeps it.
+
+
+## [3.39.0] - 2026-12-01
+
+### Added
+
+- Added `Simulation.make_read_only()`: a read-only simulation still calculates and keeps new values, refuses changes to its inputs, stored arrays and tax-benefit system with `ReadOnlySimulationError`, raises on its next calculation after a parameter change, stores only non-writable arrays, and makes private branches that are never kept in its `branches`.
+
+### Changed
+
+- `clone()` of a parameter node, scale or parameter now returns a copy with no parent, so changes made in a cloned part of a parameter tree no longer mark the tree it was cloned from as modified or clear that tree's caches.
+
+
 ## [3.38.0] - 2026-11-27
 
 ### Added

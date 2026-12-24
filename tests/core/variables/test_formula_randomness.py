@@ -7,8 +7,8 @@ its contract independently of that wiring.
 """
 
 import random  # stdlib, imported at module scope on purpose (collision bait)
+from typing import TYPE_CHECKING, cast
 
-import numpy
 import numpy as np
 import numpy.random as npr
 import pytest
@@ -22,6 +22,9 @@ from policyengine_core.variables.formula_randomness import (
     formula_uses_randomness,
 )
 
+if TYPE_CHECKING:
+    from policyengine_core.variables import Variable
+
 # A generator hoisted to module scope -- the "pre-built generator" the runtime
 # guard could not catch.
 MODULE_RNG = np.random.default_rng(0)
@@ -31,12 +34,17 @@ MODULE_RNG = np.random.default_rng(0)
 
 
 def _np_random_seed(person, period, parameters):
-    np.random.seed(0)
+    np.random.seed(0)  # noqa: NPY002  # core must detect this formula's randomness
     return person("salary", period)
 
 
+# Country packages also read numpy under its full name, which model_api's star
+# import gives them, so one formula below does too.
+numpy = np
+
+
 def _np_random_draw(person, period, parameters):
-    return np.random.random(len(person("salary", period)))
+    return np.random.random(len(person("salary", period)))  # noqa: NPY002  # core must detect this formula's randomness
 
 
 def _numpy_random_fullname(person, period, parameters):
@@ -44,11 +52,11 @@ def _numpy_random_fullname(person, period, parameters):
 
 
 def _stdlib_random(person, period, parameters):
-    return random.random()
+    return random.random()  # noqa: S311  # the formula's draw from the random module is what the test checks
 
 
 def _aliased_numpy_random_module(person, period, parameters):
-    npr.seed(0)
+    npr.seed(0)  # noqa: NPY002  # core must detect this formula's randomness
     return person("salary", period)
 
 
@@ -57,7 +65,7 @@ def _imported_default_rng(person, period, parameters):
 
 
 def _bare_imported_drawing_function(person, period, parameters):
-    return bare_np_random(3)
+    return bare_np_random(3)  # noqa: NPY002  # core must detect this formula's randomness
 
 
 def _prebuilt_module_generator(person, period, parameters):
@@ -111,8 +119,8 @@ def _attribute_named_random(person, period, parameters):
 
 
 def _local_named_random(person, period, parameters):
-    random = 5  # a local, not the module
-    return random
+    random = person("salary", period)  # a local, not the module
+    return np.where(random > 0, random, 0)
 
 
 def _string_argument_random(person, period, parameters):
@@ -131,6 +139,12 @@ NEGATIVES = [
 @pytest.mark.parametrize("formula", NEGATIVES, ids=lambda f: f.__name__)
 def test_deterministic_formula_is_not_flagged(formula):
     assert formula_uses_randomness(formula) is None
+
+
+def test_local_named_random_case_reads_a_local_named_random():
+    # The case checks that a local variable named like the module isn't read as
+    # the module, so it must have one.
+    assert "random" in _local_named_random.__code__.co_varnames
 
 
 def test_non_function_returns_none():
@@ -206,7 +220,7 @@ class _FakeVariable:
 def test_check_raises_naming_the_variable():
     variable = _FakeVariable("uses_randomness", {"0001-01-01": _np_random_seed})
     with pytest.raises(NonDeterministicFormulaError, match="uses_randomness"):
-        check_formula_determinism(variable)
+        check_formula_determinism(cast("Variable", variable))
 
 
 def test_check_passes_for_deterministic_formulas():
@@ -214,11 +228,14 @@ def test_check_passes_for_deterministic_formulas():
         "clean",
         {"0001-01-01": _deterministic_numpy, "2020-01-01": _string_argument_random},
     )
-    check_formula_determinism(variable)  # must not raise
+    assert check_formula_determinism(cast("Variable", variable)) is None
 
 
 def test_check_passes_for_formula_less_variable():
-    check_formula_determinism(_FakeVariable("input_only", {}))  # must not raise
+    assert (
+        check_formula_determinism(cast("Variable", _FakeVariable("input_only", {})))
+        is None
+    )
 
 
 def test_exception_canonical_home_is_errors_package():

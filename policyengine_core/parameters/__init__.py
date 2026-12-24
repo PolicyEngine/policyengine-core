@@ -1,3 +1,5 @@
+"""Parameter trees loaded from YAML files, and the values they give at an instant."""
+
 from policyengine_core.errors import (
     ParameterNotFoundError,
     ParameterParsingError,
@@ -13,11 +15,11 @@ from .config import (
 )
 from .helpers import contains_nan, load_parameter_file
 from .operations import (
+    get_parameter,
     homogenize_parameter_structures,
     interpolate_parameters,
     propagate_parameter_metadata,
     uprate_parameters,
-    get_parameter,
 )
 from .parameter import Parameter
 from .parameter_at_instant import ParameterAtInstant

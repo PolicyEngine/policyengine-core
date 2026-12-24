@@ -1,6 +1,4 @@
-"""
-IndividualSim and any other interfaces to intialising and running simulations on hypothetical situations. Deprecated.
-"""
+"""IndividualSim and any other interfaces to intialising and running simulations on hypothetical situations. Deprecated."""
 
 from functools import partial
 from typing import Dict, List
@@ -10,7 +8,7 @@ import numpy as np
 from policyengine_core.entities.entity import Entity
 from policyengine_core.periods import period
 from policyengine_core.reforms import Reform, set_parameter
-from policyengine_core.simulations import SimulationBuilder, Simulation
+from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.taxbenefitsystems.tax_benefit_system import (
     TaxBenefitSystem,
 )
@@ -34,6 +32,7 @@ class IndividualSim:
         Args:
             reform (ReformType, optional): The reform to apply. Defaults to ().
             year (int, optional): The default year input. Defaults to 2022.
+
         """
         self.year = year
         self.reform = reform
@@ -99,6 +98,7 @@ class IndividualSim:
             input_period (str, optional): The input period for the values. Defaults to None.
             auto_period (str, optional): Whether to automatically repeat inputs onto subperiods. Defaults to True.
             kwargs (dict): A dictionary of (variable, value).
+
         """
         input_period = input_period or self.year
         entity_plural = self.entities[entity].plural
@@ -112,9 +112,7 @@ class IndividualSim:
                     if def_period in ["eternity", "year"]:
                         input_periods = [input_period]
                     else:
-                        input_periods = period(input_period).get_subperiods(
-                            def_period, calendar_aligned=True
-                        )
+                        input_periods = period(input_period).get_subperiods(def_period)
                     data[var] = {str(subperiod): value for subperiod in input_periods}
                 except:
                     data[var] = value
@@ -128,6 +126,7 @@ class IndividualSim:
 
         Returns:
             Entity: The type of the entity.
+
         """
         entity_type = [
             entity
@@ -150,6 +149,7 @@ class IndividualSim:
 
         Returns:
             np.array: The mapped values.
+
         """
         entity_pop = self.simulation.populations[entity]
         target_pop = self.simulation.populations[target_entity]
@@ -164,7 +164,7 @@ class IndividualSim:
             ):
                 raise ValueError("Not a valid function.")
             return target_pop.__getattribute__(how or "sum")(arr)
-        elif entity in self.group_entity_names and target_entity == "person":
+        if entity in self.group_entity_names and target_entity == "person":
             if not how:
                 return entity_pop.project(arr)
             if how == "mean":
@@ -188,6 +188,7 @@ class IndividualSim:
 
         Returns:
             str: The containing entity, e.g. "household1".
+
         """
         containing_entity = [
             group
@@ -217,6 +218,7 @@ class IndividualSim:
 
         Returns:
             np.array: The resulting values.
+
         """
         if not hasattr(self, "simulation"):
             self.build()
@@ -284,6 +286,7 @@ class IndividualSim:
 
         Returns:
             np.array: The derivatives as the source variable varies.
+
         """
         period = period or self.year
         y = self.calc(var, period=period, target=var_target)
@@ -331,6 +334,7 @@ class IndividualSim:
             step (float, optional): The step size. Defaults to 100.
             index (int, optional): The specific entity index to target. Defaults to 0.
             period (int, optional): The time period. Defaults to None.
+
         """
         count = int((max - min) / step) + 1
         if var is not None:

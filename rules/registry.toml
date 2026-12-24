@@ -24,7 +24,9 @@ pr_workflow = ".github/workflows/pr.yaml"
 script_directories = [".github"]
 test_directories = ["tests"]
 packages = ["."]
-file_exception_directories = ["tests", ".github", "scripts"]
+# _rules is policyengine_core/tools/_rules, the rules tool, which prints its
+# results and calls git and gh.
+file_exception_directories = ["tests", ".github", "scripts", "_rules"]
 
 [[category]]
 id = "quality"
@@ -232,6 +234,44 @@ kind = "ruff"
 mode = "per-file-ignore"
 pattern = "scripts/**"
 codes = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.rules-engine-ruff-exemptions"
+category = "quality"
+statement = "The rules tool that policyengine-core rules runs, in policyengine_core/tools/_rules, may print its results, run git and gh and read today's date (T201, S603, S607, DTZ011); every other Ruff rule applies to it."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["policyengine_core/tools/_rules/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "policyengine_core/tools/_rules/**"
+codes = ["DTZ011", "S603", "S607", "T201"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.rules-engine-tests-ruff-exemptions"
+category = "quality"
+statement = "The rules tool's tests, in tests/core/tools/rules, may use unittest, in which most of them are written, so Ruff's pytest-style rules (PT) don't apply to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["tests/core/tools/rules/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "tests/core/tools/rules/**"
+codes = ["PT"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "quality"
@@ -859,7 +899,7 @@ invocation = "make test"
 [[rule]]
 id = "core.quality.rules-tool-tests-pass"
 category = "quality"
-statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH."
+statement = "The tests of the checks that only core runs, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run in the locked environment, whose shellcheck and Ruff are first on PATH. The tests of the rules tool in policyengine_core/tools/_rules run with core's other tests, in the Test job."
 rationale = "docs/engineering/skills/rules-registry.md#commands"
 scope = ["scripts/rules/tests/*.py"]
 tier = "mechanical"
@@ -1381,12 +1421,12 @@ workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "make quality-check"
 [rule.proof]
-bad_fixture = "scripts/rules/tests/fixtures/adapters/bad_CLAUDE.md"
-good_fixture = "scripts/rules/tests/fixtures/adapters/good_CLAUDE.md"
-test = "scripts/rules/tests/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
+bad_fixture = "tests/core/tools/rules/fixtures/adapters/bad_CLAUDE.md"
+good_fixture = "tests/core/tools/rules/fixtures/adapters/good_CLAUDE.md"
+test = "tests/core/tools/rules/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
 workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "unittest discover -s scripts/rules/tests"
+job = "Test"
+invocation = "make test"
 
 [[rule]]
 id = "core.process.changelog-fragment"
@@ -1409,7 +1449,7 @@ id = "core.process.pr-tracking-issue"
 category = "process"
 statement = "The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to."
 rationale = "docs/engineering/skills/github-prs.md#pr-body"
-scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "scripts/rules/issues.py"]
+scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "policyengine_core/tools/_rules/issues.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false

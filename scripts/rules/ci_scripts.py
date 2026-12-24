@@ -22,10 +22,10 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from scripts.rules.baseline import baseline_lines
-from scripts.rules.load import load_registry
-from scripts.rules.model import CiScripts, Registry, Violation
-from scripts.rules.resolve import clear_caches, workflow_jobs
+from policyengine_core.tools._rules.baseline import baseline_lines
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import CiScripts, Registry, Violation
+from policyengine_core.tools._rules.resolve import clear_caches, workflow_jobs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SEPARATOR = " :: "

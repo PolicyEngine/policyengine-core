@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from scripts.rules.model import Kind, Registry, Violation
-from scripts.rules.resolve import (
+from policyengine_core.tools._rules.model import Kind, Registry, Violation
+from policyengine_core.tools._rules.resolve import (
     DEFAULT_RUNNER,
     guard_names,
     mypy_files,

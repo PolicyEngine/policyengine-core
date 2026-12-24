@@ -6,6 +6,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from policyengine_core.tools._rules import guard
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -16,7 +18,6 @@ from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
     ci_scripts,
     declared_dependencies,
     file_length,
-    guard,
     locked_installs,
     noqa_comments,
     pyright,

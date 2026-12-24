@@ -7,9 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.rules.adapters import check_adapters
-from scripts.rules.model import Agents
-from scripts.rules.render import BEGIN
+from policyengine_core.tools._rules.adapters import check_adapters
+from policyengine_core.tools._rules.model import Agents
+from policyengine_core.tools._rules.render import BEGIN
 
 FIXTURES = Path(__file__).parent / "fixtures" / "adapters"
 AGENTS = Agents(instructions="AGENTS.md", adapters=("CLAUDE.md",), max_adapter_lines=5)

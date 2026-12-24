@@ -13,7 +13,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, TypeVar
 
-from scripts.rules.model import (
+from policyengine_core.tools._rules.model import (
     Agents,
     Baseline,
     Category,

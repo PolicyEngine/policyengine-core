@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.rules.load import load_text
-from scripts.rules.model import Repository
-from scripts.rules.tests.support import REGISTRY, REPOSITORY_TABLE, TODAY, Repo
-from scripts.rules.validate import validate
+from policyengine_core.tools._rules.load import load_text
+from policyengine_core.tools._rules.model import Repository
+from policyengine_core.tools._rules.validate import validate
+from tests.core.tools.rules.support import REGISTRY, REPOSITORY_TABLE, TODAY, Repo
 
 REGISTRY_WITHOUT_TABLE = REGISTRY.replace(REPOSITORY_TABLE, "")
 SETTINGS = (

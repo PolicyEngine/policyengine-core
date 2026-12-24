@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.rules.issues import (
+from policyengine_core.tools._rules.issues import (
     IssueLookupError,
     NotAnOpenIssueError,
     check_issue,

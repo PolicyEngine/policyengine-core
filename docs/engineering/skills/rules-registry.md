@@ -200,7 +200,7 @@ third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
 - A `[rule.downgrade]` section's `issue` is an open issue in
   `issue_repository`, set at the top of the registry, that tracks restoring
   the rule. The guard looks up every section's issue on every run
-  (`scripts/rules/issues.py`), with `gh api` and the token in `GH_TOKEN` or
+  (`policyengine_core/tools/_rules/issues.py`), with `gh api` and the token in `GH_TOKEN` or
   `GITHUB_TOKEN`. On GitHub Actions, a missing token or a failed lookup fails
   it, and so does an `issue_repository` other than the repository the workflow
   runs in (`GITHUB_REPOSITORY`), so a pull request can't name an issue
@@ -780,7 +780,7 @@ pattern like Ruff does and fails when the pattern:
 - is negated;
 - matches nothing.
 
-`scripts/rules/file_exceptions.py` holds these definitions.
+`policyengine_core/tools/_rules/file_exceptions.py` holds these definitions.
 
 ## Hidden rules
 

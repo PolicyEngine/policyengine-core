@@ -56,8 +56,9 @@ at 0a2e518, with these changes:
   provide ``google``;
 - ``DEFAULT_UV_PYTHON`` is gone: uv picks the Python, so a local run reuses
   .venv on .python-version's Python;
-- the baseline is read with ``scripts.rules.baseline.baseline_lines``, since
-  core's file_length module has no ``baseline_paths``;
+- the baseline is read with
+  ``policyengine_core.tools._rules.baseline.baseline_lines``, since core's
+  file_length module has no ``baseline_paths``;
 - an exception's ``match`` and ``category`` count as missing when empty, since
   core's ``RuleException`` defaults both to ``""`` (API v1: ``None``);
 - the fix messages give core's reasons: packages install core on Python 3.11 to
@@ -79,9 +80,9 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from scripts.rules.baseline import baseline_lines
-from scripts.rules.load import load_registry
-from scripts.rules.model import RuleException, Violation
+from policyengine_core.tools._rules.baseline import baseline_lines
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import RuleException, Violation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence

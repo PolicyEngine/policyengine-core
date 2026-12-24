@@ -75,13 +75,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from scripts.rules.load import load_registry
-from scripts.rules.model import Kind, Violation
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import Kind, Violation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from scripts.rules.model import Registry, Rule
+    from policyengine_core.tools._rules.model import Registry, Rule
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHECK_NAME = "suppressions"

@@ -14,12 +14,12 @@ from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from scripts.rules.file_exceptions import (
+from policyengine_core.tools._rules.file_exceptions import (
     linted_files,
     matching_files,
     out_of_scope_files,
 )
-from scripts.rules.model import (
+from policyengine_core.tools._rules.model import (
     CiRef,
     Kind,
     Repository,
@@ -27,7 +27,7 @@ from scripts.rules.model import (
     Violation,
     normalized_package,
 )
-from scripts.rules.workflows import JobBlock, parse_jobs
+from policyengine_core.tools._rules.workflows import JobBlock, parse_jobs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -123,7 +123,7 @@ def guard_names(root: Path, runner: str = DEFAULT_RUNNER) -> list[str] | None:
     if text is None:
         return None
     for node in ast.parse(text).body:
-        target = None
+        target, value = None, None
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             target, value = node.targets[0], node.value
         elif isinstance(node, ast.AnnAssign):

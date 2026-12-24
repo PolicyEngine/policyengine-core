@@ -4,9 +4,17 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.rules.model import CiRef, Enforcer, Kind, Proof, Rule, Status, Tier
-from scripts.rules.resolve import resolve_ci, resolve_proof_ci
-from scripts.rules.tests.support import Repo
+from policyengine_core.tools._rules.model import (
+    CiRef,
+    Enforcer,
+    Kind,
+    Proof,
+    Rule,
+    Status,
+    Tier,
+)
+from policyengine_core.tools._rules.resolve import resolve_ci, resolve_proof_ci
+from tests.core.tools.rules.support import Repo
 
 PR_WORKFLOW = ".github/workflows/pr.yml"
 WORKFLOW = """

@@ -13,8 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from policyengine_core.tools._rules.load import load_text
 from scripts.rules.cli import main
-from scripts.rules.load import load_text
 from scripts.rules.pyright import (
     PYRIGHT_VERSION,
     Comparison,
@@ -27,7 +27,7 @@ from scripts.rules.pyright import (
     run_pyright,
     unlisted_packages,
 )
-from scripts.rules.tests.support import REGISTRY, Repo
+from tests.core.tools.rules.support import REGISTRY, Repo
 
 ROOT = Path("/repository")
 FIXTURES = Path(__file__).parent / "fixtures"

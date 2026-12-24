@@ -11,6 +11,8 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
+from policyengine_core.tools._rules.model import RuleException
+from policyengine_core.tools._rules.resolve import workflow_jobs
 from scripts.rules.declared_dependencies import (
     NOT_IMPORTED,
     REPO_ROOT,
@@ -28,8 +30,6 @@ from scripts.rules.declared_dependencies import (
     unscanned_file_violations,
 )
 from scripts.rules.locked_installs import executed_text
-from scripts.rules.model import RuleException
-from scripts.rules.resolve import workflow_jobs
 
 FIXTURES = Path(__file__).parent / "fixtures" / "declared_dependencies"
 BASELINE_FILE = "rules/baselines/deptry.txt"

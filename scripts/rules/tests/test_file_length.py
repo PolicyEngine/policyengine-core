@@ -8,6 +8,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from policyengine_core.tools._rules.load import load_text
 from scripts.rules.file_length import (
     SOURCE_LINE_LIMIT,
     TEST_LINE_LIMIT,
@@ -19,8 +20,7 @@ from scripts.rules.file_length import (
     line_limit,
     run_check,
 )
-from scripts.rules.load import load_text
-from scripts.rules.tests.support import REPOSITORY_TABLE
+from tests.core.tools.rules.support import REPOSITORY_TABLE
 
 FIXTURES = Path(__file__).parent / "fixtures" / "file_length"
 # The example repository's test directories.

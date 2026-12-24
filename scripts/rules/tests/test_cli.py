@@ -9,11 +9,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from policyengine_core.tools._rules.guard import GuardResult
+from policyengine_core.tools._rules.model import Violation
 from scripts.rules.ci_scripts import Findings
 from scripts.rules.cli import main
-from scripts.rules.guard import GuardResult
-from scripts.rules.model import Violation
-from scripts.rules.tests.support import REGISTRY, Repo
+from tests.core.tools.rules.support import REGISTRY, Repo
 
 MISSING_REGISTRY = (
     "  - [registry] schema: rules/registry.toml is missing. "

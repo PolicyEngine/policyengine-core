@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from policyengine_core.scripts import policyengine_command
-from scripts.rules.tests.support import Repo
+from tests.core.tools.rules.support import Repo
 
 if TYPE_CHECKING:
     from collections.abc import Callable

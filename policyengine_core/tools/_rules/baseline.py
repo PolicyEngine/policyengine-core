@@ -10,8 +10,8 @@ import os
 import subprocess
 from typing import TYPE_CHECKING
 
-from scripts.rules.load import REGISTRY_PATH, load_text
-from scripts.rules.model import (
+from policyengine_core.tools._rules.load import REGISTRY_PATH, load_text
+from policyengine_core.tools._rules.model import (
     Kind,
     Registry,
     Rule,

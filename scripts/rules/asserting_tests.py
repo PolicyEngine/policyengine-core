@@ -54,7 +54,8 @@ check_index.py, check_modules.py and check_bodies.py, and changed only where
 core differs: ``RULE_ID`` is core's; ``check_modules.UNITTEST_DIRECTORIES``
 also holds ``scripts/ruff_baselines/tests/``, which core's Quality checks job
 runs with ``unittest discover``; and the baseline file is read with
-``scripts.rules.baseline.baseline_lines``, as core's other checks read theirs.
+``policyengine_core.tools._rules.baseline.baseline_lines``, as core's other
+checks read theirs.
 """
 
 from __future__ import annotations
@@ -64,11 +65,11 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from scripts.rules.baseline import baseline_lines
+from policyengine_core.tools._rules.baseline import baseline_lines
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import Violation
 from scripts.rules.check_index import CheckIndex
 from scripts.rules.check_modules import UncheckedTest, is_test_file
-from scripts.rules.load import load_registry
-from scripts.rules.model import Violation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

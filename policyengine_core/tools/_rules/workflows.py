@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from itertools import product
 from typing import NamedTuple
 
-from scripts.rules.model import normalized_package
+from policyengine_core.tools._rules.model import normalized_package
 
 _KEY = re.compile(r"^(\s*)(-\s+)?([A-Za-z0-9_-]+):\s*(.*)$")
 _LIST_ITEM = re.compile(r"^(\s*)-\s+(.*)$")

@@ -11,8 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scripts.rules.model import Agents, Violation
-from scripts.rules.render import BEGIN
+from policyengine_core.tools._rules.model import Agents, Violation
+from policyengine_core.tools._rules.render import BEGIN
 
 _DOC_REFERENCE = re.compile(r"[\w./-]+\.md\b")
 

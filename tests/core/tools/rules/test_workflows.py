@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from scripts.rules.workflows import JobBlock, RunBlock, parse_jobs
+from policyengine_core.tools._rules.workflows import JobBlock, RunBlock, parse_jobs
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

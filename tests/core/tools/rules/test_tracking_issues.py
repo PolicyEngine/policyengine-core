@@ -16,9 +16,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from scripts.rules import guard, tracking_issues
-from scripts.rules.load import load_text
-from scripts.rules.tests.support import REGISTRY, Repo
+from policyengine_core.tools._rules import guard, tracking_issues
+from policyengine_core.tools._rules.load import load_text
+from tests.core.tools.rules.support import REGISTRY, Repo
 
 ISSUE_REPOSITORY = "example/repo"
 REGISTRY_WITH_ISSUES = REGISTRY.replace(

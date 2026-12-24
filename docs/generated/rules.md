@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 44 | 28 | 2 | 2 | 76 |
+| mechanical | 46 | 28 | 2 | 2 | 78 |
 | metric | 2 | 0 | 0 | 0 | 2 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 74 of 79 rules.
+**Blocking:** 76 of 81 rules.
 
 ## Gaps
 
@@ -152,7 +152,9 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.ruff-baselines-tests-pass` | The Ruff baseline check's own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the pinned Ruff from uv.lock is first on PATH. | mechanical | enforced | yes | CI job `quality` | `pr.yaml:quality` | — |
 | `core.quality.ruff-format` | All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format. | mechanical | enforced | yes | ruff format | `pr.yaml:quality` | — |
 | `core.quality.ruff-lint` | All Python files and Jupyter notebooks pass ruff check with Ruff 0.16.10 and every Ruff rule selected (ALL), except the ignores in pyproject.toml: COM812 and ISC001, which conflict with ruff format; D203 and D213, which conflict with the kept D211 and D212; CPY001 (copyright notices); the registered per-file exemptions; and the rule families whose findings rules/baselines/ruff/ lists, each under its own core.quality.ruff-baseline-* rule. | mechanical | enforced | yes | ruff check (ALL) | `pr.yaml:quality` | — |
-| `core.quality.rules-tool-tests-pass` | The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH. | mechanical | enforced | yes | CI job `quality` | `pr.yaml:quality` | — |
+| `core.quality.rules-engine-ruff-exemptions` | The rules tool that policyengine-core rules runs, in policyengine_core/tools/_rules, may print its results, run git and gh and read today's date (T201, S603, S607, DTZ011); every other Ruff rule applies to it. | mechanical | enforced | yes | ruff per-file ignore of DTZ011, S603, S607, T201 for `policyengine_core/tools/_rules/**` | `pr.yaml:quality` | — |
+| `core.quality.rules-engine-tests-ruff-exemptions` | The rules tool's tests, in tests/core/tools/rules, may use unittest, in which most of them are written, so Ruff's pytest-style rules (PT) don't apply to them. | mechanical | enforced | yes | ruff per-file ignore of PT for `tests/core/tools/rules/**` | `pr.yaml:quality` | — |
+| `core.quality.rules-tool-tests-pass` | The tests of the checks that only core runs, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run in the locked environment, whose shellcheck and Ruff are first on PATH. The tests of the rules tool in policyengine_core/tools/_rules run with core's other tests, in the Test job. | mechanical | enforced | yes | CI job `quality` | `pr.yaml:quality` | — |
 | `core.quality.suppressions-explained` | Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists. | mechanical | ratcheted | yes | quality guard `suppressions` | `pr.yaml:quality` | yes |
 | `core.quality.tests-assert` | Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and collects the tests under scripts/rules/tests and scripts/ruff_baselines/tests by unittest's rules. It lists no tolerated tests. | mechanical | enforced | yes | quality guard `asserting-tests` | `pr.yaml:quality` | yes |
 | `core.quality.tests-country-package-conventions` | Test files define variables, formulas, reforms, enums and tax-benefit systems as country packages do: classes named after what they define, formulas and reform `apply` functions whose first parameter is what core passes, and list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar` (N801, N805, RUF012). | mechanical | enforced | yes | ruff per-file ignore of N801, N805, RUF012 for `tests/**` | `pr.yaml:quality` | — |
@@ -272,6 +274,10 @@ flowchart LR
   e_ruff_format["ruff format"]
   r_core_quality_ruff_lint("core.quality.ruff-lint (enforced)")
   e_ruff_check__ALL_["ruff check (ALL)"]
+  r_core_quality_rules_engine_ruff_exemptions("core.quality.rules-engine-ruff-exemptions (enforced)")
+  e_ruff_per_file_ignore_of_DTZ011__S603__S607__T201_for_policyengine_core_tools__rules___["ruff per-file ignore of DTZ011, S603, S607, T201 for policyengine_core/tools/_rules/**"]
+  r_core_quality_rules_engine_tests_ruff_exemptions("core.quality.rules-engine-tests-ruff-exemptions (enforced)")
+  e_ruff_per_file_ignore_of_PT_for_tests_core_tools_rules___["ruff per-file ignore of PT for tests/core/tools/rules/**"]
   r_core_quality_rules_tool_tests_pass("core.quality.rules-tool-tests-pass (enforced)")
   r_core_quality_suppressions_explained("core.quality.suppressions-explained (ratcheted)")
   e_quality_guard_suppressions["quality guard suppressions"]
@@ -282,10 +288,6 @@ flowchart LR
   r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
   e_CI_job_Test["CI job Test"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
-  r_core_quality_tests_ruff_exemptions("core.quality.tests-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
-  r_core_quality_tests_stay_off_the_network("core.quality.tests-stay-off-the-network (enforced)")
-  e_pytest_tests_core_test_no_network_py["pytest tests/core/test_no_network.py"]
   r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
@@ -298,6 +300,10 @@ flowchart LR
   e_ruff_format --> j_CI_pr_yaml_quality
   r_core_quality_ruff_lint --> e_ruff_check__ALL_
   e_ruff_check__ALL_ --> j_CI_pr_yaml_quality
+  r_core_quality_rules_engine_ruff_exemptions --> e_ruff_per_file_ignore_of_DTZ011__S603__S607__T201_for_policyengine_core_tools__rules___
+  e_ruff_per_file_ignore_of_DTZ011__S603__S607__T201_for_policyengine_core_tools__rules___ --> j_CI_pr_yaml_quality
+  r_core_quality_rules_engine_tests_ruff_exemptions --> e_ruff_per_file_ignore_of_PT_for_tests_core_tools_rules___
+  e_ruff_per_file_ignore_of_PT_for_tests_core_tools_rules___ --> j_CI_pr_yaml_quality
   r_core_quality_rules_tool_tests_pass --> e_CI_job_quality
   r_core_quality_suppressions_explained --> e_quality_guard_suppressions
   e_quality_guard_suppressions --> j_CI_pr_yaml_quality
@@ -307,17 +313,22 @@ flowchart LR
   e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___ --> j_CI_pr_yaml_quality
   r_core_quality_tests_pass --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
-  r_core_quality_tests_ruff_exemptions --> e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___ --> j_CI_pr_yaml_quality
-  r_core_quality_tests_stay_off_the_network --> e_pytest_tests_core_test_no_network_py
-  e_pytest_tests_core_test_no_network_py --> j_CI_pr_yaml_Test
 ```
 
 ```mermaid
 flowchart LR
+  r_core_quality_tests_ruff_exemptions("core.quality.tests-ruff-exemptions (enforced)")
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
+  j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_quality_tests_stay_off_the_network("core.quality.tests-stay-off-the-network (enforced)")
+  e_pytest_tests_core_test_no_network_py["pytest tests/core/test_no_network.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
-  j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_quality_tests_ruff_exemptions --> e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___ --> j_CI_pr_yaml_quality
+  r_core_quality_tests_stay_off_the_network --> e_pytest_tests_core_test_no_network_py
+  e_pytest_tests_core_test_no_network_py --> j_CI_pr_yaml_Test
   r_core_quality_unittest_ruff_exemptions --> e_ruff_per_file_ignore_of_PT_for_scripts___tests___
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___ --> j_CI_pr_yaml_quality
 ```

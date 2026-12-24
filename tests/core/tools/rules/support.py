@@ -8,10 +8,10 @@ from datetime import date
 from pathlib import Path
 from typing import Self
 
-from scripts.rules.guard import GuardResult, run_guard
-from scripts.rules.load import load_registry
-from scripts.rules.render import write_outputs
-from scripts.rules.resolve import clear_caches
+from policyengine_core.tools._rules.guard import GuardResult, run_guard
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.render import write_outputs
+from policyengine_core.tools._rules.resolve import clear_caches
 
 TODAY = date(2026, 6, 1)
 

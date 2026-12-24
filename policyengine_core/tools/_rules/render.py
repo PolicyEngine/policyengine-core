@@ -10,7 +10,14 @@ import re
 from datetime import date
 from pathlib import Path
 
-from scripts.rules.model import Kind, Registry, Rule, RuleException, Status, Tier
+from policyengine_core.tools._rules.model import (
+    Kind,
+    Registry,
+    Rule,
+    RuleException,
+    Status,
+    Tier,
+)
 
 RULES_MD = Path("docs/generated/rules.md")
 AGENTS_MD = Path("AGENTS.md")

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from scripts.rules.tests.support import REGISTRY, WORKFLOW, Repo
+from tests.core.tools.rules.support import REGISTRY, WORKFLOW, Repo
 
 if TYPE_CHECKING:
     from pathlib import Path

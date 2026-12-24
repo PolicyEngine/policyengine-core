@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from scripts.rules.adapters import check_adapters
-from scripts.rules.baseline import (
+from policyengine_core.tools._rules.adapters import check_adapters
+from policyengine_core.tools._rules.baseline import (
     BaseUnavailableError,
     check_baselines,
     check_ci_scripts_baselines,
@@ -16,26 +16,26 @@ from scripts.rules.baseline import (
     default_base_ref,
     load_base_registry,
 )
-from scripts.rules.discover import discover_hidden
-from scripts.rules.load import load_registry
-from scripts.rules.model import Registry, Violation
-from scripts.rules.render import (
+from policyengine_core.tools._rules.discover import discover_hidden
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import Registry, Violation
+from policyengine_core.tools._rules.render import (
     AGENTS_MD,
     RULES_MD,
     extract_block,
     render_agents_block,
     render_rules_md,
 )
-from scripts.rules.resolve import (
+from policyengine_core.tools._rules.resolve import (
     clear_caches,
     resolve_ci,
     resolve_enforcer,
     resolve_proof_ci,
 )
-from scripts.rules.tracking_issues import check_tracking_issues
-from scripts.rules.validate import validate
+from policyengine_core.tools._rules.tracking_issues import check_tracking_issues
+from policyengine_core.tools._rules.validate import validate
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 RENDER_FIX = "run python -m scripts.rules render and commit the result"
 
 

@@ -2,6 +2,7 @@
 
 import importlib
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -136,3 +137,125 @@ def test_calculated_parameter_cycle_is_refused():
 
     with pytest.raises(ValueError, match=r"first -> second -> third -> first$"):
         uprate_parameters(root)
+
+
+def test_calculated_values_fill_the_dates_without_a_law_value():
+    root = tree(
+        source={
+            "values": {
+                "2024-01-01": 1,
+                "2025-01-01": 2,
+                "2026-01-01": 3,
+                "2027-01-01": 4,
+            }
+        },
+        doubled={
+            "values": {"2024-01-01": 100, "2026-01-01": 300, "2027-01-01": None},
+            "metadata": {
+                "calculated": {
+                    "function": f"{FUNCTIONS}:double",
+                    "inputs": ["source"],
+                    "arguments": {"of": "source"},
+                }
+            },
+        },
+    )
+
+    uprate_parameters(root)
+
+    assert values_of(root, "doubled") == {
+        "2024-01-01": 100,
+        "2025-01-01": 4,
+        "2026-01-01": 300,
+        "2027-01-01": 8,
+    }
+
+
+#: Blocks that core refuses, and what the error says about each.
+REFUSED = {
+    "a function in another package": (
+        {"function": "json:loads"},
+        "json:loads is neither in the package that owns the parameter's file",
+    ),
+    "a function that doesn't exist": (
+        {"function": f"{FUNCTIONS}:triple"},
+        f"{FUNCTIONS} has no function `triple`",
+    ),
+    "no module": ({"function": "double"}, "isn't written `module:name`"),
+    "an unknown key": (
+        {"function": f"{FUNCTIONS}:double", "input": ["source"]},
+        "takes only `function`, `inputs` and `arguments`, not `input`",
+    ),
+    "an input that doesn't exist": (
+        {"function": f"{FUNCTIONS}:double", "inputs": ["missing"]},
+        "missing",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("calculated", "message"), REFUSED.values(), ids=REFUSED.keys()
+)
+def test_calculated_block_is_refused(calculated, message):
+    root = tree(
+        doubled={
+            "values": {"2025-01-01": None},
+            "metadata": {"calculated": calculated},
+        },
+        source={"values": {"2025-01-01": 1}},
+    )
+
+    with pytest.raises(ValueError, match=re.escape(message)) as refusal:
+        uprate_parameters(root)
+
+    assert "doubled" in str(refusal.value)
+
+
+def test_calculated_and_uprating_metadata_together_are_refused():
+    root = tree(
+        doubled={
+            "values": {"2025-01-01": 1},
+            "metadata": {
+                "calculated": {"function": f"{FUNCTIONS}:double"},
+                "uprating": "source",
+            },
+        },
+        source={"values": {"2025-01-01": 1}},
+    )
+
+    with pytest.raises(ValueError, match="both `calculated` and `uprating`"):
+        uprate_parameters(root)
+
+
+def test_dependents_come_in_dependency_order():
+    growth = importlib.import_module("policyengine_core.parameters.growth")
+    calculated = {
+        "calculated": {"function": f"{FUNCTIONS}:double", "inputs": ["z_index"]}
+    }
+    dependencies = growth.ParameterDependencies(
+        tree(
+            a_grown={
+                "values": {"2025-01-01": None},
+                "metadata": {"uprating": "b_calculated"},
+            },
+            b_calculated={"values": {"2025-01-01": None}, "metadata": calculated},
+            c_grown={
+                "values": {"2025-01-01": None},
+                "metadata": {"uprating": "z_index"},
+            },
+            other={"values": {"2025-01-01": None}},
+            z_index={"values": {"2025-01-01": None}},
+        )
+    )
+
+    assert dependencies.dependents(["z_index"]) == [
+        "b_calculated",
+        "a_grown",
+        "c_grown",
+    ]
+    # A changed function's own changes may be what it follows, so it runs again. A
+    # parameter that grows with an index doesn't grow again from its own change.
+    assert dependencies.dependents(["b_calculated"]) == ["b_calculated", "a_grown"]
+    assert dependencies.dependents(["c_grown", "other"]) == []
+    with pytest.raises(ValueError, match="No parameter has the path missing"):
+        dependencies.dependents(["missing"])

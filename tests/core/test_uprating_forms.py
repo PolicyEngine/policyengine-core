@@ -15,6 +15,9 @@ from policyengine_core.parameters import (
     ParameterNode,
     uprate_parameters,
 )
+from policyengine_core.parameters.operations.uprate_parameters import (
+    normalize_uprating_metadata,
+)
 
 FORMS = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "todays_uprating_forms.json").read_text()
@@ -42,3 +45,385 @@ def test_todays_uprating_forms_give_the_same_values(form):
 
     # The text tells a whole number from a float, and 0.0 from -0.0.
     assert json.dumps(grown) == json.dumps(form["grown"])
+
+
+#: An index that rises on its own dates, one of them in the middle of a year.
+RISING = {
+    "2024-01-01": 100,
+    "2025-01-01": 125,
+    "2025-07-01": 150,
+    "2026-01-01": 200,
+    "2027-01-01": 250,
+}
+#: An index that falls below its first value and rises again.
+FALLING = {
+    "2024-01-01": 100,
+    "2025-01-01": 125,
+    "2026-01-01": 50,
+    "2027-01-01": 75,
+}
+TO_TENS = {"type": "nearest", "interval": 10}
+BASE_2024 = {"base": {"period": 2024}}
+
+#: Each choice of each part: the rule without its index, the parameter's law values,
+#: the index, and the values that growth adds.
+PARTS = {
+    "index: its own dates": (
+        {},
+        {"2024-01-01": 50},
+        RISING,
+        {
+            "2025-01-01": 62.5,
+            "2025-07-01": 75.0,
+            "2026-01-01": 100.0,
+            "2027-01-01": 125.0,
+        },
+    ),
+    "index.read: the system's reading day": (
+        {"index": {"read": {}}},
+        {"2024-01-01": 50},
+        RISING,
+        {"2025-01-01": 62.5, "2026-01-01": 100.0, "2027-01-01": 125.0},
+    ),
+    "index.read: month and day": (
+        {"index": {"read": {"month": 7, "day": 1}}},
+        {"2024-01-01": 50},
+        RISING,
+        {"2025-01-01": 75.0, "2026-01-01": 100.0, "2027-01-01": 125.0},
+    ),
+    "index.read: years_before": (
+        {"index": {"read": {"years_before": 1}}},
+        {"2025-01-01": 50},
+        RISING,
+        {"2026-01-01": 62.5, "2027-01-01": 100.0},
+    ),
+    "index.read: between two law values of one year": (
+        {"index": {"read": {}}},
+        {"2024-01-01": 40, "2024-10-01": 50},
+        RISING,
+        {"2025-01-01": 62.5, "2026-01-01": 100.0, "2027-01-01": 125.0},
+    ),
+    "index.values_start": (
+        {"index": {"read": {}, "values_start": {"month": 4, "day": 6}}},
+        {"2024-04-06": 50},
+        RISING,
+        {"2025-04-06": 62.5, "2026-04-06": 100.0, "2027-04-06": 125.0},
+    ),
+    "index.values_start: to the last year whose reading day the index reaches": (
+        {
+            "index": {
+                "read": {"month": 7, "day": 1, "years_before": 1},
+                "values_start": {"month": 4, "day": 6},
+            }
+        },
+        {"2025-04-06": 50},
+        RISING,
+        {"2026-04-06": 75.0, "2027-04-06": 100.0},
+    ),
+    "grow_from: previous_value": (
+        {"grow_from": "previous_value", "rounding": TO_TENS},
+        {"2024-01-01": 50},
+        RISING,
+        {"2025-01-01": 60, "2025-07-01": 80, "2026-01-01": 100, "2027-01-01": 130},
+    ),
+    "grow_from: previous_rounded_value": (
+        {"grow_from": "previous_rounded_value", "rounding": TO_TENS},
+        {"2024-01-01": 50},
+        RISING,
+        {"2025-01-01": 60, "2025-07-01": 70, "2026-01-01": 90, "2027-01-01": 110},
+    ),
+    "grow_from.base: an earlier year's own amount": (
+        {"grow_from": BASE_2024},
+        {"2024-01-01": 40, "2026-01-01": 90},
+        RISING,
+        {"2027-01-01": 100.0},
+    ),
+    "grow_from.base: a stated amount": (
+        {"grow_from": {"base": {"period": 2025, "value": 50}}},
+        {"2024-01-01": 50},
+        RISING,
+        {
+            "2025-01-01": 50.0,
+            "2025-07-01": 60.0,
+            "2026-01-01": 80.0,
+            "2027-01-01": 100.0,
+        },
+    ),
+    "grow_from.base: a date": (
+        {"grow_from": {"base": {"period": "2025-07-01"}}},
+        {"2024-01-01": 30},
+        RISING,
+        {"2026-01-01": 40.0, "2027-01-01": 50.0},
+    ),
+    "grow_from.base: first_year": (
+        {"grow_from": {"base": {"period": 2024, "first_year": 2026}}},
+        {"2024-01-01": 50},
+        RISING,
+        {"2026-01-01": 100.0, "2027-01-01": 125.0},
+    ),
+    "rounding: nearest, a half up": (
+        {"rounding": {**TO_TENS, "halves": "up"}},
+        {"2024-01-01": 50},
+        RISING,
+        {"2025-01-01": 60, "2025-07-01": 80, "2026-01-01": 100, "2027-01-01": 130},
+    ),
+    "rounding: nearest, a half to even": (
+        {"rounding": {**TO_TENS, "halves": "even"}},
+        {"2024-01-01": 50},
+        RISING,
+        {"2025-01-01": 60, "2025-07-01": 80, "2026-01-01": 100, "2027-01-01": 120},
+    ),
+    "rounding: upwards": (
+        {"rounding": {"type": "upwards", "interval": 10}},
+        {"2024-01-01": 50},
+        RISING,
+        {
+            "2025-01-01": 70.0,
+            "2025-07-01": 80.0,
+            "2026-01-01": 100.0,
+            "2027-01-01": 130.0,
+        },
+    ),
+    "rounding: downwards": (
+        {"rounding": {"type": "downwards", "interval": 10}},
+        {"2024-01-01": 50},
+        RISING,
+        {
+            "2025-01-01": 60.0,
+            "2025-07-01": 70.0,
+            "2026-01-01": 100.0,
+            "2027-01-01": 120.0,
+        },
+    ),
+    "rounding: a fraction of a unit, exactly": (
+        # A float product, 0.7 * 1.5 / 0.05, is a little under 21 and gives 1.0.
+        {"rounding": {"type": "downwards", "interval": 0.05}},
+        {"2024-01-01": 0.7},
+        {"2024-01-01": 100, "2025-01-01": 150},
+        {"2025-01-01": 1.05},
+    ),
+    "rounding.applies_to: amount": (
+        {"grow_from": BASE_2024, "rounding": {**TO_TENS, "applies_to": "amount"}},
+        {"2024-01-01": 52},
+        RISING,
+        {"2025-01-01": 70, "2025-07-01": 80, "2026-01-01": 100, "2027-01-01": 130},
+    ),
+    "rounding.applies_to: increase": (
+        {"grow_from": BASE_2024, "rounding": {**TO_TENS, "applies_to": "increase"}},
+        {"2024-01-01": 52},
+        RISING,
+        {
+            "2025-01-01": 62.0,
+            "2025-07-01": 82.0,
+            "2026-01-01": 102.0,
+            "2027-01-01": 132.0,
+        },
+    ),
+    "limits: none": (
+        {},
+        {"2024-01-01": 50},
+        FALLING,
+        {"2025-01-01": 62.5, "2026-01-01": 25.0, "2027-01-01": 37.5},
+    ),
+    "limits.minimum: previous_value": (
+        {"limits": {"minimum": "previous_value"}},
+        {"2024-01-01": 50},
+        FALLING,
+        {"2025-01-01": 62.5, "2026-01-01": 62.5, "2027-01-01": 62.5},
+    ),
+    "limits.minimum: base": (
+        {"grow_from": BASE_2024, "limits": {"minimum": "base"}},
+        {"2024-01-01": 50},
+        FALLING,
+        {"2025-01-01": 62.5, "2026-01-01": 50.0, "2027-01-01": 50.0},
+    ),
+    "limits.minimum: after rounding": (
+        {
+            "grow_from": BASE_2024,
+            "rounding": {"type": "downwards", "interval": 20},
+            "limits": {"minimum": "base"},
+        },
+        {"2024-01-01": 50},
+        RISING,
+        {
+            "2025-01-01": 60.0,
+            "2025-07-01": 60.0,
+            "2026-01-01": 100.0,
+            "2027-01-01": 120.0,
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("rule", "values", "index_values", "expected"), PARTS.values(), ids=PARTS.keys()
+)
+def test_uprating_parts(rule, values, index_values, expected):
+    metadata = {**rule, "index": {"parameter": "index", **rule.get("index", {})}}
+
+    grown = grown_values({"uprating": metadata}, values, index_values)
+
+    # The text tells a whole number from a float.
+    assert json.dumps(grown) == json.dumps(expected)
+
+
+#: Blocks that core refuses, and what the error says about each.
+REFUSED = {
+    "an unknown key": (
+        {"index": {"parameter": "index"}, "round_to": 5},
+        r"`uprating` takes only `index`, .*, not `round_to`",
+    ),
+    "an unknown key in one of today's forms": (
+        {"parameter": "index", "round_to": 5},
+        r"it doesn't take `round_to`",
+    ),
+    "a key of today's beside the structure": (
+        {"index": {"parameter": "index"}, "start_instant": "2024-01-01"},
+        r"it doesn't take `index`",
+    ),
+    "an unknown key in a part": (
+        {"index": {"parameter": "index", "lag": 1}},
+        r"`index` takes only `parameter`, `read`, `values_start`, not `lag`",
+    ),
+    "no index": (
+        {"rounding": TO_TENS},
+        r"`index.parameter` names no index",
+    ),
+    "current law, which only a reform value has": (
+        {"index": {"parameter": "current_law"}},
+        r"`index.parameter` names no index",
+    ),
+    "a choice that doesn't exist": (
+        {"index": {"parameter": "index"}, "grow_from": "last_value"},
+        r"`grow_from` 'last_value' isn't one of",
+    ),
+    "a day some years don't have": (
+        {"index": {"parameter": "index", "read": {"month": 2, "day": 29}}},
+        r"`index.read` isn't a day of every year: month 2, day 29",
+    ),
+    "values_start without read": (
+        {"index": {"parameter": "index", "values_start": {"month": 4, "day": 6}}},
+        r"`index.values_start` needs `index.read`",
+    ),
+    "halves with another type": (
+        {
+            "index": {"parameter": "index"},
+            "rounding": {"type": "upwards", "interval": 5, "halves": "even"},
+        },
+        r"`rounding.halves` goes with `nearest`, not `upwards`",
+    ),
+    "an interval alone": (
+        {"index": {"parameter": "index"}, "rounding": {"interval": 5}},
+        r"`rounding` needs both `type` and `interval`",
+    ),
+    "an interval of zero": (
+        {"index": {"parameter": "index"}, "rounding": {**TO_TENS, "interval": 0}},
+        r"`rounding.interval` 0 isn't a positive number",
+    ),
+    "an increase without a base": (
+        {
+            "index": {"parameter": "index"},
+            "rounding": {**TO_TENS, "applies_to": "increase"},
+        },
+        r"`rounding.applies_to: increase` needs `grow_from.base`",
+    ),
+    "a minimum of the base without a base": (
+        {"index": {"parameter": "index"}, "limits": {"minimum": "base"}},
+        r"`limits.minimum: base` needs `grow_from.base`",
+    ),
+    "a base without a period": (
+        {"index": {"parameter": "index"}, "grow_from": {"base": {"value": 50}}},
+        r"`grow_from.base` has no `period`",
+    ),
+    "a first year before the base": (
+        {
+            "index": {"parameter": "index"},
+            "grow_from": {"base": {"period": 2025, "first_year": 2025}},
+        },
+        r"`grow_from.base.period` 2025 isn't before the first year grown",
+    ),
+    "a base amount that isn't the parameter's": (
+        {
+            "index": {"parameter": "index"},
+            "grow_from": {"base": {"period": 2024, "value": 51}},
+        },
+        r"51",
+    ),
+}
+
+
+@pytest.mark.parametrize(("metadata", "message"), REFUSED.values(), ids=REFUSED.keys())
+def test_uprating_block_is_refused(metadata, message):
+    with pytest.raises(ValueError, match=message) as refusal:
+        grown_values({"uprating": metadata}, {"2024-01-01": 50}, RISING)
+
+    assert "Failed to uprate amount" in str(refusal.value)
+
+
+#: A rule in the structure, and the mapping with today's keys that gives its values.
+TODAYS_MAPPINGS = {
+    "the last value": (
+        {"rounding": {**TO_TENS, "halves": "even"}},
+        {"rounding": TO_TENS},
+    ),
+    "a base amount": (
+        {
+            "grow_from": {"base": {"period": 2024, "value": 50}},
+            "rounding": {**TO_TENS, "applies_to": "increase"},
+            "limits": {"minimum": "base"},
+        },
+        {
+            "base": {"period": 2024, "value": 50, "floor": True},
+            "rounding": TO_TENS,
+        },
+    ),
+    "the amount at an instant": (
+        {
+            "grow_from": {"base": {"period": "2024-01-01"}},
+            "rounding": {"type": "downwards", "interval": 10},
+        },
+        {
+            "start_instant": "2024-01-01",
+            "rounding": {"type": "downwards", "interval": 10},
+        },
+    ),
+    "a yearly date": (
+        {
+            "index": {
+                "read": {"month": 1, "day": 1},
+                "values_start": {"month": 4, "day": 6},
+            },
+            "grow_from": "previous_rounded_value",
+        },
+        {
+            "at_defined_interval": {
+                "start": "0001-01-01",
+                "end": "0002-01-01",
+                "enactment": "0002-04-06",
+            }
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("rule", "todays"), TODAYS_MAPPINGS.values(), ids=TODAYS_MAPPINGS.keys()
+)
+def test_normalized_structure_is_todays_mapping(rule, todays):
+    index = {"parameter": "index", **rule.get("index", {})}
+    structure = {**rule, "index": index}
+    values = {"2024-01-01": 50, "2024-04-06": 50}
+
+    mapping = normalize_uprating_metadata(structure)
+
+    assert mapping == {"parameter": "index", **todays}
+    assert grown_values({"uprating": mapping}, values, RISING) == grown_values(
+        {"uprating": structure}, values, RISING
+    )
+
+
+def test_structure_that_todays_forms_cannot_state_is_refused():
+    structure = {"index": {"parameter": "index"}, "rounding": TO_TENS}
+
+    with pytest.raises(ValueError, match="rounded to the nearest with a half up"):
+        normalize_uprating_metadata(structure)

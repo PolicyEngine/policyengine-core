@@ -1,1 +1,0 @@
-Pull requests that aren't drafts now run policyengine-uk main's Python and YAML policy tests with the pull request's Core and report each test it breaks in a check and a comment of their own, as the policyengine-us jobs do; the result doesn't stop a merge.

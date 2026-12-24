@@ -1,3 +1,10 @@
+## [3.50.0] - 2026-12-24
+
+### Added
+
+- Add `make public-names`, which writes a snapshot of core's public names to `policyengine_core/_public_names/public_names.json`, and a test that fails when a pull request changes a public name without regenerating it.
+
+
 ## [3.49.54] - 2026-12-24
 
 ### Changed

@@ -499,6 +499,52 @@ compare with, for example
 `make changed-line-coverage COMPARE_WITH=upstream/master`. diff-cover lists
 each changed file's lines that didn't run.
 
+## Public names
+
+`core.quality.public-names-snapshot`:
+`policyengine_core/_public_names/public_names.json` lists core's public names,
+as the two keys below define them, so a pull request that adds, removes or
+renames one shows it in its diff. `make public-names`
+(`python -m scripts.public_names`) writes it from the code, and
+`tests/core/test_public_names.py::test_public_names_file_matches_the_code`
+fails when the two differ, naming each name that was added or removed. After
+changing a public name on purpose, run `make public-names` and commit the
+file. The file has two keys:
+
+- `modules`: the names of each public module that `PUBLIC_MODULES` in
+  `policyengine_core/_public_names/__init__.py` lists, today
+  `policyengine_core` and `policyengine_core.model_api`. A module's names are
+  its `__all__` when it declares one; otherwise every name it holds that
+  doesn't start with an underscore, apart from core's own submodules. Other
+  libraries' names stay, such as `numpy` imported as `np`, since
+  `from policyengine_core.model_api import *` gives them too.
+- `classes`: for each class among those names that core defines, keyed by
+  its name, its public members: methods, properties, class attributes,
+  annotated attributes and the attributes its methods set on `self` (or a
+  class method on `cls`), inherited ones included. They come from every base
+  class core defines, private ones included, so moving members into a private
+  base class changes nothing, and from no other, so members Python or another
+  library defines, such as `Enum.name`, are left out and the file is the same
+  on every Python version.
+
+A name that starts with an underscore, `__call__` and the other special methods
+included, is never listed. Nor is an attribute that the class's methods never
+set on `self`, but code sets on an instance from outside, such as
+`Parameter.parent`, which `ParameterNode.add_child` sets on each child and
+`Parameter.clone` on its copy, or one whose name comes from data, such as a
+simulation's entity attributes. The file holds names only, not signatures. The
+test collects the names in a new Python process, which imports only the public
+modules, so a change another test makes to a core class can't reach them. The
+collector stops unless it runs from the root of its own checkout and has
+imported that checkout's core, so it can't describe another copy's code. The
+file ships in the wheel, where core's own code reads it with
+`read_public_names()`, and `.github/check_distributions.py` refuses a wheel
+without it.
+
+The file lists what is public today, not what should be: a pull request can
+still add a public name by regenerating the file, and the reviewer sees it in
+the diff.
+
 ## Dependencies
 
 Core's own installs and tests use the versions `uv.lock` records, so CI and

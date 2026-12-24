@@ -255,7 +255,7 @@ def measurement_order(stages: Sequence[str], repeats: int) -> list:
 def _resident_bytes() -> int | None:
     """Return the process's resident memory now, or ``None`` if it can't be read."""
     try:
-        import psutil  # noqa: PLC0415  # a side may not have psutil
+        import psutil  # a side may not have psutil
 
         return int(psutil.Process().memory_info().rss)
     except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
@@ -277,7 +277,7 @@ def _peak_resident_bytes() -> int | None:
     except ImportError:
         # Windows has no ``resource``; psutil reports the peak working set.
         try:
-            import psutil  # noqa: PLC0415  # a side may not have psutil
+            import psutil  # a side may not have psutil
 
             peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
             return None if peak is None else int(peak)

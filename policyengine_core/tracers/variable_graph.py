@@ -6,16 +6,17 @@ import contextlib
 import os
 import typing
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 import numpy as np
-from pyvis.network import Network
-from pyvis.node import Node
 
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
+    from typing import Any
+
     from numpy.typing import ArrayLike, NDArray
+    from pyvis.network import Network
 
     from policyengine_core import tracers
 
@@ -123,6 +124,8 @@ class VariableGraph:
             os.chdir("..")
 
     def _network(self) -> Network:
+        from pyvis.network import Network
+
         net = Network(
             height="100vh",
             directed=True,

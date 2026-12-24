@@ -859,9 +859,10 @@ both, so a merge waits until they pass:
 
 - **Required checks** (`core.ci.required-checks`), the `required` job of
   `.github/workflows/pr.yaml`, needs every other job of that workflow except
-  the six policyengine-us jobs, whose rule is advisory, and passes only when
-  each of them succeeded. It runs even when one failed (`if: always()`),
-  since GitHub counts a skipped required check as passed, and a skipped job
+  the six policyengine-us jobs and the four policyengine-uk jobs, whose rules
+  are advisory, and passes only when each of them succeeded. It runs even
+  when one failed (`if: always()`), since GitHub counts a skipped required
+  check as passed, and a skipped job
   fails it, as a failed or cancelled one does. When you add a job to
   `pr.yaml`, add it to the `required` job's `needs`:
   `tests/core/test_required_checks.py` fails otherwise.

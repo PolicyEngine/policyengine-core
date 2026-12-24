@@ -1,1 +1,0 @@
-Add `make public-names`, which writes a snapshot of core's public names to `policyengine_core/_public_names/public_names.json`, and a test that fails when a pull request changes a public name without regenerating it.

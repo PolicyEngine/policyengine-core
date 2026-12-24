@@ -1,3 +1,14 @@
+## [3.49.54] - 2026-12-24
+
+### Changed
+
+- Importing `policyengine_core` no longer loads h5py, huggingface_hub, psutil, pyvis or requests: each loads inside the function that needs it.
+
+### Fixed
+
+- `policyengine-core data <dataset> list` lists the dataset's file instead of failing.
+
+
 ## [3.49.53] - 2026-12-24
 
 ### Changed

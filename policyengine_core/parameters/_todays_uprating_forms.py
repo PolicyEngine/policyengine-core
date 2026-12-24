@@ -15,11 +15,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, TypeGuard
 
+from policyengine_core.parameters._checked_values import (
+    instant_of,
+    is_real_number,
+)
 from policyengine_core.parameters.operations._base_mode_uprating import (
     INCREASE_ROUNDING_FUNCTIONS,
     base_mode_entries,
-    instant_of,
-    is_real_number,
     parse_increase_rounding,
     parse_uprating_base,
 )
@@ -178,9 +180,10 @@ def _read_base_form(block: dict[str, Any], parameter: Parameter | None) -> Today
     amount = named(base_instant) if stated_value is None else stated_value
     law = [value for value in law_values(named) if value.value is not None]
     is_after_law = bool(law) and str(base_instant) > law[0].instant_str
-    if stated_value is not None or (is_after_law and is_real_number(amount)):
-        # Today a base amount after the last law value is also a value of its own,
-        # which the structure adds only for a stated amount.
+    adds_amount = is_after_law and "rounding" not in block and is_real_number(amount)
+    if stated_value is not None or adds_amount:
+        # Today a base amount after the last law value is also a value of its own. The
+        # structure adds it only for a stated amount or a rounded increase.
         base["value"] = amount
     structure: dict[str, Any] = {
         "index": {"parameter": block["parameter"]},

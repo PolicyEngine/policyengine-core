@@ -12,6 +12,7 @@ from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
+from policyengine_core.parameters._checked_values import is_number, is_real_number
 from policyengine_core.parameters._todays_uprating_forms import (
     TODAYS_KEYS,
     TodaysForm,
@@ -39,8 +40,6 @@ from policyengine_core.parameters.operations._base_mode_uprating import (
     exact_decimal,
     get_base_mode_index_value,
     get_base_value,
-    is_number,
-    is_real_number,
     parse_increase_rounding,
     parse_uprating_base,
     project_from_base,

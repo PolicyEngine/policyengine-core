@@ -1,9 +1,7 @@
 """Growth from a parameter's last value, on each date its index has a value."""
 
-from policyengine_core.parameters.operations._base_mode_uprating import (
-    _project,
-    instant_of,
-)
+from policyengine_core.parameters._checked_values import instant_of
+from policyengine_core.parameters.operations._base_mode_uprating import _project
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,

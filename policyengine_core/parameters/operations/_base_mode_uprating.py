@@ -3,13 +3,16 @@
 import datetime as dt
 import math
 import numbers
-import sys
 from collections.abc import Callable
 from fractions import Fraction
-from typing import TypeGuard
 
 from numpy import ceil, floor
 
+from policyengine_core.parameters._checked_values import (
+    instant_of,
+    is_number,
+    is_real_number,
+)
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.periods import Instant, Period, instant
@@ -60,24 +63,6 @@ INCREASE_ROUNDING_FUNCTIONS: dict[str, Callable[[Fraction], int]] = {
 
 def base_mode_error(parameter: Parameter, reason: str) -> ValueError:
     return ValueError(f"Failed to uprate {parameter.name} from its base: {reason}")
-
-
-def is_number(value: object) -> TypeGuard[float]:
-    """Return whether ``value`` is a number that a float can hold, other than NaN.
-
-    That is a float other than NaN, or an int other than a bool that a float can
-    hold.
-    """
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, int):
-        return abs(value) <= sys.float_info.max
-    return isinstance(value, float) and not math.isnan(value)
-
-
-def is_real_number(value: object) -> TypeGuard[float]:
-    """Whether ``value`` is a finite int or float other than a bool."""
-    return is_number(value) and math.isfinite(value)
 
 
 def parse_uprating_base(
@@ -147,15 +132,6 @@ def _check_base_block(parameter: Parameter, base: object) -> None:
         )
     if base.get("period") is None:
         raise base_mode_error(parameter, "`base` has no `period`.")
-
-
-def instant_of(date: str) -> Instant:
-    """Return the instant of a date written ``YYYY-MM-DD``."""
-    found = instant(date)
-    if found is None:
-        message = f"{date!r} isn't a date"
-        raise ValueError(message)
-    return found
 
 
 def _base_period_instant(parameter: Parameter, period: object) -> Instant:

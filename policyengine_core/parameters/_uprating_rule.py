@@ -13,7 +13,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Self
 
-from policyengine_core.parameters.operations._base_mode_uprating import (
+from policyengine_core.parameters._checked_values import (
     instant_of,
     is_real_number,
 )

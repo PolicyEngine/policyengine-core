@@ -18,6 +18,10 @@ import math
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from policyengine_core.parameters._checked_values import (
+    instant_of,
+    is_real_number,
+)
 from policyengine_core.parameters._todays_uprating_forms import (
     TodaysForm,
     grow_todays_form,
@@ -43,8 +47,6 @@ from policyengine_core.parameters.calculated import CalculatedParameter, DatedVa
 from policyengine_core.parameters.operations._base_mode_uprating import (
     exact_decimal,
     get_base_value,
-    instant_of,
-    is_real_number,
     round_half_up,
 )
 from policyengine_core.parameters.operations._last_value_uprating import law_values
@@ -403,7 +405,7 @@ def _grow(
     previous = start.value
     grown: dict[str, float] = {}
     for date, level in levels.after(start.date):
-        if level is None or (base and not _is_grown(base, date, amount_date)):
+        if level is None or (base and not _is_grown(rule, base, date, amount_date)):
             continue
         if base and date == amount_date:
             value = float(amount)
@@ -417,15 +419,22 @@ def _grow(
     return grown
 
 
-def _is_grown(base: Base, date: str, base_date: str) -> bool:
+def _is_grown(rule: UpratingRule, base: Base, date: str, base_date: str) -> bool:
     """Return whether a value from a base amount starts on ``date``.
 
     None starts before the base period or before ``first_year``. On the base period's
-    own date the parameter already has the amount, unless the rule states it.
+    own date the amount is the value either way: a rule that states the amount or
+    rounds its increase adds it there, and another leaves the parameter's own, as the
+    older forms ``base`` and ``start_instant`` do.
     """
     if base.first_year is not None and int(date[:4]) < base.first_year:
         return False
-    return date > base_date or (date == base_date and base.value is not None)
+    rounds_increase = (
+        rule.rounding is not None and rule.rounding.applies_to == "increase"
+    )
+    return date > base_date or (
+        date == base_date and (base.value is not None or rounds_increase)
+    )
 
 
 def _whole_steps(rounding: Rounding) -> Callable[[Fraction], int]:

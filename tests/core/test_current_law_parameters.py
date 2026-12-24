@@ -9,7 +9,9 @@ parameter's value does not change current law's value of it.
 
 from __future__ import annotations
 
+import copy
 import functools
+import pickle
 from typing import Any
 
 import numpy as np
@@ -24,6 +26,7 @@ from policyengine_core.simulations import DependencyKey, DependencyRecord
 from policyengine_core.simulations.reform_matching import classify_keys
 from policyengine_core.taxscales import TaxScaleLike
 from policyengine_core.tools.dependency_map import collect_edges
+from policyengine_core.tracers import SimpleTracer
 from policyengine_core.variables import Variable
 
 PERIOD = "2022-01"
@@ -107,8 +110,12 @@ def simulation_with(formulas, reform_values=None, *, trace=False) -> Any:
     return simulation_class(situation=SITUATION, reform=reform, trace=trace)
 
 
-def key(variable):
-    return DependencyKey.of(("default",), variable, PERIOD)
+def key(variable, *branch_names):
+    return DependencyKey.of(("default", *branch_names), variable, PERIOD)
+
+
+def set_income_tax_rate(system, rate):
+    system.parameters.taxes.income_tax_rate.update(start="2015-01-01", value=rate)
 
 
 def current_law_tax(person, period, parameters):
@@ -123,6 +130,7 @@ def own_and_current_law_reader(person, period, parameters):
 
 
 RATE_REFORM = {INCOME_TAX_RATE: {"2015-01-01": REFORM_RATE}}
+AGE_REFORM = {"general.age_of_majority": {"2015-01-01": 21}}
 
 
 # ----- Values ----- #
@@ -195,9 +203,7 @@ def test_current_law_parameters_equal_own_without_reform(date):
 def test_current_law_parameters_are_the_simulations_own_when_it_compares_with_nothing():
     """A system given with its changes, and no reform, is that run's current law."""
     system = zones_simulation_class().default_tax_benefit_system_instance.clone()
-    system.parameters.taxes.income_tax_rate.update(
-        start="2015-01-01", value=REFORM_RATE
-    )
+    set_income_tax_rate(system, REFORM_RATE)
     system.add_variable(person_variable("current_law_tax", current_law_tax))
     simulation = zones_simulation_class()(
         tax_benefit_system=system, situation=SITUATION
@@ -206,6 +212,21 @@ def test_current_law_parameters_are_the_simulations_own_when_it_compares_with_no
     np.testing.assert_allclose(
         simulation.calculate("current_law_tax", PERIOD),
         np.array(SALARIES) * REFORM_RATE,
+        rtol=1e-6,
+    )
+
+
+def test_current_law_parameters_are_those_of_a_simulation_assigned_to_baseline():
+    simulation = simulation_with({"current_law_tax": current_law_tax}, RATE_REFORM)
+    system = simulation.default_tax_benefit_system_instance.clone()
+    set_income_tax_rate(system, 0.05)
+    simulation.baseline = type(simulation)(
+        tax_benefit_system=system, situation=SITUATION
+    )
+
+    np.testing.assert_allclose(
+        simulation.calculate("current_law_tax", PERIOD),
+        np.array(SALARIES) * 0.05,
         rtol=1e-6,
     )
 
@@ -263,6 +284,30 @@ def test_parameters_still_give_the_undated_tree(trace):
 
     np.testing.assert_allclose(
         simulation.calculate("reads_the_tree", PERIOD),
+        np.array(SALARIES) * REFORM_RATE,
+        rtol=1e-6,
+    )
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_parameters_take_the_date_as_instant_and_can_be_copied(trace):
+    """The parameter tree, which formulas received before, allowed both."""
+
+    def copies_the_parameters(person, period, parameters):
+        rate = parameters(instant=period).taxes.income_tax_rate
+        assert pickle.dumps(parameters)
+        for copied in (copy.copy(parameters), copy.deepcopy(parameters)):
+            assert copied(period).taxes.income_tax_rate == rate
+            current_law = copied.current_law(period)
+            assert current_law.taxes.income_tax_rate == CURRENT_LAW_RATE
+        return person("salary", period) * rate
+
+    simulation = simulation_with(
+        {"copies_the_parameters": copies_the_parameters}, RATE_REFORM, trace=trace
+    )
+
+    np.testing.assert_allclose(
+        simulation.calculate("copies_the_parameters", PERIOD),
         np.array(SALARIES) * REFORM_RATE,
         rtol=1e-6,
     )
@@ -329,6 +374,23 @@ def test_full_tracer_keeps_current_law_parameter_reads_apart():
     ] == [("general.age_of_majority", "2022-01-01", "default")]
 
 
+def test_tracer_without_the_current_law_method_is_not_told_of_the_reads():
+    """A country package's tracer may have been written before core had it."""
+
+    class OlderTracer(SimpleTracer):
+        record_current_law_parameter_access: Any = property()
+
+    simulation = simulation_with({"current_law_tax": current_law_tax}, trace=True)
+    simulation.tracer = OlderTracer()
+    assert not hasattr(simulation.tracer, "record_current_law_parameter_access")
+
+    np.testing.assert_allclose(
+        simulation.calculate("current_law_tax", PERIOD),
+        np.array(SALARIES) * CURRENT_LAW_RATE,
+        rtol=1e-6,
+    )
+
+
 def test_dependency_map_lists_current_law_parameter_reads():
     """A change to the law's own value changes the result of such a formula."""
     simulation = simulation_with({"current_law_tax": current_law_tax}, trace=True)
@@ -367,14 +429,12 @@ def test_reform_matching_ignores_current_law_parameter_reads():
     )
 
 
-def test_reform_matching_recomputes_current_law_reads_on_a_branch_with_its_own_system():
+def test_reform_matching_flags_current_law_reads_on_a_branch_with_its_own_system():
     """Without a reform, current law on such a branch is the branch's system."""
 
     def taxes_a_changed_branch(person, period, parameters):
         branch = person.simulation.get_branch("changed", clone_system=True)
-        branch.tax_benefit_system.parameters.taxes.income_tax_rate.update(
-            start="2015-01-01", value=REFORM_RATE
-        )
+        set_income_tax_rate(branch.tax_benefit_system, REFORM_RATE)
         return branch.calculate("current_law_tax", period)
 
     current_law_run = simulation_with(
@@ -384,14 +444,15 @@ def test_reform_matching_recomputes_current_law_reads_on_a_branch_with_its_own_s
         recorded_values = current_law_run.calculate("branching", PERIOD)
     # The reform changes a parameter none of these formulas reads.
     reform_run = type(current_law_run)(
-        situation=SITUATION,
-        reform=Reform.from_dict({"general.age_of_majority": {"2015-01-01": 21}}),
+        situation=SITUATION, reform=Reform.from_dict(AGE_REFORM)
     )
 
     classification = classify_keys(recorder.record(), reform_run)
 
-    assert classification.refusal is None
-    assert key("branching") in classification.recomputed
+    # The value calculated from it is reusable only if the branch's is unchanged.
+    branch_key = key("current_law_tax", "changed")
+    assert branch_key in classification.flagged
+    assert classification.conditional[key("branching")] == {branch_key}
     np.testing.assert_allclose(
         recorded_values, np.array(SALARIES) * REFORM_RATE, rtol=1e-6
     )
@@ -402,15 +463,125 @@ def test_reform_matching_recomputes_current_law_reads_on_a_branch_with_its_own_s
     )
 
 
+def branch_with_cloned_system(simulation):
+    branch = simulation.get_branch("changed", clone_system=True)
+    set_income_tax_rate(branch.tax_benefit_system, REFORM_RATE)
+    return branch
+
+
+def branch_with_assigned_system(simulation):
+    branch = simulation.get_branch("changed")
+    system = simulation.tax_benefit_system.clone()
+    set_income_tax_rate(system, REFORM_RATE)
+    branch.tax_benefit_system = system
+    return branch
+
+
+@pytest.mark.parametrize(
+    "make_branch", [branch_with_cloned_system, branch_with_assigned_system]
+)
+@pytest.mark.parametrize("before_recording", [True, False])
+def test_reform_matching_flags_current_law_reads_on_a_branch_the_caller_changed(
+    make_branch, before_recording
+):
+    """No formula replaced the system, so the record lists no system change."""
+    current_law_run = simulation_with({"current_law_tax": current_law_tax})
+    if before_recording:
+        branch = make_branch(current_law_run)
+        with current_law_run.record_dependencies() as recorder:
+            branch.calculate("current_law_tax", PERIOD)
+    else:
+        with current_law_run.record_dependencies() as recorder:
+            make_branch(current_law_run).calculate("current_law_tax", PERIOD)
+    reform_run = type(current_law_run)(
+        situation=SITUATION, reform=Reform.from_dict(AGE_REFORM)
+    )
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    branch_key = key("current_law_tax", "changed")
+    assert classification.refusal is None
+    assert branch_key in classification.flagged
+    assert branch_key not in classification.reusable
+
+
+def stops_comparing(person, period, parameters):
+    branch = person.simulation.get_branch("other")
+    branch.baseline = None
+    return branch.calculate("current_law_tax", period)
+
+
+def compares_with_another(person, period, parameters):
+    branch = person.simulation.get_branch("other")
+    branch.baseline = person.simulation.get_branch("plain")
+    return branch.calculate("current_law_tax", period)
+
+
+@pytest.mark.parametrize("formula", [stops_comparing, compares_with_another])
+def test_reform_matching_flags_current_law_reads_after_a_formula_sets_baseline(formula):
+    """The branch's current law is then the run's own system, reform included."""
+    current_law_run = simulation_with(
+        {"current_law_tax": current_law_tax, "branching": formula}
+    )
+    with current_law_run.record_dependencies() as recorder:
+        recorded_values = current_law_run.calculate("branching", PERIOD)
+    reform_run = type(current_law_run)(
+        situation=SITUATION, reform=Reform.from_dict(RATE_REFORM)
+    )
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    branch_key = key("current_law_tax", "other")
+    assert branch_key in classification.flagged
+    assert classification.conditional[key("branching")] == {branch_key}
+    assert not np.array_equal(
+        reform_run.calculate("branching", PERIOD), recorded_values
+    )
+
+
+def test_reform_matching_flags_a_current_law_read_that_an_error_left_unfinished():
+    """The formula that catches the error is the one that depends on the read."""
+
+    def refuses_a_high_rate(person, period, parameters):
+        if parameters.current_law(period).taxes.income_tax_rate > 0.3:
+            msg = "The rate is too high."
+            raise ValueError(msg)
+        return person("salary", period)
+
+    def catches_the_error(person, period, parameters):
+        branch = branch_with_cloned_system(person.simulation)
+        try:
+            return branch.calculate("refuses_a_high_rate", period)
+        except ValueError:
+            return person.empty_array()
+
+    current_law_run = simulation_with(
+        {
+            "refuses_a_high_rate": refuses_a_high_rate,
+            "catches_the_error": catches_the_error,
+        }
+    )
+    with current_law_run.record_dependencies() as recorder:
+        current_law_run.calculate("catches_the_error", PERIOD)
+    reform_run = type(current_law_run)(
+        situation=SITUATION, reform=Reform.from_dict(AGE_REFORM)
+    )
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    assert key("catches_the_error") in classification.flagged
+    np.testing.assert_allclose(
+        reform_run.calculate("catches_the_error", PERIOD), SALARIES, rtol=1e-6
+    )
+
+
 def test_reform_matching_recomputes_current_law_reads_without_a_comparison():
     """Current law, in such a run, is the run's own system."""
     current_law_run = simulation_with({"current_law_tax": current_law_tax})
     with current_law_run.record_dependencies() as recorder:
         current_law_run.calculate("current_law_tax", PERIOD)
     reform_system = current_law_run.default_tax_benefit_system_instance.clone()
-    reform_system.parameters.taxes.income_tax_rate.update(
-        start="2015-01-01", value=REFORM_RATE
-    )
+    set_income_tax_rate(reform_system, REFORM_RATE)
     reform_run = type(current_law_run)(
         tax_benefit_system=reform_system, situation=SITUATION
     )

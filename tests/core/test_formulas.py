@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from policyengine_core import commons, periods
+from policyengine_core.commons import formulas
 from policyengine_core.commons.formulas import add, and_, for_each_variable
 from policyengine_core.country_template import entities
 from policyengine_core.simulations import SimulationBuilder
@@ -105,6 +106,17 @@ def test_for_each_variable_with_no_variables(simulation, month):
     assert np.array_equal(and_(person, month, []), np.ones(person.count))
     with pytest.raises(ValueError, match="empty list"):
         for_each_variable(person, month, [], agg_func="max")
+
+
+@pytest.mark.parametrize(
+    ("second_name", "first_name"),
+    [("or_", "add"), ("multiply", "and_"), ("any_of_variables", "sum_of_variables")],
+)
+def test_a_second_name_is_a_function_of_its_own(second_name, first_name):
+    """Core can deprecate ``or_``, say, without marking ``add`` too."""
+    second_function = getattr(formulas, second_name)
+    assert second_function is not getattr(formulas, first_name)
+    assert second_function.__name__ == second_name
 
 
 def test_no_variables_through_a_projector(tax_benefit_system, month):

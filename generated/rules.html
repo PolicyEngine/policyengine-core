@@ -349,8 +349,8 @@
 <section id="ratcheted-existing-violations-still-tolerated">
 <h3>Ratcheted (existing violations still tolerated)<a class="headerlink" href="#ratcheted-existing-violations-still-tolerated" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code>: 277 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/noqa-comments.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: 6237 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code>: 274 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/noqa-comments.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: 6233 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code>: 132 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ANN.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code>: 3 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/S.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-boolean-trap</span></code>: 160 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/FBT.txt</span></code></p></li>
@@ -371,7 +371,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code>: 53 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/N.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code>: 17 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/E.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code>: 64 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/D.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code>: 387 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/F.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code>: 386 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/F.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pylint</span></code>: 45 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/PL.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code>: 91 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/UP.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code>: 22 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/RUF.txt</span></code></p></li>
@@ -776,7 +776,7 @@
 <td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-pass</span></code></p></td>
-<td><p>The country template’s tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml’s Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1.</p></td>
+<td><p>The country template’s tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml’s Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; of the smoke tests under tests/smoke, those that need a country package or PyTables skip there, because the job installs neither, and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
@@ -1500,7 +1500,7 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.country-smoke-tests</span></code></p></td>
-<td><p>Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country’s tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped.</p></td>
+<td><p>Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country’s tax-benefit system, check that importing core loads none of the libraries it loads only when used, and check that h5py reads a file PyTables has written, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>

@@ -7,11 +7,15 @@ from pathlib import Path
 
 import pytest
 
+from policyengine_core.country_template.entities import entities as country_entities
 from policyengine_core.parameters import (
     Parameter,
     ParameterNode,
     uprate_parameters,
 )
+from policyengine_core.periods import instant
+from policyengine_core.reforms import Reform
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 INDEXING = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "indexing_examples.json").read_text()
@@ -259,3 +263,31 @@ def test_dependents_come_in_dependency_order():
     assert dependencies.dependents(["c_grown", "other"]) == []
     with pytest.raises(ValueError, match="No parameter has the path missing"):
         dependencies.dependents(["missing"])
+
+
+def test_system_gives_the_reading_day_that_a_file_leaves_out(tmp_path):
+    (tmp_path / "prices.yaml").write_text(
+        "{2024-01-01: 100, 2024-03-01: 200, 2025-01-01: 300, 2025-03-01: 500}"
+    )
+    (tmp_path / "amount.yaml").write_text(
+        "values: {2024-01-01: 10}\n"
+        "metadata: {uprating: {index: {parameter: prices, read: {}}}}\n"
+    )
+
+    class JanuarySystem(TaxBenefitSystem):
+        entities = country_entities
+        parameters_dir = tmp_path
+
+    class AprilSystem(JanuarySystem):
+        index_reading_day = (4, 30)
+
+    class ReadingReform(Reform):
+        def apply(self):
+            """Change nothing."""
+
+    january, april = JanuarySystem(), AprilSystem()
+    january_2025 = instant("2025-01-01")
+    assert january_2025 is not None
+    assert january.get_parameters_at_instant(january_2025)["amount"] == 30
+    assert april.get_parameters_at_instant(january_2025)["amount"] == 25
+    assert ReadingReform(april).index_reading_day == (4, 30)

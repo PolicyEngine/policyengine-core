@@ -92,8 +92,8 @@ WEALTH = VariableCategory.WEALTH
 TAX = VariableCategory.TAX
 BENEFIT = VariableCategory.BENEFIT
 
-# The approved names: the ones country packages' formula files use, plus ADD,
-# DIVIDE and random.
+# The approved names: the 42 country packages' files read outside tests, and
+# random, which tells a formula author not to draw random values.
 __all__ = [
     "ADD",
     "BENEFIT",

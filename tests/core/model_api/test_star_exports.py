@@ -98,8 +98,8 @@ NAMES_COUNTRY_PACKAGES_READ = [
     "where",
 ]
 
-#: The names formula files may use: the 40 that policyengine-us, -uk, -canada,
-#: -il or -ng read outside tests, plus ADD, DIVIDE and random.
+#: The names formula files may use: the 42 that policyengine-us, -uk, -canada,
+#: -il or -ng read outside tests, plus random.
 APPROVED_NAMES = [
     "ADD",
     "ArrayLike",

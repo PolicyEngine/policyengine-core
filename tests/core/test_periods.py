@@ -1,3 +1,4 @@
+from itertools import pairwise
 from typing import Any, cast
 
 import pytest
@@ -239,3 +240,96 @@ def test_subperiods(test):
         assert subperiods[-1] == last
 
     check_subperiods(*test)
+
+
+@pytest.mark.parametrize(
+    ("value", "stop", "length"),
+    [
+        ("month:1900-01-29", Instant((1900, 2, 28)), 31),
+        ("year:2012-02-29", Instant((2013, 2, 28)), 366),
+        ("month:2023-01-31", Instant((2023, 3, 2)), 31),
+    ],
+)
+def test_day_subperiods_include_the_last_day(value, stop, length):
+    days = period(value).get_subperiods(DAY)
+
+    assert (days[-1].stop, len(days)) == (stop, length)
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "first", "last"),
+    [
+        ("year:2014-03:2", YEAR, "2014", "2015"),
+        ("year:2024-01-02", MONTH, "2024-01", "2024-12"),
+        ("year:2024-01-31", MONTH, "2024-01", "2024-12"),
+        ("month:2024-01-31:2", MONTH, "2024-01", "2024-02"),
+    ],
+)
+def test_subperiods_are_calendar_ones_by_default(value, unit, first, last):
+    pieces = period(value).get_subperiods(unit)
+
+    assert (pieces[0], pieces[-1]) == (period(first), period(last))
+    assert all(piece.size == 1 for piece in pieces)
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "expected"),
+    [
+        ("year:2014-03:2", YEAR, [("2014-03-01", 1), ("2015-03-01", 1)]),
+        ("month:1900-01-02:2", MONTH, [("1900-01-02", 1), ("1900-02-02", 1)]),
+        ("month:2024-01-31:3", MONTH, [("2024-01-31", 2), ("2024-03-31", 1)]),
+        # 2100 has no 29 February, so the next one is in 2104.
+        ("year:2096-02-29:9", YEAR, [("2096-02-29", 8), ("2104-02-29", 1)]),
+    ],
+)
+def test_exact_subperiods_start_on_anniversaries(value, unit, expected):
+    pieces = period(value).get_subperiods(unit, calendar_aligned=False)
+
+    assert [(str(piece.start), piece.size) for piece in pieces] == expected
+
+
+@pytest.mark.parametrize(
+    ("parent_unit", "unit"),
+    [
+        (YEAR, YEAR),
+        (YEAR, MONTH),
+        (YEAR, DAY),
+        (MONTH, MONTH),
+        (MONTH, DAY),
+        (DAY, DAY),
+    ],
+)
+@pytest.mark.parametrize("size", [1, 2, 4])
+@pytest.mark.parametrize(
+    "start",
+    [
+        (1900, 1, 1),
+        (1900, 1, 2),
+        (1900, 1, 29),
+        (1900, 1, 30),
+        (1900, 1, 31),
+        (1900, 3, 1),
+        (1900, 3, 31),
+        (2012, 2, 29),
+        (2012, 12, 31),
+    ],
+)
+def test_exact_subperiods_partition_the_period(parent_unit, unit, size, start):
+    parent = Instant(start).period(parent_unit, size)
+    pieces = parent.get_subperiods(unit, calendar_aligned=False)
+
+    assert (pieces[0].start, pieces[-1].stop) == (parent.start, parent.stop)
+    assert all(piece.unit == unit for piece in pieces)
+    assert all(
+        left.stop.offset(1, DAY) == right.start for left, right in pairwise(pieces)
+    )
+    assert sum(piece.days for piece in pieces) == parent.days
+
+
+@pytest.mark.parametrize("calendar_aligned", [True, False])
+@pytest.mark.parametrize("unit", [YEAR, MONTH, DAY])
+@pytest.mark.parametrize("size", [0, -1])
+def test_periods_without_a_length_have_no_subperiods(unit, size, *, calendar_aligned):
+    parent = Period((unit, Instant((2024, 1, 31)), size))
+
+    assert parent.get_subperiods(unit, calendar_aligned=calendar_aligned) == []

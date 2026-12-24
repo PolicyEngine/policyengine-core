@@ -213,8 +213,21 @@ class Period(tuple):
             )
         )
 
-    def get_subperiods(self, unit: str) -> list[Period]:
-        """Return the list of all the periods of unit ``unit`` contained in self.
+    def get_subperiods(
+        self, unit: str, *, calendar_aligned: bool = True
+    ) -> list[Period]:
+        """Split the period into periods of unit ``unit``.
+
+        Years and months are calendar ones by default, as many as the period
+        has, from the one it starts in. Inputs are stored by calendar year and
+        month, so formulas read them with these. When the period starts later
+        in its first year or month, they begin before it and end before it does.
+
+        With ``calendar_aligned=False``, they split the period exactly, on the
+        anniversaries of its first day. Where a month or year has no such day,
+        as with the 31st, one piece runs on to the next one that does.
+
+        Days always run from the period's first to its last.
 
         Examples:
         >>> period('2017').get_subperiods(MONTH)
@@ -222,6 +235,12 @@ class Period(tuple):
 
         >>> period('year:2014:2').get_subperiods(YEAR)
         >>> [period('2014'), period('2015')]
+
+        >>> period('year:2014-03:2').get_subperiods(YEAR)
+        >>> [period('2014'), period('2015')]
+
+        >>> period('year:2014-03:2').get_subperiods(YEAR, calendar_aligned=False)
+        >>> [period('year:2014-03'), period('year:2015-03')]
 
         """
         if self.unit == config.ETERNITY:
@@ -236,6 +255,12 @@ class Period(tuple):
             msg = f"Cannot subdivide {self.unit} into {unit}"
             raise ValueError(msg)
 
+        if self.size <= 0:
+            return []
+
+        if unit in (config.YEAR, config.MONTH) and not calendar_aligned:
+            return self._split_on_anniversaries(unit)
+
         if unit == config.YEAR:
             return [self.this_year.offset(i, config.YEAR) for i in range(self.size)]
 
@@ -246,10 +271,20 @@ class Period(tuple):
             ]
 
         if unit == config.DAY:
-            return [
-                self.first_day.offset(i, config.DAY) for i in range(self.size_in_days)
-            ]
+            return [self.first_day.offset(i, config.DAY) for i in range(self.days)]
         return None
+
+    def _split_on_anniversaries(self, unit: str) -> list[Period]:
+        """Split the period into years or months that start on its first day's date."""
+        count = self.size if unit == config.YEAR else self.size_in_months
+        # A year or month without that day gives an earlier one, so it starts nothing
+        steps = [
+            i for i in range(count) if self.start.offset(i, unit).day == self.start.day
+        ]
+        return [
+            self.start.offset(step, unit).period(unit, following - step)
+            for step, following in zip(steps, [*steps[1:], count], strict=True)
+        ]
 
     def offset(self, offset: int, unit: str | None = None) -> Period:
         """Increment (or decrement) the given period with offset units.

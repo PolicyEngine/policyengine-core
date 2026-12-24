@@ -18,8 +18,9 @@ issue_repository = "PolicyEngine/policyengine-core"
 rule_prefix = "core"
 pr_workflow = ".github/workflows/pr.yaml"
 # Where the scripts the workflows call live: .github/bump_version.py,
-# .github/country_main_tests.py and the .github/*.sh scripts. The rules tool's
-# runner, scripts/run_quality_guards.py, is left out, as in the emitter.
+# .github/country_main_tests.py (with country_packages.py, which it imports)
+# and the .github/*.sh scripts. The rules tool's runner,
+# scripts/run_quality_guards.py, is left out, as in the emitter.
 script_directories = [".github"]
 test_directories = ["tests"]
 packages = ["."]
@@ -1051,7 +1052,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 6239
+count = 6237
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1322,7 +1323,7 @@ invocation = "make test"
 [[rule]]
 id = "core.ci.required-checks"
 category = "ci"
-statement = "pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it."
+statement = "pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs and the four policyengine-uk jobs, whose rules are advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it."
 rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
 scope = [".github/workflows/pr.yaml"]
 tier = "mechanical"
@@ -1331,7 +1332,7 @@ autofix = false
 [rule.enforcer]
 kind = "pytest"
 nodes = [
-  "tests/core/test_required_checks.py::test_required_checks_waits_for_every_job_but_the_policyengine_us_jobs",
+  "tests/core/test_required_checks.py::test_required_checks_waits_for_every_job_but_the_country_package_jobs",
   "tests/core/test_required_checks.py::test_required_checks_fails_unless_every_job_succeeded",
   "tests/core/test_required_checks.py::test_pr_descriptions_are_checked_on_every_event_that_changes_them",
 ]
@@ -1514,6 +1515,12 @@ path = ".github/install-core-into-policyengine-us.sh"
 match = "--reinstall-package policyengine-core ../core"
 reason = "The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there."
 removal = "the policyengine-us jobs stop testing this core in policyengine-us's environment"
+
+[[rule.exception]]
+path = ".github/actions/policyengine-uk-main/action.yaml"
+match = "--reinstall-package policyengine-core ../core"
+reason = "The policyengine-uk jobs install policyengine-uk from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-uk's tests run with this core; core's uv.lock doesn't apply there."
+removal = "the policyengine-uk jobs stop testing this core in policyengine-uk's environment"
 
 [[rule.exception]]
 path = ".github/check_distributions.py"
@@ -1844,9 +1851,10 @@ invocation = "pytest -m smoke"
 id = "core.compatibility.policyengine-us-main-python-tests"
 category = "compatibility"
 statement = "On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
-rationale = "docs/engineering/skills/github-prs.md#policyengine-us-compatibility"
+rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
 scope = [
   ".github/country_main_tests.py",
+  ".github/country_packages.py",
   ".github/actions/policyengine-us-main/action.yaml",
   ".github/*policyengine-us*.sh",
   ".github/update-certificate-authorities.sh",
@@ -1879,7 +1887,44 @@ invocation = "run-policyengine-us-contrib-tests.sh"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSCompare"
-invocation = "country_main_tests.py compare"
+invocation = "country_main_tests.py compare --package us"
+
+# Advisory, as the policyengine-us rule is: a test this core breaks is
+# reported, not failed. The jobs fail only when the comparison can't be trusted.
+[[rule]]
+id = "core.compatibility.policyengine-uk-main-python-tests"
+category = "compatibility"
+statement = "On every pull request that is not a draft, policyengine-uk's Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
+rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
+scope = [
+  ".github/country_main_tests.py",
+  ".github/country_packages.py",
+  ".github/actions/policyengine-uk-main/action.yaml",
+  ".github/*policyengine-uk*.sh",
+  ".github/yaml_case_node_ids.py",
+  ".github/no_hypothesis_shrinking.py",
+]
+tier = "mechanical"
+status = "advisory"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKPlan"
+invocation = "download-policyengine-uk-outcomes.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKPython"
+invocation = "run-policyengine-uk-python-shard.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKYAML"
+invocation = "run-policyengine-uk-yaml-tests.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKCompare"
+invocation = "country_main_tests.py compare --package uk"
 
 # Inline suppressions: the total may not grow, except up to the max_count the
 # base branch records, and each new one names its codes and gives a reason.

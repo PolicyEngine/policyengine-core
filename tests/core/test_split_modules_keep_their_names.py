@@ -51,6 +51,9 @@ DATASET_INPUTS = f"{SIMULATIONS}._simulation_dataset_inputs"
 BRANCHES = f"{SIMULATIONS}._simulation_branches"
 SAMPLES = f"{SIMULATIONS}._simulation_samples"
 
+TOOLS = "policyengine_core.tools"
+TEXT_HELPERS = "policyengine_core._text_helpers"
+
 #: (old module, name, module that defines the name now).
 NAMES_KEPT = [
     # Every name without an underscore that uprate_parameters.py defined
@@ -178,6 +181,10 @@ NAMES_KEPT = [
         "refuse_on_read_only",
         "policyengine_core.errors.read_only_simulation_error",
     ),
+    # policyengine-us imports eval_expression from policyengine_core.tools;
+    # core's own modules read both from the private module.
+    (TOOLS, "eval_expression", TEXT_HELPERS),
+    (TOOLS, "indent", TEXT_HELPERS),
 ]
 
 VARIABLE = "policyengine_core.variables.variable.Variable"

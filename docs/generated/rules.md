@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 44 | 28 | 1 | 2 | 75 |
+| mechanical | 44 | 28 | 2 | 2 | 76 |
 | metric | 2 | 0 | 0 | 0 | 2 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 74 of 78 rules.
+**Blocking:** 74 of 79 rules.
 
 ## Gaps
 
@@ -24,6 +24,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Advisory (checked but not blocking)
 
+- `core.compatibility.policyengine-uk-main-python-tests`: On every pull request that is not a draft, policyengine-uk's Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.
 - `core.compatibility.policyengine-us-main-python-tests`: On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.
 
 ### Unproven (no proof that the checker rejects a bad example)
@@ -73,7 +74,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 277 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 6239 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 6237 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 132 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 3 remaining in `rules/baselines/ruff/S.txt`
 - `core.quality.ruff-baseline-flake8-boolean-trap`: 160 remaining in `rules/baselines/ruff/FBT.txt`
@@ -103,6 +104,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Exceptions and review dates
 
+- `core.dependencies.install-from-lock`: exception for `.github/actions/policyengine-uk-main/action.yaml` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-uk jobs stop testing this core in policyengine-uk's environment (The policyengine-uk jobs install policyengine-uk from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-uk's tests run with this core; core's uv.lock doesn't apply there.)
 - `core.dependencies.install-from-lock`: exception for `.github/check_distributions.py` (`uv pip install --python`); remove when make build stops checking the install a user gets (The install check installs the built wheel as a user would, resolving its dependencies without the lock.)
 - `core.dependencies.install-from-lock`: exception for `.github/install-core-into-policyengine-us.sh` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-us jobs stop testing this core in policyengine-us's environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there.)
 - `core.dependencies.install-from-lock`: exception for `.github/workflows/pr.yaml` (`uv pip install --system . -r .github/requirements/legacy-country-smoke.txt`); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock.)
@@ -327,7 +329,7 @@ flowchart LR
 | `core.ci.composite-action-run-is-one-command` | Every run: step of a composite action under .github/actions is one command: its script, as YAML gives it, is one line of code with no commands chained by &&, \|\| or ;, counted as the ci-scripts check counts a workflow step's, each text line of a folded (>) script included. The ci-scripts check doesn't read composite actions, so a test checks them. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
 | `core.ci.multiline-run-is-script` | Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, \|\| or ;. Longer logic lives in a script directly under .github, which the step calls. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:quality` | yes |
 | `core.ci.python-workflow-scripts-tested` | Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
-| `core.ci.required-checks` | pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it. | mechanical | enforced | yes | pytest `tests/core/test_required_checks.py` | `pr.yaml:Test`, `pr.yaml:required` | **unproven** |
+| `core.ci.required-checks` | pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs and the four policyengine-uk jobs, whose rules are advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it. | mechanical | enforced | yes | pytest `tests/core/test_required_checks.py` | `pr.yaml:Test`, `pr.yaml:required` | **unproven** |
 | `core.ci.shell-scripts-pass-shellcheck` | Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:quality` | yes |
 | `core.ci.test-failures-fail-the-test-job` | push.yaml's Test job, which the Publish job waits for, fails when a test fails: neither the job nor its steps continue on error, the step running the tests runs exactly make test, with no condition, shell, PYTEST_ADDOPTS or MAKEFLAGS of its own, and make test and the targets it depends on each have one single-colon rule line, with no recipe line or Makefile setting that ignores or masks a failing command. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
 | `core.ci.test-job-runs-each-python` | pr.yaml's Test job runs make install and make test with each Python version of its matrix (3.11, 3.12, 3.13 and 3.14): the job sets UV_PYTHON to the matrix's version, since uv would otherwise use .python-version's in every run. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
@@ -520,6 +522,7 @@ flowchart LR
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core.compatibility.country-smoke-tests` | Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped. | mechanical | enforced | yes | CI job `SmokeTestForMultipleVersions` | `pr.yaml:SmokeTestForMultipleVersions` | — |
+| `core.compatibility.policyengine-uk-main-python-tests` | On every pull request that is not a draft, policyengine-uk's Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork. | mechanical | advisory | no | CI job `PolicyEngineUKPlan`, `PolicyEngineUKPython`, `PolicyEngineUKYAML`, `PolicyEngineUKCompare` | `pr.yaml:PolicyEngineUKPlan`, `pr.yaml:PolicyEngineUKPython`, `pr.yaml:PolicyEngineUKYAML`, `pr.yaml:PolicyEngineUKCompare` | — |
 | `core.compatibility.policyengine-us-main-python-tests` | On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork. | mechanical | advisory | no | CI job `PolicyEngineUSPlan`, `PolicyEngineUSRest`, `PolicyEngineUSMicrosimulation`, `PolicyEngineUSSPM`, `PolicyEngineUSContrib`, `PolicyEngineUSCompare` | `pr.yaml:PolicyEngineUSPlan`, `pr.yaml:PolicyEngineUSRest`, `pr.yaml:PolicyEngineUSMicrosimulation`, `pr.yaml:PolicyEngineUSSPM`, `pr.yaml:PolicyEngineUSContrib`, `pr.yaml:PolicyEngineUSCompare` | — |
 
 ```mermaid
@@ -527,6 +530,12 @@ flowchart LR
   r_core_compatibility_country_smoke_tests("core.compatibility.country-smoke-tests (enforced)")
   e_CI_job_SmokeTestForMultipleVersions["CI job SmokeTestForMultipleVersions"]
   j_CI_pr_yaml_SmokeTestForMultipleVersions["CI pr.yaml:SmokeTestForMultipleVersions"]
+  r_core_compatibility_policyengine_uk_main_python_tests("core.compatibility.policyengine-uk-main-python-tests (advisory)")
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare["CI job PolicyEngineUKPlan, PolicyEngineUKPython, PolicyEngineUKYAML, PolicyEngineUKCompare"]
+  j_CI_pr_yaml_PolicyEngineUKPlan["CI pr.yaml:PolicyEngineUKPlan"]
+  j_CI_pr_yaml_PolicyEngineUKPython["CI pr.yaml:PolicyEngineUKPython"]
+  j_CI_pr_yaml_PolicyEngineUKYAML["CI pr.yaml:PolicyEngineUKYAML"]
+  j_CI_pr_yaml_PolicyEngineUKCompare["CI pr.yaml:PolicyEngineUKCompare"]
   r_core_compatibility_policyengine_us_main_python_tests("core.compatibility.policyengine-us-main-python-tests (advisory)")
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare["CI job PolicyEngineUSPlan, PolicyEngineUSRest, PolicyEngineUSMicrosimulation, PolicyEngineUSSPM, PolicyEngineUSContrib, PolicyEngineUSCompare"]
   j_CI_pr_yaml_PolicyEngineUSPlan["CI pr.yaml:PolicyEngineUSPlan"]
@@ -537,6 +546,11 @@ flowchart LR
   j_CI_pr_yaml_PolicyEngineUSCompare["CI pr.yaml:PolicyEngineUSCompare"]
   r_core_compatibility_country_smoke_tests --> e_CI_job_SmokeTestForMultipleVersions
   e_CI_job_SmokeTestForMultipleVersions --> j_CI_pr_yaml_SmokeTestForMultipleVersions
+  r_core_compatibility_policyengine_uk_main_python_tests --> e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKPlan
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKPython
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKYAML
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKCompare
   r_core_compatibility_policyengine_us_main_python_tests --> e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSPlan
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSRest

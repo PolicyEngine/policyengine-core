@@ -1,3 +1,17 @@
+## [3.49.53] - 2026-12-24
+
+### Changed
+
+- Pull requests that aren't drafts now run policyengine-uk main's Python and YAML policy tests with the pull request's Core and report each test it breaks in a check and a comment of their own, as the policyengine-us jobs do; the result doesn't stop a merge.
+
+
+## [3.49.52] - 2026-12-24
+
+### Changed
+
+- Importing policyengine_core.country_template no longer builds its system and dataset, or creates a folder; both happen when `system`, `Simulation`, `Microsimulation` or `DATASETS` is first read. Read them by name: `from policyengine_core.country_template import *` no longer gives them. Moved `eval_expression` and `indent` into a private module; `policyengine_core.tools` still provides both.
+
+
 ## [3.49.51] - 2026-12-24
 
 ### Changed

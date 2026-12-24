@@ -53,9 +53,9 @@ merge commit. Stage everything the commit needs first, since the hook stops a
 commit while the working tree holds unstaged changes or untracked files. See
 "make quality" in `docs/engineering/skills/rules-registry.md`.
 
-After opening a PR, wait for the bot comment that says whether the PR breaks
-any policyengine-us tests, and include its result when you report the PR. See
-the policyengine-us compatibility section of
+After opening a PR, wait for the bot comments that say whether the PR breaks
+any policyengine-us or policyengine-uk tests, and include their results when
+you report the PR. See the country package compatibility section of
 `docs/engineering/skills/github-prs.md`.
 
 ## Rules
@@ -99,6 +99,6 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### Country package compatibility
 
-- Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.policyengine-us-main-python-tests`
+- Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.policyengine-uk-main-python-tests`, `core.compatibility.policyengine-us-main-python-tests`
 
 <!-- END GENERATED: rules -->

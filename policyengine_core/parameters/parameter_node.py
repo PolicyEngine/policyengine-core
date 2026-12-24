@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import List, SupportsIndex, Type, TypeVar, Union
 
-from policyengine_core import _calculation_counts, commons, parameters, tools
+from policyengine_core import _calculation_counts, _text_helpers, commons, parameters
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
@@ -465,7 +465,9 @@ class ParameterNode(AtInstantLike):
         """
         return os.linesep.join(
             [
-                os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
+                os.linesep.join(["{}:", "{}"]).format(
+                    name, _text_helpers.indent(repr(value))
+                )
                 for name, value in sorted(self.children.items())
             ]
         )

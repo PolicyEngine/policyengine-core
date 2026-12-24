@@ -220,7 +220,6 @@ def test_reform_derivation_records_the_copy_and_the_reform(system):
         ("Reform.__init__", None),
         ("TaxBenefitSystem.__init__", "Reform.__init__"),
         ("TaxBenefitSystem.add_modelled_policy_metadata", "TaxBenefitSystem.__init__"),
-        ("ParameterNode.clone", "Reform.__init__"),
         ("Reform.apply", "Reform.__init__"),
         ("Reform.modify_parameters", "Reform.apply"),
         ("copy.deepcopy", "Reform.modify_parameters"),
@@ -315,7 +314,7 @@ def test_a_step_that_raises_is_recorded_as_not_completed(system):
     reform_step = only_step(timings, "Reform.apply")
     assert not reform_step.completed
     assert reform_step.counts is None
-    assert only_step(timings, "ParameterNode.clone").completed
+    assert "ParameterNode.clone" not in step_names(timings)
     assert timings.wall_seconds is not None
 
 

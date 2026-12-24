@@ -22,9 +22,9 @@ Each step is timed wherever it is called from, so the steps a country package's 
 
 - `TaxBenefitSystem.__init__` and its steps: `add_variables_from_directory`, `_check_defined_for_variables`, `load_parameters`, `apply_reform_set`, `add_abolition_parameters` and `add_modelled_policy_metadata`;
 - `TaxBenefitSystem.add_variables`;
-- each copy of a parameter tree (`ParameterNode.clone`), such as the copy a system keeps as `baseline` and the copies a reform or `TaxBenefitSystem.clone` makes;
+- each call to `ParameterNode.clone`, including the copy a system keeps as `baseline` and the copy made by `TaxBenefitSystem.clone`;
 - the parameter operations `homogenize_parameter_structures`, `propagate_parameter_metadata`, `interpolate_parameters` and `uprate_parameters`;
-- reform derivation: `Reform.__init__` and the reform's `apply` it calls (`Reform.apply`); `Reform.modify_parameters` and its deep copy of the baseline parameters (`copy.deepcopy`); `TaxBenefitSystem.modify_parameters`; and `TaxBenefitSystem.clone`;
+- reform derivation: `Reform.__init__` and the reform's `apply` it calls (`Reform.apply`); `Reform.modify_parameters` and its deep copy of the reform's current parameters (`copy.deepcopy`); `TaxBenefitSystem.modify_parameters`; and `TaxBenefitSystem.clone`;
 - the system a `Simulation` builds when it is given no system (`Simulation.default_tax_benefit_system`): for a reform, or when its class keeps no ready-built system; and the current-law copy a reform simulation builds when it first needs one (`Simulation._build_current_law_simulation`).
 
 A country package's own steps, which core does not time, count in the time of the block outside every step (`untimed_wall_seconds`). A step that calls itself, such as `add_variables_from_directory` for each subdirectory or `ParameterNode.clone` for each node below the one copied, is recorded once. A parameter scale is not a node: a scale copied on its own, outside a node copy, records each of its brackets' copies as a separate `ParameterNode.clone` step.

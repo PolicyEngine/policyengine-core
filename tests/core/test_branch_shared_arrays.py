@@ -135,9 +135,8 @@ def test_branch_copies_only_what_it_reads(tax_benefit_system):
     # calculated after ``salary`` was first stored).
     for variable in ("rent", "accommodation_size", "housing_tax", "basic_income"):
         keys = {key for key in inherited if key[0] == variable}
-        assert keys and all(key in still_shared or key not in held for key in keys), (
-            variable
-        )
+        assert keys, variable
+        assert all(key in still_shared or key not in held for key in keys), variable
     branch_arrays = stored_arrays(branch)
     for key in still_shared:
         assert np.shares_memory(branch_arrays[key], parent_arrays[key]), key
@@ -537,6 +536,7 @@ def test_branch_runs_with_every_parent_array_frozen(tax_benefit_system):
     simulation.calculate("housing_tax", "2017")
     for array in stored_arrays(simulation).values():
         array.flags.writeable = False
+    snapshot = _snapshot(simulation)
 
     branch = simulation.get_branch("branch")
     child = branch.get_branch("child")
@@ -552,6 +552,8 @@ def test_branch_runs_with_every_parent_array_frozen(tax_benefit_system):
         sim.calculate("income_tax", JANUARY)
         # What the branch read is its own, writeable copy.
         sim.calculate("salary", JANUARY)[0] += 1
+
+    _assert_unchanged(simulation, snapshot)
 
 
 # ----- Snapshot: the parent's later changes stay out of the branch ----- #
@@ -943,7 +945,8 @@ def test_sharing_ends_when_get_branch_returns(tax_benefit_system):
 def test_sharing_ends_when_clone_raises(tax_benefit_system):
     class FailingSimulation(Simulation):
         def clone(self, debug=False, trace=False, clone_tax_benefit_system=True):
-            raise RuntimeError("clone failed")
+            msg = "clone failed"
+            raise RuntimeError(msg)
 
     simulation = build_simulation(tax_benefit_system)
     simulation.__class__ = FailingSimulation

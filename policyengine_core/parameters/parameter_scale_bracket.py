@@ -1,12 +1,14 @@
-from typing import Iterable, Optional
+"""The ``ParameterScaleBracket`` class: one bracket of a parameter scale."""
+
+from collections.abc import Iterable
+from typing import Any, Optional
+
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.parameters.config import COMMON_KEYS
 
 
 class ParameterScaleBracket(ParameterNode):
-    """
-    A parameter scale bracket.
-    """
+    """A parameter scale bracket."""
 
     # The tax-scale components a bracket can hold as children.
     _component_keys = ("amount", "threshold", "rate", "average_rate", "base")
@@ -17,17 +19,36 @@ class ParameterScaleBracket(ParameterNode):
     # flagged by the loader (issue #505).
     _allowed_keys = frozenset(_component_keys).union(COMMON_KEYS)
 
-    # The component that carries the bracket's threshold, versus the components
-    # that carry its "value" (amount/rate/base). A bare ``uprating`` applies to
-    # the value side; the threshold is opted in separately (issue #390).
+    # The component that carries the bracket's threshold. A bare ``uprating``
+    # applies to the bracket's other components; the threshold is opted in
+    # separately (issue #390).
     _threshold_key = "threshold"
-    _value_keys = ("amount", "rate", "average_rate", "base")
+
+    # Each component's values by date, as given to the scale this bracket was
+    # built with, before any uprating or reform. None for a bracket that a reform
+    # builds or copies, and for one pickled before Core recorded this.
+    loaded_values: dict[str, dict[str, float | None]] | None = None
+
+    def clone(self) -> ParameterNode:
+        """Copy this bracket as a new one, which no scale was built with.
+
+        ``ParameterScale.clone`` gives its copies their loaded values back.
+        """
+        clone: Any = super().clone()
+        clone.loaded_values = None
+        return clone
 
     @staticmethod
-    def allowed_unit_keys():
+    def allowed_unit_keys() -> list[str]:
+        """Return the metadata keys for the components' units, such as ``rate_unit``."""
         return [key + "_unit" for key in ParameterScaleBracket._component_keys]
 
     def get_descendants(self) -> Iterable[Parameter]:
+        """Return a generator of the bracket's components, in a fixed order.
+
+        The order is that of ``_component_keys``: amount, threshold, rate,
+        average_rate, base.
+        """
         for key in self._component_keys:
             if key in self.children:
                 yield self.children[key]
@@ -36,7 +57,7 @@ class ParameterScaleBracket(ParameterNode):
         self,
         uprating: str,
         threshold: bool = False,
-        threshold_uprating: Optional[str] = None,
+        threshold_uprating: str | None = None,
     ) -> None:
         """Route uprating metadata down onto the bracket's component leaves.
 
@@ -66,6 +87,7 @@ class ParameterScaleBracket(ParameterNode):
                 thresholds (the scale's ``uprate_thresholds`` flag).
             threshold_uprating: Scale-level uprating dedicated to thresholds (may
                 be ``None``).
+
         """
         bracket_meta = self.metadata
 

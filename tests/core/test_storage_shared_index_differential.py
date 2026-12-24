@@ -18,10 +18,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.data_storage import InMemoryStorage
 from policyengine_core.data_storage.in_memory_storage import (
@@ -31,10 +27,17 @@ from policyengine_core.data_storage.in_memory_storage import (
     _read_only_view,
 )
 
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 class _EagerIndexStorage:
-    """The storage with an empty set of shared keys and an empty set of
-    derived keys in every instance."""
+    """``InMemoryStorage`` as it was when every instance owned both key sets.
+
+    Every instance starts with an empty set of shared keys and an empty set
+    of derived keys.
+    """
 
     def __init__(self, is_eternal):
         self._arrays = {}
@@ -42,7 +45,7 @@ class _EagerIndexStorage:
         self._derived = set()
         self.is_eternal = is_eternal
 
-    def clone(self, share_arrays=False):
+    def clone(self, *, share_arrays=False):
         clone = _EagerIndexStorage(self.is_eternal)
         if share_arrays:
             for key, array in self._arrays.items():
@@ -76,7 +79,7 @@ class _EagerIndexStorage:
             self._shared.discard(key)
         return values
 
-    def put(self, value, period, branch_name="default", derived=False):
+    def put(self, value, period, branch_name="default", *, derived=False):
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
@@ -197,7 +200,7 @@ def _apply(storages, operation):
 
 def _assert_same_state(tested, reference):
     assert len(tested) == len(reference)
-    for index, (storage, expected) in enumerate(zip(tested, reference)):
+    for index, (storage, expected) in enumerate(zip(tested, reference, strict=False)):
         assert storage._arrays.keys() == expected._arrays.keys(), index
         for key, array in storage._arrays.items():
             assert _same_array(array, expected._arrays[key]), (index, key)
@@ -264,7 +267,7 @@ def test_storage_without_its_own_set_matches_storage_with_one(is_eternal, operat
         _assert_index_invariants(tested, cleared)
 
     # Every storage reads the same value for everything.
-    for index, (storage, expected) in enumerate(zip(tested, reference)):
+    for index, (storage, expected) in enumerate(zip(tested, reference, strict=False)):
         for branch in BRANCHES:
             for period in PERIODS:
                 assert storage.is_derived(period, branch) == expected.is_derived(

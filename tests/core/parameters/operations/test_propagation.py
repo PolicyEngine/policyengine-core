@@ -1,7 +1,5 @@
 def test_parameter_interpolation():
-    """
-    Test that a parameter with two values can be interpolated.
-    """
+    """Test that a parameter with two values can be interpolated."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter

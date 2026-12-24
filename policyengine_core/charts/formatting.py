@@ -35,6 +35,7 @@ def format_fig(fig: go.Figure) -> go.Figure:
 
     Returns:
         go.Figure: A plotly figure with the PolicyEngine style guide applied.
+
     """
     fig.update_layout(
         font=dict(
@@ -81,9 +82,8 @@ def cardinal(n: int) -> int:
     ending_number = n % 10
     if ending_number == 1:
         return f"{n}st"
-    elif ending_number == 2:
+    if ending_number == 2:
         return f"{n}nd"
-    elif ending_number == 3:
+    if ending_number == 3:
         return f"{n}rd"
-    else:
-        return f"{n}th"
+    return f"{n}th"

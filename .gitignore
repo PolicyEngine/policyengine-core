@@ -15,3 +15,5 @@ docs/_build/
 venv
 .uv/
 .hypothesis/
+# scripts/benchmark_country_packages.py's default output
+benchmark-results/

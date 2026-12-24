@@ -1,11 +1,12 @@
-"""
-Tests for pandas 3.0.0 compatibility.
+"""Tests for pandas 3.0.0 compatibility.
 
 These tests verify that policyengine-core works correctly with pandas 3.0.0,
 which introduces:
 1. PyArrow-backed strings as default (StringDtype)
 2. Copy-on-Write by default
 """
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,12 +17,14 @@ class TestFilledArrayWithStringDtype:
     """Test that filled_array works with pandas StringDtype."""
 
     def test_filled_array_with_string_dtype(self):
+        """Check that ``Population.filled_array`` accepts pandas' ``StringDtype``.
+
+        In pandas 3.0.0, string columns use ``StringDtype`` by default.
+        ``numpy.full()`` cannot handle ``StringDtype``, so we need to handle
+        this case.
         """
-        In pandas 3.0.0, string columns use StringDtype by default.
-        numpy.full() cannot handle StringDtype, so we need to handle this case.
-        """
-        from policyengine_core.populations.population import Population
         from policyengine_core.entities import Entity
+        from policyengine_core.populations.population import Population
 
         # Create a minimal entity for testing
         entity = Entity(
@@ -48,13 +51,11 @@ class TestFilledArrayWithStringDtype:
         assert all(v == "test_value" for v in result)
 
     def test_filled_array_with_pyarrow_string_dtype(self):
-        """
-        Test with PyArrow-backed string dtype, which pandas 3 uses by default.
-        """
+        """Test with PyArrow-backed string dtype, which pandas 3 uses by default."""
         pa = pytest.importorskip("pyarrow")
 
-        from policyengine_core.populations.population import Population
         from policyengine_core.entities import Entity
+        from policyengine_core.populations.population import Population
 
         entity = Entity(
             key="person",
@@ -75,10 +76,12 @@ class TestParameterLookupWithStringArray:
     """Test that parameter lookup works with pandas StringArray."""
 
     def test_parameter_node_getitem_with_string_array(self):
-        """
-        In pandas 3.0.0, series.values.astype(str) returns a StringArray
-        instead of a numpy array. ParameterNodeAtInstant.__getitem__ should
-        handle this.
+        """Check that ``np.asarray`` turns a pandas ``StringArray`` into a numpy array.
+
+        In pandas 3.0.0, ``series.values.astype(str)`` returns a ``StringArray``
+        instead of a numpy array. ``ParameterNodeAtInstant.__getitem__`` should
+        handle this. This test checks only the conversion such a fix uses, not
+        ``__getitem__`` itself.
         """
         # Create a pandas StringArray (what pandas 3 returns)
         string_array = pd.array(["value1", "value2", "value3"], dtype="string")
@@ -92,8 +95,7 @@ class TestParameterLookupWithStringArray:
         assert isinstance(numpy_array, np.ndarray)
 
     def test_parameter_node_at_instant_getitem_with_string_array(self):
-        """
-        Regression test for pandas 3.0 StringArray compatibility.
+        """Regression test for pandas 3.0 StringArray compatibility.
 
         ParameterNodeAtInstant.__getitem__ should handle pandas StringArray
         by converting it to numpy array before using it for fancy indexing.
@@ -101,21 +103,22 @@ class TestParameterLookupWithStringArray:
 
         This is issue #429.
         """
-        from policyengine_core.parameters import ParameterNode
         import tempfile
-        import os
+
         import yaml
+
+        from policyengine_core.parameters import ParameterNode
 
         # Create a minimal parameter tree for testing
         with tempfile.TemporaryDirectory() as tmpdir:
             # Create parameter YAML files
-            param_dir = os.path.join(tmpdir, "test_params")
-            os.makedirs(param_dir)
+            param_dir = str(Path(tmpdir) / "test_params")
+            Path(param_dir).mkdir(parents=True)
 
             # Create zone parameters
             for zone in ["zone_1", "zone_2"]:
-                zone_file = os.path.join(param_dir, f"{zone}.yaml")
-                with open(zone_file, "w") as f:
+                zone_file = str(Path(param_dir) / f"{zone}.yaml")
+                with Path(zone_file).open("w") as f:
                     yaml.dump(
                         {
                             "values": {
@@ -147,9 +150,10 @@ class TestParameterLookupWithStringArray:
             np.testing.assert_array_equal(result_numpy, result_string_array)
 
     def test_vectorial_parameter_node_with_string_array(self):
-        """
-        VectorialParameterNodeAtInstant.__getitem__ should handle pandas
-        StringArray by converting it to numpy array.
+        """Check that a vectorial parameter node accepts a pandas ``StringArray`` key.
+
+        ``VectorialParameterNodeAtInstant.__getitem__`` should handle a pandas
+        ``StringArray`` by converting it to a numpy array.
         """
         from policyengine_core.parameters.vectorial_parameter_node_at_instant import (
             VectorialParameterNodeAtInstant,
@@ -184,9 +188,12 @@ class TestMicroSeriesCompatibility:
     """Test that MicroSeries operations work with pandas 3."""
 
     def test_series_subclass_preserved(self):
-        """
-        Pandas 3.0.0 may change how Series subclasses are handled.
-        Operations should return the subclass, not plain Series.
+        """Check that operations on a ``DataFrame``'s columns return a ``pd.Series``.
+
+        Pandas 3.0.0 may change how ``Series`` subclasses are handled.
+        Operations should return the subclass, not plain ``Series``. This test
+        checks only that an addition and ``astype(str)`` on the columns of a
+        plain ``DataFrame`` return a ``pd.Series``.
         """
         # This test documents expected behavior that may break in pandas 3
         df = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
@@ -205,9 +212,10 @@ class TestStringDtypeConversion:
     """Test utilities for converting pandas StringDtype to numpy-compatible types."""
 
     def test_convert_string_dtype_to_object(self):
-        """
-        When pandas StringDtype is passed to numpy functions,
-        we should convert it to object dtype.
+        """Check that ``np.full`` rejects ``StringDtype`` but accepts object dtype.
+
+        When pandas ``StringDtype`` is passed to numpy functions, we should
+        convert it to object dtype.
         """
         string_dtype = pd.StringDtype()
 

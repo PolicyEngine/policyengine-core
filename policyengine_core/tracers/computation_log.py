@@ -1,52 +1,71 @@
+"""Write the calculations a full tracer recorded as an indented text log."""
+
 from __future__ import annotations
 
 import typing
-from typing import List, Optional, Union
+from typing import List, Optional
 
-import numpy
+import numpy as np
 
 from policyengine_core.enums import EnumArray
-
-from .. import tracers
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
-    Array = Union[EnumArray, ArrayLike]
+    from policyengine_core import tracers
+
+    Array = EnumArray | ArrayLike
 
 
 class ComputationLog:
+    """The text log of the calculations a ``FullTracer`` recorded.
+
+    The log has one text line per calculation, indented by its depth in the
+    tracer's trees, with the variable's name, period, branch and value.
+    """
+
     _full_tracer: tracers.FullTracer
 
     def __init__(self, full_tracer: tracers.FullTracer) -> None:
+        """Create the log of what ``full_tracer`` recorded."""
         self._full_tracer = full_tracer
 
     def display(
         self,
-        value: Optional[Array],
+        value: Array | None,
     ) -> str:
+        """Return ``value`` as one line of text.
+
+        An ``EnumArray`` shows the names of its values (``decode_to_str``).
+        """
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return numpy.array2string(value, max_line_width=float("inf"))
+        return np.array2string(value, max_line_width=float("inf"))
 
     def lines(
         self,
         aggregate: bool = False,
-        max_depth: Optional[int] = None,
-    ) -> List[str]:
+        max_depth: int | None = None,
+    ) -> list[str]:
+        """Return the log as a list of text lines, one per calculation.
+
+        Each calculation is indented two spaces per level of depth, from one
+        level for a tree's root. With ``aggregate``, the average, maximum and
+        minimum of each value replace the value. With ``max_depth``,
+        calculations deeper than ``max_depth`` are left out.
+        """
         depth = 1
 
         lines_by_tree = [
-            self._get_node_log(node, depth, aggregate, max_depth)
+            self._get_node_log(node, depth, aggregate=aggregate, max_depth=max_depth)
             for node in self._full_tracer.trees
         ]
 
         return self._flatten(lines_by_tree)
 
-    def print_log(self, aggregate=False, max_depth=100) -> None:
-        """
-        Print the computation log of a simulation.
+    def print_log(self, aggregate=False, max_depth: int | None = 100) -> None:
+        """Print the computation log of a simulation.
 
         If ``aggregate`` is ``False`` (default), print the value of each
         computed vector.
@@ -62,22 +81,25 @@ class ComputationLog:
         vectors up to a depth of ``max_depth``.
         """
         for line in self.lines(aggregate, max_depth):
-            print(line)
+            print(line)  # noqa: T201  # print_log prints the computation log, as its callers ask
 
     def _get_node_log(
         self,
         node: tracers.TraceNode,
         depth: int,
+        *,
         aggregate: bool,
-        max_depth: Optional[int],
-    ) -> List[str]:
+        max_depth: int | None,
+    ) -> list[str]:
         if max_depth is not None and depth > max_depth:
             return []
 
-        node_log = [self._print_line(depth, node, aggregate, max_depth)]
+        node_log = [self._print_line(depth, node, aggregate=aggregate)]
 
         children_logs = [
-            self._get_node_log(child, depth + 1, aggregate, max_depth)
+            self._get_node_log(
+                child, depth + 1, aggregate=aggregate, max_depth=max_depth
+            )
             for child in node.children
         ]
 
@@ -87,8 +109,8 @@ class ComputationLog:
         self,
         depth: int,
         node: tracers.TraceNode,
+        *,
         aggregate: bool,
-        max_depth: Optional[int],
     ) -> str:
         indent = "  " * depth
         value = node.value
@@ -100,9 +122,9 @@ class ComputationLog:
             try:
                 formatted_value = str(
                     {
-                        "avg": numpy.mean(value),
-                        "max": numpy.max(value),
-                        "min": numpy.min(value),
+                        "avg": np.mean(value),
+                        "max": np.max(value),
+                        "min": np.min(value),
                     }
                 )
 
@@ -112,10 +134,13 @@ class ComputationLog:
         else:
             formatted_value = self.display(value)
 
-        return f"{indent}{node.name}<{node.period}, ({node.branch_name})> = {formatted_value}"
+        return (
+            f"{indent}{node.name}<{node.period}, ({node.branch_name})> = "
+            f"{formatted_value}"
+        )
 
     def _flatten(
         self,
-        lists: List[List[str]],
-    ) -> List[str]:
+        lists: list[list[str]],
+    ) -> list[str]:
         return [item for list_ in lists for item in list_]

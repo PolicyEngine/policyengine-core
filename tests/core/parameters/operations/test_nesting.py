@@ -1,4 +1,12 @@
+from unittest.mock import PropertyMock
+
 import pytest
+
+from policyengine_core.country_template.reforms.add_new_tax import has_car
+from policyengine_core.country_template.variables.housing import (
+    housing_occupancy_status,
+)
+from policyengine_core.variables import Variable
 
 
 def test_parameter_homogenization():
@@ -28,7 +36,7 @@ def test_parameter_homogenization():
     from policyengine_core.entities import Entity
     from policyengine_core.model_api import ETERNITY, Enum, Variable
 
-    Person = Entity("person", "people", "Person", "A person")
+    person_entity = Entity("person", "people", "Person", "A person")
 
     class Country(Enum):
         ENGLAND = "England"
@@ -38,7 +46,7 @@ def test_parameter_homogenization():
 
     class country(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Country
         default_value = Country.ENGLAND
@@ -60,7 +68,7 @@ def test_parameter_homogenization():
 
     class region(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Region
         default_value = Region.NORTH_EAST
@@ -68,14 +76,14 @@ def test_parameter_homogenization():
 
     class family_size(Variable):
         value_type = int
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "family size"
 
     from policyengine_core.parameters import homogenize_parameter_structures
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
-    system = TaxBenefitSystem([Person])
+    system = TaxBenefitSystem([person_entity])
     system.add_variables(country, region, family_size)
     system.parameters = root
 
@@ -105,7 +113,7 @@ def test_breakdown_mismatch_raises_error():
     )
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
-    Person = Entity("person", "people", "Person", "A person")
+    person_entity = Entity("person", "people", "Person", "A person")
 
     class Color(Enum):
         RED = "Red"
@@ -113,7 +121,7 @@ def test_breakdown_mismatch_raises_error():
 
     class color(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Color
         default_value = Color.RED
@@ -132,7 +140,7 @@ def test_breakdown_mismatch_raises_error():
         }
     )
 
-    system = TaxBenefitSystem([Person])
+    system = TaxBenefitSystem([person_entity])
     system.add_variables(color)
     system.parameters = root
 
@@ -150,9 +158,10 @@ def test_breakdown_partial_coverage_is_ok():
         ParameterNode,
         homogenize_parameter_structures,
     )
+    from policyengine_core.periods import Instant
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
-    Person = Entity("person", "people", "Person", "A person")
+    person_entity = Entity("person", "people", "Person", "A person")
 
     class Color(Enum):
         RED = "Red"
@@ -161,7 +170,7 @@ def test_breakdown_partial_coverage_is_ok():
 
     class color(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Color
         default_value = Color.RED
@@ -179,11 +188,95 @@ def test_breakdown_partial_coverage_is_ok():
         }
     )
 
-    system = TaxBenefitSystem([Person])
+    system = TaxBenefitSystem([person_entity])
     system.add_variables(color)
     system.parameters = root
 
-    # Should not raise — partial coverage is allowed
-    homogenize_parameter_structures(
+    # Partial coverage is allowed: the missing values get the default.
+    parameters = homogenize_parameter_structures(
         system.parameters, system.variables, default_value=0
     )
+
+    instant = Instant((2021, 1, 1))
+    assert {
+        name: parameters.get_child(f"value_by_color.{name}")(instant)
+        for name in ("RED", "BLUE", "GREEN")
+    } == {"RED": 1, "BLUE": 0, "GREEN": 0}
+
+
+@pytest.mark.parametrize("variable_class", [has_car, housing_occupancy_status])
+def test_breakdown_reads_variable_type_once(
+    variable_class: type[Variable], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from policyengine_core.parameters import (
+        ParameterNode,
+        homogenize_parameter_structures,
+    )
+
+    variable = variable_class()
+    root = ParameterNode(data={"amount": {"metadata": {"breakdown": [variable.name]}}})
+    value_type = PropertyMock(return_value=variable.value_type)
+    monkeypatch.setattr(variable_class, "value_type", value_type)
+
+    homogenize_parameter_structures(root, {variable.name: variable})
+
+    value_type.assert_called_once_with()
+
+
+@pytest.mark.parametrize("kind", [int, float, str])
+def test_breakdown_rejects_unsupported_variable_type(kind: type) -> None:
+    from policyengine_core.entities import Entity
+    from policyengine_core.model_api import ETERNITY, Variable
+    from policyengine_core.parameters import (
+        ParameterNode,
+        homogenize_parameter_structures,
+    )
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
+    person = Entity("person", "people", "Person", "A person")
+
+    class HouseholdSize(Variable):
+        value_type = kind
+        entity = person
+        definition_period = ETERNITY
+        label = "Household size"
+
+    system = TaxBenefitSystem([person])
+    system.add_variables(HouseholdSize)
+    system.parameters = ParameterNode(
+        data={"value_by_size": {"metadata": {"breakdown": ["HouseholdSize"]}}}
+    )
+
+    with pytest.raises(
+        ValueError, match=rf"value_by_size.*HouseholdSize.*{kind.__name__}"
+    ):
+        homogenize_parameter_structures(system.parameters, system.variables)
+
+
+def test_bool_breakdown_adds_both_children() -> None:
+    from policyengine_core.entities import Entity
+    from policyengine_core.model_api import ETERNITY, Variable
+    from policyengine_core.parameters import (
+        ParameterNode,
+        homogenize_parameter_structures,
+    )
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
+    person = Entity("person", "people", "Person", "A person")
+
+    class Eligible(Variable):
+        value_type = bool
+        entity = person
+        definition_period = ETERNITY
+        label = "Eligible"
+
+    system = TaxBenefitSystem([person])
+    system.add_variables(Eligible)
+    system.parameters = ParameterNode(
+        data={"value_by_eligibility": {"metadata": {"breakdown": ["Eligible"]}}}
+    )
+
+    homogenize_parameter_structures(system.parameters, system.variables)
+
+    node = system.parameters.get_child("value_by_eligibility")
+    assert set(node.children) == {"True", "False"}

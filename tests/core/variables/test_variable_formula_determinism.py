@@ -11,10 +11,10 @@ detector is unit-tested in ``test_formula_randomness``).
 """
 
 import random
-from numpy.random import random as _bare_random_import
 
 import numpy as np
 import pytest
+from numpy.random import random as _bare_random_import
 
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
@@ -38,7 +38,7 @@ class uses_numpy_random(Variable):
     label = "formula that draws from numpy.random"
 
     def formula(person, period):
-        return np.random.random(person.count)
+        return np.random.random(person.count)  # noqa: NPY002  # core must detect this formula's randomness
 
 
 class uses_stdlib_random(Variable):
@@ -48,7 +48,7 @@ class uses_stdlib_random(Variable):
     label = "formula that draws from the random module"
 
     def formula(person, period):
-        return random.random()
+        return random.random()  # noqa: S311  # the formula's draw from the random module is what the test checks
 
 
 class uses_seeded_generator(Variable):
@@ -78,7 +78,7 @@ class uses_bare_imported_function(Variable):
     label = "formula that uses a by-name imported drawing function"
 
     def formula(person, period):
-        return _bare_random_import()
+        return _bare_random_import()  # noqa: NPY002  # core must detect this formula's randomness
 
 
 class deterministic(Variable):
@@ -101,7 +101,7 @@ class uses_random_in_dated_formula(Variable):
         return person.count
 
     def formula_2020(person, period):
-        return np.random.random(person.count)
+        return np.random.random(person.count)  # noqa: NPY002  # core must detect this formula's randomness
 
 
 RANDOMNESS_VARIABLES = [
@@ -147,7 +147,7 @@ def test_reform_update_variable_with_randomness_is_rejected():
     # that introduces a randomness-using formula is rejected when applied.
     class disposable_income(Variable):
         def formula(person, period):
-            return np.random.random(person.count)
+            return np.random.random(person.count)  # noqa: NPY002  # core must detect this formula's randomness
 
     class reform(Reform):
         def apply(self):

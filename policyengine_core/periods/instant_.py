@@ -1,14 +1,103 @@
+"""The ``Instant`` class: a date, as a (year, month, day) tuple."""
+
 import calendar
 import datetime
 
 from policyengine_core import periods
 from policyengine_core.periods import config
 
+_MONTHS_PER_YEAR = 12
+_DECEMBER = 12
+_LAST_DAY_OF_DECEMBER = 31
+# The month number that one past December reaches before it wraps to January.
+_MONTH_AFTER_DECEMBER = 13
+
+
+def _first_day_of(year: int, month: int, day: int, unit: str) -> tuple[int, int, int]:
+    """Return the first day of the month or year holding the date.
+
+    For any other unit, the date itself.
+    """
+    if unit == config.MONTH:
+        return year, month, 1
+    if unit == config.YEAR:
+        return year, 1, 1
+    return year, month, day
+
+
+def _last_day_of(year: int, month: int, day: int, unit: str) -> tuple[int, int, int]:
+    """Return the last day of the month or year holding the date.
+
+    For any other unit, the date itself.
+    """
+    if unit == config.MONTH:
+        return year, month, calendar.monthrange(year, month)[1]
+    if unit == config.YEAR:
+        return year, _DECEMBER, _LAST_DAY_OF_DECEMBER
+    return year, month, day
+
+
+def _days_later(year: int, month: int, day: int, offset: int) -> tuple[int, int, int]:
+    """Return the date ``offset`` days after the date, or before it if negative."""
+    day += offset
+    if offset < 0:
+        while day < 1:
+            month -= 1
+            if month == 0:
+                year -= 1
+                month = _DECEMBER
+            day += calendar.monthrange(year, month)[1]
+    elif offset > 0:
+        month_last_day = calendar.monthrange(year, month)[1]
+        while day > month_last_day:
+            month += 1
+            if month == _MONTH_AFTER_DECEMBER:
+                year += 1
+                month = 1
+            day -= month_last_day
+            month_last_day = calendar.monthrange(year, month)[1]
+    return year, month, day
+
+
+def _months_later(year: int, month: int, day: int, offset: int) -> tuple[int, int, int]:
+    """Return the date ``offset`` months after the date, or before it if negative.
+
+    The day is kept within the month reached.
+    """
+    month += offset
+    if offset < 0:
+        while month < 1:
+            year -= 1
+            month += _MONTHS_PER_YEAR
+    elif offset > 0:
+        while month > _MONTHS_PER_YEAR:
+            year += 1
+            month -= _MONTHS_PER_YEAR
+    month_last_day = calendar.monthrange(year, month)[1]
+    return year, month, min(day, month_last_day)
+
+
+def _years_later(year: int, month: int, day: int, offset: int) -> tuple[int, int, int]:
+    """Return the date ``offset`` years after the date, or before it if negative.
+
+    The day is kept within the month reached, as February 29th in a year
+    that has none.
+    """
+    year += offset
+    month_last_day = calendar.monthrange(year, month)[1]
+    return year, month, min(day, month_last_day)
+
 
 class Instant(tuple):
+    """A date, as a tuple of three integers: (year, month, day).
+
+    As a tuple, it compares in date order and can be a dictionary key.
+    """
+
+    __slots__ = ()
+
     def __repr__(self) -> str:
-        """
-        Transform instant to to its Python representation as a string.
+        """Transform instant to to its Python representation as a string.
 
         >>> repr(instant(2014))
         'Instant((2014, 1, 1))'
@@ -17,11 +106,10 @@ class Instant(tuple):
         >>> repr(instant('2014-2-3'))
         'Instant((2014, 2, 3))'
         """
-        return "{}({})".format(self.__class__.__name__, super(Instant, self).__repr__())
+        return f"{self.__class__.__name__}({super().__repr__()})"
 
     def __str__(self) -> str:
-        """
-        Transform instant to a string.
+        """Transform instant to a string.
 
         >>> str(instant(2014))
         '2014-01-01'
@@ -38,8 +126,7 @@ class Instant(tuple):
 
     @property
     def date(self) -> datetime.date:
-        """
-        Convert instant to a date.
+        """Convert instant to a date.
 
         >>> instant(2014).date
         datetime.date(2014, 1, 1)
@@ -55,8 +142,7 @@ class Instant(tuple):
 
     @property
     def day(self) -> int:
-        """
-        Extract day from instant.
+        """Extract day from instant.
 
         >>> instant(2014).day
         1
@@ -69,8 +155,7 @@ class Instant(tuple):
 
     @property
     def month(self) -> int:
-        """
-        Extract month from instant.
+        """Extract month from instant.
 
         >>> instant(2014).month
         1
@@ -81,9 +166,8 @@ class Instant(tuple):
         """
         return self[1]
 
-    def period(self, unit: str, size: int = 1):
-        """
-        Create a new period starting at instant.
+    def period(self, unit: str, size: int = 1) -> "periods.Period":
+        """Create a new period starting at instant.
 
         >>> instant(2014).period('month')
         Period(('month', Instant((2014, 1, 1)), 1))
@@ -92,19 +176,20 @@ class Instant(tuple):
         >>> instant('2014-2-3').period('day', size = 2)
         Period(('day', Instant((2014, 2, 3)), 2))
         """
-        assert unit in (
+        if unit not in (
             config.DAY,
             config.MONTH,
             config.YEAR,
-        ), "Invalid unit: {} of type {}".format(unit, type(unit))
-        assert isinstance(size, int) and size >= 1, (
-            "Invalid size: {} of type {}".format(size, type(size))
-        )
+        ):
+            msg = f"Invalid unit: {unit} of type {type(unit)}"
+            raise AssertionError(msg)
+        if not (size >= 1 if isinstance(size, int) else False):
+            msg = f"Invalid size: {size} of type {type(size)}"
+            raise AssertionError(msg)
         return periods.Period((unit, self, size))
 
     def offset(self, offset: int, unit: str) -> "Instant":
-        """
-        Increment (or decrement) the given instant with offset units.
+        """Increment (or decrement) the given instant with offset units.
 
         >>> instant(2014).offset(1, 'day')
         Instant((2014, 1, 2))
@@ -184,71 +269,33 @@ class Instant(tuple):
         Instant((2014, 12, 31))
         """
         year, month, day = self
-        assert unit in (
+        if unit not in (
             config.DAY,
             config.MONTH,
             config.YEAR,
-        ), "Invalid unit: {} of type {}".format(unit, type(unit))
+        ):
+            msg = f"Invalid unit: {unit} of type {type(unit)}"
+            raise AssertionError(msg)
         if offset == "first-of":
-            if unit == config.MONTH:
-                day = 1
-            elif unit == config.YEAR:
-                month = 1
-                day = 1
+            year, month, day = _first_day_of(year, month, day, unit)
         elif offset == "last-of":
-            if unit == config.MONTH:
-                day = calendar.monthrange(year, month)[1]
-            elif unit == config.YEAR:
-                month = 12
-                day = 31
+            year, month, day = _last_day_of(year, month, day, unit)
         else:
-            assert isinstance(offset, int), "Invalid offset: {} of type {}".format(
-                offset, type(offset)
-            )
+            if not isinstance(offset, int):
+                msg = f"Invalid offset: {offset} of type {type(offset)}"
+                raise AssertionError(msg)
             if unit == config.DAY:
-                day += offset
-                if offset < 0:
-                    while day < 1:
-                        month -= 1
-                        if month == 0:
-                            year -= 1
-                            month = 12
-                        day += calendar.monthrange(year, month)[1]
-                elif offset > 0:
-                    month_last_day = calendar.monthrange(year, month)[1]
-                    while day > month_last_day:
-                        month += 1
-                        if month == 13:
-                            year += 1
-                            month = 1
-                        day -= month_last_day
-                        month_last_day = calendar.monthrange(year, month)[1]
+                year, month, day = _days_later(year, month, day, offset)
             elif unit == config.MONTH:
-                month += offset
-                if offset < 0:
-                    while month < 1:
-                        year -= 1
-                        month += 12
-                elif offset > 0:
-                    while month > 12:
-                        year += 1
-                        month -= 12
-                month_last_day = calendar.monthrange(year, month)[1]
-                if day > month_last_day:
-                    day = month_last_day
+                year, month, day = _months_later(year, month, day, offset)
             elif unit == config.YEAR:
-                year += offset
-                # Handle february month of leap year.
-                month_last_day = calendar.monthrange(year, month)[1]
-                if day > month_last_day:
-                    day = month_last_day
+                year, month, day = _years_later(year, month, day, offset)
 
         return self.__class__((year, month, day))
 
     @property
     def year(self) -> int:
-        """
-        Extract year from instant.
+        """Extract year from instant.
 
         >>> instant(2014).year
         2014

@@ -12,7 +12,6 @@ from policyengine_core.reforms.reform import (
     _update_start_instant,
 )
 
-
 # ---- individual per-format builders ---------------------------------------
 
 
@@ -46,7 +45,7 @@ def test_from_instant_update_kwargs():
 
 
 @pytest.mark.parametrize(
-    "period_key, expected",
+    ("period_key", "expected"),
     [
         ("ETERNITY", {"value": 0.5}),
         ("2026", {"start": Instant((2026, 1, 1)), "value": 0.5}),
@@ -77,7 +76,7 @@ def test_period_key_update_kwargs_compound_period():
 
 
 def test_period_key_update_kwargs_malformed_raises():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'not-a-period' is not a valid instant"):
         _period_key_update_kwargs("not-a-period", 0.5)
 
 
@@ -85,7 +84,7 @@ def test_period_key_update_kwargs_malformed_raises():
 
 
 @pytest.mark.parametrize(
-    "update_kwargs, expected",
+    ("update_kwargs", "expected"),
     [
         ({"start": instant("2026-01-01"), "value": 1}, Instant((2026, 1, 1))),
         (

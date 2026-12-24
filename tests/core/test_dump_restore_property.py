@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime
 import pathlib
 import tempfile
+from functools import partial
 
 import numpy as np
 import pytest
@@ -35,13 +36,13 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import HealthCheck, assume, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import HealthCheck, assume, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.country_template import CountryTaxBenefitSystem  # noqa: E402
-from policyengine_core.enums import EnumArray  # noqa: E402
-from policyengine_core.simulations import SimulationBuilder  # noqa: E402
-from policyengine_core.tools.simulation_dumper import (  # noqa: E402
+from policyengine_core.country_template import CountryTaxBenefitSystem
+from policyengine_core.enums import EnumArray
+from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.tools.simulation_dumper import (
     COUNT_FILE,
     dump_simulation,
     restore_simulation,
@@ -116,7 +117,11 @@ def _simulations(draw):
 
 
 def _build(person_count, household_count, memberships, roles, id_kind):
-    """A simulation with this structure, set as ``SimulationBuilder`` sets one."""
+    """Build a simulation with this structure.
+
+    The person and household IDs, memberships and roles are set as
+    ``SimulationBuilder`` sets them.
+    """
     simulation = SimulationBuilder().build_default_simulation(
         SYSTEM, count=person_count
     )
@@ -140,7 +145,7 @@ def _build(person_count, household_count, memberships, roles, id_kind):
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if isinstance(value, EnumArray):
         value = value.view(np.ndarray)
@@ -196,7 +201,7 @@ def _stored(simulation):
 @given(case=_simulations(), without_counts=st.booleans())
 def test_dump_then_restore_keeps_structure_and_values(case, without_counts):
     *structure, inputs, calculations = case
-    person_count, household_count, memberships, _, id_kind = structure
+    _person_count, household_count, memberships, _, id_kind = structure
     last_household_empty = (
         household_count > 0 and household_count - 1 not in memberships
     )
@@ -205,7 +210,7 @@ def test_dump_then_restore_keeps_structure_and_values(case, without_counts):
     for name, period, values in inputs:
         dumped.set_input(name, period, values)
     for request in calculations:
-        _result(lambda: dumped.calculate(*request))
+        _result(partial(dumped.calculate, *request))
 
     with tempfile.TemporaryDirectory(prefix="core-dump-") as directory:
         dump_directory = pathlib.Path(directory) / "dump"
@@ -226,6 +231,6 @@ def test_dump_then_restore_keeps_structure_and_values(case, without_counts):
     # 4. Same answers.
     for name in CALCULATIONS:
         for period in MONTHS:
-            assert _result(lambda: restored.calculate(name, period)) == _result(
-                lambda: dumped.calculate(name, period)
+            assert _result(partial(restored.calculate, name, period)) == _result(
+                partial(dumped.calculate, name, period)
             ), (name, period)

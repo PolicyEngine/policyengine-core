@@ -42,7 +42,7 @@ WEIGHT_YEARS = (YEAR_INPUT, "2023")
 def weight_simulation(data):
     """Load only leaf inputs into a small three-entity system."""
     system = TaxBenefitSystem(list(ENTITIES.values()))
-    for name, entity, period in (
+    for name, entity, definition_period in (
         ("person_id", Person, ETERNITY),
         ("household_id", Household, ETERNITY),
         ("person_household_id", Person, ETERNITY),
@@ -57,9 +57,9 @@ def weight_simulation(data):
                 name,
                 (Variable,),
                 {
-                    "value_type": float if period == YEAR else int,
+                    "value_type": float if definition_period == YEAR else int,
                     "entity": entity,
-                    "definition_period": period,
+                    "definition_period": definition_period,
                     "label": name.replace("_", " "),
                 },
             )
@@ -287,8 +287,12 @@ def test_entity_total_invariant_across_deterministic_random_partitions(
     data = weight_data(
         households=households,
         families=families,
-        household_weights=dict(zip([10, 20, 30, 40], rng.integers(1, 100, 4))),
-        family_weights=dict(zip(family_ids, rng.integers(1, 100, len(family_ids)))),
+        household_weights=dict(
+            zip([10, 20, 30, 40], rng.integers(1, 100, 4), strict=False)
+        ),
+        family_weights=dict(
+            zip(family_ids, rng.integers(1, 100, len(family_ids)), strict=False)
+        ),
         person_weights=rng.integers(1, 100, len(households)),
     )
     chosen = rng.choice([10, 20, 30, 40], size=5, replace=True)
@@ -329,7 +333,7 @@ def test_positive_total_with_only_zero_retained_weights(quantize_weights):
             simulation.subsample(n=1, seed="zero-retained", quantize_weights=True)
             assert simulation.calculate("person_weight", YEAR_INPUT).sum() == 5
         else:
-            with pytest.raises(ValueError, match="person_weight__2022.*zero weight"):
+            with pytest.raises(ValueError, match=r"person_weight__2022.*zero weight"):
                 simulation.subsample(n=1, seed="zero-retained", quantize_weights=False)
             assert simulation.dataset is original_dataset
             np.testing.assert_array_equal(

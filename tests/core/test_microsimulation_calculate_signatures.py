@@ -21,7 +21,7 @@ from policyengine_core.simulations import Microsimulation, Simulation
 
 
 def calculate_overrides() -> list:
-    """The ``Simulation`` calculate methods that ``Microsimulation`` overrides."""
+    """List the ``Simulation`` calculate methods that ``Microsimulation`` overrides."""
     return sorted(
         name
         for name, member in vars(Microsimulation).items()
@@ -68,7 +68,7 @@ def test_microsimulation_overrides_the_four_calculate_methods():
 
 
 @pytest.mark.parametrize(
-    "name,arguments",
+    ("name", "arguments"),
     CALLS,
     ids=[f"{name}({', '.join(arguments[1:])})" for name, arguments in CALLS],
 )

@@ -25,12 +25,12 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.simulations import Simulation, SimulationBuilder  # noqa: E402
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-from tests.core.test_group_population_empty import (  # noqa: E402
+from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from tests.core.test_group_population_empty import (
     HOUSEHOLD,
     PERSON,
 )

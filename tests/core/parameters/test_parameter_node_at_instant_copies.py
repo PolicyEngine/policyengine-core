@@ -1,5 +1,4 @@
-"""Copies, pickles and forks of parameter trees whose nodes at instant are
-partly read.
+"""Copies, pickles and forks of parameter trees with partly read nodes at instant.
 
 A node at instant resolves a child on first read, so reads change the node,
 its shared state and the at-instant caches of the parameter nodes below it.
@@ -40,7 +39,7 @@ DUPLICATES = {
     "deepcopy": copy.deepcopy,
     **{
         f"pickle-{protocol}": (
-            lambda value, protocol=protocol: pickle.loads(
+            lambda value, protocol=protocol: pickle.loads(  # noqa: S301  # reads a pickle this test wrote itself
                 pickle.dumps(value, protocol=protocol)
             )
         )
@@ -52,8 +51,8 @@ DUPLICATES = {
 def partly_read_tree():
     tree = build_tree()
     held = tree(INSTANT)
-    held.group.x
-    held.by_zone.z1.amount
+    _ = held.group.x
+    _ = held.by_zone.z1.amount
     return tree, held
 
 
@@ -98,8 +97,10 @@ def test_a_copied_tree_reads_its_own_parameters(duplicate):
 
 
 class ReadsWhenCopied:
-    """A parameter value that reads parameters when it is copied or pickled,
-    as another thread could while a copy is under way."""
+    """A parameter value that reads parameters when it is copied or pickled.
+
+    It reads them as another thread could while a copy is under way.
+    """
 
     def __init__(self, read):
         self.read = read
@@ -114,17 +115,23 @@ class ReadsWhenCopied:
 
 
 def give_plain_caches(tree):
-    """Give every parameter node a plain ``dict`` cache, as policyengine-us's
-    ``copy_parameter_nodes`` does, and as a tree pickled by an earlier core
-    has."""
+    """Give every parameter node a plain ``dict`` cache.
+
+    This is what policyengine-us's ``copy_parameter_nodes`` does, and what a
+    tree pickled by an earlier core has.
+    """
     for node in (tree, *tree.get_descendants()):
         if isinstance(node, ParameterNode):
             node._at_instant_cache = {}
 
 
 def tree_with_a_value_that_reads(read_for, caches="core"):
-    """A tree whose nodes at instant hold a value that reads parameters when
-    it is copied.
+    """Build a tree whose nodes at instant hold a value that reads when copied.
+
+    Return the tree and its node at ``INSTANT``. The value, a
+    ``ReadsWhenCopied``, calls ``read_for(tree, held)`` when it is copied, and
+    so reads parameters. ``caches="plain"`` gives the tree plain ``dict``
+    caches first.
 
     Only nodes at instant hold that value: the root's node at ``INSTANT`` as
     ``first``, and the group's node at ``OTHER_INSTANT`` as ``x``. The
@@ -233,14 +240,15 @@ def test_a_process_forked_during_a_resolution_can_resolve_children():
             signal.alarm(10)
             try:
                 os._exit(0 if held.other == 2 else 1)
-            except BaseException:
+            except BaseException:  # noqa: BLE001  # any error in the forked child ends it with a failure code
                 os._exit(2)
         _, status = os.waitpid(pid, 0)
     finally:
         slow.release.set()
         reader.join(10)
 
-    assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+    assert os.WIFEXITED(status), status
+    assert os.WEXITSTATUS(status) == 0, status
 
 
 class SlottedNodeAtInstant(ParameterNodeAtInstant):
@@ -288,7 +296,7 @@ SLOTTED_PARAMETER_NODE_DUPLICATES = {
 def test_a_slotted_parameter_node_keeps_its_slots(duplicate):
     parameter_node = SlottedParameterNode("", data=TREE)
     parameter_node.marker = "parameter node"
-    parameter_node(INSTANT).group.x
+    _ = parameter_node(INSTANT).group.x
 
     copied = duplicate(parameter_node)
 
@@ -327,12 +335,12 @@ def tree_with_an_unrelated_branch():
 def test_a_pickled_node_leaves_the_parameter_tree_behind(protocol):
     tree = tree_with_an_unrelated_branch()
     group = tree(INSTANT).group
-    group.x
+    _ = group.x
 
     data = pickle.dumps(group, protocol=protocol)
 
     assert b"unrelated_branch_marker" not in data
-    assert ordered(materialise(pickle.loads(data))) == ordered(
+    assert ordered(materialise(pickle.loads(data))) == ordered(  # noqa: S301  # reads a pickle this test wrote itself
         snapshot(tree.group, INSTANT)
     )
 
@@ -340,7 +348,7 @@ def test_a_pickled_node_leaves_the_parameter_tree_behind(protocol):
 def test_a_deep_copied_node_leaves_the_parameter_tree_behind():
     tree = tree_with_an_unrelated_branch()
     group = tree(INSTANT).group
-    group.x
+    _ = group.x
     RecordsDeepCopies.copies = 0
 
     copied = copy.deepcopy(group)
@@ -363,7 +371,8 @@ def test_add_child_on_a_copy_of_a_listed_node_is_listed(duplicate):
 
     assert list(copied) == ["x", "y", "z"]
     assert "z" in copied
-    assert copied["z"] == 30 and copied.z == 30
+    assert copied["z"] == 30
+    assert copied.z == 30
     assert list(copied._children) == ["x", "y", "z"]
 
 
@@ -383,11 +392,13 @@ def test_add_child_on_a_copy_of_a_fully_read_node_changes_only_shared_items(
     duplicate.add_child("extra", 77)
 
     # Items are one mapping shared by copies; attributes belong to each copy.
-    assert held["x"] == 99 and held.x == 10
+    assert held["x"] == 99
+    assert held.x == 10
     assert held["extra"] == 77
     with pytest.raises(ParameterNotFoundError):
-        held.extra
-    assert duplicate.x == 99 and duplicate.extra == 77
+        _ = held.extra
+    assert duplicate.x == 99
+    assert duplicate.extra == 77
     assert list(held._children) == ["x", "y", "extra"]
 
 
@@ -433,9 +444,14 @@ def test_a_plain_cache_is_replaced_by_a_copyable_one_when_first_filled():
     assert tree(INSTANT) is held
 
 
+def _empty_core_cache():
+    """Return an empty cache of the type core gives a parameter node."""
+    return type(ParameterNode("", data={})._at_instant_cache)()
+
+
 @pytest.mark.parametrize(
     "replacement",
-    [dict, lambda: type(ParameterNode("", data={})._at_instant_cache)()],
+    [dict, _empty_core_cache],
     ids=["plain", "core"],
 )
 @pytest.mark.parametrize("starting_cache", ["plain", "core"])
@@ -484,12 +500,14 @@ def test_children_written_directly_are_items_and_not_attributes():
     children["x"] = 99
     del children["y"]
 
-    assert held["written"] == 2 and held["x"] == 99
+    assert held["written"] == 2
+    assert held["x"] == 99
     with pytest.raises(KeyError):
         held["y"]
     with pytest.raises(ParameterNotFoundError):
-        held.written
-    assert held.x == 10 and held.y == 20
+        _ = held.written
+    assert held.x == 10
+    assert held.y == 20
 
 
 @pytest.mark.parametrize("protocol", PROTOCOLS)
@@ -497,7 +515,7 @@ def test_a_pickled_cache_is_a_plain_dict_that_earlier_cores_load(protocol):
     tree = build_tree()
 
     data = pickle.dumps(tree, protocol=protocol)
-    restored = pickle.loads(data)
+    restored = pickle.loads(data)  # noqa: S301  # reads a pickle this test wrote itself
 
     assert b"_AtInstantCache" not in data
     assert type(restored._at_instant_cache) is dict

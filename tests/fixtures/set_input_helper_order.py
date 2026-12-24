@@ -21,7 +21,6 @@ input was set has no effect on the inputs it holds afterwards.
 from __future__ import annotations
 
 import warnings
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -29,11 +28,10 @@ from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.enums import Enum
 from policyengine_core.experimental import MemoryConfig
-from policyengine_core.reforms import Reform
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
-    set_input_divide_by_period,
 )
+from policyengine_core.reforms import Reform
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
@@ -138,11 +136,7 @@ VARIABLES = [
     count_y,
 ]
 NAMES = [variable.__name__ for variable in VARIABLES]
-MONTHLY = [
-    name
-    for name in NAMES
-    if getattr(globals()[name], "definition_period") == periods.MONTH
-]
+MONTHLY = [name for name in NAMES if globals()[name].definition_period == periods.MONTH]
 YEARLY = [name for name in NAMES if name not in MONTHLY]
 DIVIDED = ["flow_m", "formula_flow_m", "flow_y"]
 #: Variables whose plain read over a longer (or shorter) period is a sum (or
@@ -167,9 +161,7 @@ HELPER_PERIODS = {
 #: each side of the two years inputs are set in.
 OWN_READS = {
     name: (
-        ["2012-12"] + MONTHS + ["2015-01"]
-        if name in MONTHLY
-        else ["2012"] + YEARS + ["2015"]
+        ["2012-12", *MONTHS, "2015-01"] if name in MONTHLY else ["2012", *YEARS, "2015"]
     )
     for name in NAMES
 }
@@ -192,8 +184,8 @@ def build_system() -> CountryTaxBenefitSystem:
     return system
 
 
-def build_simulation(system=None, on_disk: bool = False):
-    """A simulation of ``COUNT`` people with no inputs.
+def build_simulation(system=None, *, on_disk: bool = False):
+    """Build a simulation of ``COUNT`` people with no inputs.
 
     With ``on_disk``, every value is stored on disk rather than in memory.
     """
@@ -212,13 +204,13 @@ def build_simulation(system=None, on_disk: bool = False):
     return simulation
 
 
-def sub_periods(name: str, period: str) -> List[str]:
-    """The variable's own periods within ``period``, as a helper walks them."""
+def sub_periods(name: str, period: str) -> list[str]:
+    """Return the variable's own periods within ``period``, as a helper walks them."""
     unit = periods.MONTH if name in MONTHLY else periods.YEAR
-    period = periods.period(period)
-    after = period.start.offset(period.size, period.unit)
+    whole_period = periods.period(period)
+    after = whole_period.start.offset(whole_period.size, whole_period.unit)
     result = []
-    sub_period = period.start.period(unit)
+    sub_period = whole_period.start.period(unit)
     while sub_period.start < after:
         result.append(str(sub_period))
         sub_period = sub_period.offset(1)
@@ -257,37 +249,45 @@ class Reference:
 
     def __init__(self):
         # (name, branch, own period) -> array
-        self.inputs: Dict[Tuple[str, str, str], np.ndarray] = {}
+        self.inputs: dict[tuple[str, str, str], np.ndarray] = {}
 
-    def copy(self) -> "Reference":
+    def copy(self) -> Reference:
         other = Reference()
         other.inputs = dict(self.inputs)
         return other
 
     def set_input(
         self, name: str, period: str, values, branch: str = "default"
-    ) -> Optional[str]:
-        """Apply an input; return ``"ValueError"`` if the helper refuses it."""
+    ) -> str | None:
+        """Apply an input and return the exception name on refusal."""
         array = _stored(name, values)
         if period in OWN_PERIODS[name]:
             self.inputs[(name, branch, period)] = array
             return None
         own = sub_periods(name, period)
         if name in DIVIDED:
-            remaining = array.copy()
+            supplied = []
             free = []
             for sub_period in own:
                 known = self.inputs.get((name, branch, sub_period))
                 if known is not None:
-                    remaining -= known
+                    supplied.append(known)
                 else:
                     free.append(sub_period)
+            total = np.sum(supplied, axis=0, dtype=np.float64)
             if free:
-                share = (remaining / len(free)).astype(array.dtype)
+                share = ((array - total) / len(free)).astype(array.dtype)
                 for sub_period in free:
                     self.inputs[(name, branch, sub_period)] = share
-            elif not (remaining == 0).all():
-                return "ValueError"
+            else:
+                # These fixtures supply float32 totals. Sum each set of
+                # neighbours before taking the midpoints with the stored sum.
+                stored = np.asarray(supplied, dtype=np.float32)
+                below = np.nextafter(stored, -np.inf).sum(axis=0, dtype=np.float64)
+                above = np.nextafter(stored, np.inf).sum(axis=0, dtype=np.float64)
+                within = ((total + below) / 2 <= array) & (array <= (total + above) / 2)
+                if not np.all(within | (array == total.astype(np.float32))):
+                    return "PeriodMismatchError"
             return None
         for sub_period in own:
             known = self.inputs.get((name, branch, sub_period))
@@ -298,9 +298,12 @@ class Reference:
         return None
 
     def value(self, name: str, period: str, branch: str = "default") -> np.ndarray:
-        """What a plain ``calculate`` of one of the variable's own periods
-        returns: the branch's input, else the default branch's, else the
-        formula result or the default value."""
+        """Return what a plain ``calculate`` of ``name`` at ``period`` returns.
+
+        ``period`` is one of the variable's own periods. The result is the
+        branch's input, else the default branch's, else the formula result or
+        the default value.
+        """
         for branch_name in dict.fromkeys([branch, "default"]):
             known = self.inputs.get((name, branch_name, period))
             if known is not None:
@@ -311,7 +314,7 @@ class Reference:
         return np.zeros(COUNT, dtype=_dtype(name))
 
 
-def apply_input(simulation, name: str, period: str, values) -> Optional[str]:
+def apply_input(simulation, name: str, period: str, values) -> str | None:
     """``simulation.set_input``; return the error's type name if it raises."""
     try:
         simulation.set_input(name, period, as_input(name, values))
@@ -321,25 +324,30 @@ def apply_input(simulation, name: str, period: str, values) -> Optional[str]:
 
 
 def read(simulation, name: str, period: str) -> np.ndarray:
-    """A plain ``calculate``, as a plain array (enums as their indices)."""
+    """Return a plain ``calculate``, as a plain array (enums as their indices)."""
     return np.asarray(simulation.calculate(name, period))
 
 
 def storable_on_disk(period: str) -> bool:
-    """The properties' conservative disk period domain.
+    """Return whether the property tests may store ``period`` on disk.
 
-    Compound-period filename portability has separate coverage in
+    Only periods whose string form has no colon qualify, a conservative
+    choice. Compound-period filename portability has separate coverage in
     ``test_disk_period_filenames.py``; these properties retain simple periods.
     """
     return ":" not in period
 
 
 def read_all(
-    simulation, names=NAMES, other_periods_of=NAMES, on_disk: bool = False
+    simulation, names=NAMES, other_periods_of=NAMES, *, on_disk: bool = False
 ) -> dict:
-    """Every read of ``names`` in a fixed order: each variable's own periods,
-    then, for those in ``other_periods_of``, the periods of another size
-    (with ``on_disk``, only those disk storage can hold)."""
+    """Return every read of ``names`` in a fixed order, keyed by (name, period).
+
+    The reads are each variable's own periods, then, for those in
+    ``other_periods_of``, the periods of another size (with ``on_disk``, only
+    those whose string form has no colon, a narrower choice than what disk
+    storage can hold; see ``storable_on_disk``).
+    """
     result = {}
     for name in names:
         for period in OWN_READS[name]:
@@ -353,7 +361,7 @@ def read_all(
 
 
 def input_record(simulation) -> set:
-    """The simulation's record of inputs for the fixture's variables."""
+    """Return the simulation's record of inputs for the fixture's variables."""
     return {
         (name, branch, str(period))
         for name, branch, period in simulation._user_input_keys

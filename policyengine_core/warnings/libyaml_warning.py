@@ -1,6 +1,5 @@
-class LibYAMLWarning(UserWarning):
-    """
-    Custom warning for LibYAML not installed.
-    """
+"""The ``LibYAMLWarning`` warning, emitted when PyYAML cannot use the libyaml loader."""
 
-    pass
+
+class LibYAMLWarning(UserWarning):
+    """Custom warning for LibYAML not installed."""

@@ -1,11 +1,75 @@
+import pkgutil
+import sys
+import tempfile
+import threading
+import uuid
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-import sys
-import threading
+from types import ModuleType
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from policyengine_core import country_template
+from policyengine_core.country_template.data import CountryTemplateDataset
+from policyengine_core.data import Dataset
+from policyengine_core.scripts import policyengine_command
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
-import tempfile
-from pathlib import Path
-import uuid
+
+
+def run_data(monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
+    monkeypatch.setattr(sys, "argv", ["policyengine-core", "data", *args])
+    with pytest.raises(SystemExit) as result:
+        policyengine_command.main()
+    assert result.value.code is None
+
+
+@pytest.mark.parametrize("has_datasets", [True, False], ids=["installed", "fallback"])
+def test_data_selects_a_country_with_datasets(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    has_datasets: bool,
+) -> None:
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", tmp_path / "data.h5")
+    first = ModuleType("policyengine_first")
+    vars(first).update(CountryTaxBenefitSystem=object, Microsimulation=object)
+    countries = [first]
+    if has_datasets:
+        second = ModuleType("policyengine_second")
+        dataset = CountryTemplateDataset()
+        dataset.name = "installed_dataset"
+        vars(second).update(CountryTaxBenefitSystem=object, DATASETS=[dataset])
+        countries.append(second)
+    for country in countries:
+        monkeypatch.setitem(sys.modules, country.__name__, country)
+    modules = [(None, country.__name__, True) for country in countries]
+    monkeypatch.setattr(pkgutil, "iter_modules", lambda: modules)
+
+    run_data(monkeypatch, "datasets", "list")
+    expected = "installed_dataset" if has_datasets else "country_template_dataset"
+    output = capsys.readouterr().out
+    assert expected in output
+    assert "✓" not in output
+    if has_datasets:
+        run_data(monkeypatch, "datasets", "list", "-c", country_template.__name__)
+        assert "country_template_dataset" in capsys.readouterr().out
+
+
+def test_template_dataset_storage_tracks_generation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+    monkeypatch.setattr(pkgutil, "iter_modules", list)
+
+    run_data(monkeypatch, "country_template_dataset", "generate")
+    assert path.is_file()
+    run_data(monkeypatch, "datasets", "list")
+    assert "✓" in capsys.readouterr().out
+    assert country_template.Microsimulation.default_dataset is CountryTemplateDataset
 
 
 def test_dataset_class():
@@ -41,13 +105,13 @@ def test_atomic_write():
             file.write("Hello, world\n")
             file.flush()
             # Open the file before overwriting
-            with open(file.name, "r") as file_original:
-                atomic_write(Path(file.name), "NOPE\n".encode())
+            with Path(file.name).open() as file_original:
+                atomic_write(Path(file.name), b"NOPE\n")
 
                 # Open file descriptor still points to the old node
                 assert file_original.readline() == "Hello, world\n"
                 # But if I open it again it has the new content
-                with open(file.name, "r") as file_updated:
+                with Path(file.name).open() as file_updated:
                     assert file_updated.readline() == "NOPE\n"
 
 
@@ -93,3 +157,59 @@ def file_task(manager, contents, check_results):
         actual_content = manager.read().decode()
         expected_content = content.decode()
         check_results.append((expected_content, actual_content))
+
+
+#: For each format, a small dataset whose names are in alphabetical order,
+#: the order h5py and PyTables list a file's names in, whatever order they
+#: were written in. ``Dataset.TABLES`` names start with ``/``, as
+#: ``pd.HDFStore.keys()`` gives them.
+WRITTEN_DATASETS = {
+    Dataset.ARRAYS: {
+        "age": np.array([30, 40, 50]),
+        "income": np.array([1_000.0, 2_500.0, 0.0]),
+    },
+    Dataset.TIME_PERIOD_ARRAYS: {
+        "age": {"2023": np.array([30, 40]), "2024": np.array([31, 41])},
+        "income": {"2023": np.array([1_000.0, 0.0]), "2024": np.array([1_100.0, 5.0])},
+    },
+    Dataset.TABLES: {
+        "/household": pd.DataFrame({"household_id": [1, 2], "rent": [500.0, 0.0]}),
+        "/person": pd.DataFrame({"person_id": [1, 2, 3], "age": [30, 40, 50]}),
+    },
+}
+
+
+def assert_same_names_and_values(loaded: dict, written: dict) -> None:
+    """Check that ``loaded`` has ``written``'s names, in its order, and values."""
+    assert list(loaded) == list(written)
+    for name, value in written.items():
+        if isinstance(value, dict):
+            assert_same_names_and_values(loaded[name], value)
+        elif isinstance(value, pd.DataFrame):
+            pd.testing.assert_frame_equal(loaded[name], value)
+        else:
+            np.testing.assert_array_equal(loaded[name], value)
+
+
+@pytest.mark.parametrize(
+    "data_format",
+    list(WRITTEN_DATASETS),
+    ids=list(WRITTEN_DATASETS),
+)
+def test_load_dataset_reads_each_format_in_written_order(
+    tmp_path: Path, data_format: str
+) -> None:
+    if data_format == Dataset.TABLES:
+        # pd.HDFStore needs PyTables, which core doesn't depend on.
+        pytest.importorskip("tables")
+
+    class WrittenDataset(Dataset):
+        name = f"written_{data_format}"
+        label = f"Written {data_format}"
+        file_path = tmp_path / f"{data_format}.h5"
+
+    WrittenDataset.data_format = data_format
+    dataset = WrittenDataset()
+    dataset.save_dataset(WRITTEN_DATASETS[data_format])
+
+    assert_same_names_and_values(dataset.load_dataset(), WRITTEN_DATASETS[data_format])

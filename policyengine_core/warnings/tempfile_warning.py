@@ -1,6 +1,5 @@
-class TempfileWarning(UserWarning):
-    """
-    Custom warning when using a tempfile on disk.
-    """
+"""The ``TempfileWarning`` warning class, which core exports but does not emit."""
 
-    pass
+
+class TempfileWarning(UserWarning):
+    """Custom warning when using a tempfile on disk."""

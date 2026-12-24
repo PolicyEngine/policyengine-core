@@ -1,5 +1,7 @@
 """Option caches remain derived alongside supplied-input tier records."""
 
+from typing import NamedTuple
+
 import numpy as np
 import pytest
 
@@ -23,34 +25,64 @@ def _store_on_disk(simulation):
     holder._on_disk_storable = True
 
 
-@pytest.mark.parametrize(
-    "definition_period, native, target, option, expected",
-    [
-        (MONTH, "2012-01", "2012", "add", [12.0]),
-        (YEAR, "2012", "2012-01", "divide", [1.0]),
-    ],
-)
-@pytest.mark.parametrize("on_disk", [False, True])
-@pytest.mark.parametrize("deleted_target", [False, True])
+class _OptionCacheCase(NamedTuple):
+    """Where the option's result is stored, and the input and option behind it."""
+
+    deleted_target: bool
+    on_disk: bool
+    definition_period: str
+    native: str
+    target: str
+    option: str
+    expected: list[float]
+
+
+_OPTION_REQUESTS = [
+    (MONTH, "2012-01", "2012", "add", [12.0]),
+    (YEAR, "2012", "2012-01", "divide", [1.0]),
+]
+# Every combination, with the order and test IDs of the three parametrize
+# marks this list replaced.
+_OPTION_CACHE_CASES = [
+    pytest.param(
+        _OptionCacheCase(deleted_target, on_disk, *request),
+        id="-".join(
+            (str(deleted_target), str(on_disk), *request[:4], f"expected{index}")
+        ),
+    )
+    for deleted_target in (False, True)
+    for on_disk in (False, True)
+    for index, request in enumerate(_OPTION_REQUESTS)
+]
+
+
+@pytest.mark.parametrize("option_cache_case", _OPTION_CACHE_CASES)
 def test_option_cache_is_never_registered_exported_or_replayed_as_input(
-    definition_period, native, target, option, expected, on_disk, deleted_target
+    option_cache_case,
 ):
-    simulation = build(make_probe(definition_period, FLOW, set_input=None))
-    if on_disk:
+    native = option_cache_case.native
+    target = option_cache_case.target
+    expected = option_cache_case.expected
+    simulation = build(
+        make_probe(option_cache_case.definition_period, FLOW, set_input=None)
+    )
+    if option_cache_case.on_disk:
         _store_on_disk(simulation)
     holder = simulation.get_holder(PROBE)
     target_period = periods.period(target)
     native_period = periods.period(native)
     target_key = (PROBE, "default", target_period)
-    if deleted_target:
+    if option_cache_case.deleted_target:
         simulation.set_input(PROBE, target, [7])
         simulation.delete_arrays(PROBE, target)
         assert target_key not in simulation._user_input_keys
     simulation.set_input(PROBE, native, [12])
 
-    assert run(simulation, option, target) == expected
+    assert run(simulation, option_cache_case.option, target) == expected
 
-    storage = holder._disk_storage if on_disk else holder._memory_storage
+    storage = (
+        holder._disk_storage if option_cache_case.on_disk else holder._memory_storage
+    )
     assert storage.get(target_period).tolist() == expected
     assert storage.is_derived(target_period)
     assert not holder._stores_user_input(target_period, "default")
@@ -76,7 +108,7 @@ def test_option_cache_is_never_registered_exported_or_replayed_as_input(
 
 
 @pytest.mark.parametrize(
-    "definition_period, native, target, option, expected",
+    ("definition_period", "native", "target", "option", "expected"),
     [
         (MONTH, "2012-01", "2012", "add", [12.0]),
         (YEAR, "2012", "2012-01", "divide", [1.0]),

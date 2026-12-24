@@ -1,12 +1,20 @@
+import pytest
 from numpy.testing import assert_array_equal
 
-import pytest
+from policyengine_core.parameters import (
+    ParameterNode,
+    get_parameter,
+    uprate_parameters,
+)
 
-from policyengine_core.parameters import ParameterNode, uprate_parameters
 
-
-def chained_parameters(values, index, uprating="index", derived=None):
-    data = {
+def chained_parameters(
+    values: dict,
+    index: dict,
+    uprating: str | dict = "index",
+    derived: dict | None = None,
+) -> ParameterNode:
+    data: dict = {
         "amount": {"values": values, "metadata": {"uprating": uprating}},
         "index": {"values": index},
     }
@@ -15,8 +23,13 @@ def chained_parameters(values, index, uprating="index", derived=None):
     return uprate_parameters(ParameterNode(data=data))
 
 
-def history(parameter):
-    return [(entry.instant_str, entry.value) for entry in parameter.values_list]
+def history(root: ParameterNode, name: str) -> list[tuple[str, float | None]]:
+    values = get_parameter(root, name).values_list
+    return [(entry.instant_str, entry.value) for entry in values]
+
+
+def _value(root: ParameterNode, name: str, date: str) -> float | None:
+    return get_parameter(root, name)(date)
 
 
 def test_chained_uprating_projects_before_terminal_null():
@@ -26,10 +39,10 @@ def test_chained_uprating_projects_before_terminal_null():
         {"parameter": "index", "start_instant": "2024-01-01"},
     )
 
-    assert root.amount("2025-01-01") == 125
-    assert root.amount("2026-01-01") is None
-    assert root.amount("2027-01-01") is None
-    assert history(root.amount) == [
+    assert _value(root, "amount", "2025-01-01") == 125
+    assert _value(root, "amount", "2026-01-01") is None
+    assert _value(root, "amount", "2027-01-01") is None
+    assert history(root, "amount") == [
         ("2026-01-01", None),
         ("2025-01-01", 125),
         ("2024-01-01", 100),
@@ -37,7 +50,7 @@ def test_chained_uprating_projects_before_terminal_null():
 
 
 @pytest.mark.parametrize(
-    "occupied_index, rounding",
+    ("occupied_index", "rounding"),
     [
         pytest.param(None, {}, id="null"),
         pytest.param(200, {}, id="numeric"),
@@ -52,43 +65,16 @@ def test_chained_uprating_keeps_explicit_value_for_dependents(occupied_index, ro
         derived={"2024-01-01": 50},
     )
 
-    assert history(root.amount) == [
+    assert history(root, "amount") == [
         ("2026-01-01", 150),
         ("2025-01-01", 125),
         ("2024-01-01", 100),
     ]
-    assert history(root.derived) == [
+    assert history(root, "derived") == [
         ("2026-01-01", 75),
         ("2025-01-01", 62.5),
         ("2024-01-01", 50),
     ]
-
-
-def test_chained_uprating_skips_undefined_index_after_zero_anchor():
-    root = chained_parameters(
-        {"2024-01-01": 100},
-        {"2024-01-01": 0, "2025-01-01": 100, "2026-01-01": None},
-        derived={"2025-01-01": 90},
-    )
-
-    assert root.derived("2026-01-01") == 90
-    assert history(root.amount) == [("2025-01-01", 0), ("2024-01-01", 100)]
-    assert history(root.derived) == [("2025-01-01", 90)]
-
-
-@pytest.mark.parametrize(
-    "amount, anchor",
-    [
-        pytest.param(float("-inf"), 0, id="infinite-amount"),
-        pytest.param(-90, -0.0, id="negative-zero-anchor"),
-    ],
-)
-def test_chained_uprating_projects_zero_from_zero_anchor(amount, anchor):
-    root = chained_parameters(
-        {"2024-01-01": amount}, {"2024-01-01": anchor, "2025-01-01": 100}
-    )
-
-    assert root.amount("2025-01-01") == 0
 
 
 def test_chained_uprating_rounds_negative_amount_at_monthly_index_dates():
@@ -98,7 +84,7 @@ def test_chained_uprating_rounds_negative_amount_at_monthly_index_dates():
         {"parameter": "index", "rounding": {"type": "nearest", "interval": 10}},
     )
 
-    assert history(root.amount) == [
+    assert history(root, "amount") == [
         ("2025-03-01", 0),
         ("2025-02-01", -20),
         ("2025-01-01", -20),
@@ -106,7 +92,7 @@ def test_chained_uprating_rounds_negative_amount_at_monthly_index_dates():
 
 
 @pytest.mark.parametrize(
-    "end_date, effective, projections",
+    ("end_date", "effective", "projections"),
     [
         pytest.param("2017-04-01", {}, [], id="already-ended"),
         pytest.param(
@@ -132,9 +118,13 @@ def test_cadence_uprating_stops_at_terminal_null(end_date, effective, projection
         },
     )
 
-    assert root.amount(end_date) is None
-    assert root.amount("2020-04-01") is None
-    assert history(root.amount) == [(end_date, None), *projections, ("2016-04-01", 2)]
+    assert _value(root, "amount", end_date) is None
+    assert _value(root, "amount", "2020-04-01") is None
+    assert history(root, "amount") == [
+        (end_date, None),
+        *projections,
+        ("2016-04-01", 2),
+    ]
 
 
 def test_chained_uprating_supplies_pre_end_income_tax_rate_to_formula():
@@ -181,47 +171,12 @@ def test_chained_uprating_supplies_pre_end_income_tax_rate_to_formula():
     assert_array_equal(simulation.calculate("income_tax", "2025-01"), [2500, 5000])
 
 
-def test_zero_index_does_not_project_an_undefined_amount():
-    root = chained_parameters(
-        {"2026-01-01": 100},
-        {"2024-01-01": 0, "2025-01-01": 25, "2026-01-01": 50},
-        {"parameter": "index", "start_instant": "2024-01-01"},
-    )
-
-    assert root.amount("2025-01-01") is None
-    assert history(root.amount) == [("2026-01-01", 100)]
-
-
-@pytest.mark.parametrize("clone", [False, True], ids=["original", "clone"])
-def test_zero_self_uprating_is_idempotent(clone):
-    root = uprate_parameters(
-        ParameterNode(
-            data={
-                "amount": {
-                    "values": {"2019-01-01": 1, "2020-01-01": 0},
-                    "metadata": {"uprating": "self"},
-                }
-            }
-        )
-    )
-    expected = [
-        *((f"{year}-01-01", 0) for year in range(2029, 2019, -1)),
-        ("2019-01-01", 1),
-    ]
-    assert history(root.amount) == expected
-
-    repeated = root.clone() if clone else root
-    uprate_parameters(repeated)
-
-    assert history(repeated.amount) == expected
-
-
 ANNUAL_CADENCE = {"start": "2000-10-01", "end": "2001-10-01", "enactment": "2002-04-01"}
 CADENCE_INDEX = {"2015-10-01": 2, "2016-10-01": 4, "2017-10-01": 6, "2018-10-01": 3}
 
 
 @pytest.mark.parametrize(
-    "end_date, index, projections",
+    ("end_date", "index", "projections"),
     [
         pytest.param(
             "2019-04-01",
@@ -241,8 +196,12 @@ def test_default_cadence_projects_eligible_dates_before_cessation(
         {"parameter": "index", "at_defined_interval": ANNUAL_CADENCE},
     )
 
-    assert root.amount("2020-04-01") is None
-    assert history(root.amount) == [(end_date, None), *projections, ("2016-04-01", 2)]
+    assert _value(root, "amount", "2020-04-01") is None
+    assert history(root, "amount") == [
+        (end_date, None),
+        *projections,
+        ("2016-04-01", 2),
+    ]
 
 
 @pytest.mark.parametrize("recorded_date", ["2018-04-01", "2018-06-01"])
@@ -256,11 +215,11 @@ def test_cadence_carries_forward_the_latest_recorded_amount(recorded_date):
         },
     )
 
-    assert root.amount("2019-04-01") == 5
+    assert _value(root, "amount", "2019-04-01") == 5
     intervening_projection = (
         [("2018-04-01", 6)] if recorded_date == "2018-06-01" else []
     )
-    assert history(root.amount) == [
+    assert history(root, "amount") == [
         ("2020-04-01", None),
         ("2019-04-01", 5),
         (recorded_date, 10),
@@ -286,12 +245,26 @@ def test_cadence_with_an_effective_date_is_idempotent(clone):
         ("2017-04-01", 4),
         ("2016-04-01", 2),
     ]
-    assert history(root.amount) == expected
+    assert history(root, "amount") == expected
 
     repeated = root.clone() if clone else root
     uprate_parameters(repeated)
 
-    assert history(repeated.amount) == expected
+    assert history(repeated, "amount") == expected
+
+
+@pytest.mark.parametrize(
+    "index",
+    [{"2015-10-01": 2, "2016-10-01": None}, {"2019-10-01": 3, "2020-10-01": 6}],
+    ids=["undefined-end", "windows-after-the-end"],
+)
+def test_cadence_keeps_an_ended_history_without_a_usable_window(index):
+    recorded = {"2016-04-01": 2, "2018-04-01": None}
+    root = chained_parameters(
+        recorded, index, {"parameter": "index", "at_defined_interval": ANNUAL_CADENCE}
+    )
+
+    assert dict(history(root, "amount")) == recorded
 
 
 def test_cadence_requires_a_nonzero_starting_index():

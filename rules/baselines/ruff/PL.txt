@@ -1,0 +1,50 @@
+# Ruff's Pylint findings (PL) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/charts/bar.py: PLR0913
+policyengine_core/charts/bar.py: PLR0913
+policyengine_core/charts/bar.py: PLR0917
+policyengine_core/charts/bar.py: PLR0917
+policyengine_core/charts/formatting.py: PLR2004
+policyengine_core/charts/formatting.py: PLR2004
+policyengine_core/commons/formulas.py: PLR0913
+policyengine_core/commons/formulas.py: PLR0917
+policyengine_core/data_storage/on_disk_storage.py: PLW0603
+policyengine_core/data_storage/store_history.py: PLW0603
+policyengine_core/entities/group_entity.py: PLR0913
+policyengine_core/entities/group_entity.py: PLR0917
+policyengine_core/entities/helpers.py: PLR0913
+policyengine_core/entities/helpers.py: PLR0917
+policyengine_core/holders/helpers.py: PLR0913
+policyengine_core/holders/helpers.py: PLR0917
+policyengine_core/holders/holder.py: PLR0913
+policyengine_core/holders/holder.py: PLR0917
+policyengine_core/reforms/reform.py: PLR0913
+policyengine_core/reforms/reform.py: PLR0917
+policyengine_core/simulations/_builder_entities.py: PLR0913
+policyengine_core/simulations/_builder_entities.py: PLR0913
+policyengine_core/simulations/_builder_entities.py: PLR0917
+policyengine_core/simulations/_builder_entities.py: PLR0917
+policyengine_core/simulations/_frames.py: PLR0913
+policyengine_core/simulations/_frames.py: PLR0917
+policyengine_core/simulations/_simulation_cached_calculation.py: PLR0911
+policyengine_core/simulations/_simulation_cached_calculation.py: PLR0912
+policyengine_core/simulations/_simulation_cached_calculation.py: PLR0915
+policyengine_core/simulations/_simulation_calculation.py: PLR0912
+policyengine_core/simulations/_simulation_calculation.py: PLR0915
+policyengine_core/simulations/_simulation_dataset_inputs.py: PLR0912
+policyengine_core/simulations/_simulation_dataset_inputs.py: PLR0915
+policyengine_core/simulations/_simulation_formula_runs.py: PLR0912
+policyengine_core/simulations/_simulation_formula_runs.py: PLR0915
+policyengine_core/simulations/individual_sim.py: PLR0913
+policyengine_core/simulations/individual_sim.py: PLR0913
+policyengine_core/simulations/individual_sim.py: PLR0917
+policyengine_core/simulations/individual_sim.py: PLR0917
+policyengine_core/simulations/simulation.py: PLR0913
+policyengine_core/simulations/simulation.py: PLR0917
+policyengine_core/tools/dependency_map.py: PLR0913
+policyengine_core/tools/dependency_map.py: PLR0917
+policyengine_core/variables/_variable_attributes.py: PLR0913
+policyengine_core/variables/_variable_attributes.py: PLR0917

@@ -5,9 +5,9 @@ Hypothesis property module, which pytest must be able to skip on its own when
 Hypothesis is not installed.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from functools import lru_cache
-from typing import Callable, Optional, Tuple
+from functools import cache
 
 import numpy as np
 import pandas as pd
@@ -227,7 +227,7 @@ READERS = [
 ]
 
 
-@lru_cache(maxsize=None)
+@cache
 def tax_benefit_system() -> CountryTaxBenefitSystem:
     system = CountryTaxBenefitSystem()
     for variable in SOURCES + READERS + [yearly_tenure]:
@@ -246,18 +246,19 @@ class Inputs:
     person or household.
     """
 
-    household_of_person: Tuple[int, ...]
-    household_weight: Tuple[float, ...]
-    monthly_pay: Tuple[Tuple[float, ...], ...]
-    yearly_grant: Tuple[float, ...]
-    household_monthly_fee: Tuple[Tuple[float, ...], ...]
-    household_yearly_grant: Tuple[float, ...]
-    yearly_tenure: Optional[Tuple[str, ...]] = None
+    household_of_person: tuple[int, ...]
+    household_weight: tuple[float, ...]
+    monthly_pay: tuple[tuple[float, ...], ...]
+    yearly_grant: tuple[float, ...]
+    household_monthly_fee: tuple[tuple[float, ...], ...]
+    household_yearly_grant: tuple[float, ...]
+    yearly_tenure: tuple[str, ...] | None = None
 
     def __post_init__(self):
         # A dataset declares a household only through its members' rows.
         if set(self.household_of_person) != set(range(len(self.household_weight))):
-            raise ValueError("Every household needs a weight and a member.")
+            msg = "Every household needs a weight and a member."
+            raise ValueError(msg)
 
 
 def dataframe(inputs: Inputs) -> pd.DataFrame:
@@ -289,8 +290,8 @@ def dataframe(inputs: Inputs) -> pd.DataFrame:
     return pd.DataFrame(data)
 
 
-def simulations(inputs: Inputs) -> Tuple[Simulation, Microsimulation]:
-    """A Simulation and a Microsimulation, each loaded from ``inputs``."""
+def simulations(inputs: Inputs) -> tuple[Simulation, Microsimulation]:
+    """Return a Simulation and a Microsimulation, each loaded from ``inputs``."""
     frame = dataframe(inputs)
     return tuple(
         simulation_class(
@@ -309,10 +310,10 @@ def unweighted(simulation) -> dict:
 
 
 def outcome(read: Callable):
-    """What ``read()`` returns, as a list, or the name of the error it raises."""
+    """Return what ``read()`` returns, as a list, or the name of the error it raises."""
     try:
         return np.asarray(read()).tolist()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # the error's name is the outcome the tests compare
         return type(error).__name__
 
 

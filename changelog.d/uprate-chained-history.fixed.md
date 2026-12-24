@@ -1,1 +1,1 @@
-Chained uprating preserves recorded entries, fills eligible cadence dates before a terminal null, requires a defined amount for zero index projections, and preserves zero self-projections on repeat runs.
+Self uprating compounds growth per year, month or day and accepts sign changes over odd spans, yearly cadences read the index on the configured month and day, and cadences round up from exact amounts.

@@ -1,0 +1,1985 @@
+# Rules registry for policyengine-core.
+#
+# Every rule that governs this repository is declared here: what it says, how
+# mechanically it is enforced, where it runs in CI, and whether a checker has
+# been proven to reject a bad example. `python -m scripts.rules guard` keeps this
+# file honest; `python -m scripts.rules render` regenerates
+# docs/generated/rules.md and the Rules section in AGENTS.md.
+#
+# How to add or change a rule: docs/engineering/skills/rules-registry.md
+
+schema_version = 1
+repo = "policyengine-core"
+# Each [rule.downgrade] names an open issue here that tracks restoring the rule.
+issue_repository = "PolicyEngine/policyengine-core"
+
+# Where this repository keeps what the checks read.
+[repository]
+rule_prefix = "core"
+pr_workflow = ".github/workflows/pr.yaml"
+# Where the scripts the workflows call live: .github/bump_version.py,
+# .github/country_main_tests.py (with country_packages.py, which it imports)
+# and the .github/*.sh scripts. The rules tool's runner,
+# scripts/run_quality_guards.py, is left out, as in the emitter.
+script_directories = [".github"]
+test_directories = ["tests"]
+packages = ["."]
+file_exception_directories = ["tests", ".github", "scripts"]
+
+[[category]]
+id = "quality"
+title = "Code quality"
+
+[[category]]
+id = "ci"
+title = "CI workflows and scripts"
+
+[[category]]
+id = "process"
+title = "Process and repository hygiene"
+
+[[category]]
+id = "dependencies"
+title = "Dependencies"
+
+[[category]]
+id = "distributions"
+title = "Distributions and releases"
+
+[[category]]
+id = "docs"
+title = "Documentation"
+
+[[category]]
+id = "formulas"
+title = "Formulas"
+
+[[category]]
+id = "compatibility"
+title = "Country package compatibility"
+
+[discovery]
+# Every job of the pull-request workflows needs a rule. push.yaml stays out: its
+# jobs run after merging.
+workflows = [".github/workflows/pr.yaml", ".github/workflows/pr-description.yaml"]
+# These files hold structure tests, each named by a pytest rule:
+# test_dependabot.py the Dependabot and lock-only release rules' and one of the
+# version-from-fragments rule's,
+# test_no_network.py those of rule core.quality.tests-stay-off-the-network,
+# test_workflow_scripts.py the composite-action and Python-script rules',
+# test_release_tagging.py the release order, PyPI credential and Test job
+# rules', test_check_distributions.py the source archive and install check
+# rules', test_changelog_fragments.py the rest of the version-from-fragments
+# rule's, and test_make_quality.py, test_pre_commit_hook.py and
+# test_required_checks.py those of make quality, the pre-commit hook and
+# Required checks.
+# The other structure tests in tests/core (test_docs_deployment.py and
+# test_country_main_tests.py) run under the tests rule.
+guard_test_globs = [
+  "tests/core/test_changelog_fragments.py",
+  "tests/core/test_check_distributions.py",
+  "tests/core/test_dependabot.py",
+  "tests/core/test_make_quality.py",
+  "tests/core/test_no_network.py",
+  "tests/core/test_pre_commit_hook.py",
+  "tests/core/test_release_tagging.py",
+  "tests/core/test_required_checks.py",
+  "tests/core/test_workflow_scripts.py",
+]
+extra_guard_tests = []
+
+[agents]
+instructions = "AGENTS.md"
+adapters = ["CLAUDE.md"]
+
+# What the ci-scripts check reads (the core.ci.multiline-run-is-script,
+# core.ci.workflow-scripts-tested and core.ci.shell-scripts-pass-shellcheck
+# rules). The shell scripts it checks are those directly in
+# [repository].script_directories. The three rules are enforced, so the three
+# lists stay empty.
+[ci_scripts]
+workflows = [".github/workflows/*.yaml"]
+test_globs = ["tests/**/*.py", "scripts/rules/tests/*.py"]
+multiline_baseline = "rules/baselines/ci/multiline-runs.txt"
+untested_baseline = "rules/baselines/ci/untested-scripts.txt"
+shellcheck_baseline = "rules/baselines/ci/shellcheck.txt"
+
+# --- Code quality --------------------------------------------------------------
+
+# The guard requires a rule for every rule family Ruff selects.
+[[rule]]
+id = "core.quality.ruff-lint"
+category = "quality"
+statement = "All Python files and Jupyter notebooks pass ruff check with Ruff 0.16.10 and every Ruff rule selected (ALL), except the ignores in pyproject.toml: COM812 and ISC001, which conflict with ruff format; D203 and D213, which conflict with the kept D211 and D212; CPY001 (copyright notices); the registered per-file exemptions; and the rule families whose findings rules/baselines/ruff/ lists, each under its own core.quality.ruff-baseline-* rule."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "enforced"
+autofix = true
+[rule.enforcer]
+kind = "ruff"
+mode = "lint"
+codes = ["ALL"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.ruff-format"
+category = "quality"
+statement = "All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format."
+rationale = "README.md#development"
+scope = ["**/*.py", "**/*.ipynb", "**/*.md"]
+tier = "mechanical"
+status = "enforced"
+autofix = true
+[rule.enforcer]
+kind = "ruff"
+mode = "format"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.tests-ruff-exemptions"
+category = "quality"
+statement = "Test files may use pytest's bare assert, need no docstrings, annotations or named constants for magic numbers, and may reach into private members, live outside packages and import inside a test (S101, D1, ANN, PLR2004, SLF001, INP001, PLC0415). Their fakes may name methods after the interface they replace (N802). They may also use fake credentials, naive datetimes, subprocess calls to repository scripts, SQL built from strings and prints (S105, S106, DTZ001, DTZ011, S603, S607, S608, T201), may import the lazily loaded packages at module level (TID253), and may leave a stand-in's arguments unused (ARG001, ARG002, ARG005). Every other Ruff rule applies to tests. These are API v1's exemptions."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.py", "scripts/*/tests/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "**/tests/**"
+codes = ["ANN", "ARG001", "ARG002", "ARG005", "D1", "DTZ001", "DTZ011", "INP001", "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607", "S608", "SLF001", "T201", "TID253"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.tests-country-package-conventions"
+category = "quality"
+statement = "Test files define variables, formulas, reforms, enums and tax-benefit systems as country packages do: classes named after what they define, formulas and reform `apply` functions whose first parameter is what core passes, and list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar` (N801, N805, RUF012)."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["tests/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "tests/**"
+codes = ["N801", "N805", "RUF012"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.unittest-ruff-exemptions"
+category = "quality"
+statement = "The tests of the tools under scripts/ (the rules tool and the Ruff baseline check) use unittest, because the tools need only the standard library, so Ruff's pytest-style rules (PT) don't apply to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["scripts/*/tests/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "scripts/*/tests/**"
+codes = ["PT"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.ci-cd-scripts-ruff-exemptions"
+category = "quality"
+statement = "CI/CD scripts under .github may print their results, run other programs, fetch fixed URLs, have hyphenated file names and import the lazily loaded packages at module level (T201, S603, S607, S310, N999, TID253); every other Ruff rule applies to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = [".github/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = ".github/**"
+codes = ["N999", "S310", "S603", "S607", "T201", "TID253"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.command-line-scripts-ruff-exemptions"
+category = "quality"
+statement = "Command-line scripts under scripts/ may print their output, run other programs, fetch fixed URLs, stamp today's date and pick random samples (T201, S603, S607, S310, DTZ011, S311); every other Ruff rule applies to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["scripts/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "scripts/**"
+codes = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+# One ratcheted rule per Ruff rule family that pyproject.toml ignores: its
+# baseline lists the family's findings, and the ruff-baselines guard fails on
+# any change to them. See docs/engineering/skills/rules-registry.md#ruff-baselines.
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-builtins"
+category = "quality"
+statement = "Ruff's flake8-builtins rules (A) are ignored by ruff check only while rules/baselines/ruff/A.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/A.txt"
+count = 7
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-builtins rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-annotations"
+category = "quality"
+statement = "Ruff's flake8-annotations rules (ANN) are ignored by ruff check only while rules/baselines/ruff/ANN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ANN.txt"
+count = 132
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-annotations rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-unused-arguments"
+category = "quality"
+statement = "Ruff's flake8-unused-arguments rules (ARG) are ignored by ruff check only while rules/baselines/ruff/ARG.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ARG.txt"
+count = 16
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-unused-arguments rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-bugbear"
+category = "quality"
+statement = "Ruff's flake8-bugbear rules (B) are ignored by ruff check only while rules/baselines/ruff/B.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/B.txt"
+count = 6
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bugbear rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-comprehensions"
+category = "quality"
+statement = "Ruff's flake8-comprehensions rules (C4) are ignored by ruff check only while rules/baselines/ruff/C4.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/C4.txt"
+count = 8
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-comprehensions rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-mccabe"
+category = "quality"
+statement = "Ruff's mccabe rules (C90) are ignored by ruff check only while rules/baselines/ruff/C90.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/C90.txt"
+count = 6
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its mccabe rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pydocstyle"
+category = "quality"
+statement = "Ruff's pydocstyle rules (D) are ignored by ruff check only while rules/baselines/ruff/D.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/D.txt"
+count = 64
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pycodestyle-errors"
+category = "quality"
+statement = "Ruff's pycodestyle errors rules (E) are ignored by ruff check only while rules/baselines/ruff/E.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/E.txt"
+count = 17
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-errmsg"
+category = "quality"
+statement = "Ruff's flake8-errmsg rules (EM) are ignored by ruff check only while rules/baselines/ruff/EM.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/EM.txt"
+count = 7
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pyflakes"
+category = "quality"
+statement = "Ruff's Pyflakes rules (F) are ignored by ruff check only while rules/baselines/ruff/F.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/F.txt"
+count = 387
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-boolean-trap"
+category = "quality"
+statement = "Ruff's flake8-boolean-trap rules (FBT) are ignored by ruff check only while rules/baselines/ruff/FBT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/FBT.txt"
+count = 160
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-boolean-trap rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-logging-format"
+category = "quality"
+statement = "Ruff's flake8-logging-format rules (G) are ignored by ruff check only while rules/baselines/ruff/G.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/G.txt"
+count = 2
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-logging-format rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-import-conventions"
+category = "quality"
+statement = "Ruff's flake8-import-conventions rules (ICN) are ignored by ruff check only while rules/baselines/ruff/ICN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ICN.txt"
+count = 5
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-import-conventions rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pep8-naming"
+category = "quality"
+statement = "Ruff's pep8-naming rules (N) are ignored by ruff check only while rules/baselines/ruff/N.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/N.txt"
+count = 53
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pep8-naming rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pandas-vet"
+category = "quality"
+statement = "Ruff's pandas-vet rules (PD) are ignored by ruff check only while rules/baselines/ruff/PD.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PD.txt"
+count = 1
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pandas-vet rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pylint"
+category = "quality"
+statement = "Ruff's Pylint rules (PL) are ignored by ruff check only while rules/baselines/ruff/PL.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PL.txt"
+count = 45
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pylint rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-pytest-style"
+category = "quality"
+statement = "Ruff's flake8-pytest-style rules (PT) are ignored by ruff check only while rules/baselines/ruff/PT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PT.txt"
+count = 1
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-pytest-style rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-use-pathlib"
+category = "quality"
+statement = "Ruff's flake8-use-pathlib rules (PTH) are ignored by ruff check only while rules/baselines/ruff/PTH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PTH.txt"
+count = 40
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-use-pathlib rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-return"
+category = "quality"
+statement = "Ruff's flake8-return rules (RET) are ignored by ruff check only while rules/baselines/ruff/RET.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/RET.txt"
+count = 4
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-return rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-ruff-specific-rules"
+category = "quality"
+statement = "Ruff's Ruff-specific rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/RUF.txt"
+count = 22
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Ruff-specific rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-bandit"
+category = "quality"
+statement = "Ruff's flake8-bandit rules (S) are ignored by ruff check only while rules/baselines/ruff/S.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/S.txt"
+count = 3
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bandit rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-simplify"
+category = "quality"
+statement = "Ruff's flake8-simplify rules (SIM) are ignored by ruff check only while rules/baselines/ruff/SIM.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/SIM.txt"
+count = 2
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-simplify rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-self"
+category = "quality"
+statement = "Ruff's flake8-self rules (SLF) are ignored by ruff check only while rules/baselines/ruff/SLF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/SLF.txt"
+count = 285
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-self rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-tryceratops"
+category = "quality"
+statement = "Ruff's tryceratops rules (TRY) are ignored by ruff check only while rules/baselines/ruff/TRY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/TRY.txt"
+count = 3
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pyupgrade"
+category = "quality"
+statement = "Ruff's pyupgrade rules (UP) are ignored by ruff check only while rules/baselines/ruff/UP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/UP.txt"
+count = 91
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pyupgrade rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+
+[[rule]]
+id = "core.quality.tests-pass"
+category = "quality"
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
+rationale = "docs/engineering/skills/testing.md#commands"
+scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.quality.rules-tool-tests-pass"
+category = "quality"
+statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH."
+rationale = "docs/engineering/skills/rules-registry.md#commands"
+scope = ["scripts/rules/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.ruff-baselines-tests-pass"
+category = "quality"
+statement = "The Ruff baseline check's own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the pinned Ruff from uv.lock is first on PATH."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["scripts/ruff_baselines/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/ruff_baselines/tests"
+
+[[rule]]
+id = "core.quality.tests-assert"
+category = "quality"
+statement = "Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and collects the tests under scripts/rules/tests and scripts/ruff_baselines/tests by unittest's rules. It lists no tolerated tests."
+rationale = "docs/engineering/skills/testing.md#every-test-checks-something"
+scope = ["**/test_*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "asserting-tests"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.tests-assert/rejected_tests.txt"
+good_fixture = "rules/fixtures/core.quality.tests-assert/accepted_tests.txt"
+test = "scripts/rules/tests/test_asserting_tests.py::TestAssertingTestsProof::test_rule_proof_tests_assert"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.tests-stay-off-the-network"
+category = "quality"
+statement = "A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, HUGGING_FACE_HUB_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set."
+rationale = "docs/engineering/skills/testing.md#tests-stay-off-the-network"
+scope = ["tests/conftest.py", "tests/fixtures/network_guard.py", "tests/core/test_no_network.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+    "tests/core/test_no_network.py::test_a_test_cannot_connect_to_another_host",
+    "tests/core/test_no_network.py::test_a_test_can_connect_to_this_machine",
+    "tests/core/test_no_network.py::test_a_test_can_look_up_this_machine",
+    "tests/core/test_no_network.py::test_a_refusal_in_a_thread_started_inside_the_guard_fails_when_it_ends",
+    "tests/core/test_no_network.py::test_a_refusal_in_a_thread_already_running_is_named_as_such",
+    "tests/core/test_no_network.py::test_a_test_that_undoes_its_monkeypatch_stays_guarded",
+    "tests/core/test_no_network.py::test_the_guards_replacements_are_found_while_installed",
+    "tests/core/test_no_network.py::test_leftover_replacements_are_put_back",
+    "tests/core/test_no_network.py::test_credential_variables_are_removed",
+    "tests/core/test_no_network.py::test_a_test_may_patch_the_socket_functions_with_monkeypatch",
+    "tests/core/test_no_network.py::test_smoke_tests_keep_network_access",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+# The Changed-line coverage job is the check. A pull request that changes no
+# measured line in policyengine_core passes it, so the proof runs the
+# Makefile's command on fixtures in temporary git repositories instead.
+[[rule]]
+id = "core.quality.diff-coverage"
+category = "quality"
+statement = "pr.yaml's Changed-line coverage job (make changed-line-coverage) fails a pull request unless at least 80% of the lines it changes in policyengine_core that coverage.py measures ran in the Test job's four Ubuntu runs, a line counting as run if any of them ran it. coverage.py measures every module in a package directory under policyengine_core (one with an __init__.py), whether or not a test imports it, apart from the lines pyproject.toml's [tool.coverage.report] patterns leave out; policyengine_core/country_template/tests/test_microsimulation.py is not measured, because its folder has no __init__.py and make test runs it only through make test-country-template, outside coverage run. Lines that run only on Windows count as not run, and a changed file outside policyengine_core is never counted."
+rationale = "docs/engineering/skills/rules-registry.md#coverage-of-changed-lines"
+scope = ["policyengine_core/**/*.py"]
+tier = "metric"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "diff-coverage"
+invocation = "make changed-line-coverage"
+[rule.proof]
+below_fixture = "rules/fixtures/core.quality.diff-coverage/below_threshold.toml"
+above_fixture = "rules/fixtures/core.quality.diff-coverage/at_threshold.toml"
+threshold = 80
+test = "tests/core/test_diff_coverage.py::test_rule_proof_diff_coverage"
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+# --- Type checking ------------------------------------------------------------
+
+[[rule]]
+id = "core.quality.every-package-type-checked"
+category = "quality"
+statement = "Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so make quality-check, which pr.yaml's Quality checks job runs, type-checks it."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = ["pyproject.toml", "rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "pyright-coverage"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/pyright_coverage/bad"
+good_fixture = "scripts/rules/tests/fixtures/pyright_coverage/good"
+test = "scripts/rules/tests/test_pyright.py::TestCoverageProof::test_rule_proof_every_package_type_checked"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# Ratcheted: every Pyright error is listed, and the list may only shrink.
+[[rule]]
+id = "core.quality.pyright"
+category = "quality"
+statement = "policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = [
+  "policyengine_core/**/*.py",
+  "tests/**/*.py",
+  "rules/baselines/pyright-policyengine-core.txt",
+  "pyproject.toml",
+  "uv.lock",
+  ".python-version",
+  ".github/workflows/pr.yaml",
+  "scripts/rules/pyright.py",
+]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "pyright"
+projects = ["."]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.baseline]
+file = "rules/baselines/pyright-policyengine-core.txt"
+count = 6233
+[rule.downgrade]
+reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
+issue = 698
+
+# --- make quality and the pre-commit hook --------------------------------------
+
+[[rule]]
+id = "core.quality.make-quality"
+category = "quality"
+statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last four through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
+rationale = "docs/engineering/skills/rules-registry.md#make-quality"
+scope = ["Makefile", ".github/workflows/pr.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_make_quality.py::test_quality_check_runs_every_check_without_changing_files",
+  "tests/core/test_make_quality.py::test_quality_check_looks_up_tracking_issues_only_in_github_actions",
+  "tests/core/test_make_quality.py::test_quality_applies_ruffs_fixes_then_runs_every_check",
+  "tests/core/test_make_quality.py::test_no_other_job_runs_the_quality_checks",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.quality.pre-commit-hook"
+category = "quality"
+statement = "make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone's own hooks (files or symbolic links), or on Windows, where the Pyright check can't run, which .githooks/turn-on.sh says, always exiting 0, and make install goes on to install where no sh is on PATH. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make's variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff's fixes changed a file; or when make, uv or the dev environment .venv is missing, or UV_PROJECT_ENVIRONMENT names another environment."
+rationale = "docs/engineering/skills/rules-registry.md#make-quality"
+scope = [".githooks/pre-commit", ".githooks/pre-merge-commit", ".githooks/turn-on.sh", "Makefile"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_pre_commit_hook.py::test_the_repository_s_hook_stops_what_it_should",
+  "tests/core/test_pre_commit_hook.py::test_a_commit_runs_make_quality",
+  "tests/core/test_pre_commit_hook.py::test_a_failing_check_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_fixes_that_need_staging_stop_the_commit_and_are_named",
+  "tests/core/test_pre_commit_hook.py::test_fixes_from_an_earlier_failed_run_stop_the_next_commit",
+  "tests/core/test_pre_commit_hook.py::test_unstaged_changes_stop_the_commit_and_are_named",
+  "tests/core/test_pre_commit_hook.py::test_untracked_files_stop_the_commit_and_are_named",
+  "tests/core/test_pre_commit_hook.py::test_commit_all_runs_make_quality",
+  "tests/core/test_pre_commit_hook.py::test_a_merge_without_conflicts_runs_the_hook",
+  "tests/core/test_pre_commit_hook.py::test_make_flags_from_the_environment_cant_hide_a_failure",
+  "tests/core/test_pre_commit_hook.py::test_a_missing_uv_stops_the_commit_with_a_message",
+  "tests/core/test_pre_commit_hook.py::test_a_missing_make_stops_the_commit_with_a_message",
+  "tests/core/test_pre_commit_hook.py::test_a_missing_dev_environment_stops_the_commit_with_a_message",
+  "tests/core/test_pre_commit_hook.py::test_a_dev_environment_outside_venv_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_uv_project_environment_naming_venv_runs_make_quality",
+  "tests/core/test_pre_commit_hook.py::test_an_exported_cdpath_doesnt_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_each_worktree_runs_its_own_checkout_s_hook",
+  "tests/core/test_pre_commit_hook.py::test_make_install_turns_the_hook_on",
+  "tests/core/test_pre_commit_hook.py::test_make_install_in_a_linked_worktree_turns_the_hook_on",
+  "tests/core/test_pre_commit_hook.py::test_make_install_outside_a_git_repository_still_installs",
+  "tests/core/test_pre_commit_hook.py::test_make_install_still_installs_without_sh",
+  "tests/core/test_pre_commit_hook.py::test_make_install_on_windows_leaves_the_hook_off",
+  "tests/core/test_pre_commit_hook.py::test_make_install_leaves_an_enclosing_repository_alone",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_another_hooks_path",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_the_clone_s_own_hooks_running",
+  "tests/core/test_pre_commit_hook.py::test_python_files_hidden_by_local_excludes_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_other_files_hidden_by_local_excludes_dont_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_make_from_the_environment_cant_skip_the_checks",
+  "tests/core/test_pre_commit_hook.py::test_files_git_doesnt_compare_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_a_symlinked_hook_running",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_a_symlinked_hooks_directory_running",
+  "tests/core/test_pre_commit_hook.py::test_make_install_still_installs_when_git_config_is_locked",
+  "tests/core/test_pre_commit_hook.py::test_a_commit_passes_in_a_utf8_locale",
+  "tests/core/test_pre_commit_hook.py::test_tool_settings_hidden_by_local_excludes_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_hidden_directory_of_python_files_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_hidden_virtual_environment_doesnt_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_tracked_python_files_local_excludes_match_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_case_only_rename_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_commit_of_some_paths_says_how_to_commit_the_rest",
+  "tests/core/test_pre_commit_hook.py::test_the_hooks_are_executable_in_git",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.pre-commit-hook/rejected"
+good_fixture = "rules/fixtures/core.quality.pre-commit-hook/accepted"
+test = "tests/core/test_pre_commit_hook.py::test_rule_proof_pre_commit_hook"
+
+# --- CI workflows and scripts ----------------------------------------------------
+
+[[rule]]
+id = "core.ci.workflows-pass-actionlint"
+category = "ci"
+statement = "Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step."
+rationale = "README.md#development"
+scope = [".github/workflows/*.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "lint-workflows"
+invocation = "rhysd/actionlint"
+
+# Workflow logic lives in tested scripts directly under .github, which the
+# steps call; the ci-scripts check reads the workflows and the shell scripts,
+# and tests/core/test_workflow_scripts.py covers what it doesn't read.
+[[rule]]
+id = "core.ci.multiline-run-is-script"
+category = "ci"
+statement = "Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, || or ;. Longer logic lives in a script directly under .github, which the step calls."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/workflows/*.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/multiline_bad"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/multiline_good"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_multiline_run"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.workflow-scripts-tested"
+category = "ci"
+statement = "Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/*.sh"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/untested_bad"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/untested_good"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_untested_script"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.shell-scripts-pass-shellcheck"
+category = "ci"
+statement = "Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/*.sh"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/shellcheck/bad_script.sh"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/shellcheck/good_script.sh"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_shellcheck"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.composite-action-run-is-one-command"
+category = "ci"
+statement = "Every run: step of a composite action under .github/actions is one command: its script, as YAML gives it, is one line of code with no commands chained by &&, || or ;, counted as the ci-scripts check counts a workflow step's, each text line of a folded (>) script included. The ci-scripts check doesn't read composite actions, so a test checks them."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/actions/*/action.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_workflow_scripts.py::test_composite_action_run_steps_are_one_command",
+  "tests/core/test_workflow_scripts.py::test_a_command_continued_on_another_text_line_is_not_one_command",
+  "tests/core/test_workflow_scripts.py::test_a_step_that_runs_one_command_passes",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.ci.python-workflow-scripts-tested"
+category = "ci"
+statement = "Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = ["tests/core/test_workflow_scripts.py::test_every_python_script_under_github_is_named_by_a_test"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.ci.test-failures-fail-the-test-job"
+category = "ci"
+statement = "push.yaml's Test job, which the Publish job waits for, fails when a test fails: neither the job nor its steps continue on error, the step running the tests runs exactly make test, with no condition, shell, PYTEST_ADDOPTS or MAKEFLAGS of its own, and make test and the targets it depends on each have one single-colon rule line, with no recipe line or Makefile setting that ignores or masks a failing command."
+rationale = "docs/engineering/skills/github-prs.md#releases"
+scope = [".github/workflows/push.yaml", "Makefile"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_release_tagging.py::test_test_job_cannot_pass_with_failing_tests",
+  "tests/core/test_release_tagging.py::test_test_job_check_rejects_masked_test_failure",
+  "tests/core/test_release_tagging.py::test_test_job_check_accepts_separate_template_test_step",
+  "tests/core/test_release_tagging.py::test_make_test_check_rejects_ignored_recipe_failure",
+  "tests/core/test_release_tagging.py::test_test_job_check_explains_missing_test_step",
+  "tests/core/test_release_tagging.py::test_make_test_check_rejects_setting_that_masks",
+  "tests/core/test_release_tagging.py::test_make_test_check_rejects_recipe_it_cannot_read",
+  "tests/core/test_release_tagging.py::test_make_rules_rejects_syntax_it_cannot_follow",
+  "tests/core/test_release_tagging.py::test_make_rules_rejects_each_line_break_make_ignores",
+  "tests/core/test_release_tagging.py::test_make_rules_reads_crlf_makefile_as_lf",
+  "tests/core/test_release_tagging.py::test_make_test_check_rejects_masked_recipe_line",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.ci.test-job-runs-each-python"
+category = "ci"
+statement = "pr.yaml's Test job runs make install and make test with each Python version of its matrix (3.11, 3.12, 3.13 and 3.14): the job sets UV_PYTHON to the matrix's version, since uv would otherwise use .python-version's in every run."
+rationale = "docs/engineering/skills/testing.md"
+scope = [".github/workflows/pr.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = ["tests/core/test_release_tagging.py::test_pr_test_job_runs_each_python_of_its_matrix"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.ci.required-checks"
+category = "ci"
+statement = "pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs and the four policyengine-uk jobs, whose rules are advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it."
+rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
+scope = [".github/workflows/pr.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_required_checks.py::test_required_checks_waits_for_every_job_but_the_country_package_jobs",
+  "tests/core/test_required_checks.py::test_required_checks_fails_unless_every_job_succeeded",
+  "tests/core/test_required_checks.py::test_pr_descriptions_are_checked_on_every_event_that_changes_them",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "required"
+invocation = 'test -n "$RESULTS"'
+
+# --- Process and repository hygiene --------------------------------------------
+
+[[rule]]
+id = "core.process.rules-registry"
+category = "process"
+statement = "Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current."
+rationale = "docs/engineering/skills/rules-registry.md"
+scope = ["rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.agents.adapters-point-to-agents-md"
+category = "process"
+statement = "CLAUDE.md only points to AGENTS.md: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in AGENTS.md and the skills it points to, and rules in rules/registry.toml."
+rationale = "AGENTS.md"
+scope = ["CLAUDE.md"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/adapters/bad_CLAUDE.md"
+good_fixture = "scripts/rules/tests/fixtures/adapters/good_CLAUDE.md"
+test = "scripts/rules/tests/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.process.changelog-fragment"
+category = "process"
+statement = "Every pull request adds a changelog fragment: a file directly in changelog.d/, not in a subdirectory, named <slug>.<type>.md, where the slug is lowercase letters, digits and hyphens starting with a letter or digit and the type is breaking, added, changed, fixed or removed, such as fix-enum-utf8-bytes.fixed.md, holding a sentence. .github/changelog_fragments.py is the one definition of a fragment: the check-changelog job (.github/check_changelog.py) and the release both read changelog.d/ through it, so the check fails a pull request whose changelog.d/ holds no fragment, or any file that isn't one, and the release stops on such a file. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing)."
+rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
+scope = ["changelog.d/.gitkeep", ".github/changelog_fragments.py", ".github/check_changelog.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "check-changelog"
+invocation = ".github/check_changelog.py"
+
+[[rule]]
+id = "core.process.pr-tracking-issue"
+category = "process"
+statement = "The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to."
+rationale = "docs/engineering/skills/github-prs.md#pr-body"
+scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "scripts/rules/issues.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+step = "Check the first line and the tracking issue"
+[[rule.ci]]
+workflow = ".github/workflows/pr-description.yaml"
+job = "pr-description"
+invocation = "scripts.rules.pr_description"
+[rule.proof]
+# The emitter's #13, whose description named no issue, and its #38, which names #37.
+bad_fixture = "scripts/rules/tests/fixtures/pr_description/bad_event.json"
+good_fixture = "scripts/rules/tests/fixtures/pr_description/good_event.json"
+test = "scripts/rules/tests/test_pr_description.py::TestPrDescriptionProof::test_rule_proof_pr_tracking_issue"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.process.agents-never-bypass"
+category = "process"
+statement = "Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person."
+rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
+scope = ["AGENTS.md"]
+tier = "mechanical"
+status = "doc-only"
+autofix = false
+[rule.enforcer]
+kind = "none"
+
+[[rule]]
+id = "core.process.agents-suppress-as-last-resort"
+category = "process"
+statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink."
+rationale = "docs/engineering/skills/rules-registry.md#suppression-comments-are-a-last-resort"
+scope = ["**/*.py"]
+tier = "judgment"
+status = "doc-only"
+autofix = false
+[rule.enforcer]
+kind = "none"
+
+# --- Dependencies --------------------------------------------------------------
+
+# The locked-installs guard names these three rules by their ids.
+[[rule]]
+id = "core.dependencies.lock-committed"
+category = "dependencies"
+statement = "The repository root's pyproject.toml has a committed uv.lock that matches it, and the Quality checks job checks the lock with uv lock --check, through make quality-check, on every pull request."
+rationale = "docs/engineering/skills/rules-registry.md#dependencies"
+scope = ["pyproject.toml", "uv.lock", ".github/workflows/pr.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "locked-installs"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/locked_installs/lock_bad"
+good_fixture = "scripts/rules/tests/fixtures/locked_installs/lock_good"
+test = "scripts/rules/tests/test_locked_installs.py::TestLockedInstallsProof::test_rule_proof_lock_committed"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.dependencies.install-from-lock"
+category = "dependencies"
+statement = "Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --frozen, uv run --frozen); any other install matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked."
+rationale = "docs/engineering/skills/rules-registry.md#dependencies"
+scope = [".github/workflows/*.yaml", ".github/actions/*/action.yaml", ".github/*.sh", ".github/*.py", "Makefile"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "locked-installs"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/locked_installs/install_bad"
+good_fixture = "scripts/rules/tests/fixtures/locked_installs/install_good"
+test = "scripts/rules/tests/test_locked_installs.py::TestLockedInstallsProof::test_rule_proof_install_from_lock"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv pip install --system . -r .github/requirements/legacy-country-smoke.txt"
+reason = "The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock."
+removal = "the smoke job installs released country packages from a lock of their own"
+
+[[rule.exception]]
+path = ".github/install-core-into-policyengine-us.sh"
+match = "--reinstall-package policyengine-core ../core"
+reason = "The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there."
+removal = "the policyengine-us jobs stop testing this core in policyengine-us's environment"
+
+[[rule.exception]]
+path = ".github/actions/policyengine-uk-main/action.yaml"
+match = "--reinstall-package policyengine-core ../core"
+reason = "The policyengine-uk jobs install policyengine-uk from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-uk's tests run with this core; core's uv.lock doesn't apply there."
+removal = "the policyengine-uk jobs stop testing this core in policyengine-uk's environment"
+
+[[rule.exception]]
+path = ".github/check_distributions.py"
+match = "uv pip install --python"
+reason = "The install check installs the built wheel as a user would, resolving its dependencies without the lock."
+removal = "make build stops checking the install a user gets"
+
+[[rule]]
+id = "core.dependencies.test-from-lock"
+category = "dependencies"
+statement = "Every test command (pytest, coverage run, python -m unittest) in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run --frozen, in the locked environment; any other test run matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked."
+rationale = "docs/engineering/skills/rules-registry.md#dependencies"
+scope = [".github/workflows/*.yaml", ".github/actions/*/action.yaml", ".github/*.sh", ".github/*.py", "Makefile"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "locked-installs"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/locked_installs/test_bad"
+good_fixture = "scripts/rules/tests/fixtures/locked_installs/test_good"
+test = "scripts/rules/tests/test_locked_installs.py::TestLockedInstallsProof::test_rule_proof_test_from_lock"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "python -m pytest"
+reason = "The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core's uv.lock doesn't describe."
+removal = "the smoke job installs released country packages from a lock of their own"
+
+[[rule]]
+id = "core.dependencies.uv-version-pinned"
+category = "dependencies"
+statement = "The one uv release is written once, as the line uv==X.Y.Z in .github/uv-version.txt: each astral-sh/setup-uv step reads it with version-file and writes no version:, any uv container image, install script, release download or package install of uv names it, and the root pyproject.toml's [tool.uv] required-version is a lower bound, written >=X.Y or >=X.Y.Z, that the release meets, so a uv release below that bound refuses the project."
+rationale = "docs/engineering/skills/rules-registry.md#dependencies"
+scope = [".github/uv-version.txt", "pyproject.toml", ".github/workflows/*.yaml", ".github/actions/*/action.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "uv-version"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/uv_version/bad"
+good_fixture = "scripts/rules/tests/fixtures/uv_version/good"
+test = "scripts/rules/tests/test_uv_version.py::TestUvVersionProof::test_rule_proof_uv_version_pinned"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.dependencies.dependabot-relock"
+category = "dependencies"
+statement = "Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code that resolving runs, and its pull requests skip the policyengine-us jobs, which don't read core's uv.lock."
+rationale = "docs/engineering/skills/rules-registry.md#dependencies"
+scope = [".github/dependabot.yml", "uv.lock", ".github/workflows/pr.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_dependabot.py::test_dependabot_proposes_uv_lock_updates_weekly",
+  "tests/core/test_dependabot.py::test_dependabot_pull_requests_skip_the_policyengine_us_jobs",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.dependencies.declared-and-used"
+category = "dependencies"
+statement = "Every package policyengine_core imports is declared, in [project] dependencies or the gcs extra, and every declared runtime dependency is imported, as deptry reports with [tool.deptry]: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package's dependency (DEP003), no import of a package declared only in the dev extra (DEP004) and no declared standard-library module (DEP005)."
+rationale = "docs/engineering/skills/rules-registry.md#declared-dependencies"
+scope = ["pyproject.toml", "policyengine_core/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "declared-dependencies"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/declared_dependencies/rejected"
+good_fixture = "scripts/rules/tests/fixtures/declared_dependencies/accepted"
+test = "scripts/rules/tests/test_declared_dependencies.py::TestDeclaredDependenciesProof::test_rule_proof_declared_and_used"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# --- Formulas --------------------------------------------------------------------
+
+# No command checks this rule yet: the guide says so, and how to follow it.
+[[rule]]
+id = "core.formulas.current-law"
+category = "formulas"
+statement = "A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls."
+rationale = "docs/engineering/skills/rules-registry.md#one-way-to-read-current-law"
+scope = ["policyengine_core/country_template/variables/*.py", "policyengine_core/country_template/reforms/*.py", "policyengine_core/extension_template/*.py"]
+tier = "mechanical"
+status = "doc-only"
+autofix = false
+[rule.enforcer]
+kind = "none"
+
+# --- Distributions and releases --------------------------------------------------
+
+[[rule]]
+id = "core.distributions.package-builds"
+category = "distributions"
+statement = "Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI."
+rationale = "docs/engineering/skills/github-prs.md#releases"
+scope = ["pyproject.toml", "Makefile", ".github/check_distributions.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "build-packages"
+invocation = "make build"
+
+[[rule]]
+id = "core.distributions.archive-holds-only-the-package"
+category = "distributions"
+statement = "The source archive holds only policyengine_core/, pyproject.toml, README.md, LICENSE and CHANGELOG.md, the only-include list in pyproject.toml's [tool.hatch.build.targets.sdist], plus the .gitignore and PKG-INFO hatchling adds, and dist/ holds only it and the wheel, both at pyproject.toml's version; .github/check_distributions.py refuses anything else, and fails before it installs the wheel."
+rationale = "docs/engineering/skills/github-prs.md#releases"
+scope = ["pyproject.toml", ".github/check_distributions.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_check_distributions.py::test_an_archive_holding_files_outside_the_package_is_refused",
+  "tests/core/test_check_distributions.py::test_an_archive_holding_only_the_package_passes",
+  "tests/core/test_check_distributions.py::test_a_missing_or_second_distribution_is_refused",
+  "tests/core/test_check_distributions.py::test_the_check_allows_what_the_build_includes",
+  "tests/core/test_check_distributions.py::test_the_check_installs_only_a_package_only_archive_and_fails_on_errors",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.distributions.install-check-outside-the-checkout"
+category = "distributions"
+statement = "make build installs the built wheel with uv pip install into a new virtual environment in a temporary folder outside the checkout, and runs import policyengine_core and policyengine-core --help there, calling that environment's python and policyengine-core by their full paths from the temporary folder; the commands get only the PATH, HOME and UV_* variables of the caller, so a CI job's credentials don't reach them."
+rationale = "docs/engineering/skills/github-prs.md#releases"
+scope = [".github/check_distributions.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_check_distributions.py::test_the_install_check_runs_the_wheel_outside_the_checkout",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.distributions.version-from-fragments"
+category = "distributions"
+statement = "The release raises the version from the changelog fragments' types, read through .github/changelog_fragments.py as the pull-request check reads them: major for any breaking fragment, minor for any added or removed one, else patch, and nothing without a fragment; it stops, naming each file, when changelog.d/ holds anything that isn't a fragment, and the check fails on such a file for every pull request, Dependabot's included, so the check and the release accept the same files."
+rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
+scope = [".github/changelog_fragments.py", ".github/bump_version.py", ".github/check_changelog.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_changelog_fragments.py::test_fragment_types_choose_the_bump",
+  "tests/core/test_changelog_fragments.py::test_a_fragment_in_a_subdirectory_is_refused",
+  "tests/core/test_changelog_fragments.py::test_an_unknown_type_is_refused",
+  "tests/core/test_changelog_fragments.py::test_the_check_and_the_release_agree",
+  "tests/core/test_changelog_fragments.py::test_a_dependabot_lock_update_still_fails_on_a_file_that_is_not_a_fragment",
+  "tests/core/test_changelog_fragments.py::test_a_fragment_that_cannot_be_read_is_named",
+  "tests/core/test_changelog_fragments.py::test_settings_without_fragment_types_are_refused",
+  "tests/core/test_changelog_fragments.py::test_the_release_script_stops_on_a_file_that_is_not_a_fragment",
+  "tests/core/test_dependabot.py::test_a_merge_with_a_file_that_is_not_a_fragment_stops_the_release",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.distributions.release-order"
+category = "distributions"
+statement = "push.yaml's Publish job runs only after the Test job passes, on the same commits, and pushes the release's git tag only after the upload to PyPI succeeds: the tag step follows the upload, neither has a condition or continues on error, the job has contents: write and a full-history checkout, and .github/publish-git-tag.sh tags exactly pyproject.toml's version, does nothing when that tag already names the commit, and fails when it names another commit or the push fails."
+rationale = "docs/engineering/skills/github-prs.md#releases"
+scope = [".github/workflows/push.yaml", ".github/publish-git-tag.sh"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_release_tagging.py::test_release_tag_script_pushes_exact_pyproject_version",
+  "tests/core/test_release_tagging.py::test_release_tag_script_is_idempotent",
+  "tests/core/test_release_tagging.py::test_release_tag_script_rejects_tag_for_different_commit",
+  "tests/core/test_release_tagging.py::test_release_tag_script_propagates_push_failure",
+  "tests/core/test_release_tagging.py::test_publish_workflow_tags_only_after_pypi_succeeds",
+  "tests/core/test_release_tagging.py::test_publish_workflow_check_rejects_unsafe_release_order",
+  "tests/core/test_release_tagging.py::test_publish_workflow_check_accepts_equivalent_settings",
+  "tests/core/test_release_tagging.py::test_publish_workflow_publishes_only_after_tests_pass",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.distributions.release-credentials"
+category = "distributions"
+statement = "Only push.yaml's Publish job uploads to PyPI, and only it declares the pypi environment or an id-token: write grant, which PyPI trusted publishing needs: no other workflow job, composite action or Makefile recipe runs an upload command, and no job calls a reusable workflow from another repository."
+rationale = "docs/engineering/skills/github-prs.md#releases"
+scope = [".github/workflows/*.yaml", ".github/actions/*/action.yaml", "Makefile"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_release_tagging.py::test_only_push_publish_job_uploads_to_pypi",
+  "tests/core/test_release_tagging.py::test_only_publish_job_gets_pypi_credentials",
+  "tests/core/test_release_tagging.py::test_pypi_upload_check_finds_upload_in_another_workflow",
+  "tests/core/test_release_tagging.py::test_reusable_workflow_check_finds_only_remote_workflows",
+  "tests/core/test_release_tagging.py::test_pypi_credential_check_finds_another_job",
+  "tests/core/test_release_tagging.py::test_pypi_credential_check_applies_workflow_permissions",
+  "tests/core/test_release_tagging.py::test_pypi_upload_check_finds_upload_in_composite_action",
+  "tests/core/test_release_tagging.py::test_pypi_upload_check_finds_upload_in_makefile_recipe",
+  "tests/core/test_release_tagging.py::test_pypi_upload_check_reads_past_comment_line",
+  "tests/core/test_release_tagging.py::test_pypi_upload_check_rejects_recipe_it_cannot_read",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.distributions.lock-only-merges-release-nothing"
+category = "distributions"
+statement = "A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and fails every pull request, Dependabot's included, whose changelog.d/ holds anything that isn't a fragment, such as a file in a subdirectory, since the release stops on it (core.distributions.version-from-fragments); with fragments, update-version.sh bumps the version, builds CHANGELOG.md and runs uv lock, so the version commit carries a current uv.lock."
+rationale = "docs/engineering/skills/rules-registry.md#dependencies"
+scope = [".github/check_changelog.py", ".github/update-version.sh", ".github/bump_version.py", ".github/workflows/pr.yaml", ".github/workflows/push.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_dependabot.py::test_a_dependabot_lock_update_needs_no_fragment",
+  "tests/core/test_dependabot.py::test_the_check_finds_dependabots_changes_after_master_moves",
+  "tests/core/test_dependabot.py::test_a_fragment_in_a_subdirectory_fails_the_check",
+  "tests/core/test_dependabot.py::test_a_dependabot_pull_request_needs_the_base_branch",
+  "tests/core/test_dependabot.py::test_other_pull_requests_need_a_fragment",
+  "tests/core/test_dependabot.py::test_the_changelog_job_tells_the_script_who_opened_the_pull_request",
+  "tests/core/test_dependabot.py::test_the_release_job_runs_the_release_script",
+  "tests/core/test_dependabot.py::test_a_merge_without_a_fragment_releases_nothing",
+  "tests/core/test_dependabot.py::test_a_merge_with_a_fragment_is_released",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+# --- Documentation ---------------------------------------------------------------
+
+[[rule]]
+id = "core.docs.documentation-builds"
+category = "docs"
+statement = "The Jupyter Book documentation under docs/ builds with make documentation in every run of pr.yaml's Test job."
+rationale = "docs/engineering/skills/testing.md#commands"
+scope = ["docs/_config.yml", "docs/_toc.yml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make documentation"
+
+# --- Country package compatibility -------------------------------------------
+
+[[rule]]
+id = "core.compatibility.country-smoke-tests"
+category = "compatibility"
+statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
+rationale = "tests/smoke/test_country_init.py"
+scope = ["tests/smoke/*.py", ".github/requirements/legacy-country-smoke.txt"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "SmokeTestForMultipleVersions"
+invocation = "pytest -m smoke"
+
+# Advisory: a test this core breaks is reported, not failed, since the break may
+# be intended. The jobs fail only when the comparison can't be trusted.
+[[rule]]
+id = "core.compatibility.policyengine-us-main-python-tests"
+category = "compatibility"
+statement = "On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
+rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
+scope = [
+  ".github/country_main_tests.py",
+  ".github/country_packages.py",
+  ".github/actions/policyengine-us-main/action.yaml",
+  ".github/*policyengine-us*.sh",
+  ".github/update-certificate-authorities.sh",
+]
+tier = "mechanical"
+status = "advisory"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSPlan"
+invocation = "rest_python_shards.py plan"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSRest"
+invocation = "run-policyengine-us-rest-shard.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSMicrosimulation"
+invocation = "make test-microsimulation"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSSPM"
+invocation = "make test-other-python-spm"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSContrib"
+invocation = "run-policyengine-us-contrib-tests.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSCompare"
+invocation = "country_main_tests.py compare --package us"
+
+# Advisory, as the policyengine-us rule is: a test this core breaks is
+# reported, not failed. The jobs fail only when the comparison can't be trusted.
+[[rule]]
+id = "core.compatibility.policyengine-uk-main-python-tests"
+category = "compatibility"
+statement = "On every pull request that is not a draft, policyengine-uk's Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
+rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
+scope = [
+  ".github/country_main_tests.py",
+  ".github/country_packages.py",
+  ".github/actions/policyengine-uk-main/action.yaml",
+  ".github/*policyengine-uk*.sh",
+  ".github/yaml_case_node_ids.py",
+  ".github/no_hypothesis_shrinking.py",
+]
+tier = "mechanical"
+status = "advisory"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKPlan"
+invocation = "download-policyengine-uk-outcomes.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKPython"
+invocation = "run-policyengine-uk-python-shard.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKYAML"
+invocation = "run-policyengine-uk-yaml-tests.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKCompare"
+invocation = "country_main_tests.py compare --package uk"
+
+# Inline suppressions: the total may not grow, except up to the max_count the
+# base branch records, and each new one names its codes and gives a reason.
+[[rule]]
+id = "core.quality.inline-suppressions-only-shrink"
+category = "quality"
+statement = "The total number of inline suppressions may not grow, except up to a maximum a person recorded. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch, except up to the `max_count` a person recorded in the rule's `[rule.downgrade]` section on the base branch; otherwise a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/noqa-comments.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "noqa-comments"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.baseline]
+file = "rules/baselines/noqa-comments.txt"
+count = 277
+[rule.downgrade]
+reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/noqa_comments/bad.toml"
+good_fixture = "scripts/rules/tests/fixtures/noqa_comments/good.toml"
+test = "scripts/rules/tests/test_noqa_comments.py::TestNoqaCommentsProof::test_rule_proof_inline_suppressions_only_shrink"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.suppressions-explained"
+category = "quality"
+statement = "Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/suppressions.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "suppressions"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.baseline]
+file = "rules/baselines/suppressions.txt"
+count = 16
+[rule.downgrade]
+reason = "The rule starts ratcheted with the suppressions core had that named no code or gave no reason when the check was added, rather than enforced at zero; the issue tracks explaining or removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/suppressions/rejected_module.txt"
+good_fixture = "scripts/rules/tests/fixtures/suppressions/accepted_module.txt"
+test = "scripts/rules/tests/test_suppressions.py::TestSuppressionsProof::test_rule_proof_suppressions_explained"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# File length: no tracked Python file is over its limit.
+[[rule]]
+id = "core.quality.python-file-length"
+category = "quality"
+statement = "A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests."
+rationale = "docs/engineering/skills/rules-registry.md#file-length"
+scope = ["**/*.py"]
+tier = "metric"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "file-length"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+below_fixture = "scripts/rules/tests/fixtures/file_length/good_files.toml"
+above_fixture = "scripts/rules/tests/fixtures/file_length/bad_files.toml"
+threshold = 800
+test = "scripts/rules/tests/test_file_length.py::TestFileLengthProof::test_rule_proof_python_file_length"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"

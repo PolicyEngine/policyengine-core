@@ -1,4 +1,12 @@
-from typing import Sequence, TypeVar, Any
+"""Type aliases for arrays.
+
+``ArrayType`` is NumPy's ``NDArray``, and ``ArrayLike[T]`` is a sequence of
+values of type ``T``.
+"""
+
+from collections.abc import Sequence
+from typing import Any, TypeVar
+
 from numpy.typing import NDArray as ArrayType
 
 T = TypeVar("T", bool, bytes, float, int, object, str)

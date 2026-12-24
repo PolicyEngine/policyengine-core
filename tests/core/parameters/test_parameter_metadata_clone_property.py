@@ -31,14 +31,14 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.parameters import (  # noqa: E402
+from policyengine_core.parameters import (
     ParameterNode,
     interpolate_parameters,
 )
-from tests.fixtures.parameter_metadata_clones import (  # noqa: E402
+from tests.fixtures.parameter_metadata_clones import (
     apply_edit,
     build,
     deep_clone,
@@ -85,7 +85,7 @@ EDITS = st.one_of(
 
 @st.composite
 def chains(draw):
-    """Steps on a growing list of trees, the first being the source.
+    """Draw steps on a growing list of trees, the first being the source.
 
     A step either clones a tree in the list (appending the clone) or edits
     one. Each step names its tree by position in the list.
@@ -123,7 +123,7 @@ def _fresh(history):
     return tree
 
 
-_SETTINGS = dict(max_examples=300, deadline=None, derandomize=True)
+_SETTINGS = {"max_examples": 300, "deadline": None, "derandomize": True}
 
 
 @settings(**_SETTINGS)
@@ -131,7 +131,7 @@ _SETTINGS = dict(max_examples=300, deadline=None, derandomize=True)
 def test_every_tree_in_a_clone_chain_reads_as_a_fresh_tree(steps):
     trees, histories = _run(steps, lambda tree: tree.clone())
 
-    for tree, history in zip(trees, histories):
+    for tree, history in zip(trees, histories, strict=False):
         assert snapshot(tree) == snapshot(_fresh(history))
 
 
@@ -197,7 +197,9 @@ def _tree(interval, values_by_parameter):
 @given(
     interval=st.sampled_from(["year", "month"]),
     values_by_parameter=st.lists(
-        st.dictionaries(_DATES, st.integers(0, 500), min_size=1, max_size=4),
+        st.dictionaries(
+            _DATES, st.none() | st.integers(0, 500), min_size=1, max_size=4
+        ),
         min_size=1,
         max_size=3,
     ),
@@ -209,7 +211,7 @@ def test_interpolated_values_match_the_in_place_reference(
     reference = interpolate_in_place(_tree(interval, values_by_parameter))
 
     for parameter, expected in zip(
-        interpolated.children.values(), reference.children.values()
+        interpolated.children.values(), reference.children.values(), strict=False
     ):
         assert [(item.instant_str, item.value) for item in parameter.values_list] == [
             (item.instant_str, item.value) for item in expected.values_list

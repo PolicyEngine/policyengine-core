@@ -1,12 +1,14 @@
 """Differential coverage for repeated branch resets, including recreated branches."""
 
+from typing import NamedTuple
+
 import pytest
 
 pytest.importorskip("hypothesis")
-from hypothesis import example, given, settings, strategies as st
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
 from policyengine_core import periods
-
 from tests.core.test_branch_input_fixed_point import (
     _assert_settled,
     _fallback_simulation,
@@ -125,48 +127,63 @@ def test_fixed_point_fallback_never_shadows_later_input(operations, cache_mode):
             assert ("carried", period.this_year) not in simulation._fast_cache
 
 
+class _FallbackCase(NamedTuple):
+    """One converted-fallback calculation and whether its formula sets an input."""
+
+    definition_period: str
+    use_option: bool
+    month: int
+    value: int
+    supplied_during_calculation: bool
+    cache_mode: str
+
+
 @example(
-    definition_period=periods.YEAR,
-    use_option=False,
-    month=2,
-    value=123,
-    supplied_during_calculation=True,
-    cache_mode="memory",
+    fallback_case=_FallbackCase(
+        definition_period=periods.YEAR,
+        use_option=False,
+        month=2,
+        value=123,
+        supplied_during_calculation=True,
+        cache_mode="memory",
+    )
 )
 @example(
-    definition_period=periods.MONTH,
-    use_option=False,
-    month=6,
-    value=120,
-    supplied_during_calculation=True,
-    cache_mode="memory",
+    fallback_case=_FallbackCase(
+        definition_period=periods.MONTH,
+        use_option=False,
+        month=6,
+        value=120,
+        supplied_during_calculation=True,
+        cache_mode="memory",
+    )
 )
 @example(
-    definition_period=periods.MONTH,
-    use_option=True,
-    month=6,
-    value=120,
-    supplied_during_calculation=True,
-    cache_mode="memory",
+    fallback_case=_FallbackCase(
+        definition_period=periods.MONTH,
+        use_option=True,
+        month=6,
+        value=120,
+        supplied_during_calculation=True,
+        cache_mode="memory",
+    )
 )
 @given(
-    definition_period=st.sampled_from([periods.YEAR, periods.MONTH]),
-    use_option=st.booleans(),
-    month=st.integers(2, 12),
-    value=st.integers(-500, 500),
-    supplied_during_calculation=st.booleans(),
-    cache_mode=st.sampled_from(["memory", "disk", "drop", "blacklist"]),
+    fallback_case=st.builds(
+        _FallbackCase,
+        definition_period=st.sampled_from([periods.YEAR, periods.MONTH]),
+        use_option=st.booleans(),
+        month=st.integers(2, 12),
+        value=st.integers(-500, 500),
+        supplied_during_calculation=st.booleans(),
+        cache_mode=st.sampled_from(["memory", "disk", "drop", "blacklist"]),
+    )
 )
 @settings(max_examples=100, deadline=None)
-def test_converted_fallback_matches_input_supplied_during_calculation(
-    definition_period,
-    use_option,
-    month,
-    value,
-    supplied_during_calculation,
-    cache_mode,
-):
-    simulation, _ = _fallback_simulation(cache_mode, definition_period)
+def test_converted_fallback_matches_input_supplied_during_calculation(fallback_case):
+    definition_period = fallback_case.definition_period
+    month = fallback_case.month
+    simulation, _ = _fallback_simulation(fallback_case.cache_mode, definition_period)
     variable = simulation.tax_benefit_system.get_variable("carried")
     original = variable.get_formula("2020")
     requested = f"2020-{month:02d}" if definition_period == periods.YEAR else "2020"
@@ -176,11 +193,11 @@ def test_converted_fallback_matches_input_supplied_during_calculation(
         nonlocal supplied
         original(person, period)
         if (
-            supplied_during_calculation
+            fallback_case.supplied_during_calculation
             and not supplied
             and (definition_period == periods.YEAR or period.start.month == month)
         ):
-            person.simulation.set_input("carried", requested, [value])
+            person.simulation.set_input("carried", requested, [fallback_case.value])
             # Retrying the sum must still recognize this first-attempt input
             # without relying on the formula to write it again.
             supplied = True
@@ -194,16 +211,18 @@ def test_converted_fallback_matches_input_supplied_during_calculation(
     option = (
         "calculate_divide" if definition_period == periods.YEAR else "calculate_add"
     )
-    method = option if use_option else "calculate"
+    method = option if fallback_case.use_option else "calculate"
 
     # The model depends only on whether the formula supplies the requested
     # input. In particular, it never divides that input or sums carried terms.
-    expected = value if supplied_during_calculation else 0
+    expected = fallback_case.value if fallback_case.supplied_during_calculation else 0
     assert getattr(simulation, method)("carried", requested).tolist() == pytest.approx(
         [expected]
     )
-    if supplied_during_calculation:
-        assert simulation.get_array("carried", requested).tolist() == [value]
+    if fallback_case.supplied_during_calculation:
+        assert simulation.get_array("carried", requested).tolist() == [
+            fallback_case.value
+        ]
     else:
         assert (
             simulation.get_holder("carried").get_known_periods(simulation.branch_name)

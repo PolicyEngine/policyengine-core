@@ -560,6 +560,10 @@ def measure_stage(
         package = None
         if stage != "import":
             package = importlib.import_module(plan["country_package"])
+            # A package may build its system when these are first read, as
+            # core's country template does.
+            for name in ("Simulation", "Microsimulation"):
+                getattr(package, name, None)
         sample = None
         if stage == "population":
             given_sample_path = _sample_path_given(sample_path)

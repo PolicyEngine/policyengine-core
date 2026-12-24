@@ -1,6 +1,5 @@
 """The part of ``Holder`` that records, finds and deletes the inputs set on it."""
 
-from collections.abc import Iterable
 from typing import TYPE_CHECKING, cast
 
 from policyengine_core import periods
@@ -374,22 +373,6 @@ class _HolderInputs(_HolderStorage):
             for branch_name, period in cast("Holder", self).get_known_branch_periods()
             if (self._stored_sequence_number(period, branch_name) or 0) > sequence
         ]
-
-    def _mark_derived_except(self, kept: Iterable[tuple[str, Period | str]]) -> None:
-        """Mark every stored value derived except those for the pairs in ``kept``.
-
-        ``kept`` holds ``(branch_name, period)`` pairs. The values stored for
-        them, in memory and on disk, are left as they are.
-        """
-        memory_keys, disk_keys = set(), set()
-        eternal = self.variable.definition_period == periods.ETERNITY
-        for branch_name, kept_period in kept:
-            period = periods.period(periods.ETERNITY if eternal else kept_period)
-            memory_keys.add(f"{branch_name}:{period}")
-            disk_keys.add(f"{branch_name}_{period}")
-        self._memory_storage.mark_derived_except(memory_keys)
-        if self._disk_storage is not None:
-            self._disk_storage.mark_derived_except(disk_keys)
 
     def _has_unnumbered_values(self) -> bool:
         return self._memory_storage.has_unnumbered_values() or (

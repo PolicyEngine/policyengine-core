@@ -56,7 +56,6 @@ policyengine_core/commons/rates.py :: reportInvalidTypeForm :: Could not special
 policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
 policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
 policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
-policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "default_dataset" is not assignable to declared type "Dataset"
 policyengine_core/country_template/reforms/add_new_tax.py :: reportCallIssue :: Object of type "new_tax*" is not callable
 policyengine_core/country_template/reforms/add_new_tax.py :: reportCallIssue :: Object of type "new_tax*" is not callable
 policyengine_core/country_template/reforms/flat_social_security_contribution.py :: reportCallIssue :: Object of type "social_security_contribution*" is not callable
@@ -740,7 +739,6 @@ policyengine_core/simulations/microsimulation.py :: reportReturnType :: Type "nu
 policyengine_core/simulations/microsimulation.py :: reportReturnType :: Type "numpy._typing.ArrayLike | Any | Unknown | policyengine_core.types.data_types.arrays.ArrayLike[Unknown] | ndarray[_AnyShape, dtype[Any]] | None" is not assignable to return type "MicroSeries"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Reform"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "TaxBenefitSystem"
-policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Dataset"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TaxBenefitSystem"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TemporaryStorageDirectory"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TemporaryStorageDirectory"

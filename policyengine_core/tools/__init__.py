@@ -1,14 +1,14 @@
 """Helpers that check test results, and tools for tests, data files and comparisons."""
 
 import json
-import os
 from typing import Protocol
 from urllib.parse import urlencode
 
-import numexpr
 import numpy as np
 from numpy.typing import ArrayLike
 
+from policyengine_core._text_helpers import eval_expression as eval_expression
+from policyengine_core._text_helpers import indent as indent
 from policyengine_core.enums import EnumArray
 
 from .test_from_situation import generate_test_from_situation
@@ -113,11 +113,6 @@ def assert_enum_equals(
         raise AssertionError(msg)
 
 
-def indent(text: str) -> str:
-    """Return ``text`` with two spaces added at the start of each of its lines."""
-    return "  {}".format(text.replace(os.linesep, f"{os.linesep}  "))
-
-
 class _JsonScenario(Protocol):
     """A scenario that gives its JSON form."""
 
@@ -154,15 +149,3 @@ def get_trace_tool_link(
             }
         )
     )
-
-
-def eval_expression(expression: str) -> np.ndarray | str:
-    """Evaluate the text ``expression`` with ``numexpr``.
-
-    Return ``expression`` unchanged if ``numexpr`` raises ``KeyError`` or
-    ``TypeError`` (for a name it does not know, for instance).
-    """
-    try:
-        return numexpr.evaluate(expression)
-    except (KeyError, TypeError):
-        return expression

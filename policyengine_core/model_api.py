@@ -97,6 +97,7 @@ BENEFIT = VariableCategory.BENEFIT
 __all__ = [
     "ADD",
     "BENEFIT",
+    "DAY",
     "DIVIDE",
     "ETERNITY",
     "FLOW",
@@ -145,7 +146,6 @@ APPROVED_NAMES = tuple(__all__)
 # policyengine_core/_public_names, gives each one's replacement.
 __all__ += [
     "CONSUMPTION",
-    "DAY",
     "DEMOGRAPHIC",
     "INCOME",
     "WEALTH",

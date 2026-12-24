@@ -611,7 +611,7 @@ class Dataset:
                 "data_format": Dataset.FLAT_FILE,
                 "file_path": "dataframe",
                 "time_period": time_period,
-                "load": lambda self: dataframe,
+                "load": lambda _self: dataframe,
             },
         )()
 

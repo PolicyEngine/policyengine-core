@@ -1,0 +1,402 @@
+"""Reading current law's parameter values with ``parameters.current_law(period)``.
+
+A formula receives its simulation's parameters, which hold the reform's values
+in a reform simulation. ``parameters.current_law(period)`` gives the
+current-law system's values at the same date. A traced or recorded simulation
+keeps those reads apart from the formula's own, because a reform that changes a
+parameter's value does not change current law's value of it.
+"""
+
+from __future__ import annotations
+
+import functools
+from typing import Any
+
+import numpy as np
+import pytest
+
+from policyengine_core.country_template import CountryTaxBenefitSystem, Simulation
+from policyengine_core.country_template.entities import Person
+from policyengine_core.parameters import ParameterNode
+from policyengine_core.periods import MONTH
+from policyengine_core.reforms import Reform
+from policyengine_core.simulations import DependencyKey, DependencyRecord
+from policyengine_core.simulations.reform_matching import classify_keys
+from policyengine_core.taxscales import TaxScaleLike
+from policyengine_core.tools.dependency_map import collect_edges
+from policyengine_core.variables import Variable
+
+PERIOD = "2022-01"
+INCOME_TAX_RATE = "taxes.income_tax_rate"
+SOCIAL_SECURITY_SCALE = "taxes.social_security_contribution"
+CURRENT_LAW_RATE = 0.15
+REFORM_RATE = 0.42
+SALARIES = [1000.0, 3000.0]
+SITUATION = {
+    "persons": {
+        "a": {"salary": {PERIOD: SALARIES[0]}},
+        "b": {"salary": {PERIOD: SALARIES[1]}},
+    },
+    "households": {"h": {"parents": ["a", "b"]}},
+}
+ZONES = np.array(["zone_2", "zone_1"])
+NO_VALUE = "no value at this date"
+
+
+class SystemWithZones(CountryTaxBenefitSystem):
+    """The country template with an amount that differs by zone."""
+
+    def load_parameters(self, path_to_yaml_dir):
+        super().load_parameters(path_to_yaml_dir)
+        assert self.parameters is not None
+        self.parameters.add_child(
+            "zones",
+            ParameterNode(
+                "zones",
+                data={
+                    "amount": {
+                        "zone_1": {"values": {"2015-01-01": 100}},
+                        "zone_2": {"values": {"2015-01-01": 200}},
+                    }
+                },
+            ),
+        )
+
+
+def person_variable(name, formula):
+    """Return a monthly variable of a person, calculated by ``formula``."""
+    return type(
+        name,
+        (Variable,),
+        {
+            "value_type": float,
+            "entity": Person,
+            "definition_period": MONTH,
+            "label": name,
+            "formula": formula,
+        },
+    )
+
+
+@functools.cache
+def zones_simulation_class() -> Any:
+    """Return a simulation class whose current law is the template with zones."""
+
+    class ZonesSimulation(Simulation):
+        default_tax_benefit_system = SystemWithZones
+        default_tax_benefit_system_instance = SystemWithZones()
+
+    return ZonesSimulation
+
+
+def simulation_with(formulas, reform_values=None, *, trace=False) -> Any:
+    """Return a simulation whose system also has a variable for each formula."""
+
+    class SystemWithFormulas(SystemWithZones):
+        def __init__(self, reform=None):
+            super().__init__(reform=reform)
+            for name, formula in formulas.items():
+                self.add_variable(person_variable(name, formula))
+
+    class SimulationWithFormulas(Simulation):
+        default_tax_benefit_system = SystemWithFormulas
+        default_tax_benefit_system_instance = SystemWithFormulas()
+
+    simulation_class: Any = SimulationWithFormulas
+    reform = None if reform_values is None else Reform.from_dict(reform_values)
+    return simulation_class(situation=SITUATION, reform=reform, trace=trace)
+
+
+def key(variable):
+    return DependencyKey.of(("default",), variable, PERIOD)
+
+
+def current_law_tax(person, period, parameters):
+    rate = parameters.current_law(period).taxes.income_tax_rate
+    return person("salary", period) * rate
+
+
+def own_and_current_law_reader(person, period, parameters):
+    own_rate = parameters(period).taxes.income_tax_rate
+    current_law_age = parameters.current_law(period).general.age_of_majority
+    return person("salary", period) * own_rate + current_law_age
+
+
+RATE_REFORM = {INCOME_TAX_RATE: {"2015-01-01": REFORM_RATE}}
+
+
+# ----- Values ----- #
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_formula_reads_current_law_parameters(trace):
+    def own_tax(person, period, parameters):
+        return person("salary", period) * parameters(period).taxes.income_tax_rate
+
+    simulation = simulation_with(
+        {"current_law_tax": current_law_tax, "own_tax": own_tax},
+        RATE_REFORM,
+        trace=trace,
+    )
+
+    current_law_values = simulation.calculate("current_law_tax", PERIOD)
+    np.testing.assert_allclose(
+        current_law_values, np.array(SALARIES) * CURRENT_LAW_RATE, rtol=1e-6
+    )
+    np.testing.assert_allclose(
+        simulation.calculate("own_tax", PERIOD),
+        np.array(SALARIES) * REFORM_RATE,
+        rtol=1e-6,
+    )
+    # Reading a parameter needs no copy of the simulation under current law.
+    assert "baseline" not in simulation.branches
+
+
+def parameter_values(parameters_at_instant, tree, path=""):
+    """Return every value and scale under a node at an instant, by path.
+
+    A parameter or node with no value at the instant is given as ``NO_VALUE``.
+    """
+    values = {}
+    for name, child in tree.children.items():
+        child_path = f"{path}.{name}" if path else name
+        value = getattr(parameters_at_instant, name, NO_VALUE)
+        if isinstance(child, ParameterNode) and value is not NO_VALUE:
+            values.update(parameter_values(value, child, child_path))
+        elif isinstance(value, TaxScaleLike):
+            values[child_path] = (
+                value.thresholds,
+                getattr(value, "rates", None),
+                getattr(value, "amounts", None),
+            )
+        else:
+            values[child_path] = value
+    return values
+
+
+@pytest.mark.parametrize("date", ["2013-06-01", "2016-01-01", "2022-01-01"])
+def test_current_law_parameters_equal_own_without_reform(date):
+    found = {}
+
+    def reads_everything(person, period, parameters):
+        tree = person.simulation.tax_benefit_system.parameters
+        found["own"] = parameter_values(parameters(date), tree)
+        found["current law"] = parameter_values(parameters.current_law(date), tree)
+        return person("salary", period)
+
+    simulation = simulation_with({"reads_everything": reads_everything})
+    simulation.calculate("reads_everything", PERIOD)
+
+    assert INCOME_TAX_RATE in found["own"]
+    assert SOCIAL_SECURITY_SCALE in found["own"]
+    assert found["current law"] == found["own"]
+
+
+def test_current_law_parameters_are_the_simulations_own_when_it_compares_with_nothing():
+    """A system given with its changes, and no reform, is that run's current law."""
+    system = zones_simulation_class().default_tax_benefit_system_instance.clone()
+    system.parameters.taxes.income_tax_rate.update(
+        start="2015-01-01", value=REFORM_RATE
+    )
+    system.add_variable(person_variable("current_law_tax", current_law_tax))
+    simulation = zones_simulation_class()(
+        tax_benefit_system=system, situation=SITUATION
+    )
+
+    np.testing.assert_allclose(
+        simulation.calculate("current_law_tax", PERIOD),
+        np.array(SALARIES) * REFORM_RATE,
+        rtol=1e-6,
+    )
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_current_law_gives_arrays_scales_and_missing_paths(trace):
+    def reads_each_kind(person, period, parameters):
+        current_law = parameters.current_law(period)
+        with pytest.raises(AttributeError, match="no_such_tax"):
+            _ = current_law.taxes.no_such_tax
+        by_zone = current_law.zones.amount[ZONES]
+        contribution = current_law.taxes.social_security_contribution.calc(
+            person("salary", period) * 12
+        )
+        return by_zone + contribution
+
+    simulation = simulation_with(
+        {"reads_each_kind": reads_each_kind},
+        {
+            "zones.amount.zone_1": {"2015-01-01": 999},
+            f"{SOCIAL_SECURITY_SCALE}[0].rate": {"2015-01-01": 0.5},
+        },
+        trace=trace,
+    )
+    values = simulation.calculate("reads_each_kind", PERIOD)
+
+    current_law_system = simulation.default_tax_benefit_system_instance
+    scale = current_law_system.parameters(PERIOD).taxes.social_security_contribution
+    expected = np.array([200, 100]) + scale.calc(np.array(SALARIES) * 12)
+    np.testing.assert_allclose(values, expected, rtol=1e-6)
+    if trace:
+        (tree,) = simulation.tracer.trees
+        assert [read.name for read in tree.current_law_parameters] == [
+            "taxes.no_such_tax",
+            "zones.amount",
+            SOCIAL_SECURITY_SCALE,
+        ]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_parameters_still_give_the_undated_tree(trace):
+    """Many formulas pick a parameter before they pick the date."""
+
+    def reads_the_tree(person, period, parameters):
+        by_attribute = parameters.taxes.income_tax_rate(period)
+        by_path = parameters.get_child(INCOME_TAX_RATE)(period)
+        by_children = parameters.children["taxes"].children["income_tax_rate"](period)
+        assert by_attribute == by_path == by_children
+        assert not hasattr(parameters, "no_such_folder")
+        return person("salary", period) * by_attribute
+
+    simulation = simulation_with(
+        {"reads_the_tree": reads_the_tree}, RATE_REFORM, trace=trace
+    )
+
+    np.testing.assert_allclose(
+        simulation.calculate("reads_the_tree", PERIOD),
+        np.array(SALARIES) * REFORM_RATE,
+        rtol=1e-6,
+    )
+
+
+# ----- Records of reads ----- #
+
+
+def test_current_law_parameter_reads_are_recorded_apart(tmp_path):
+    simulation = simulation_with(
+        {"reader": own_and_current_law_reader, "current_law_tax": current_law_tax},
+        RATE_REFORM,
+    )
+    with simulation.record_dependencies() as recorder:
+        simulation.calculate("reader", PERIOD)
+        simulation.calculate("current_law_tax", PERIOD)
+    record = recorder.record()
+
+    reader = record.keys[key("reader")]
+    assert reader.parameter_paths == (INCOME_TAX_RATE,)
+    assert reader.current_law_parameter_paths == ("general.age_of_majority",)
+    # The variable and period that made the read name its record.
+    current_law_reader = record.keys[key("current_law_tax")]
+    assert current_law_reader.parameter_paths == ()
+    assert current_law_reader.current_law_parameter_paths == (INCOME_TAX_RATE,)
+    # Not a declared current-law call, which would stop the value's reuse.
+    assert not current_law_reader.flagged
+
+    record.save(tmp_path / "record.json.gz")
+    assert DependencyRecord.load(tmp_path / "record.json.gz") == record
+
+
+def test_value_stored_for_another_key_keeps_the_current_law_reads_before_it():
+    """An input a formula sets on a branch was calculated from what it had read."""
+
+    def sets_salary_on_a_branch(person, period, parameters):
+        rate = parameters.current_law(period).taxes.income_tax_rate
+        branch = person.simulation.get_branch("raised")
+        branch.set_input("salary", period, person("salary", period) * (1 + rate))
+        return branch.calculate("income_tax", period)
+
+    simulation = simulation_with({"branching": sets_salary_on_a_branch}, RATE_REFORM)
+    with simulation.record_dependencies() as recorder:
+        simulation.calculate("branching", PERIOD)
+
+    branch_salary = DependencyKey.of(("default", "raised"), "salary", PERIOD)
+    stored = recorder.record().keys[branch_salary]
+    assert stored.current_law_parameter_paths == (INCOME_TAX_RATE,)
+
+
+def test_full_tracer_keeps_current_law_parameter_reads_apart():
+    simulation = simulation_with(
+        {"reader": own_and_current_law_reader}, RATE_REFORM, trace=True
+    )
+    simulation.calculate("reader", PERIOD)
+
+    (tree,) = simulation.tracer.trees
+    assert [(read.name, read.value) for read in tree.parameters] == [
+        (INCOME_TAX_RATE, REFORM_RATE)
+    ]
+    assert [
+        (read.name, read.period, read.branch_name)
+        for read in tree.current_law_parameters
+    ] == [("general.age_of_majority", "2022-01-01", "default")]
+
+
+def test_dependency_map_lists_current_law_parameter_reads():
+    """A change to the law's own value changes the result of such a formula."""
+    simulation = simulation_with({"current_law_tax": current_law_tax}, trace=True)
+    simulation.calculate("current_law_tax", PERIOD)
+
+    readers, _ = collect_edges(simulation)
+    assert readers[INCOME_TAX_RATE] == {"current_law_tax"}
+
+
+# ----- Reusing a recorded current-law run ----- #
+
+
+def test_reform_matching_ignores_current_law_parameter_reads():
+    formulas = {
+        "current_law_tax": current_law_tax,
+        "reader": own_and_current_law_reader,
+    }
+    current_law_run = simulation_with(formulas)
+    with current_law_run.record_dependencies() as recorder:
+        for variable in formulas:
+            current_law_run.calculate(variable, PERIOD)
+    # Both runs' variables have to be defined in the same place.
+    reform_run = type(current_law_run)(
+        situation=SITUATION, reform=Reform.from_dict(RATE_REFORM)
+    )
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    assert classification.refusal is None
+    assert key("reader") in classification.recomputed
+    assert key("current_law_tax") in classification.reusable
+    assert key("current_law_tax") not in classification.conditional
+    np.testing.assert_array_equal(
+        reform_run.calculate("current_law_tax", PERIOD),
+        current_law_run.calculate("current_law_tax", PERIOD),
+    )
+
+
+def test_reform_matching_recomputes_current_law_reads_on_a_branch_with_its_own_system():
+    """Without a reform, current law on such a branch is the branch's system."""
+
+    def taxes_a_changed_branch(person, period, parameters):
+        branch = person.simulation.get_branch("changed", clone_system=True)
+        branch.tax_benefit_system.parameters.taxes.income_tax_rate.update(
+            start="2015-01-01", value=REFORM_RATE
+        )
+        return branch.calculate("current_law_tax", period)
+
+    current_law_run = simulation_with(
+        {"current_law_tax": current_law_tax, "branching": taxes_a_changed_branch}
+    )
+    with current_law_run.record_dependencies() as recorder:
+        recorded_values = current_law_run.calculate("branching", PERIOD)
+    # The reform changes a parameter none of these formulas reads.
+    reform_run = type(current_law_run)(
+        situation=SITUATION,
+        reform=Reform.from_dict({"general.age_of_majority": {"2015-01-01": 21}}),
+    )
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    assert classification.refusal is None
+    assert key("branching") in classification.recomputed
+    np.testing.assert_allclose(
+        recorded_values, np.array(SALARIES) * REFORM_RATE, rtol=1e-6
+    )
+    np.testing.assert_allclose(
+        reform_run.calculate("branching", PERIOD),
+        np.array(SALARIES) * CURRENT_LAW_RATE,
+        rtol=1e-6,
+    )

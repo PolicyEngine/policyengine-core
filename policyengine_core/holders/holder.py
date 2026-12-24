@@ -8,7 +8,7 @@ import numpy as np
 import psutil
 from numpy.typing import ArrayLike
 
-from policyengine_core import commons, holders, periods, tools
+from policyengine_core import _text_helpers, commons, holders, periods
 from policyengine_core.data_storage import InMemoryStorage
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
@@ -477,7 +477,7 @@ class Holder(_HolderInputs):
             return warnings.warn(warning_message, Warning, stacklevel=1)
         array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
-            array = tools.eval_expression(array)
+            array = _text_helpers.eval_expression(array)
         values = np.asarray(array)
         self._raise_if_input_contains_nan(values)
         _check_input_length(self.variable, values, self.population.count, period)

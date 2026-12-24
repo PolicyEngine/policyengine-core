@@ -4,8 +4,10 @@ The script measures the time and memory a country package takes to import,
 build its system, build a reformed simulation, calculate one household and
 calculate a small population, in two Python environments side by side. These
 tests run it on core's country template, which has the same shape as a
-country package and needs no download. None of them depends on how long
-anything takes.
+country package and needs no download; unlike policyengine-us and
+policyengine-uk, it builds its system when its simulation classes are first
+read, not when it is imported. None of them depends on how long anything
+takes.
 """
 
 import gc
@@ -14,6 +16,7 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pandas as pd
@@ -342,6 +345,35 @@ def test_the_reform_stage_applies_the_reform(benchmark, template_plan):
     assert "no_such_rate" in failed["error"]["message"]
 
 
+def test_classes_a_package_builds_on_first_read_are_read_before_the_stage(
+    benchmark, template_plan, monkeypatch
+):
+    # Core's country template builds its system and dataset when Simulation
+    # or Microsimulation is first read; the stage's timed part mustn't.
+    events = []
+    package = types.ModuleType("package_built_on_first_read")
+
+    def read_on_first_use(name):
+        if name in ("Simulation", "Microsimulation"):
+            events.append(f"read {name}")
+            return name
+        raise AttributeError(name)
+
+    package.__getattr__ = read_on_first_use
+    monkeypatch.setitem(sys.modules, package.__name__, package)
+
+    def run_stage(plan, package, sample, record, counted):
+        events.append("stage")
+
+    monkeypatch.setitem(benchmark.STAGE_RUNNERS, "reform", run_stage)
+    template_plan["country_package"] = package.__name__
+
+    record = benchmark.measure_stage(template_plan, "reform")
+
+    assert record["error"] is None
+    assert events == ["read Simulation", "read Microsimulation", "stage"]
+
+
 def test_a_stage_with_no_runner_is_recorded_as_a_plan_error(benchmark, template_plan):
     record = benchmark.measure_stage(template_plan, "no_such_stage")
     assert record["error"]["type"] == "PlanError"
@@ -420,6 +452,12 @@ def test_a_core_without_the_measuring_tools_is_recorded_as_lacking_them(
 
 
 def test_measure_runs_the_import_in_a_new_process(benchmark, template_plan, tmp_path):
+    # The template builds its system when Simulation, Microsimulation, system
+    # or DATASETS is first read, and _first_use is the module that builds
+    # them, so importing it builds a system, as importing policyengine-us
+    # does. This process has already imported it, so the recorded build
+    # shows the import ran in a new process.
+    template_plan["country_package"] = f"{TEMPLATE}._first_use"
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(json.dumps(template_plan))
     record_path = tmp_path / "import.json"

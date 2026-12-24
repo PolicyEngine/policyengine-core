@@ -2,7 +2,7 @@
 
 import os
 import warnings
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
 
 import numpy as np
 import psutil
@@ -21,9 +21,13 @@ from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders._holder_inputs import _HolderInputs
+from policyengine_core.holders._stored_value import StoredValue
 from policyengine_core.periods import Period
+from policyengine_core.simulations._frames import _note_input_change
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
 
@@ -151,7 +155,7 @@ class Holder(_HolderInputs):
     # even though it assigns the inputs new store sequence numbers.
     _conversion_inputs: frozenset[tuple[str, str, str]] = frozenset()
 
-    def __init__(self, variable: "Variable", population: "Population"):
+    def __init__(self, variable: "Variable", population: "Population") -> None:
         """Create the storage for ``variable``'s values for ``population``.
 
         Under ``simulation.memory_config``, a variable outside ``priority_variables``
@@ -480,35 +484,11 @@ class Holder(_HolderInputs):
         simulation = getattr(self, "simulation", None)
 
         def invalidate() -> None:
-            if simulation is None:
-                return
-            # On a branch, drop what may have been calculated from the value
-            # this input replaces (see ``Simulation.set_input``), unless it
-            # replaces the same input. Either way the branch stops reading
-            # macro-cache files, which are keyed by branch name and period,
-            # not by inputs: a file for its name (written by this branch, or
-            # by another simulation's branch of the same name) may hold values
-            # calculated without this input, even before the branch read any.
-            if getattr(simulation, "parent_branch", None) is None:
-                simulation._drop_values_that_may_depend_on(self.variable.name, period)
-            else:
-                simulation.macro_cache_read = False
-                if not self._input_unchanged(period, array, branch_name):
-                    simulation._drop_values_that_may_depend_on(
-                        self.variable.name, period
-                    )
-            # A calculation running meanwhile looks for inputs set for its own
-            # period (``Simulation._cache_result``).
-            simulation._inputs_set += 1
+            self._invalidate_before_input(period, array, branch_name)
 
-        if simulation is not None:
-            if not hasattr(simulation, "_user_input_keys"):
-                simulation._user_input_keys = set()
-            if not hasattr(simulation, "_user_input_contexts"):
-                simulation._user_input_contexts = []
-            simulation._user_input_contexts.append(branch_name)
+        self._enter_input_context(branch_name)
         try:
-            from policyengine_core.holders.helpers import (
+            from policyengine_core.holders.helpers import (  # noqa: PLC0415  # import cycle: helpers imports this module
                 PERIOD_HANDLERS,
                 _drop_calculated_over_own_period,
             )
@@ -522,20 +502,9 @@ class Holder(_HolderInputs):
                         self, period, array, before_store=invalidate
                     )
                 invalidate()
-                started = getattr(simulation, "_calculations_started", 0)
-                try:
-                    return self.variable.set_input(self, period, array)
-                finally:
-                    if (
-                        simulation is not None
-                        and simulation._calculations_started != started
-                    ):
-                        # The handler calculated, maybe between its stores,
-                        # from inputs it had not yet replaced (also if it
-                        # then failed: the inputs it stored stay).
-                        simulation._drop_values_that_may_depend_on(
-                            self.variable.name, period
-                        )
+                return self._run_custom_input_handler(
+                    self.variable.set_input, period, array
+                )
             # Refuse a bad value before anything changes. Countries replace
             # ``_set``, so it takes the same arguments as ever.
             value = self._to_array(array, validate_nan=True)
@@ -548,6 +517,60 @@ class Holder(_HolderInputs):
         finally:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
+
+    def _enter_input_context(self, branch_name: str) -> None:
+        """Note that ``set_input`` stores for ``branch_name`` until it returns."""
+        simulation = getattr(self, "simulation", None)
+        if simulation is None:
+            return
+        if not hasattr(simulation, "_user_input_keys"):
+            simulation._user_input_keys = set()
+        if not hasattr(simulation, "_user_input_contexts"):
+            simulation._user_input_contexts = []
+        simulation._user_input_contexts.append(branch_name)
+
+    def _invalidate_before_input(
+        self, period: Period, array: ArrayLike, branch_name: str
+    ) -> None:
+        """Prepare the simulation for the input ``set_input`` is about to store.
+
+        On a branch, drop what may have been calculated from the value this
+        input replaces (see ``Simulation.set_input``), unless it replaces the
+        same input. Either way the branch stops reading macro-cache files,
+        which are keyed by branch name and period, not by inputs: a file for
+        its name (written by this branch, or by another simulation's branch of
+        the same name) may hold values calculated without this input, even
+        before the branch read any. Then count the input.
+        """
+        simulation = getattr(self, "simulation", None)
+        if simulation is None:
+            return
+        if getattr(simulation, "parent_branch", None) is None:
+            simulation._drop_values_that_may_depend_on(self.variable.name, period)
+        else:
+            simulation.macro_cache_read = False
+            if not self._input_unchanged(period, array, branch_name):
+                simulation._drop_values_that_may_depend_on(self.variable.name, period)
+        # A calculation running meanwhile looks for inputs set for its own
+        # period (``Simulation._cache_result``).
+        simulation._inputs_set += 1
+
+    def _run_custom_input_handler(
+        self, handler: "Callable[..., None]", period: Period, array: ArrayLike
+    ) -> None:
+        """Run ``handler``, the variable's own ``set_input``; return what it returns.
+
+        If the handler calculated, maybe between its stores, from inputs it
+        had not yet replaced, drop what may depend on the variable at
+        ``period``; also if it then failed, since the inputs it stored stay.
+        """
+        simulation = getattr(self, "simulation", None)
+        started = getattr(simulation, "_calculations_started", 0)
+        try:
+            return handler(self, period, array)
+        finally:
+            if simulation is not None and simulation._calculations_started != started:
+                simulation._drop_values_that_may_depend_on(self.variable.name, period)
 
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):
@@ -567,7 +590,7 @@ class Holder(_HolderInputs):
             raise ValueError(msg)
 
     def _to_array(
-        self, value: Any, validate_nan: bool = False, *, divide: bool = False
+        self, value: ArrayLike, validate_nan: bool = False, *, divide: bool = False
     ) -> np.ndarray:
         if validate_nan and self.variable.value_type is bool:
             value = self.variable.parse_boolean_input(value)
@@ -617,16 +640,9 @@ class Holder(_HolderInputs):
         sequence_number: int | None = None,
     ) -> None:
         simulation = getattr(self, "simulation", None)
-        user_input_contexts = (
-            None if derived else getattr(simulation, "_user_input_contexts", None)
+        is_input, branch_name = self._input_kind_and_branch(
+            branch_name, derived=derived, is_input=is_input
         )
-        # A value is an input when stored while ``set_input`` runs, unless the
-        # caller says otherwise: ``put_in_cache`` stores calculated values,
-        # including those a custom ``set_input`` handler calculates.
-        if is_input is None:
-            is_input = bool(user_input_contexts)
-        if is_input and user_input_contexts and branch_name == "default":
-            branch_name = user_input_contexts[-1]
         value = self._to_array(value, validate_nan=validate_nan)
         if self.variable.definition_period != periods.ETERNITY and period is None:
             msg = (
@@ -648,15 +664,9 @@ class Holder(_HolderInputs):
             >= self.simulation.memory_config.max_memory_occupation_pc
         )
 
-        stored_period = (
-            self._storage_period(period)
-            if is_input
-            or hasattr(self, "_user_input_storage")
-            or (not derived and getattr(simulation, "_user_input_keys", None))
-            else None
+        stored_period = self._input_storage_period(
+            period, branch_name, is_input=is_input, derived=derived
         )
-        if stored_period is not None:
-            self._seed_input_storage(stored_period, branch_name)
 
         if sequence_number is None or not derived:
             # Inputs are always numbered when stored: a calculation running
@@ -685,14 +695,10 @@ class Holder(_HolderInputs):
         self._evict_fast_cache(period, branch_name)
         if stored_period is not None:
             tier = "disk" if should_store_on_disk else "memory"
-            if self._conversion_inputs:
-                self._conversion_inputs -= {(branch_name, str(stored_period), tier)}
-            self._record_input_storage(
+            self._record_stored_input_tier(
                 stored_period, branch_name, tier, is_input=is_input
             )
         if not derived and simulation is not None:
-            from policyengine_core.simulations.simulation import _note_input_change
-
             # Raw cache writes are effects a stale caller must repeat, even
             # though they are not supplied inputs for replay or export.
             _note_input_change(
@@ -715,7 +721,7 @@ class Holder(_HolderInputs):
             )
         if recorder is not None:
             recorder._note_value_stored(
-                self, period, branch_name, value, previous, is_input
+                self, StoredValue(period, branch_name, value, previous, is_input)
             )
 
     def _stored_value(self, period: Period, branch_name: str) -> ArrayLike | None:

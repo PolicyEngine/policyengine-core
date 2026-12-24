@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 _frame_numbers = itertools.count()
 
 
-def _same_array(first: Any, second: Any) -> bool:
+def _same_array(first: object, second: object) -> bool:
     if first is second:
         return True
     try:

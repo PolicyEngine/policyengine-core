@@ -9,7 +9,7 @@ from policyengine_core.parameters.config import ALLOWED_PARAM_TYPES
 from policyengine_core.parameters.helpers import _validate_parameter
 
 
-class ParameterAtInstant:
+class ParameterAtInstant:  # noqa: PLW1641  # compared by name, date and value, so unhashable on purpose
     """A value of a parameter at a given instant."""
 
     _allowed_keys: typing.ClassVar[set[str]] = {"value", "metadata"}
@@ -21,7 +21,7 @@ class ParameterAtInstant:
         data: dict | None = None,
         file_path: str | None = None,
         metadata: dict | None = None,
-    ):
+    ) -> None:
         """Read the value that starts at ``instant_str``, and its metadata.
 
         ``data`` is either the value itself, which then gets no metadata, or a

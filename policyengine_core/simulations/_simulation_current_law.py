@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from policyengine_core import periods
+from policyengine_core.errors import UndeclaredCurrentLawReadError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY
@@ -47,7 +48,7 @@ class _CurrentLawSource:
         compares: bool,
         simulation: Simulation | None = None,
         assigned: bool = False,
-    ):
+    ) -> None:
         self.owner = owner
         self.compares = compares
         self.simulation = simulation
@@ -372,7 +373,7 @@ class _CurrentLawReads(_Measurements):
             return None
         return array
 
-    def _holds_input_for(self, variable: Variable, period: Period | str | None) -> bool:
+    def _holds_input_for(self, variable: Variable, period: Period | str) -> bool:
         if variable.name not in self.tax_benefit_system.variables:
             return False
         if variable.definition_period == ETERNITY:
@@ -402,8 +403,6 @@ class _CurrentLawReads(_Measurements):
 
         Raises ``UndeclaredCurrentLawReadError`` naming ``call`` otherwise.
         """
-        from policyengine_core.errors import UndeclaredCurrentLawReadError
-
         variable = self._current_law_system().get_variable(
             variable_name, check_existence=True
         )

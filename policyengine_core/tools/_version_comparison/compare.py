@@ -16,12 +16,15 @@ import gzip
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from policyengine_core.tools._version_comparison.recorder import (
     CURRENT_LAW,
     canonical_text,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
 
 # Differences in these categories count: any one makes the command exit 1.
 COUNTED_CATEGORIES = (
@@ -52,6 +55,12 @@ _CATEGORY_ORDER = {
         (*COUNTED_CATEGORIES, FAILED_ON_BOTH_SIDES, *INFORMATIONAL_CATEGORIES)
     )
 }
+# A report lists at most this many of an array's values.
+_LISTED_ARRAY_VALUES = 20
+# A stored array's key is ``simulation|variable|branch|period``; a key with
+# fewer separators, such as ``simulation|arrays equal to the first
+# simulation's``, names no variable.
+_VARIABLE_ARRAY_KEY_SEPARATORS = 3
 
 
 @dataclass
@@ -136,7 +145,7 @@ class Comparison:
 # The equality rule
 
 
-def array_difference(baseline: dict | None, candidate: dict | None):
+def array_difference(baseline: dict | None, candidate: dict | None) -> str | None:
     """Why two array descriptions differ, or ``None`` if they are equal.
 
     Equal means the same ``digest``: the same data type, shape and bytes, with
@@ -158,14 +167,24 @@ def array_difference(baseline: dict | None, candidate: dict | None):
     return "values"
 
 
+@dataclass(frozen=True)
+class _ErrorPlace:
+    """Where two recorded errors were found: the report part and the record key.
+
+    ``variable`` names the variable the key calculates, if it calculates one.
+    """
+
+    part: str
+    key: str
+    variable: str | None = None
+
+
 def _add_error_comparison(
     comparison: Comparison,
-    part: str,
-    key: str,
+    place: _ErrorPlace,
     baseline: dict | None,
     candidate: dict | None,
     counted_category: str = "calculation errors",
-    variable: str | None = None,
 ) -> None:
     """Add what two recorded errors (either may be ``None``) show.
 
@@ -188,26 +207,40 @@ def _add_error_comparison(
             else "different message"
         )
     comparison.add(
-        Difference(category, part, key, reason, baseline, candidate, variable)
+        Difference(
+            category,
+            place.part,
+            place.key,
+            reason,
+            baseline,
+            candidate,
+            place.variable,
+        )
     )
 
 
 # What a report shows for a difference
 
 
-def _array_detail(description: dict | None):
+def _array_detail(description: dict | None) -> dict | None:
     if description is None:
         return None
     detail = {"dtype": description.get("dtype"), "shape": description.get("shape")}
     if "values" in description:
         values = description["values"]
-        detail["values"] = values if len(values) <= 20 else [*values[:20], "…"]
+        detail["values"] = (
+            values
+            if len(values) <= _LISTED_ARRAY_VALUES
+            else [*values[:_LISTED_ARRAY_VALUES], "…"]
+        )
     else:
         detail["summary"] = description.get("summary")
     return detail
 
 
-def _differing_elements(baseline: dict, candidate: dict, limit: int = 10):
+def _differing_elements(
+    baseline: dict, candidate: dict, limit: int = 10
+) -> dict | None:
     """Return the first elements that differ, when both sides kept their values.
 
     The result gives how many elements differ and the first ``limit`` of them;
@@ -233,14 +266,18 @@ def _add_array_differences(
     part: str,
     baseline_arrays: dict,
     candidate_arrays: dict,
-    category_for=None,
+    category_for: Callable[[str | None], str] | None = None,
 ) -> None:
     for key in sorted(set(baseline_arrays) | set(candidate_arrays)):
         left, right = baseline_arrays.get(key), candidate_arrays.get(key)
         reason = array_difference(left, right)
         if reason is None:
             continue
-        variable = key.split("|")[1] if key.count("|") >= 3 else None
+        variable = (
+            key.split("|")[1]
+            if key.count("|") >= _VARIABLE_ARRAY_KEY_SEPARATORS
+            else None
+        )
         baseline_detail, candidate_detail = _array_detail(left), _array_detail(right)
         if left is not None and right is not None:
             elements = _differing_elements(left, right)
@@ -266,11 +303,9 @@ def _add_error_differences(
     for key in sorted(set(baseline_errors) | set(candidate_errors)):
         _add_error_comparison(
             comparison,
-            part,
-            key,
+            _ErrorPlace(part, key, key.split("|")[0]),
             baseline_errors.get(key),
             candidate_errors.get(key),
-            variable=key.split("|")[0],
         )
 
 
@@ -302,8 +337,7 @@ def _compare_parameters(
         elif _unreadable(left) or _unreadable(right):
             _add_error_comparison(
                 comparison,
-                part,
-                name,
+                _ErrorPlace(part, name),
                 _unreadable(left),
                 _unreadable(right),
                 counted_category="parameter values",
@@ -394,7 +428,7 @@ def _compare_variables(
                 )
 
 
-def _reformed_entries(changes: dict, current_law: dict, keys) -> dict:
+def _reformed_entries(changes: dict, current_law: dict, keys: Iterable[str]) -> dict:
     """Return the reformed system's entries for ``keys``.
 
     Each comes from what the reform changes and, for the rest, that side's
@@ -411,10 +445,9 @@ def _reformed_entries(changes: dict, current_law: dict, keys) -> dict:
 def _compare_reformed_systems(
     comparison: Comparison,
     label: str,
+    key: str,
     baseline: dict,
     candidate: dict,
-    baseline_current_law: dict,
-    candidate_current_law: dict,
 ) -> None:
     """Compare each reformed system's entries that either side changes or removes.
 
@@ -422,16 +455,19 @@ def _compare_reformed_systems(
     Other entries equal each side's current law, whose differences are
     reported once, under ``systems: baseline``.
     """
-    for name in sorted(set(baseline) | set(candidate)):
+    baseline_reformed, candidate_reformed = baseline[key], candidate[key]
+    baseline_current_law = baseline["baseline"]
+    candidate_current_law = candidate["baseline"]
+    for name in sorted(set(baseline_reformed) | set(candidate_reformed)):
         part = f"{label} {name}"
-        left, right = baseline.get(name), candidate.get(name)
+        left, right = baseline_reformed.get(name), candidate_reformed.get(name)
         if left is None or right is None:
             comparison.add(
                 Difference("missing records", part, name, "recorded on one side only")
             )
             continue
         _add_error_comparison(
-            comparison, part, name, left.get("error"), right.get("error")
+            comparison, _ErrorPlace(part, name), left.get("error"), right.get("error")
         )
         if left.get("error") or right.get("error"):
             continue
@@ -470,14 +506,7 @@ def _compare_systems(comparison: Comparison, baseline: dict, candidate: dict) ->
         ("systems: reform", "reforms"),
         ("systems: switched on", "switches"),
     ):
-        _compare_reformed_systems(
-            comparison,
-            label,
-            baseline[key],
-            candidate[key],
-            baseline["baseline"],
-            candidate["baseline"],
-        )
+        _compare_reformed_systems(comparison, label, key, baseline, candidate)
 
 
 # Households, the population sample and test cases
@@ -494,8 +523,7 @@ def _compare_households(
     # A record-level error: the job could not build its reform.
     _add_error_comparison(
         comparison,
-        f"households: {reform}",
-        "reform",
+        _ErrorPlace(f"households: {reform}", "reform"),
         baseline.get("error"),
         candidate.get("error"),
     )
@@ -508,7 +536,7 @@ def _compare_households(
             )
             continue
         _add_error_comparison(
-            comparison, part, "household", left["error"], right["error"]
+            comparison, _ErrorPlace(part, "household"), left["error"], right["error"]
         )
         _add_error_differences(comparison, part, left["errors"], right["errors"])
         _add_array_differences(comparison, part, left["arrays"], right["arrays"])
@@ -540,7 +568,10 @@ def _compare_population(
             )
         return
     _add_error_comparison(
-        comparison, part, "population", baseline["error"], candidate["error"]
+        comparison,
+        _ErrorPlace(part, "population"),
+        baseline["error"],
+        candidate["error"],
     )
     if canonical_text(baseline["households_selected"]) != canonical_text(
         candidate["households_selected"]
@@ -609,8 +640,7 @@ def _compare_test_cases(
             continue
         _add_error_comparison(
             comparison,
-            part,
-            "case",
+            _ErrorPlace(part, "case"),
             left["error"],
             right["error"],
             counted_category="test cases",
@@ -625,12 +655,10 @@ def _compare_test_cases(
             if left_error or right_error:
                 _add_error_comparison(
                     comparison,
-                    part,
-                    key,
+                    _ErrorPlace(part, key, key.split("|")[0]),
                     left_error,
                     right_error,
                     counted_category="test cases",
-                    variable=key.split("|")[0],
                 )
                 continue
             reason = array_difference(left_output, right_output)
@@ -656,7 +684,7 @@ def _compare_test_cases(
                 )
 
 
-def read_record(path) -> dict:
+def read_record(path: str | Path) -> dict:
     with gzip.open(path, "rt", encoding="utf-8") as handle:
         return json.load(handle)
 
@@ -665,7 +693,9 @@ def _record_names(directory: Path) -> set:
     return {path.name[: -len(".json.gz")] for path in directory.glob("*.json.gz")}
 
 
-def compare_records(baseline_directory, candidate_directory) -> Comparison:
+def compare_records(
+    baseline_directory: str | Path, candidate_directory: str | Path
+) -> Comparison:
     """Compare every record the two sides wrote into these directories."""
     baseline_directory, candidate_directory = (
         Path(baseline_directory),

@@ -213,31 +213,22 @@ def replaced(value):
     return ("replaced", value)
 
 
-def apply_edit(root, edit):
-    """Make ``edit`` on the tree under ``root``.
-
-    Positions index ``objects(root)`` or ``parameters(root)`` modulo their
-    length, so any position names something in any tree.
-    """
+def _edit_parameter(root, edit):
     kind = edit[0]
-    if kind == "propagate":
-        propagate_parameter_metadata(root)
-        return
-    if kind == "interpolate":
-        interpolate_parameters(root)
-        return
-    if kind in ("update", "set value", "remove value"):
-        parameter = parameters(root)[edit[1] % len(parameters(root))]
-        if kind == "update":
-            _, _, year, value = edit
-            parameter.update(period=f"year:{year}:1", value=value)
-        elif kind == "set value":
-            _, _, position, value = edit
-            values = parameter.values_list
-            values[position % len(values)].value = value
-        elif len(parameter.values_list) > 1:
-            parameter.values_list.pop(edit[2] % len(parameter.values_list))
-        return
+    parameter = parameters(root)[edit[1] % len(parameters(root))]
+    if kind == "update":
+        _, _, year, value = edit
+        parameter.update(period=f"year:{year}:1", value=value)
+    elif kind == "set value":
+        _, _, position, value = edit
+        values = parameter.values_list
+        values[position % len(values)].value = value
+    elif len(parameter.values_list) > 1:
+        parameter.values_list.pop(edit[2] % len(parameter.values_list))
+
+
+def _edit_metadata(root, edit):
+    kind = edit[0]
     found = objects(root)
     metadata = found[edit[1] % len(found)].metadata
     if kind == "set key":
@@ -257,3 +248,20 @@ def apply_edit(root, edit):
     else:
         msg = f"Unknown edit {edit!r}"
         raise ValueError(msg)
+
+
+def apply_edit(root, edit):
+    """Make ``edit`` on the tree under ``root``.
+
+    Positions index ``objects(root)`` or ``parameters(root)`` modulo their
+    length, so any position names something in any tree.
+    """
+    kind = edit[0]
+    if kind == "propagate":
+        propagate_parameter_metadata(root)
+    elif kind == "interpolate":
+        interpolate_parameters(root)
+    elif kind in ("update", "set value", "remove value"):
+        _edit_parameter(root, edit)
+    else:
+        _edit_metadata(root, edit)

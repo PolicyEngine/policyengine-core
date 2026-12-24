@@ -9,7 +9,8 @@ reads and checks them. The module also holds the string constants for the
 import datetime
 import inspect
 import textwrap
-from typing import List, Type
+from collections.abc import Callable
+from typing import TYPE_CHECKING, List, Self, Type
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -21,12 +22,15 @@ from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
-from policyengine_core.periods import DAY, ETERNITY, Period
+from policyengine_core.periods import DAY, ETERNITY, Instant, Period
 from policyengine_core.variables._variable_attributes import _VariableAttributes
 
 from . import config, helpers
 from .boolean_input import read_boolean_input
 from .formula_randomness import check_formula_determinism
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
 class QuantityType:
@@ -100,7 +104,7 @@ class Variable(_VariableAttributes):
     the new class sets it.
     """
 
-    def __init__(self, baseline_variable=None):
+    def __init__(self, baseline_variable: "Variable | None" = None) -> None:
         """Read the variable's definition from its class attributes and check it.
 
         The variable's ``name`` is its class's name. ``baseline_variable`` is
@@ -119,6 +123,33 @@ class Variable(_VariableAttributes):
         ``NonDeterministicFormulaError`` when a formula references randomness.
         """
         self.name = self.__class__.__name__
+        attr = self._read_declared_attributes()
+        self.baseline_variable = baseline_variable
+        self._set_value_type_attributes(attr)
+        self._set_description_attributes(attr)
+        self._set_input_and_output_attributes(attr)
+        self._set_computation_attributes(attr)
+
+        formulas_attr, unexpected_attrs = helpers._partition(
+            attr,
+            lambda name, value: name.startswith(config.FORMULA_NAME_PREFIX),
+        )
+        self.formulas = self.set_formulas(formulas_attr)
+
+        self.check_computation_modes()
+        self.check_uprating_value_type()
+        check_formula_determinism(self)
+
+        if unexpected_attrs:
+            msg = 'Unexpected attributes in definition of variable "{}": {!r}'.format(
+                self.name, ", ".join(sorted(unexpected_attrs.keys()))
+            )
+            raise ValueError(msg)
+
+        self.is_neutralized = False
+
+    def _read_declared_attributes(self) -> dict:
+        """Return the attributes the class declares, with the ones it may inherit."""
         attr = {
             name: value
             for name, value in self.__class__.__dict__.items()
@@ -142,8 +173,10 @@ class Variable(_VariableAttributes):
         for property_name in INHERITED_ALLOWED_PROPERTIES:
             if not attr.get(property_name) and property_name in dir(self.__class__):
                 attr[property_name] = getattr(self, property_name)
+        return attr
 
-        self.baseline_variable = baseline_variable
+    def _set_value_type_attributes(self, attr: dict) -> None:
+        """Set the value type and the attributes that depend on it."""
         self.value_type = self.set(
             attr,
             "value_type",
@@ -177,6 +210,9 @@ class Variable(_VariableAttributes):
                 allowed_type=self.value_type,
                 default=config.VALUE_TYPES[self.value_type].get("default"),
             )
+
+    def _set_description_attributes(self, attr: dict) -> None:
+        """Set the entity, the period, the label and the other descriptions."""
         self.entity = self.set(attr, "entity", required=True, setter=self.set_entity)
         self.definition_period = self.set(
             attr,
@@ -219,6 +255,9 @@ class Variable(_VariableAttributes):
             allowed_type=str,
             setter=self.set_documentation,
         )
+
+    def _set_input_and_output_attributes(self, attr: dict) -> None:
+        """Set how inputs are stored and outputs computed, and the metadata."""
         self.set_input = self.set_set_input(
             attr.pop(
                 "set_input",
@@ -266,6 +305,8 @@ class Variable(_VariableAttributes):
             default=None,
         )
 
+    def _set_computation_attributes(self, attr: dict) -> None:
+        """Set how the variable is computed, apart from its formulas, and its bounds."""
         self.adds = self.set(attr, "adds")
         self.subtracts = self.set(attr, "subtracts")
         self.uprating = self.set(attr, "uprating", allowed_type=str)
@@ -301,28 +342,10 @@ class Variable(_VariableAttributes):
             setter=self.set_max_value,
         )
 
-        formulas_attr, unexpected_attrs = helpers._partition(
-            attr,
-            lambda name, value: name.startswith(config.FORMULA_NAME_PREFIX),
-        )
-        self.formulas = self.set_formulas(formulas_attr)
-
-        self.check_computation_modes()
-        self.check_uprating_value_type()
-        check_formula_determinism(self)
-
-        if unexpected_attrs:
-            msg = 'Unexpected attributes in definition of variable "{}": {!r}'.format(
-                self.name, ", ".join(sorted(unexpected_attrs.keys()))
-            )
-            raise ValueError(msg)
-
-        self.is_neutralized = False
-
     # ----- Setters used to build the variable ----- #
 
     @property
-    def uprating(self):
+    def uprating(self) -> str | None:
         """Name of the parameter that uprates the variable, or ``None``.
 
         Only ``bool``, ``int`` and ``float`` variables can be uprated; ``uprating`` on
@@ -344,7 +367,7 @@ class Variable(_VariableAttributes):
         return getattr(self, "_uprating", None)
 
     @uprating.setter
-    def uprating(self, value):
+    def uprating(self, value: str | None) -> None:
         old_value = getattr(self, "_uprating", None)
         old_explicit = getattr(self, "_explicit_attribute_names", frozenset())
         self._uprating = value
@@ -362,7 +385,7 @@ class Variable(_VariableAttributes):
                 self._explicit_attribute_names = old_explicit
                 raise
 
-    def get_computation_modes(self):
+    def get_computation_modes(self) -> list[str]:
         """Return the computation modes the variable uses, inherited ones included.
 
         Lists ``"formula"`` when it has formulas, ``"adds/subtracts"`` when it
@@ -378,7 +401,7 @@ class Variable(_VariableAttributes):
             computation_modes.append("uprating")
         return computation_modes
 
-    def get_explicit_computation_modes(self):
+    def get_explicit_computation_modes(self) -> list[str]:
         """Return the computation modes the class declares itself.
 
         Excludes attributes inherited from a baseline variable when a
@@ -400,7 +423,7 @@ class Variable(_VariableAttributes):
             computation_modes.append("uprating")
         return computation_modes
 
-    def check_computation_modes(self):
+    def check_computation_modes(self) -> None:
         """Raise ``ValueError`` if the class declares more than one computation mode.
 
         Reads them with ``get_explicit_computation_modes``: a variable may use at
@@ -416,7 +439,7 @@ class Variable(_VariableAttributes):
             )
             raise ValueError(msg)
 
-    def check_uprating_value_type(self):
+    def check_uprating_value_type(self) -> None:
         """Reject ``uprating`` on a variable whose values cannot be multiplied.
 
         Uprating multiplies the latest earlier input by a ratio of index
@@ -485,7 +508,7 @@ class Variable(_VariableAttributes):
 
     # ----- Methods ----- #
 
-    def is_input_variable(self):
+    def is_input_variable(self) -> bool:
         """Return True if the variable is an input variable.
 
         A variable is an input variable when it has no formulas and sets neither
@@ -496,7 +519,9 @@ class Variable(_VariableAttributes):
         return no_specified_formulas and no_adds_or_subtracts
 
     @classmethod
-    def get_introspection_data(cls, tax_benefit_system):
+    def get_introspection_data(
+        cls, tax_benefit_system: "TaxBenefitSystem"
+    ) -> tuple[str | None, str | None, str | None, int | None]:
         """Get instrospection data about the code of the variable.
 
         :returns: (comments, source file path, source code, start line number)
@@ -523,7 +548,9 @@ class Variable(_VariableAttributes):
 
         return comments, source_file_path, source_code, start_line_number
 
-    def get_formula(self, period=None):
+    def get_formula(
+        self, period: Period | Instant | str | int | None = None
+    ) -> Callable[..., ArrayLike] | None:
         """Return the formula used to compute the variable at the given period.
 
         If no period is given and the variable has several formula, return the oldest
@@ -562,7 +589,7 @@ class Variable(_VariableAttributes):
 
         return None
 
-    def clone(self):
+    def clone(self) -> Self:
         """Return a copy that preserves the variable's merged state.
 
         Uses ``empty_clone`` + a ``__dict__`` copy (the ``TaxBenefitSystem.clone``
@@ -634,7 +661,7 @@ class Variable(_VariableAttributes):
 
         return value
 
-    def default_array(self, array_size):
+    def default_array(self, array_size: int) -> np.ndarray:
         """Return an array of ``array_size`` copies of the variable's default value.
 
         For an Enum variable, returns an ``EnumArray`` filled with the default

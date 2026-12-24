@@ -94,9 +94,6 @@ policyengine_core/parameters/operations/homogenize_parameters.py: SLF001
 policyengine_core/parameters/parameter_node.py: SLF001
 policyengine_core/parameters/parameter_node_at_instant.py: SLF001
 policyengine_core/parameters/parameter_node_at_instant.py: SLF001
-policyengine_core/parameters/parameter_node_at_instant.py: SLF001
-policyengine_core/parameters/parameter_scale.py: SLF001
-policyengine_core/parameters/parameter_scale.py: SLF001
 policyengine_core/parameters/parameter_scale.py: SLF001
 policyengine_core/parameters/parameter_scale.py: SLF001
 policyengine_core/parameters/parameter_scale.py: SLF001
@@ -140,6 +137,7 @@ policyengine_core/simulations/_frames.py: SLF001
 policyengine_core/simulations/_frames.py: SLF001
 policyengine_core/simulations/_frames.py: SLF001
 policyengine_core/simulations/_frames.py: SLF001
+policyengine_core/simulations/_simulation_branches.py: SLF001
 policyengine_core/simulations/_simulation_branches.py: SLF001
 policyengine_core/simulations/_simulation_branches.py: SLF001
 policyengine_core/simulations/_simulation_branches.py: SLF001
@@ -248,7 +246,6 @@ policyengine_core/simulations/_simulation_stored_values.py: SLF001
 policyengine_core/simulations/current_law_values.py: SLF001
 policyengine_core/simulations/reform_matching.py: SLF001
 policyengine_core/simulations/reform_matching.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001

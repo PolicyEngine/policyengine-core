@@ -40,15 +40,34 @@ _calculation_frames: ContextVar[tuple] = ContextVar("_calculation_frames", defau
 # changing ordinary frames' scoped read tracking or convergence decisions.
 _restricted_frames = set()
 _restricted_frames_lock = Lock()
-# Activity between restricted calculations must also invalidate their shared
-# attempt cache, even when no restricted child is currently running.
-_unobserved_activity_generation = 0
+
+
+@dataclass
+class _FrameActivityState:
+    """Counts the calculation frames read and change, in every simulation.
+
+    - ``unobserved_activity_generation``: how many times activity outside
+      every frame has been noted. Activity between restricted calculations
+      must also invalidate their shared attempt cache, even when no
+      restricted child is currently running.
+    - ``open_dependency_recordings``: how many ``record_dependencies``
+      blocks are open, in any simulation. While one is, a simulation that
+      is not recorded tells the recorder of a formula that built it or
+      calculated in it (``_note_unrecorded_simulation``).
+    """
+
+    unobserved_activity_generation: int = 0
+    open_dependency_recordings: int = 0
+
+
+frame_activity_state = _FrameActivityState()
+"""The counts now: functions here change its attributes, and readers read
+them through it, so every module sees one value."""
 
 
 def _note_unobserved_activity() -> None:
-    global _unobserved_activity_generation
     with _restricted_frames_lock:
-        _unobserved_activity_generation += 1
+        frame_activity_state.unobserved_activity_generation += 1
         for frame in _restricted_frames:
             frame.unobserved_activity = True
 
@@ -66,7 +85,8 @@ class _AttemptResult:
 
     def is_current(self, simulation: Simulation) -> bool:
         return (
-            self.activity_generation == _unobserved_activity_generation
+            self.activity_generation
+            == frame_activity_state.unobserved_activity_generation
             and self.epoch == simulation._input_epoch
             and self.inputs_set == simulation._inputs_set
             and all(
@@ -121,7 +141,7 @@ class _Frame:
         "untracked_changes",
     )
 
-    def __init__(self, simulation: Simulation, stale_parent: bool = False):
+    def __init__(self, simulation: Simulation, stale_parent: bool = False) -> None:
         self.simulation = simulation
         self.created_branches = {}
         self.carried_branches = {}
@@ -276,7 +296,7 @@ class _Frame:
                 (other, epoch, other._inputs_set) for other, epoch in self.reads.items()
             ),
             tuple(self.registrations),
-            _unobserved_activity_generation,
+            frame_activity_state.unobserved_activity_generation,
         )
 
     def recall(self, variable: str, period: Period) -> ArrayLike | None:
@@ -313,7 +333,7 @@ class _Frame:
                 _restricted_frames.add(self)
         return self
 
-    def __exit__(self, *exc_info) -> bool:
+    def __exit__(self, *exc_info: object) -> bool:
         if self.stale_parent:
             with _restricted_frames_lock:
                 _restricted_frames.discard(self)
@@ -323,15 +343,9 @@ class _Frame:
         return False
 
 
-# How many ``record_dependencies`` blocks are open, in any simulation: while
-# one is, a simulation that is not recorded tells the recorder of a formula
-# that built it or calculated in it (``_note_unrecorded_simulation``).
-_open_dependency_recordings = 0
-
-
 def _dependency_recordings_open() -> bool:
     """Whether a ``record_dependencies`` block is open, in any simulation."""
-    return _open_dependency_recordings > 0
+    return frame_activity_state.open_dependency_recordings > 0
 
 
 def _count_dependency_recording(change: int) -> None:
@@ -341,8 +355,7 @@ def _count_dependency_recording(change: int) -> None:
     :func:`_dependency_recordings_open`, never as a name they import, so all
     of them see one value.
     """
-    global _open_dependency_recordings
-    _open_dependency_recordings += change
+    frame_activity_state.open_dependency_recordings += change
 
 
 def _note_unrecorded_simulation(simulation: Simulation) -> None:

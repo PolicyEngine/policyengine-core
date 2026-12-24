@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -20,6 +20,8 @@ from policyengine_core.holders.holder import (
 from policyengine_core.simulations._simulation_calculation import _Calculation
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
     from numpy.typing import ArrayLike
 
     from policyengine_core.periods import Period
@@ -30,6 +32,9 @@ log = logging.getLogger(__name__)
 
 # Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
 _PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
+
+# The most unmatched dataset columns the warning names; it counts the rest.
+_UNKNOWN_COLUMNS_SHOWN = 10
 
 
 def _prepare_inputs(
@@ -81,9 +86,9 @@ class _DatasetInputs(_Calculation):
         ``default_role=None`` requires a role column.
         """
         refuse_on_read_only(self, "build_from_dataset")
-        from policyengine_core.simulations.simulation_builder import (
+        from policyengine_core.simulations.simulation_builder import (  # noqa: PLC0415  # import cycle: simulation_builder imports simulation, which imports this module
             SimulationBuilder,
-        )  # Import here to avoid circular dependency
+        )
 
         builder = SimulationBuilder()
         builder.populations = self.tax_benefit_system.instantiate_entities()
@@ -110,7 +115,7 @@ class _DatasetInputs(_Calculation):
         entity_id_field = f"{person_entity.key}_id"
         structural_columns = set()
 
-        def get_eternity_array(name):
+        def get_eternity_array(name: str) -> Any:  # noqa: ANN401  # the dataset's column, of any array type the file holds
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 # Look for any column with variablename__timeperiod
                 for col in data:
@@ -299,9 +304,9 @@ class _DatasetInputs(_Calculation):
             # different model version (e.g. an input variable was renamed or
             # removed), and its data is silently lost — say so instead of
             # loading as if nothing happened.
-            shown = ", ".join(sorted(unknown_columns)[:10])
-            if len(unknown_columns) > 10:
-                shown += f", … ({len(unknown_columns) - 10} more)"
+            shown = ", ".join(sorted(unknown_columns)[:_UNKNOWN_COLUMNS_SHOWN])
+            if len(unknown_columns) > _UNKNOWN_COLUMNS_SHOWN:
+                shown += f", … ({len(unknown_columns) - _UNKNOWN_COLUMNS_SHOWN} more)"
             log.warning(
                 "The dataset contains %s column(s) that "
                 "do not match any variable in the tax-benefit system and "
@@ -393,7 +398,9 @@ class _DatasetInputs(_Calculation):
         }
         return sorted(user_input_periods, key=str)
 
-    def _get_recorded_input_array(self, variable_name: str, period: Period):
+    def _get_recorded_input_array(
+        self, variable_name: str, period: Period
+    ) -> ArrayLike | None:
         """Read a surviving supplied value from the tier that still records it.
 
         Match input replay's branch and tier precedence. A cache in memory
@@ -440,7 +447,9 @@ class _DatasetInputs(_Calculation):
         )
 
     def _to_person_dataframe(
-        self, get_periods, include_computed_variables: bool = False
+        self,
+        get_periods: Callable[[str], Iterable[Period]],
+        include_computed_variables: bool = False,
     ) -> pd.DataFrame:
         """Person-level DataFrame of each variable at ``get_periods(variable)``."""
         df = pd.DataFrame()

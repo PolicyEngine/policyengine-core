@@ -93,7 +93,7 @@ class StoreHistory:
     after its sequence number (see :meth:`prune`).
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Create a history with no records and an empty journal of changes."""
         self._first_stored: dict[str, dict[Period, int]] = {}
         self._first_derived: dict[str, int] = {}
@@ -156,7 +156,9 @@ class StoreHistory:
         new._merged = weakref.WeakKeyDictionary(self._merged)
         return new
 
-    def record_store(self, variable_name: str, period: Period, sequence_number: int):
+    def record_store(
+        self, variable_name: str, period: Period, sequence_number: int
+    ) -> None:
         """Record a store of a value of ``variable_name`` for ``period``.
 
         ``sequence_number`` is the store's number. Only the earliest number for
@@ -180,7 +182,7 @@ class StoreHistory:
         if stored.get(period, since) > since:
             del stored[period]
 
-    def record_derived(self, variable_name: str, sequence_number: int):
+    def record_derived(self, variable_name: str, sequence_number: int) -> None:
         """Record that a value of ``variable_name`` was derived from other periods.
 
         Derived means uprated, carried over or given the default (see the
@@ -193,20 +195,20 @@ class StoreHistory:
             listener("derived", variable_name)
         self._take_derived(variable_name, sequence_number)
 
-    def _take_derived(self, variable_name: str, sequence_number: int):
+    def _take_derived(self, variable_name: str, sequence_number: int) -> None:
         recorded = self._first_derived.get(variable_name)
         if recorded is None or sequence_number < recorded:
             self._first_derived[variable_name] = sequence_number
             self._journal.append((variable_name, None, sequence_number))
 
-    def record_unknown_sources(self, sequence_number: int):
+    def record_unknown_sources(self, sequence_number: int) -> None:
         """Values numbered ``sequence_number`` or later may depend on any input."""
         listener = _mark_listener
         if listener is not None:
             listener("unknown_sources", None)
         self._take_unknown_sources(sequence_number)
 
-    def _take_unknown_sources(self, sequence_number: int):
+    def _take_unknown_sources(self, sequence_number: int) -> None:
         recorded = self._unknown_sources_since
         if recorded is None or sequence_number < recorded:
             self._unknown_sources_since = sequence_number

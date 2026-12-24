@@ -152,20 +152,9 @@ class _Samples(_Branches):
                 people_indices.extend(other_people_indices)
                 people_indices = list(set(people_indices))
                 people_indices_by_entity[entity.key] = other_people_indices
-                for variable in self.input_variables:
-                    if (
-                        self.tax_benefit_system.get_variable(variable).entity.key
-                        == entity.key
-                    ):
-                        known_periods = self.get_holder(variable).get_known_periods()
-                        if len(known_periods) > 0:
-                            first_known_period = known_periods[0]
-                            value = self.calculate(variable, first_known_period)[
-                                group_index
-                            ]
-                            situation[entity.plural][entity.key][variable] = {
-                                str(known_periods[0]): value
-                            }
+                situation[entity.plural][entity.key].update(
+                    self._first_known_inputs(entity.key, group_index)
+                )
 
         person = self.populations["person"].entity
         situation[person.plural] = {}
@@ -175,25 +164,25 @@ class _Samples(_Branches):
                 entity = self.populations[entity_key].entity
                 if person_index in people_indices_by_entity[entity.key]:
                     situation[entity.plural][entity.key]["members"].append(person_name)
-            situation[person.plural][person_name] = {}
-            for variable in self.input_variables:
-                if (
-                    self.tax_benefit_system.get_variable(variable).entity.key
-                    == person.key
-                ):
-                    known_periods = self.get_holder(variable).get_known_periods()
-                    if len(known_periods) > 0:
-                        first_known_period = known_periods[0]
-                        value = self.calculate(variable, first_known_period)[
-                            person_index
-                        ]
-                        situation[person.plural][person_name][variable] = {
-                            str(known_periods[0]): value
-                        }
+            situation[person.plural][person_name] = self._first_known_inputs(
+                person.key, person_index
+            )
 
         return json.loads(json.dumps(situation, cls=NpEncoder))
 
-    def _subsample_weight_period(self, time_period) -> Period:
+    def _first_known_inputs(self, entity_key: str, row: int) -> dict:
+        """Map an entity's inputs to their values in ``row`` at their first period."""
+        inputs = {}
+        for variable in self.input_variables:
+            if self.tax_benefit_system.get_variable(variable).entity.key == entity_key:
+                known_periods = self.get_holder(variable).get_known_periods()
+                if len(known_periods) > 0:
+                    first_known_period = known_periods[0]
+                    value = self.calculate(variable, first_known_period)[row]
+                    inputs[variable] = {str(known_periods[0]): value}
+        return inputs
+
+    def _subsample_weight_period(self, time_period: str | int | Period) -> Period:
         """Use dataset input weights if the requested period has no source.
 
         A calculated default is not evidence of available sampling weights.
@@ -258,10 +247,10 @@ class _Samples(_Branches):
 
     def subsample(
         self,
-        n=None,
-        frac=None,
-        seed=None,
-        time_period=None,
+        n: int | None = None,
+        frac: float | None = None,
+        seed: int | str | None = None,
+        time_period: str | int | Period | None = None,
         quantize_weights: bool = True,
     ) -> Simulation:
         """Quantize the simulation to a smaller size by sampling households.
@@ -323,42 +312,9 @@ class _Samples(_Branches):
         # be calculated before subsampling.
         df = self._to_person_dataframe(self._get_set_input_periods)
 
-        def retain_structure(name, values):
-            variable = self.tax_benefit_system.get_variable(name)
-            if any(column.split("__")[0] == name for column in df):
-                return
-            structural_period = (
-                ETERNITY
-                if variable is None or variable.definition_period == ETERNITY
-                else periods.period(self.dataset.time_period).start.period(
-                    variable.definition_period
-                )
-            )
-            df[f"{name}__{structural_period}"] = values
-
         # These are loaded population leaves, not calculated ID formulas.
         # A simulation built from populations may have no stored ID inputs.
-        person_key = self.persons.entity.key
-        retain_structure(f"{person_key}_id", self.persons.ids)
-        for entity in self.tax_benefit_system.group_entities:
-            population = self.populations[entity.key]
-            retain_structure(
-                f"{person_key}_{entity.key}_id",
-                population.ids[population.members_entity_id],
-            )
-            role_name = f"{person_key}_{entity.key}_role"
-            role_variable = self.tax_benefit_system.get_variable(role_name)
-            roles = np.broadcast_to(population.members_role, self.persons.count)
-            if role_variable is not None and role_variable.value_type is int:
-                role_values = [
-                    entity.flattened_roles.index(role)
-                    if role in entity.flattened_roles
-                    else 0
-                    for role in roles
-                ]
-            else:
-                role_values = [getattr(role, "key", "") for role in roles]
-            retain_structure(role_name, role_values)
+        self._retain_population_structure(df)
 
         # Flat-file loading can infer households from membership IDs even
         # when the household ID variable has a formula. Use the same leaves
@@ -416,18 +372,92 @@ class _Samples(_Branches):
             )
         )
 
+        subset_df, household_counts = self._rows_of_households(
+            df, df_household_id_column, chosen_household_ids
+        )
+        self._rescale_subsample_weights(
+            subset_df, household_counts, quantize_weights=quantize_weights
+        )
+
+        df = subset_df
+
+        self._rebuild_from_subsample(df)
+
+        self.default_calculation_period = default_calculation_period
+        return cast("Simulation", self)
+
+    def _retain_population_structure(self, df: pd.DataFrame) -> None:
+        """Add to ``df`` the person IDs, group memberships and roles it lacks."""
+        person_key = self.persons.entity.key
+        self._retain_structure_column(df, f"{person_key}_id", self.persons.ids)
+        for entity in self.tax_benefit_system.group_entities:
+            population = self.populations[entity.key]
+            self._retain_structure_column(
+                df,
+                f"{person_key}_{entity.key}_id",
+                population.ids[population.members_entity_id],
+            )
+            role_name = f"{person_key}_{entity.key}_role"
+            role_variable = self.tax_benefit_system.get_variable(role_name)
+            roles = np.broadcast_to(population.members_role, self.persons.count)
+            if role_variable is not None and role_variable.value_type is int:
+                role_values = [
+                    entity.flattened_roles.index(role)
+                    if role in entity.flattened_roles
+                    else 0
+                    for role in roles
+                ]
+            else:
+                role_values = [getattr(role, "key", "") for role in roles]
+            self._retain_structure_column(df, role_name, role_values)
+
+    def _retain_structure_column(
+        self, df: pd.DataFrame, name: str, values: ArrayLike
+    ) -> None:
+        """Add ``values`` to ``df`` as variable ``name``, unless it has it."""
+        variable = self.tax_benefit_system.get_variable(name)
+        if any(column.split("__")[0] == name for column in df):
+            return
+        structural_period = (
+            ETERNITY
+            if variable is None or variable.definition_period == ETERNITY
+            else periods.period(self.dataset.time_period).start.period(
+                variable.definition_period
+            )
+        )
+        df[f"{name}__{structural_period}"] = values
+
+    def _rows_of_households(
+        self,
+        df: pd.DataFrame,
+        household_id_column: str,
+        chosen_household_ids: pd.Series,
+    ) -> tuple[pd.DataFrame, pd.Series | pd.DataFrame]:
+        """Return the chosen households' rows, and how often each was chosen."""
         household_id_to_count = {}
         for household_id in chosen_household_ids:
             if household_id not in household_id_to_count:
                 household_id_to_count[household_id] = 0
             household_id_to_count[household_id] += 1
 
-        subset_df = df[df[df_household_id_column].isin(chosen_household_ids)].copy()
-
-        household_counts = subset_df[df_household_id_column].map(
-            lambda x: household_id_to_count.get(x, 0)
+        subset_df = cast(
+            "pd.DataFrame",
+            df[df[household_id_column].isin(chosen_household_ids)].copy(),
         )
 
+        household_counts = subset_df[household_id_column].map(
+            lambda household_id: household_id_to_count.get(household_id, 0)
+        )
+        return subset_df, household_counts
+
+    def _rescale_subsample_weights(
+        self,
+        subset_df: pd.DataFrame,
+        household_counts: pd.Series | pd.DataFrame,
+        *,
+        quantize_weights: bool,
+    ) -> None:
+        """Rescale each weight column of ``subset_df`` to its input total."""
         # Conserve each source column's native entity total. Group weights
         # repeat on person rows, so summing those rows counts larger groups
         # more often. The loader reads each retained group's first member;
@@ -437,41 +467,53 @@ class _Samples(_Branches):
 
         for col in subset_df.columns:
             if "weight__" in col:
-                variable_name, weight_period = col.split("__")
-                entity = self.tax_benefit_system.get_variable(variable_name).entity
-                target_total_weight = np.asarray(
-                    self._get_recorded_input_array(
-                        variable_name, periods.period(weight_period)
-                    )
-                ).sum()
-                if target_total_weight == 0:
-                    subset_df[col] = 0.0
-                    continue
-                if not quantize_weights:
-                    subset_df[col] *= household_counts.to_numpy()
-                else:
-                    subset_df[col] = household_counts.to_numpy()
-                if entity.is_person:
-                    selected_total = subset_df[col].to_numpy().sum()
-                else:
-                    membership_column = next(
-                        column
-                        for column in subset_df
-                        if column.split("__")[0] == f"{person_key}_{entity.key}_id"
-                    )
-                    memberships = subset_df[membership_column].to_numpy()
-                    _, first_retained = np.unique(memberships, return_index=True)
-                    selected_total = subset_df[col].to_numpy()[first_retained].sum()
-                if selected_total == 0:
-                    msg = (
-                        f"Cannot preserve {col} total: the retained entities have "
-                        "zero weight. Use quantize_weights=True or a different sample."
-                    )
-                    raise ValueError(msg)
-                subset_df[col] *= target_total_weight / selected_total
+                self._rescale_weight_column(
+                    subset_df, col, household_counts, quantize_weights=quantize_weights
+                )
 
-        df = subset_df
+    def _rescale_weight_column(
+        self,
+        subset_df: pd.DataFrame,
+        col: str,
+        household_counts: pd.Series | pd.DataFrame,
+        *,
+        quantize_weights: bool,
+    ) -> None:
+        """Rescale weight column ``col`` to its entity's input total."""
+        person_key = self.persons.entity.key
+        variable_name, weight_period = col.split("__")
+        entity = self.tax_benefit_system.get_variable(variable_name).entity
+        target_total_weight = np.asarray(
+            self._get_recorded_input_array(variable_name, periods.period(weight_period))
+        ).sum()
+        if target_total_weight == 0:
+            subset_df[col] = 0.0
+            return
+        if not quantize_weights:
+            subset_df[col] *= household_counts.to_numpy()
+        else:
+            subset_df[col] = household_counts.to_numpy()
+        if entity.is_person:
+            selected_total = subset_df[col].to_numpy().sum()
+        else:
+            membership_column = next(
+                column
+                for column in subset_df
+                if column.split("__")[0] == f"{person_key}_{entity.key}_id"
+            )
+            memberships = subset_df[membership_column].to_numpy()
+            _, first_retained = np.unique(memberships, return_index=True)
+            selected_total = subset_df[col].to_numpy()[first_retained].sum()
+        if selected_total == 0:
+            msg = (
+                f"Cannot preserve {col} total: the retained entities have "
+                "zero weight. Use quantize_weights=True or a different sample."
+            )
+            raise ValueError(msg)
+        subset_df[col] *= target_total_weight / selected_total
 
+    def _rebuild_from_subsample(self, df: pd.DataFrame) -> None:
+        """Rebuild the simulation, and its baseline, from the sampled rows."""
         # Supplied current-law values were saved for the whole population and
         # no longer match its IDs.
         self._drop_supplied_current_law("the simulation was subsampled")
@@ -499,7 +541,10 @@ class _Samples(_Branches):
         self.branches = {
             name: branch for name, branch in self.branches.items() if name == "baseline"
         }
+        self._rebuild_subsampled_baseline()
 
+    def _rebuild_subsampled_baseline(self) -> None:
+        """Rebuild a baseline branch that was built, from the new sample."""
         # Ensure a baseline branch that was built has the new data. A
         # current-law copy not built yet is built from the new sample when it
         # is first needed.
@@ -537,12 +582,9 @@ class _Samples(_Branches):
                     assigned=current_law.assigned,
                 )
 
-        self.default_calculation_period = default_calculation_period
-        return cast("Simulation", self)
-
 
 class NpEncoder(json.JSONEncoder):
-    def default(self, obj):
+    def default(self, obj: object) -> object:
         if isinstance(obj, np.integer):
             return int(obj)
         if isinstance(obj, np.floating):

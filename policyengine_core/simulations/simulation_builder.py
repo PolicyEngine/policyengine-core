@@ -227,7 +227,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
     are read.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Make a builder with no inputs, no entities and one empty group of axes."""
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
@@ -354,21 +354,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             raise TypeError(msg)
         axes = input_dict.pop("axes", None)
 
-        unexpected_entities = [
-            entity
-            for entity in input_dict
-            if entity not in tax_benefit_system.entities_plural()
-        ]
-        if unexpected_entities:
-            unexpected_entity = unexpected_entities[0]
-            defined_entities = ", ".join(tax_benefit_system.entities_plural())
-            raise SituationParsingError(
-                [unexpected_entity],
-                "Some entities in the situation are not defined in the loaded tax "
-                "and benefit system."
-                f"These entities are not found: {', '.join(unexpected_entities)}."
-                f"The defined entities are: {defined_entities}.",
-            )
+        self._refuse_unknown_entities(tax_benefit_system, input_dict)
         persons_json = input_dict.get(tax_benefit_system.person_entity.plural, None)
 
         if not persons_json:
@@ -412,6 +398,26 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)
 
         return simulation
+
+    def _refuse_unknown_entities(
+        self, tax_benefit_system: TaxBenefitSystem, input_dict: dict
+    ) -> None:
+        """Raise if ``input_dict`` names an entity the system doesn't define."""
+        unexpected_entities = [
+            entity
+            for entity in input_dict
+            if entity not in tax_benefit_system.entities_plural()
+        ]
+        if unexpected_entities:
+            unexpected_entity = unexpected_entities[0]
+            defined_entities = ", ".join(tax_benefit_system.entities_plural())
+            raise SituationParsingError(
+                [unexpected_entity],
+                "Some entities in the situation are not defined in the loaded tax "
+                "and benefit system."
+                f"These entities are not found: {', '.join(unexpected_entities)}."
+                f"The defined entities are: {defined_entities}.",
+            )
 
     @_rollback_on_failure
     def build_from_variables(
@@ -537,7 +543,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             # use current year
             self.default_period = periods.period(datetime.now().astimezone().year)
 
-    def finalize_variables_init(self, population):
+    def finalize_variables_init(self, population) -> None:
         """Set ``population``'s size, IDs, memberships, roles and buffered inputs.
 
         The count and IDs (and a group's memberships and roles) come from the
@@ -609,6 +615,6 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                     raise SituationParsingError(path, e.message) from e
         raise SituationParsingError([entity.plural], e.message) from e
 
-    def register_variable(self, variable_name, entity):
+    def register_variable(self, variable_name: str, entity: Entity) -> None:
         """Record that ``variable_name`` belongs to ``entity``."""
         self.variable_entities[variable_name] = entity

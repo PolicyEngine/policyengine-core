@@ -1,8 +1,11 @@
 # ruff: noqa: F403, F405  # country packages copy this template, whose variables read their names from these star imports
 """ID, weight and household-membership variables of the country template."""
 
+import numpy as np
+
 from policyengine_core.country_template.entities import *
 from policyengine_core.model_api import *
+from policyengine_core.periods import Period
 
 
 class person_id(Variable):
@@ -40,7 +43,7 @@ class person_weight(Variable):
     definition_period = YEAR
     label = "Person weight"
 
-    def formula(person, period):
+    def formula(person, period: Period) -> np.ndarray:
         """Return the weight of the person's household for the period."""
         return person.household("household_weight", period)
 

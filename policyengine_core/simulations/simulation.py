@@ -21,7 +21,7 @@ from policyengine_core.simulations._simulation_branches import (
 # First, as in simulations/__init__.py: _simulation_branches imports commons,
 # which must load before the holders and parameters that the imports below load.
 # isort: split
-from policyengine_core._step_timings import _call_step, _timed_step
+from policyengine_core._step_timings import _timed_step
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.storage_directory import (
@@ -53,10 +53,11 @@ from policyengine_core.simulations._input_periods import (
     _uprating_index_value,
 )
 from policyengine_core.simulations._simulation_cached_calculation import _untraced
+from policyengine_core.simulations._simulation_construction import _Construction
 from policyengine_core.simulations._simulation_current_law import _CurrentLawSource
 from policyengine_core.simulations._simulation_dataset_inputs import _prepare_inputs
 from policyengine_core.simulations._simulation_reforms import PreservedUserInput
-from policyengine_core.simulations._simulation_samples import NpEncoder, _Samples
+from policyengine_core.simulations._simulation_samples import NpEncoder
 from policyengine_core.tools.google_cloud import download_gcs_file, parse_gs_url
 from policyengine_core.tools.hugging_face import *
 from policyengine_core.tools.hugging_face import (
@@ -133,7 +134,7 @@ def _stable_hash_to_seed(value: str) -> int:
     return int.from_bytes(digest[:4], "big") % 1000000
 
 
-class Simulation(_Samples):
+class Simulation(_Construction):
     """Represents a simulation, and handles the calculation logic."""
 
     default_tax_benefit_system: type[TaxBenefitSystem] = None
@@ -292,7 +293,7 @@ class Simulation(_Samples):
         default_input_period: str | None = None,
         default_calculation_period: str | None = None,
         current_law_values: CurrentLawValues | None = None,
-    ):
+    ) -> None:
         """Build a simulation from a situation, populations or a dataset.
 
         Without ``tax_benefit_system``, the class's
@@ -314,13 +315,7 @@ class Simulation(_Samples):
             default_calculation_period or self.default_calculation_period
         )
         if tax_benefit_system is None:
-            if self.default_tax_benefit_system_instance is not None and reform is None:
-                tax_benefit_system = self.default_tax_benefit_system_instance
-            else:
-                tax_benefit_system = _call_step(
-                    "Simulation.default_tax_benefit_system",
-                    lambda: self.default_tax_benefit_system(reform=reform),
-                )
+            tax_benefit_system = self._default_tax_benefit_system_for(reform)
             self.tax_benefit_system = tax_benefit_system
 
         self.reform = reform
@@ -332,6 +327,54 @@ class Simulation(_Samples):
             dataset = self.default_dataset
         self.is_over_dataset = dataset is not None
 
+        self._set_initial_state(trace=trace)
+
+        np.random.seed(0)  # noqa: NPY002  # formulas draw from numpy's global generator
+
+        if situation is not None:
+            self._build_from_situation(situation, dataset)
+
+        if populations is not None:
+            self.build_from_populations(populations)
+
+        if dataset is not None:
+            self._load_given_dataset(dataset)
+
+        self.tax_benefit_system.simulation = self
+
+        if self.reform is not None:
+            self.tax_benefit_system.apply_reform_set(self.reform)
+
+        # Backwards compatibility methods
+        self.calc = self.calculate
+        self.df = self.calculate_dataframe
+
+        self.input_variables = self._recorded_input_variables(
+            populations_given=populations is not None
+        )
+
+        self.situation_input = situation
+        if self.situation_input is not None:
+            hashed_input = self._situation_seed()
+            np.random.seed(hashed_input)  # noqa: NPY002  # formulas draw from numpy's global generator
+
+        # A reform simulation compares with current law. The simulation that
+        # calculates its current-law values is built when first needed (see
+        # ``current_law_simulation``), from the inputs held then.
+        self._current_law = _CurrentLawSource(self, compares=reform is not None)
+
+        self.parent_branch = None
+
+        # Stored current-law values, checked against the population just
+        # built (see ``supply_current_law_values``).
+        if current_law_values is not None:
+            self.supply_current_law_values(current_law_values)
+
+        if _dependency_recordings_open():
+            _note_unrecorded_simulation(self)
+
+    def _set_initial_state(self, *, trace: bool) -> None:
+        """Give a new simulation empty caches, records, storage and branches."""
         self.invalidated_caches = set()
         self._fast_cache: dict = {}
         # ``set_input`` records each (variable_name, branch_name, period) it
@@ -360,72 +403,50 @@ class Simulation(_Samples):
         self.branches: dict[str, Simulation] = {}
         self.has_axes = False
 
-        np.random.seed(0)  # noqa: NPY002  # formulas draw from numpy's global generator
+    def _load_given_dataset(
+        self, dataset: str | type[Dataset] | Dataset | pd.DataFrame | None
+    ) -> None:
+        """Set ``dataset`` from what was given, and build from it."""
+        if isinstance(dataset, str):
+            dataset = self._dataset_named(dataset)
+        if isinstance(dataset, type):
+            self.dataset: Dataset = dataset(require=True)
+        elif isinstance(dataset, pd.DataFrame):
+            self.dataset = Dataset.from_dataframe(dataset, self.default_input_period)
+        else:
+            self.dataset = dataset
+        self.build_from_dataset()
 
-        if situation is not None:
-            if dataset is not None:
-                msg = (
-                    "You provided both a situation and a dataset. Only one "
-                    "input method is allowed."
-                )
-                raise ValueError(msg)
-            self.build_from_populations(self.tax_benefit_system.instantiate_entities())
-            from policyengine_core.simulations.simulation_builder import (
-                SimulationBuilder,
-            )  # Import here to avoid circular dependency
+    def _dataset_named(self, name: str) -> str | Dataset | None:
+        """Return the dataset ``name`` downloads, lists or reads, else ``name``."""
+        dataset = name
+        if "hf://" in dataset:
+            owner, repo, filename, version = parse_hf_url(dataset)
+            dataset = download_huggingface_dataset(
+                repo=f"{owner}/{repo}",
+                repo_filename=filename,
+                version=version,
+            )
+        elif "gs://" in dataset:
+            bucket, file_path, version = parse_gs_url(dataset)
+            dataset = download_gcs_file(
+                bucket=bucket,
+                file_path=file_path,
+                version=version,
+            )
+        datasets_by_name = {dataset.name: dataset for dataset in self.datasets}
+        if dataset in datasets_by_name:
+            return datasets_by_name.get(dataset)
+        if Path(dataset).exists():
+            return Dataset.from_file(dataset, self.default_input_period)
+        return dataset
 
-            builder = SimulationBuilder()
-            builder.default_period = self.default_input_period
-            builder.build_from_dict(self.tax_benefit_system, situation, self)
-            self.has_axes = builder.has_axes
-
-        if populations is not None:
-            self.build_from_populations(populations)
-
-        if dataset is not None:
-            if isinstance(dataset, str):
-                if "hf://" in dataset:
-                    owner, repo, filename, version = parse_hf_url(dataset)
-                    dataset = download_huggingface_dataset(
-                        repo=f"{owner}/{repo}",
-                        repo_filename=filename,
-                        version=version,
-                    )
-                elif "gs://" in dataset:
-                    bucket, file_path, version = parse_gs_url(dataset)
-                    dataset = download_gcs_file(
-                        bucket=bucket,
-                        file_path=file_path,
-                        version=version,
-                    )
-                datasets_by_name = {dataset.name: dataset for dataset in self.datasets}
-                if dataset in datasets_by_name:
-                    dataset = datasets_by_name.get(dataset)
-                elif Path(dataset).exists():
-                    dataset = Dataset.from_file(dataset, self.default_input_period)
-            if isinstance(dataset, type):
-                self.dataset: Dataset = dataset(require=True)
-            elif isinstance(dataset, pd.DataFrame):
-                self.dataset = Dataset.from_dataframe(
-                    dataset, self.default_input_period
-                )
-            else:
-                self.dataset = dataset
-            self.build_from_dataset()
-
-        self.tax_benefit_system.simulation = self
-
-        if self.reform is not None:
-            self.tax_benefit_system.apply_reform_set(self.reform)
-
-        # Backwards compatibility methods
-        self.calc = self.calculate
-        self.df = self.calculate_dataframe
-
+    def _recorded_input_variables(self, *, populations_given: bool) -> list[str]:
+        """List the variables this simulation holds an input of."""
         recorded_input_names = {
             name for name, _branch_name, _period in self._user_input_keys
         }
-        if populations is not None:
+        if populations_given:
             # Populations passed in may already hold values this simulation
             # did not record.
             recorded_input_names.update(
@@ -436,43 +457,26 @@ class Simulation(_Samples):
             )
         # A reform may have moved a recorded variable to another entity, leaving
         # its value in a holder this simulation no longer reads.
-        self.input_variables = [
+        return [
             name
             for name, variable in self.tax_benefit_system.variables.items()
             if name in recorded_input_names
             and name in self.populations[variable.entity.key]._holders
         ]
 
-        self.situation_input = situation
-        if self.situation_input is not None:
-            original_input = json.loads(json.dumps(self.situation_input))
-            if original_input.get("axes") is not None:
-                original_input["axes"] = {}
-            # Hash the situation input to a random number, so situations with axes
-            # behave the same ways as the same situations without axes.
-            # ``sort_keys=True`` keeps the hash stable across equivalent inputs built
-            # from differently ordered dicts, and ``_stable_hash_to_seed`` keeps it
-            # stable across Python processes (built-in ``hash`` is randomized per
-            # process).
-            hashed_input = _stable_hash_to_seed(
-                json.dumps(original_input, sort_keys=True)
-            )
-            np.random.seed(hashed_input)  # noqa: NPY002  # formulas draw from numpy's global generator
+    def _situation_seed(self) -> int:
+        """Hash the situation input to a random number.
 
-        # A reform simulation compares with current law. The simulation that
-        # calculates its current-law values is built when first needed (see
-        # ``current_law_simulation``), from the inputs held then.
-        self._current_law = _CurrentLawSource(self, compares=reform is not None)
-
-        self.parent_branch = None
-
-        # Stored current-law values, checked against the population just
-        # built (see ``supply_current_law_values``).
-        if current_law_values is not None:
-            self.supply_current_law_values(current_law_values)
-
-        if _dependency_recordings_open():
-            _note_unrecorded_simulation(self)
+        Situations with axes behave the same ways as the same situations
+        without axes. ``sort_keys=True`` keeps the hash stable across
+        equivalent inputs built from differently ordered dicts, and
+        ``_stable_hash_to_seed`` keeps it stable across Python processes
+        (built-in ``hash`` is randomized per process).
+        """
+        original_input = json.loads(json.dumps(self.situation_input))
+        if original_input.get("axes") is not None:
+            original_input["axes"] = {}
+        return _stable_hash_to_seed(json.dumps(original_input, sort_keys=True))
 
     @_timed_step()
     def _build_current_law_simulation(self) -> Simulation:
@@ -665,14 +669,12 @@ class Simulation(_Samples):
                 # registered copy gets a new branch, as before.
                 return current_law.get(make_read_only=False)
         if name in self.branches:
-            branch = self.branches[name]
-            frames = _calculation_frames.get()
-            if frames:
-                # The lookup name can differ from the branch object's own
-                # name, so retain the registration actually resolved.
-                frames[-1].registrations.add((self, name, branch))
-            return branch
+            return self._registered_branch(name)
         check_branch_name(name)
+        return self._new_branch(name, clone_system=clone_system)
+
+    def _new_branch(self, name: str, *, clone_system: bool) -> Simulation:
+        """Make, and unless read-only register, a new branch named ``name``."""
         request = _BranchClone(self)
         token = _branch_clone.set(request)
         try:
@@ -695,25 +697,7 @@ class Simulation(_Samples):
         for frame in frames:
             frame.attempt_cache.clear()
             frame.created_branches[branch] = (self, name)
-        recorder = getattr(self, "_dependency_recorder", None)
-        if recorder is not None:
-            # Before ``trace``, whose setter then keeps the recorder.
-            branch.__dict__["_dependency_recorder"] = recorder
-        if self.trace:
-            branch.trace = True
-            branch.tracer = self.tracer
-        if recorder is not None:
-            current_law = self.__dict__.get("_current_law")
-            recorder._branch_created(
-                self,
-                branch,
-                clone_system,
-                current_law_copy=name == "baseline"
-                and getattr(current_law, "building", False),
-            )
-        counts = getattr(self, "_calculation_counts", None)
-        if counts is not None:
-            branch.__dict__["_calculation_counts"] = counts
+        self._share_tracers_and_counts(branch, name, clone_system=clone_system)
         return branch
 
     @contextmanager

@@ -3,12 +3,27 @@
 import datetime
 import os
 from functools import lru_cache
+from typing import TYPE_CHECKING, Never
 
 from policyengine_core import periods
 from policyengine_core.periods import config
 
+if TYPE_CHECKING:
+    from policyengine_core.periods.instant_ import Instant
+    from policyengine_core.periods.period_ import Period
+
 # Global cache for instant objects to avoid repeated tuple creation
 _instant_cache: dict = {}
+
+# How many parts an instant is written with: a year and a month, or a year, a
+# month and a day.
+_YEAR_AND_MONTH_PARTS = 2
+_YEAR_MONTH_AND_DAY_PARTS = 3
+
+# How many ``:``-separated components a complex period string has: a unit and
+# a start, or a unit, a start and a size.
+_UNIT_AND_START_COMPONENTS = 2
+_UNIT_START_AND_SIZE_COMPONENTS = 3
 
 
 @lru_cache(maxsize=10000)
@@ -28,12 +43,50 @@ def _instant_from_string(instant_str: str) -> "periods.Instant":
     parts = instant_str.split("-", 2)[:3]
     if len(parts) == 1:
         return periods.Instant((int(parts[0]), 1, 1))
-    if len(parts) == 2:
+    if len(parts) == _YEAR_AND_MONTH_PARTS:
         return periods.Instant((int(parts[0]), int(parts[1]), 1))
     return periods.Instant((int(parts[0]), int(parts[1]), int(parts[2])))
 
 
-def instant(instant):
+def _instant_cache_key(instant: object) -> tuple | None:
+    """Return the cache key of a date, a number, a tuple or a list.
+
+    The key is ``(year, month, day)``. Any other value has none.
+    """
+    if isinstance(instant, datetime.date):
+        return (instant.year, instant.month, instant.day)
+    if isinstance(instant, int):
+        return (instant, 1, 1)
+    if isinstance(instant, (tuple, list)):
+        if len(instant) == 1:
+            return (instant[0], 1, 1)
+        if len(instant) == _YEAR_AND_MONTH_PARTS:
+            return (instant[0], instant[1], 1)
+        if len(instant) == _YEAR_MONTH_AND_DAY_PARTS:
+            return tuple(instant)
+    return None
+
+
+def _instant_from_other_value(instant: object) -> "periods.Instant":
+    """Build the instant of a value that has no cache key.
+
+    Each value that reaches it fails one of its checks, which raise
+    AssertionError.
+    """
+    if not isinstance(instant, tuple):
+        raise AssertionError(instant)  # noqa: TRY004  # keeps the AssertionError the assert raised
+    if not (1 <= len(instant) <= _YEAR_MONTH_AND_DAY_PARTS):
+        raise AssertionError
+    if len(instant) == 1:
+        return periods.Instant((instant[0], 1, 1))
+    if len(instant) == _YEAR_AND_MONTH_PARTS:
+        return periods.Instant((instant[0], instant[1], 1))
+    return periods.Instant(instant)
+
+
+def instant(
+    instant: "Instant | Period | datetime.date | str | int | tuple | list | None",
+) -> "Instant | None":
     """Return a new instant, aka a triple of integers (year, month, day).
 
     >>> instant(2014)
@@ -57,45 +110,22 @@ def instant(instant):
         return instant
     if isinstance(instant, str):
         return _instant_from_string(instant)
-
-    # For other types, create a cache key and check the cache
-    cache_key = None
     # Check Period before tuple since Period is a subclass of tuple
     if isinstance(instant, periods.Period):
         return instant.start
-    if isinstance(instant, datetime.date):
-        cache_key = (instant.year, instant.month, instant.day)
-    elif isinstance(instant, int):
-        cache_key = (instant, 1, 1)
-    elif isinstance(instant, (tuple, list)):
-        if len(instant) == 1:
-            cache_key = (instant[0], 1, 1)
-        elif len(instant) == 2:
-            cache_key = (instant[0], instant[1], 1)
-        elif len(instant) == 3:
-            cache_key = tuple(instant)
 
-    if cache_key is not None:
-        cached = _instant_cache.get(cache_key)
-        if cached is not None:
-            return cached
-        result = periods.Instant(cache_key)
-        _instant_cache[cache_key] = result
-        return result
-
-    # Fallback for unexpected types
-    if not isinstance(instant, tuple):
-        raise AssertionError(instant)  # noqa: TRY004  # keeps the AssertionError the assert raised
-    if not (1 <= len(instant) <= 3):
-        raise AssertionError
-    if len(instant) == 1:
-        return periods.Instant((instant[0], 1, 1))
-    if len(instant) == 2:
-        return periods.Instant((instant[0], instant[1], 1))
-    return periods.Instant(instant)
+    # For other types, create a cache key and check the cache
+    cache_key = _instant_cache_key(instant)
+    if cache_key is None:
+        # Fallback for unexpected types
+        return _instant_from_other_value(instant)
+    cached = _instant_cache.get(cache_key)
+    if cached is None:
+        cached = _instant_cache[cache_key] = periods.Instant(cache_key)
+    return cached
 
 
-def instant_date(instant):
+def instant_date(instant: "Instant | None") -> datetime.date | None:
     """Return the ``datetime.date`` of ``instant``, or ``None`` for ``None``.
 
     The dates are cached in ``config.date_by_instant_cache``, keyed by instant.
@@ -109,7 +139,7 @@ def instant_date(instant):
 
 
 @lru_cache(maxsize=1024)
-def _parse_simple_period(value: str):
+def _parse_simple_period(value: str) -> "Period | None":
     """Parse a simple period respecting the ISO format, caching the result.
 
     ``YYYY`` gives a year, ``YYYY-MM`` a month and ``YYYY-MM-DD`` a day, each of
@@ -153,7 +183,7 @@ def _parse_simple_period(value: str):
         )
 
 
-def _raise_period_error(value):
+def _raise_period_error(value: object) -> Never:
     message = os.linesep.join(
         [
             (
@@ -198,10 +228,10 @@ def _period_from_string(value: str) -> "periods.Period":
         _raise_period_error(value)
 
     # period like year:2015-03 have a size of 1
-    if len(components) == 2:
+    if len(components) == _UNIT_AND_START_COMPONENTS:
         size = 1
     # if provided, make sure the size is an integer
-    elif len(components) == 3:
+    elif len(components) == _UNIT_START_AND_SIZE_COMPONENTS:
         try:
             size = int(components[2])
         except ValueError:
@@ -217,7 +247,7 @@ def _period_from_string(value: str) -> "periods.Period":
     return periods.Period((unit, base_period.start, size))
 
 
-def period(value):
+def period(value: "Period | Instant | str | int") -> "Period":
     """Return a new period, aka a triple (unit, start_instant, size).
 
     >>> period('2014')
@@ -241,7 +271,7 @@ def period(value):
     if isinstance(value, periods.Instant):
         return periods.Period((config.DAY, value, 1))
 
-    if value == "ETERNITY" or value == config.ETERNITY:
+    if value in ("ETERNITY", config.ETERNITY):
         return periods.Period(("eternity", instant(datetime.date.min), float("inf")))
 
     # check the type
@@ -255,7 +285,7 @@ def period(value):
     return None
 
 
-def key_period_size(period):
+def key_period_size(period: "Period") -> str:
     """Return a key that sorts periods by unit, then by size compared as text.
 
     The key is the string ``"<unit weight>_<size>"`` (see ``unit_weights``).
@@ -281,7 +311,7 @@ def key_period_size(period):
     return f"{unit_weight(unit)}_{size}"
 
 
-def unit_weights():
+def unit_weights() -> dict[str, int]:
     """Return a weight for each period unit that orders the units by length."""
     return {
         config.DAY: 100,
@@ -291,7 +321,7 @@ def unit_weights():
     }
 
 
-def unit_weight(unit):
+def unit_weight(unit: str) -> int:
     """Return the weight of the period unit ``unit``, as ``unit_weights`` gives it.
 
     Raises ``KeyError`` for an unknown unit.

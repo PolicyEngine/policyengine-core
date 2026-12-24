@@ -118,7 +118,9 @@ class TaxBenefitSystem(_VariableLoading):
     every variable.
     """
 
-    def preprocess_situation(self, situation: dict, default_period=None) -> dict:
+    def preprocess_situation(
+        self, situation: dict, default_period: str | int | Period | None = None
+    ) -> dict:
         """Normalize entity-form input before the builder creates populations.
 
         Country models can override this to fill missing entity definitions.
@@ -230,7 +232,7 @@ class TaxBenefitSystem(_VariableLoading):
         self.add_modelled_policy_metadata()
 
     @_timed_step(counted_tree=_system_tree)
-    def apply_reform_set(self, reform):
+    def apply_reform_set(self, reform) -> None:
         """Apply ``reform`` to this system, in place.
 
         ``reform`` is a ``Reform`` subclass (the class, not an instance), a
@@ -242,13 +244,15 @@ class TaxBenefitSystem(_VariableLoading):
                 self.apply_reform_set(subreform)
         else:
             if isinstance(reform, dict):
-                from policyengine_core.reforms import Reform
+                from policyengine_core.reforms import (  # noqa: PLC0415  # policyengine_core.reforms imports this module, so a top-level import is circular
+                    Reform,
+                )
 
                 reform = Reform.from_dict(reform)
             reform.apply(self)
 
     @_timed_step(counted_tree=_system_tree)
-    def add_abolition_parameters(self):
+    def add_abolition_parameters(self) -> None:
         """Add a ``gov.abolitions`` switch for each calculated numeric variable.
 
         Each switch, ``gov.abolitions.<variable>``, is a boolean parameter,
@@ -410,7 +414,9 @@ class TaxBenefitSystem(_VariableLoading):
             >>> self.apply_reform('openfisca_france.reforms.inversion_revenus')
 
         """
-        from policyengine_core.reforms import Reform
+        from policyengine_core.reforms import (  # noqa: PLC0415  # policyengine_core.reforms imports this module, so a top-level import is circular
+            Reform,
+        )
 
         try:
             reform_package, reform_name = reform_path.rsplit(".", 1)
@@ -474,7 +480,9 @@ class TaxBenefitSystem(_VariableLoading):
         )
         self.data_modified = True
 
-    def annualize_variable(self, variable_name: str, period: Period | None = None):
+    def annualize_variable(
+        self, variable_name: str, period: Period | None = None
+    ) -> None:
         """Replace ``variable_name`` with an annualized clone of it.
 
         The clone's formulas return the January value for a period that
@@ -536,7 +544,7 @@ class TaxBenefitSystem(_VariableLoading):
             raise AssertionError(msg)  # noqa: TRY004  # keeps the AssertionError the assert raised
 
         parameters_at_instant = self._parameters_at_instant_cache.get(instant)
-        if _calculation_counts.open_blocks:
+        if _calculation_counts.calculation_count_state.open_blocks:
             _calculation_counts.count_parameter_cache(
                 _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
                 parameters_at_instant is not None,
@@ -680,9 +688,9 @@ class TaxBenefitSystem(_VariableLoading):
         ``paths`` is a file or folder, or a list of them. pytest reports the
         results; the exit code is not returned.
         """
-        from policyengine_core.tools.test_runner import (
+        from policyengine_core.tools.test_runner import (  # noqa: PLC0415  # loads pytest, which importing policyengine_core does not, and policyengine_core.reforms, which imports this module
             run_tests,
-        )  # Import here to avoid circular dependency.
+        )
 
         run_tests(self, paths, options={"verbose": verbose})
 
@@ -750,7 +758,7 @@ class TaxBenefitSystem(_VariableLoading):
         return self
 
     @_timed_step()
-    def add_modelled_policy_metadata(self):
+    def add_modelled_policy_metadata(self) -> None:
         """Load the metadata on modelled policies from its YAML file.
 
         The file is the one ``modelled_policies`` names, and its content

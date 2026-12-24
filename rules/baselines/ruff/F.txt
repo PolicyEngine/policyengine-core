@@ -182,6 +182,7 @@ policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/config.py: F401
+policyengine_core/parameters/growth.py: F401
 policyengine_core/parameters/operations/__init__.py: F401
 policyengine_core/parameters/operations/__init__.py: F401
 policyengine_core/parameters/operations/__init__.py: F401
@@ -191,8 +192,6 @@ policyengine_core/parameters/operations/homogenize_parameters.py: F401
 policyengine_core/parameters/operations/homogenize_parameters.py: F401
 policyengine_core/parameters/operations/homogenize_parameters.py: F401
 policyengine_core/parameters/operations/propagate_parameter_metadata.py: F401
-policyengine_core/parameters/operations/uprate_parameters.py: F401
-policyengine_core/parameters/operations/uprate_parameters.py: F401
 policyengine_core/parameters/parameter.py: F401
 policyengine_core/parameters/parameter.py: F401
 policyengine_core/parameters/parameter.py: F401

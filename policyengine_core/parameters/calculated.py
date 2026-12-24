@@ -1,0 +1,202 @@
+"""Parameters whose values a named function calculates from declared inputs.
+
+A parameter states ``metadata.calculated``: the ``function``, as ``module:name``, the
+``inputs``, as parameter paths, and the ``arguments``. Core calls the function with
+``CalculationInputs`` once its inputs have their values, and fills the dates it
+returns that the parameter's own law values leave free.
+"""
+
+from __future__ import annotations
+
+import importlib
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, NamedTuple, Self, cast
+
+from policyengine_core.parameters._uprating_rule import refuse
+from policyengine_core.parameters.operations._last_value_uprating import law_values
+from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+from policyengine_core.periods import instant as get_instant
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from policyengine_core.parameters.parameter import Parameter
+    from policyengine_core.periods import Instant
+
+#: Core's own functions that any parameter may name.
+CORE_CALCULATIONS = "policyengine_core.parameters.calculations"
+
+_CALCULATED_KEYS = ("function", "inputs", "arguments")
+
+
+class DatedValue(NamedTuple):
+    """One of a parameter's values: the date it starts and what it is."""
+
+    date: str
+    value: Any
+    metadata: Mapping[str, Any] = MappingProxyType({})
+
+
+@dataclass(frozen=True)
+class CalculationInputs:
+    """What a calculated parameter's function is given."""
+
+    path: str
+    """The path of the parameter being calculated."""
+
+    arguments: Mapping[str, Any] = field(default_factory=dict)
+    """The ``arguments`` its metadata states."""
+
+    own_values: tuple[DatedValue, ...] = ()
+    """
+    The parameter's own law values, newest first, never a value a reform sets or core
+    calculates. So a reform to the parameter doesn't change what its function grows
+    from.
+    """
+
+    parameters: Mapping[str, Parameter] = field(default_factory=dict)
+    """The declared inputs, by the path that the metadata gives each."""
+
+    def __call__(self, path: str, instant: Instant | str) -> float | None:
+        """Return the value at ``instant`` of the declared input ``path``."""
+        return self._input(path)(instant)
+
+    def input_values(self, path: str) -> tuple[DatedValue, ...]:
+        """Return every dated value of the declared input ``path``, newest first."""
+        return _dated_values(self._input(path).values_list)
+
+    def _input(self, path: str) -> Parameter:
+        if path not in self.parameters:
+            message = f"{path} isn't one of the inputs that {self.path} declares."
+            raise KeyError(message)
+        return self.parameters[path]
+
+
+def _dated_values(entries: Iterable[ParameterAtInstant]) -> tuple[DatedValue, ...]:
+    return tuple(
+        DatedValue(entry.instant_str, entry.value, entry.metadata) for entry in entries
+    )
+
+
+@dataclass(frozen=True)
+class CalculatedParameter:
+    """The function that calculates a parameter, with its inputs and arguments."""
+
+    function: str
+    """``module:name``, in the country package that owns the file or in
+    ``policyengine_core.parameters.calculations``."""
+
+    inputs: tuple[str, ...] = ()
+    """The paths of the parameters that the function may read."""
+
+    arguments: Mapping[str, Any] = field(default_factory=dict)
+    """What else the function is given, as the file writes it."""
+
+    @classmethod
+    def from_dict(cls, metadata: object) -> Self:
+        """Read a parameter's ``calculated`` metadata.
+
+        Raises:
+            ValueError: The metadata isn't a mapping of the three keys, or one of
+                them isn't valid.
+
+        """
+        if not isinstance(metadata, Mapping):
+            refuse(f"`calculated` must be a mapping, not {metadata!r}")
+        unknown_keys = [str(key) for key in metadata if key not in _CALCULATED_KEYS]
+        if unknown_keys:
+            refuse(
+                "`calculated` takes only `function`, `inputs` and `arguments`, not "
+                + ", ".join(f"`{key}`" for key in unknown_keys)
+            )
+        function = metadata.get("function")
+        module, _, name = str(function).partition(":")
+        if not (
+            isinstance(function, str)
+            and name.isidentifier()
+            and all(part.isidentifier() for part in module.split("."))
+        ):
+            refuse(
+                f"`calculated.function` {function!r} isn't written `module:name`, such "
+                f"as `{CORE_CALCULATIONS}:grow_at_own_rate`"
+            )
+        inputs = metadata.get("inputs") or []
+        if not isinstance(inputs, (list, tuple)) or not all(
+            isinstance(path, str) for path in inputs
+        ):
+            refuse(f"`calculated.inputs` {inputs!r} isn't a list of parameter paths")
+        arguments = metadata.get("arguments") or {}
+        if not isinstance(arguments, Mapping):
+            refuse(f"`calculated.arguments` {arguments!r} isn't a mapping")
+        return cls(function, tuple(inputs), dict(arguments))
+
+    def load_function(
+        self, file_path: str | None
+    ) -> Callable[[CalculationInputs], Mapping]:
+        """Import the function, for a parameter that the file ``file_path`` holds.
+
+        Loading a parameter file runs no code but its own package's and core's.
+
+        Raises:
+            ValueError: The function is in another package than the file, or its
+                module has no function of that name.
+
+        """
+        module, _, name = self.function.partition(":")
+        package = module.partition(".")[0]
+        if module != CORE_CALCULATIONS and package not in _owning_packages(file_path):
+            refuse(
+                f"`calculated.function` {self.function} is neither in the package that "
+                f"owns the parameter's file nor in {CORE_CALCULATIONS}"
+            )
+        function = getattr(importlib.import_module(module), name, None)
+        if not callable(function):
+            refuse(f"{module} has no function `{name}`, which `calculated` names")
+        return cast("Callable[[CalculationInputs], Mapping]", function)
+
+    def calculate(
+        self, parameter: Parameter, inputs: Mapping[str, Parameter]
+    ) -> dict[str, Any]:
+        """Return the values that the function gives ``parameter``, by date.
+
+        ``inputs`` holds the parameter that each declared path names, already
+        calculated.
+        """
+        function = self.load_function(parameter.file_path)
+        values = function(
+            CalculationInputs(
+                path=parameter.name,
+                arguments=self.arguments,
+                own_values=_dated_values(law_values(parameter)),
+                parameters=inputs,
+            )
+        )
+        if not isinstance(values, Mapping):
+            message = (
+                f"{self.function} returned {type(values).__name__} for "
+                f"{parameter.name}, not a mapping of dates to values."
+            )
+            raise TypeError(message)
+        dated = {str(get_instant(date)): value for date, value in values.items()}
+        for date, value in dated.items():
+            ParameterAtInstant.validate_value(f"{parameter.name}[{date}]", value)
+        return dated
+
+
+def _owning_packages(file_path: str | None) -> set[str]:
+    """Return the names of the top-level packages whose folders hold the file.
+
+    A folder of a package holds an ``__init__.py``, and a top-level one is in a
+    folder without it. A country package's parameter folders may leave it out.
+    """
+    if file_path is None:
+        return set()
+    return {
+        folder.name
+        for folder in Path(file_path).resolve().parents
+        if (folder / "__init__.py").exists()
+        and not (folder.parent / "__init__.py").exists()
+    }

@@ -1,0 +1,57 @@
+"""Core's own functions for calculated parameters.
+
+A parameter names one as ``policyengine_core.parameters.calculations:<name>`` under
+``metadata.calculated.function``. Each takes ``CalculationInputs`` and returns the
+parameter's values by date.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from policyengine_core.parameters.operations._cadence_uprating import (
+    construct_uprater_self,
+)
+from policyengine_core.parameters.operations._last_value_uprating import (
+    last_value_entries,
+)
+from policyengine_core.parameters.parameter import Parameter
+
+if TYPE_CHECKING:
+    from policyengine_core.parameters.calculated import CalculationInputs
+
+_ARGUMENTS = frozenset({"from", "to", "interval", "number", "rounding"})
+
+
+def grow_at_own_rate(inputs: CalculationInputs) -> dict[str, Any]:
+    """Return values that keep growing at the parameter's own last rate.
+
+    The rate is the change over the year up to the last law value. The arguments, all
+    optional, are:
+
+    - ``number``: how many values to add, one for each interval; 10 by default.
+    - ``interval``: ``year``, ``month`` or ``day``: the time between two values, and
+      the time over which the rate is measured; a year by default.
+    - ``from`` and ``to``: the dates between which the rate is measured instead. It is
+      then the average yearly rate over the whole years between them.
+    - ``rounding``: ``type`` and ``interval``, for each value on its own.
+    """
+    unknown = sorted(set(inputs.arguments) - _ARGUMENTS)
+    if unknown:
+        message = (
+            f"grow_at_own_rate takes no argument named {', '.join(unknown)} (in "
+            f"{inputs.path})."
+        )
+        raise ValueError(message)
+    last = next((v for v in inputs.own_values if v.value is not None), None)
+    if last is None:
+        return {}
+    arguments = dict(inputs.arguments)
+    own = Parameter(
+        inputs.path, {entry.date: entry.value for entry in inputs.own_values}
+    )
+    levels = construct_uprater_self(own, arguments, last.date)
+    return {
+        entry.instant_str: entry.value
+        for entry in last_value_entries(own, levels, arguments)
+    }

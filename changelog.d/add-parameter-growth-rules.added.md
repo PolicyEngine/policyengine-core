@@ -1,0 +1,1 @@
+Added one four-part structure for `uprating` metadata, `calculated` metadata that names a function for a parameter's values, and `UpratingRule` to read both a file's rule and a reform value's indexing.

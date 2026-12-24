@@ -25,7 +25,6 @@ policyengine_core/parameters/at_instant_like.py: ANN401
 policyengine_core/parameters/at_instant_like.py: ANN401
 policyengine_core/parameters/helpers.py: ANN401
 policyengine_core/parameters/operations/homogenize_parameters.py: ANN401
-policyengine_core/parameters/operations/uprate_parameters.py: TRY004
 policyengine_core/parameters/parameter.py: PLW1641
 policyengine_core/parameters/parameter_at_instant.py: PLW1641
 policyengine_core/parameters/parameter_node.py: PTH118

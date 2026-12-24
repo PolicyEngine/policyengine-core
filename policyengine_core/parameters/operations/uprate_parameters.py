@@ -1,21 +1,40 @@
 """Uprating: adding values to parameters past their last one, from an index's growth.
 
-``uprate_parameters`` uprates only the parameters with their own ``uprating``
-metadata. When an index is one of them, it is uprated before the parameters that use
-it; an index without that metadata isn't uprated. The module also re-exports the
-helpers of ``_base_mode_uprating`` and ``_cadence_uprating``.
+``uprate_parameters`` gives values to the parameters with their own ``uprating`` or
+``calculated`` metadata. When an index or an input is one of them, it gets its values
+before the parameters that use it. ``policyengine_core.parameters.growth`` reads the
+metadata and calculates the values. The module also re-exports the helpers of the
+private modules beside it.
 """
 
-import math
-from typing import TYPE_CHECKING, Optional, Union
+import logging
+from contextlib import nullcontext
+from typing import TYPE_CHECKING, Any
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
+from policyengine_core.parameters._todays_uprating_forms import (
+    TODAYS_KEYS,
+    TodaysForm,
+    grow_todays_form,
+    is_todays_form,
+    todays_mapping,
+)
+from policyengine_core.parameters._uprating_rule import UpratingRule
+from policyengine_core.parameters.calculated import CalculatedParameter
+from policyengine_core.parameters.growth import (
+    get_uprating_dependency_name,
+    grow_values,
+    named_failure,
+    read_calculated,
+    read_uprating,
+    sort_parameters_by_uprating_dependencies,
+)
 from policyengine_core.parameters.operations._base_mode_uprating import (
     BASE_MODE_UPRATING_KEYS,
     INCREASE_ROUNDING_FUNCTIONS,
     ROUNDING_KEYS,
     UPRATING_BASE_KEYS,
-    _project,
+    base_mode_entries,
     base_mode_error,
     exact_decimal,
     get_base_mode_index_value,
@@ -35,16 +54,27 @@ from policyengine_core.parameters.operations._cadence_uprating import (
     find_cadence_last,
     uprate_by_cadence,
 )
-from policyengine_core.parameters.operations.get_parameter import get_parameter
-from policyengine_core.parameters.parameter import Parameter
-from policyengine_core.parameters.parameter_at_instant import (
-    ParameterAtInstant,
+from policyengine_core.parameters.operations._last_value_uprating import (
+    _Projection,
+    law_values,
 )
+from policyengine_core.parameters.operations._parameter_paths import (
+    get_parameter_lookup_names,
+    get_parameter_paths,
+    get_parameter_scope_prefixes,
+    get_scoped_uprating_dependency_names,
+    get_uprating_parameter,
+    join_parameter_path,
+    map_original_parameter_path,
+)
+from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
-from policyengine_core.periods import instant
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from collections.abc import Mapping
+
+    from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 __all__ = [
     "BASE_MODE_UPRATING_KEYS",
@@ -82,13 +112,22 @@ __all__ = [
     "uprate_parameters",
 ]
 
+logger = logging.getLogger(__name__)
+
+#: How many of the files in today's forms one build's message lists.
+_LISTED_FILES = 5
+
 
 @_timed_step(counted_tree=_returned_tree)
-def uprate_parameters(root: ParameterNode) -> ParameterNode:
-    """Uprates parameters according to their metadata.
+def uprate_parameters(
+    root: ParameterNode, system: "TaxBenefitSystem | None" = None
+) -> ParameterNode:
+    """Give parameters the values that their metadata grows or calculates.
 
     Args:
         root (ParameterNode): The root of the parameter tree.
+        system (TaxBenefitSystem): The system the tree belongs to, whose
+            ``index_reading_day`` a rule may leave to it; 1 January without one.
 
     Returns:
         ParameterNode: The same root, with uprating applied to descendants.
@@ -101,368 +140,94 @@ def uprate_parameters(root: ParameterNode) -> ParameterNode:
     ]
     parameter_paths = get_parameter_paths(root)
 
-    for parameter in sort_parameters_by_uprating_dependencies(
-        parameters,
-        parameter_paths,
-    ):
-        uprate_parameter(parameter, root, parameter_paths)
+    ordered_parameters = sort_parameters_by_uprating_dependencies(
+        parameters, parameter_paths
+    )
+    for parameter in ordered_parameters:
+        if parameter.metadata.get("calculated") is not None:
+            calculate_parameter(parameter, root, parameter_paths)
+        else:
+            uprate_parameter(parameter, root, parameter_paths, system)
+    _report_todays_forms(ordered_parameters)
     return root
 
 
+def _report_todays_forms(parameters: list[Parameter]) -> None:
+    """Log how many files of ``parameters`` are in today's forms, and the first."""
+    files = sorted(
+        {
+            parameter.file_path or parameter.name
+            for parameter in parameters
+            if is_todays_form(parameter.metadata.get("uprating"))
+        }
+    )
+    if files:
+        logger.info(
+            "%d parameter files state uprating in a deprecated form; the first are %s",
+            len(files),
+            ", ".join(files[:_LISTED_FILES]),
+        )
+
+
 def normalize_uprating_metadata(meta: dict | str) -> dict:
-    """Return uprating metadata as a dictionary.
+    """Return uprating metadata as a mapping with today's keys.
 
     A string, such as ``"self"`` or an index's name, becomes
-    ``{"parameter": meta}``; anything else is returned unchanged.
+    ``{"parameter": meta}``, and a rule in the structure the mapping that gives the
+    same values. Anything else is returned unchanged.
+
+    Raises:
+        ValueError: The metadata is in the structure and isn't valid, or states a rule
+            that no mapping with today's keys gives.
+
     """
-    if meta == "self":
-        return {"parameter": "self"}
     if isinstance(meta, str):
         return {"parameter": meta}
+    if "index" in meta and TODAYS_KEYS.isdisjoint(meta):
+        read_uprating(meta)  # refuses a rule that a file can't state
+        return todays_mapping(UpratingRule.from_dict(meta).to_dict())
     return meta
 
 
-def get_uprating_dependency_name(parameter: Parameter) -> str | None:
-    """Return the name of the index that ``parameter``'s uprating metadata names.
-
-    Returns ``None`` when the parameter has no uprating metadata or is uprated by
-    its own values (``"self"``), and raises ``ValueError`` when the metadata names
-    no index.
-    """
-    meta = parameter.metadata.get("uprating")
-    if meta is None:
-        return None
-    meta = normalize_uprating_metadata(meta)
-    dependency_name = meta.get("parameter") if isinstance(meta, dict) else None
-    if not isinstance(dependency_name, str):
-        msg = (
-            f"Failed to uprate {parameter.name}: its uprating metadata "
-            f"{meta!r} has no `parameter` that names an index."
-        )
-        raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
-    if dependency_name == "self":
-        return None
-    return dependency_name
-
-
-def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
-    """Return the dotted path from ``root`` of each parameter under it.
-
-    The dictionary's keys are the parameters' ``id`` values. The paths of a scale's
-    bracket's parameters start ``<scale path>[<index>]``. A parameter's path differs
-    from its ``name`` when its subtree was cloned to another place, as the
-    ``baseline`` copy of a tax-benefit system's parameters is.
-    """
-    paths = {}
-
-    def visit_parameter_node(node: ParameterNode, path: str) -> None:
-        for child_name, child in node.children.items():
-            child_path = f"{path}.{child_name}" if path else child_name
-            visit_child(child, child_path)
-
-    def visit_child(child: object, path: str) -> None:
-        if isinstance(child, Parameter):
-            paths[id(child)] = path
-        elif isinstance(child, ParameterNode):
-            visit_parameter_node(child, path)
-        else:
-            brackets = getattr(child, "__dict__", {}).get("brackets")
-            if brackets is not None:
-                for index, bracket in enumerate(brackets):
-                    visit_parameter_node(bracket, f"{path}[{index}]")
-
-    visit_parameter_node(root, "")
-    return paths
-
-
-def join_parameter_path(prefix: str, suffix: str) -> str:
-    """Join two dotted paths with a dot, or return one of them if the other is empty."""
-    if not prefix:
-        return suffix
-    if not suffix:
-        return prefix
-    return f"{prefix}.{suffix}"
-
-
-def get_parameter_scope_prefixes(
+def calculate_parameter(
     parameter: Parameter,
-    parameter_paths: dict[int, str],
-) -> tuple[str, str] | None:
-    """Return the different starts of a parameter's name and of its path.
-
-    The parameter's ``name`` and its path in ``parameter_paths`` lose their
-    longest common ending: a parameter named ``a.b.rate`` at the path ``x.b.rate``
-    gives ``("a", "x")``. Returns ``None`` when the parameter has no path, its path
-    is its name, or the two have different last parts.
-    """
-    parameter_path = parameter_paths.get(id(parameter))
-    if parameter_path is None or parameter_path == parameter.name:
-        return None
-    parameter_name_parts = parameter.name.split(".")
-    parameter_path_parts = parameter_path.split(".")
-    common_suffix_length = 0
-    max_common_suffix_length = min(
-        len(parameter_name_parts),
-        len(parameter_path_parts),
-    )
-    while (
-        common_suffix_length < max_common_suffix_length
-        and parameter_name_parts[-common_suffix_length - 1]
-        == parameter_path_parts[-common_suffix_length - 1]
-    ):
-        common_suffix_length += 1
-    if common_suffix_length == 0:
-        return None
-    original_prefix = ".".join(parameter_name_parts[:-common_suffix_length])
-    current_prefix = ".".join(parameter_path_parts[:-common_suffix_length])
-    return original_prefix, current_prefix
-
-
-def map_original_parameter_path(
-    parameter_path: str,
-    original_prefix: str,
-    current_prefix: str,
-) -> str | None:
-    """Move ``parameter_path`` from under ``original_prefix`` to ``current_prefix``.
-
-    Returns ``None`` when the path is neither ``original_prefix`` nor under it. An
-    empty ``original_prefix`` puts ``current_prefix`` in front of any path.
-    """
-    if not original_prefix:
-        return join_parameter_path(current_prefix, parameter_path)
-    if parameter_path == original_prefix:
-        return current_prefix
-    original_prefix_with_separator = f"{original_prefix}."
-    if parameter_path.startswith(original_prefix_with_separator):
-        return join_parameter_path(
-            current_prefix,
-            parameter_path[len(original_prefix_with_separator) :],
-        )
-    return None
-
-
-def get_scoped_uprating_dependency_names(
-    parameter: Parameter,
-    dependency_name: str,
-    parameter_paths: dict[int, str],
-) -> list[str]:
-    """Return the names to look the index ``dependency_name`` up by, in order.
-
-    For a parameter whose path differs from its name, as in a cloned subtree, the
-    first name is ``dependency_name`` moved the way the parameter's name was (see
-    ``get_parameter_scope_prefixes``), when that applies. The last name is
-    ``dependency_name`` itself.
-    """
-    parameter_path = parameter_paths.get(id(parameter))
-    if parameter_path is None or parameter_path == parameter.name:
-        return [dependency_name]
-
-    dependency_names = []
-
-    def add_dependency_name(candidate: str | None) -> None:
-        if candidate and candidate not in dependency_names:
-            dependency_names.append(candidate)
-
-    scope_prefixes = get_parameter_scope_prefixes(parameter, parameter_paths)
-    if scope_prefixes is not None:
-        original_prefix, current_prefix = scope_prefixes
-        add_dependency_name(
-            map_original_parameter_path(
-                dependency_name,
-                original_prefix,
-                current_prefix,
-            )
-        )
-
-    add_dependency_name(dependency_name)
-    return dependency_names
-
-
-def get_parameter_lookup_names(
-    parameter: Parameter,
-    parameter_paths: dict[int, str],
-) -> set[str]:
-    """Return the set of names that ``parameter`` is found by as another's index.
-
-    The set holds one name: the parameter's path in ``parameter_paths``, or its
-    ``name`` when it has no path.
-    """
-    parameter_path = parameter_paths.get(id(parameter))
-    if parameter_path is None:
-        return {parameter.name}
-    return {parameter_path}
-
-
-def get_uprating_parameter(
     root: ParameterNode,
-    parameter: Parameter,
-    dependency_name: str,
-    parameter_paths: dict[int, str],
-) -> Parameter:
-    """Return the index parameter that ``parameter`` is uprated by.
-
-    Tries the names ``get_scoped_uprating_dependency_names`` gives, in order. If
-    none is found, looks ``dependency_name`` up once more, so that ``get_parameter``
-    raises its ``ValueError``.
-    """
-    for scoped_dependency_name in get_scoped_uprating_dependency_names(
-        parameter,
-        dependency_name,
-        parameter_paths,
-    ):
-        try:
-            return get_parameter(root, scoped_dependency_name)
-        except ValueError:
-            continue
-    return get_parameter(root, dependency_name)
-
-
-def sort_parameters_by_uprating_dependencies(
-    parameters: list[Parameter],
     parameter_paths: dict[int, str] | None = None,
-) -> list[Parameter]:
-    """Return the parameters with uprating metadata, each after the index it uses.
+) -> None:
+    """Give a parameter the values that its ``calculated`` function returns.
 
-    An index that is itself one of these parameters comes before the parameters
-    uprated by it. Otherwise the order follows the parameters' names. Raises
-    ``ValueError`` naming the parameters of a cycle of dependencies.
+    They fill the dates on which the parameter has no law value, between two law
+    values too. A law value of ``None`` counts as none.
+
+    Args:
+        parameter: The parameter, which has ``calculated`` metadata.
+        root: The root of the parameter tree, where the inputs are looked up.
+        parameter_paths: The parameters' paths, which scope the lookup in a cloned
+            subtree; see :func:`get_parameter_paths`.
+
     """
-    if parameter_paths is None:
-        parameter_paths = {}
-    parameters_to_uprate = [
-        parameter
-        for parameter in parameters
-        if parameter.metadata.get("uprating") is not None
-    ]
-    parameters_by_name = {}
-    for parameter in parameters_to_uprate:
-        for name in get_parameter_lookup_names(parameter, parameter_paths):
-            parameters_by_name.setdefault(name, []).append(parameter)
-    ordered_parameters = []
-    visited = set()
-    visiting = []
-    visiting_ids = set()
-
-    def visit(parameter: Parameter) -> None:
-        parameter_id = id(parameter)
-        if parameter_id in visited:
-            return
-        if parameter_id in visiting_ids:
-            raise _uprating_cycle_error(visiting, parameter)
-        visiting.append(parameter)
-        visiting_ids.add(parameter_id)
-        for dependency in _uprating_dependencies(
-            parameter, parameters_by_name, parameter_paths
-        ):
-            visit(dependency)
-        visiting.pop()
-        visiting_ids.remove(parameter_id)
-        visited.add(parameter_id)
-        ordered_parameters.append(parameter)
-
-    for parameter in sorted(parameters_to_uprate, key=lambda p: p.name):
-        visit(parameter)
-
-    return ordered_parameters
-
-
-def _uprating_cycle_error(
-    visiting: list[Parameter], parameter: Parameter
-) -> ValueError:
-    """Return the error for a parameter met again while its uprating is followed."""
-    parameter_id = id(parameter)
-    cycle_start = next(
-        index
-        for index, visiting_parameter in enumerate(visiting)
-        if id(visiting_parameter) == parameter_id
-    )
-    cycle = [*visiting[cycle_start:], parameter]
-    return ValueError(
-        "Cyclic uprating dependency detected: "
-        + " -> ".join(parameter.name for parameter in cycle)
-    )
-
-
-def _uprating_dependencies(
-    parameter: Parameter,
-    parameters_by_name: dict[str, list[Parameter]],
-    parameter_paths: dict[int, str],
-) -> list[Parameter]:
-    """Return the parameters to uprate that the parameter's index names.
-
-    The index name is looked up in the parameter's own subtree first, then as
-    written; the first name that names parameters to uprate gives them.
-    """
-    dependency_name = get_uprating_dependency_name(parameter)
-    dependency_parameters = []
-    if dependency_name is not None:
-        for scoped_dependency_name in get_scoped_uprating_dependency_names(
-            parameter,
-            dependency_name,
-            parameter_paths,
-        ):
-            dependency_parameters = parameters_by_name.get(
-                scoped_dependency_name,
-                [],
-            )
-            if dependency_parameters:
-                break
-    return dependency_parameters
-
-
-class _Projection(ParameterAtInstant):
-    """A generated index-date value, never a new anchor, even after cloning."""
-
-
-def _cadence_options_checked(
-    cadence_meta: dict, parameter: Parameter, uprating_parameter: Parameter
-) -> dict:
-    """Check a parameter's cadence settings and return its cadence options."""
-    cadence_options_test = [
-        cadence_meta.get("start"),
-        cadence_meta.get("end"),
-        cadence_meta.get("enactment"),
-    ]
-
-    # Ensure that all options are properly defined
-    if not all(cadence_options_test):
-        msg = (
-            f"Failed to uprate {parameter.name} using cadence; start, "
-            "end, and enactment must all be provided"
-        )
-        raise SyntaxError(msg)
-
-    # Construct cadence options object
-    cadence_options = construct_cadence_options(cadence_meta, parameter)
-
-    # Ensure that end comes after start and enactment comes after end
-    if cadence_options["end"] <= cadence_options["start"]:
-        msg = (
-            f"Failed to uprate {parameter.name} using "
-            f"{uprating_parameter.name}: end must come after start"
-        )
-        raise ValueError(msg)
-    if cadence_options["enactment"] <= cadence_options["end"]:
-        msg = (
-            f"Failed to uprate {parameter.name} using "
-            f"{uprating_parameter.name}: enactment must come after end"
-        )
-        raise ValueError(msg)
-    return cadence_options
+    calculated = read_calculated(parameter)
+    if calculated is None:
+        return
+    with named_failure("calculate", parameter):
+        inputs = {
+            path: get_uprating_parameter(root, parameter, path, parameter_paths or {})
+            for path in calculated.inputs
+        }
+        values = calculated.calculate(parameter, inputs)
+    _fill_values(parameter, values)
 
 
 def uprate_parameter(
     parameter: Parameter,
     root: ParameterNode,
     parameter_paths: dict[int, str] | None = None,
+    system: "TaxBenefitSystem | None" = None,
 ) -> None:
-    """Add projected values to a parameter according to its uprating metadata.
+    """Add grown values to a parameter according to its uprating metadata.
 
-    Chained mode, the default, grows the parameter's last explicit value by the
-    index's change since that value's instant and rounds the uprated amount.
-    Base mode, chosen by an ``uprating.base`` block, computes each projected
-    value from a fixed base amount and rounds the increase over it; see
-    :func:`uprate_parameter_from_base`.
+    ``growth.read_uprating`` reads the metadata and ``growth.grow_values`` calculates
+    the values. Metadata in one of today's forms keeps that form's arithmetic.
 
     Args:
         parameter: The parameter to uprate. Its ``values_list`` gains the
@@ -470,131 +235,112 @@ def uprate_parameter(
         root: The root of the parameter tree, where the index is looked up.
         parameter_paths: The parameter's path in a cloned subtree, which
             scopes the index lookup; see :func:`get_parameter_paths`.
+        system: The system the tree belongs to; see :func:`uprate_parameters`.
 
     """
     if parameter_paths is None:
         parameter_paths = {}
-    # Pull the uprating definition dict
-    meta = normalize_uprating_metadata(parameter.metadata["uprating"])
-
-    if isinstance(meta, dict) and "base" in meta:
-        uprate_parameter_from_base(parameter, root, meta, parameter_paths)
+    rule, form = read_uprating(parameter.metadata["uprating"], system, parameter)
+    grows_at_own_rate = isinstance(rule, CalculatedParameter)
+    if form is not None and (form.unstated is not None or not grows_at_own_rate):
+        entries = _todays_entries(form, parameter, root, parameter_paths)
+        _add_entries(parameter, entries)
+    elif _last_law_value(parameter) is None:
         return
+    elif grows_at_own_rate:
+        _fill_values(parameter, rule.calculate(parameter, {}))
+    else:
+        # An error about a plain path keeps the text it always had.
+        is_plain_path = isinstance(parameter.metadata["uprating"], str)
+        with nullcontext() if is_plain_path else named_failure("uprate", parameter):
+            index = get_uprating_parameter(
+                root, parameter, rule.index.parameter, parameter_paths
+            )
+            values = grow_values(rule, parameter, index)
+        _fill_values(parameter, values)
 
-    history = [v for v in parameter.values_list if not isinstance(v, _Projection)]
-    last = next((v for v in history if v.value is not None), None)
+
+def _last_law_value(parameter: Parameter) -> "ParameterAtInstant | None":
+    """Return the parameter's last law value that isn't ``None``, if it has one."""
+    return next((v for v in law_values(parameter) if v.value is not None), None)
+
+
+def _todays_entries(
+    form: TodaysForm,
+    parameter: Parameter,
+    root: ParameterNode,
+    parameter_paths: dict[int, str],
+) -> "list[ParameterAtInstant]":
+    """Return the values that a block in one of today's forms adds."""
+    meta = form.metadata
+    if "base" in meta:
+        index = _base_mode_index(parameter, root, meta, parameter_paths)
+        return grow_todays_form(form, parameter, index)
+    last = _last_law_value(parameter)
     if last is None:
-        return
-    # If param is "self", construct the uprating table
+        return []
     if meta["parameter"] == "self":
-        uprating_parameter = construct_uprater_self(
-            parameter,
-            meta,
-            last.instant_str,
-        )
-    # Otherwise, pull uprating table from YAML
+        index = construct_uprater_self(parameter, meta, last.instant_str)
     else:
-        uprating_parameter = get_uprating_parameter(
-            root,
-            parameter,
-            meta["parameter"],
-            parameter_paths,
+        index = get_uprating_parameter(
+            root, parameter, meta["parameter"], parameter_paths
         )
+    return grow_todays_form(form, parameter, index)
 
-    # If uprating with a set candence, ensure that all
-    # required values are present
-    cadence_meta = meta.get("at_defined_interval")
-    if cadence_meta:
-        _add_cadence_values(parameter, uprating_parameter, cadence_meta, meta)
-    else:
-        _add_index_projections(parameter, uprating_parameter, meta, history, last)
-    # Whether using cadence or not, sort the parameter values_list
+
+def _add_entries(parameter: Parameter, entries: "list[ParameterAtInstant]") -> None:
+    """Add entries that today's arithmetic made to the parameter's values."""
+    law_count = len(law_values(parameter))
+    parameter.values_list.extend(entries)
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
-    if len(parameter.values_list) > len(history):
-        parent = getattr(parameter, "parent", None)
-        if parent is not None:
-            parent.clear_parent_cache()
+    if len(parameter.values_list) > law_count:
+        _clear_parent_cache(parameter)
 
 
-def _add_cadence_values(
-    parameter: Parameter,
-    uprating_parameter: Parameter,
-    cadence_meta: dict,
-    meta: dict,
-) -> None:
-    """Add the values cadence uprating sets at its fixed dates."""
-    cadence_options = _cadence_options_checked(
-        cadence_meta, parameter, uprating_parameter
+def _fill_values(parameter: Parameter, values: "Mapping[str, Any]") -> None:
+    """Set the values that growth or a function gives, by date, beside the law's.
+
+    They replace those of an earlier run, and never a law value that isn't ``None``.
+    """
+    kept = [
+        entry
+        for entry in law_values(parameter)
+        if entry.value is not None or entry.instant_str not in values
+    ]
+    stated = {entry.instant_str for entry in kept}
+    parameter.values_list = sorted(
+        kept
+        + [
+            _Projection(parameter.name, date, data={"value": value})
+            for date, value in values.items()
+            if date not in stated
+        ],
+        key=lambda entry: entry.instant_str,
+        reverse=True,
     )
-
-    # Determine the first date from which to start uprating -
-    # this should be the first application date (month, day)
-    # following the last defined param value (not including the
-    # final value)
-    uprating_first_date: datetime = find_cadence_first(parameter, cadence_options)
-
-    # Uprate data
-    uprated_data = uprate_by_cadence(
-        parameter,
-        uprating_parameter,
-        cadence_options,
-        uprating_first_date,
-        meta,
-    )
-
-    # Append uprated data to parameter values list
-    parameter.values_list.extend(uprated_data)
+    if values:
+        _clear_parent_cache(parameter)
 
 
-def _add_index_projections(
+def _clear_parent_cache(parameter: Parameter) -> None:
+    parent = getattr(parameter, "parent", None)
+    if parent is not None:
+        parent.clear_parent_cache()
+
+
+def _base_mode_index(
     parameter: Parameter,
-    uprating_parameter: Parameter,
+    root: ParameterNode,
     meta: dict,
-    history: list[ParameterAtInstant],
-    last: ParameterAtInstant,
-) -> None:
-    """Add a projected value at each later instant of the index (chained mode)."""
-    # Start from the latest value
-    if "start_instant" in meta:
-        last_instant = instant(meta["start_instant"])
-    else:
-        last_instant = instant(last.instant_str)
-
-    # Pre-compute values that don't change in the loop
-    value_at_start = parameter(last_instant)
-    uprater_at_start = uprating_parameter(last_instant)
-
-    if uprater_at_start is None:
-        msg = (
-            f"Failed to uprate using {uprating_parameter.name} at "
-            f"{last_instant} for {parameter.name} because the uprating "
-            f"parameter is not defined at {last_instant}."
+    parameter_paths: dict[int, str],
+) -> Parameter:
+    """Return the index of a base-mode block, or raise base mode's error."""
+    try:
+        return get_uprating_parameter(
+            root, parameter, meta["parameter"], parameter_paths
         )
-        raise ValueError(msg)
-
-    occupied = {v.instant_str for v in parameter.values_list}
-
-    # For each defined instant in the uprating parameter
-    for entry in uprating_parameter.values_list[::-1]:
-        if history[0].value is None and entry.instant_str >= history[0].instant_str:
-            break
-        if entry.instant_str in occupied or entry.value is None:
-            continue
-        entry_instant = instant(entry.instant_str)
-        # If the uprater instant is defined after the last parameter instant
-        if entry_instant > last_instant:
-            # Apply the uprater and add to the parameter
-            uprater_at_entry = uprating_parameter(entry_instant)
-            uprated_value = _project(
-                value_at_start, uprater_at_start, uprater_at_entry, meta
-            )
-            parameter.values_list.append(
-                _Projection(
-                    parameter.name,
-                    entry.instant_str,
-                    data={"value": uprated_value},
-                )
-            )
+    except ValueError as error:
+        raise base_mode_error(parameter, f"its index: {error}") from error
 
 
 def uprate_parameter_from_base(
@@ -661,64 +407,8 @@ def uprate_parameter_from_base(
             or its last value is null; or a projected value overflows.
 
     """
-    if parameter_paths is None:
-        parameter_paths = {}
-    base_instant, stated_value, floor_at_base = parse_uprating_base(parameter, meta)
-    rounding = (
+    parse_uprating_base(parameter, meta)
+    if "rounding" in meta:
         parse_increase_rounding(parameter, meta["rounding"])
-        if "rounding" in meta
-        else None
-    )
-    try:
-        uprating_parameter = get_uprating_parameter(
-            root,
-            parameter,
-            meta["parameter"],
-            parameter_paths,
-        )
-    except ValueError as error:
-        raise base_mode_error(parameter, f"its index: {error}") from error
-    index_at_base = get_base_mode_index_value(
-        parameter, uprating_parameter, base_instant
-    )
-    base_value = get_base_value(parameter, base_instant, stated_value)
-
-    if not parameter.values_list:
-        raise base_mode_error(parameter, "it has no values to project after.")
-    latest = max(parameter.values_list, key=lambda value: value.instant_str)
-    if latest.value is None:
-        raise base_mode_error(
-            parameter,
-            f"its last value, at {latest.instant_str}, is null, which ends the "
-            "parameter; base mode does not project past an explicit end.",
-        )
-    last_instant = instant(latest.instant_str)
-
-    for entry in uprating_parameter.values_list[::-1]:
-        entry_instant = instant(entry.instant_str)
-        if entry_instant <= last_instant or entry_instant < base_instant:
-            continue
-        index_at_entry = get_base_mode_index_value(
-            parameter, uprating_parameter, entry_instant
-        )
-        try:
-            value = project_from_base(
-                base_value,
-                index_at_entry,
-                index_at_base,
-                rounding,
-                floor=floor_at_base,
-            )
-        except OverflowError:
-            value = math.copysign(math.inf, base_value)
-        if not math.isfinite(value) and math.isfinite(base_value):
-            raise base_mode_error(
-                parameter,
-                f"its projected value at {entry.instant_str} is {value!r}.",
-            )
-        parameter.values_list.append(
-            ParameterAtInstant(parameter.name, entry.instant_str, data=value)
-        )
-    parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
-    if (parent := getattr(parameter, "parent", None)) is not None:
-        parent.clear_parent_cache()
+    index = _base_mode_index(parameter, root, meta, parameter_paths or {})
+    _add_entries(parameter, base_mode_entries(parameter, index, meta))

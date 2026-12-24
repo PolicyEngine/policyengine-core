@@ -5,20 +5,15 @@ entities, add formulas that uprate or carry over input variables, and index into
 parameters only where a condition holds.
 """
 
-import json
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Dict, List, Never, Type, TypeVar, Union, cast
+from typing import Any, Never, TypeVar, cast
 from warnings import warn
 
-import numpy
 import numpy as np
 import pandas as pd
-from numpy import logical_not as not_
 from numpy import maximum as max_
 from numpy import minimum as min_
-from numpy import round as round_
-from numpy import where
 
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
@@ -27,10 +22,39 @@ from policyengine_core.projectors.projector import Projector
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
-# Underscored, so that model_api's star import doesn't pass it on.
 _log = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+# The names this module defines, each of which model_api exports. The other
+# libraries' names it imports stay out: model_api imports those itself.
+__all__ = [
+    "MONTHS_IN_YEAR",
+    "WEEKS_IN_YEAR",
+    "T",
+    "add",
+    "amount_between",
+    "amount_over",
+    "and_",
+    "any_",
+    "any_of_variables",
+    "apply_thresholds",
+    "between",
+    "carried_over",
+    "clip",
+    "concat",
+    "for_each_variable",
+    "index_",
+    "inf",
+    "is_in",
+    "multiply",
+    "or_",
+    "random",
+    "select",
+    "sum_of_variables",
+    "switch",
+    "uprated",
+]
 
 
 def apply_thresholds(
@@ -58,7 +82,7 @@ def apply_thresholds(
             number of choices (c) are not either t == c or t == c - 1.
 
     Examples:
-        >>> input = numpy.array([4, 5, 6, 7, 8])
+        >>> input = np.array([4, 5, 6, 7, 8])
         >>> thresholds = [5, 7]
         >>> choices = [10, 15, 20]
         >>> apply_thresholds(input, thresholds, choices)
@@ -80,7 +104,7 @@ def apply_thresholds(
         )
         raise AssertionError(msg)
 
-    return numpy.select(condlist, choices)
+    return np.select(condlist, choices)
 
 
 def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
@@ -98,7 +122,7 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
 
     Examples:
         >>> this = ["this", "that"]
-        >>> that = numpy.array([1, 2.5])
+        >>> that = np.array([1, 2.5])
         >>> concat(this, that)
         array(['this1.0', 'that2.5']...)
 
@@ -111,13 +135,13 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
         msg = "Second argument must not be a tuple."
         raise TypeError(msg)
 
-    if isinstance(this, numpy.ndarray) and this.dtype.kind not in ("U", "T"):
+    if isinstance(this, np.ndarray) and this.dtype.kind not in ("U", "T"):
         this = this.astype("str")
 
-    if isinstance(that, numpy.ndarray) and that.dtype.kind not in ("U", "T"):
+    if isinstance(that, np.ndarray) and that.dtype.kind not in ("U", "T"):
         that = that.astype("str")
 
-    return numpy.strings.add(this, that)
+    return np.strings.add(this, that)
 
 
 def switch(
@@ -141,7 +165,7 @@ def switch(
         :exc:`AssertionError`: When ``value_by_condition`` is empty.
 
     Examples:
-        >>> conditions = numpy.array([1, 1, 1, 2])
+        >>> conditions = np.array([1, 1, 1, 2])
         >>> value_by_condition = {1: 80, 2: 90}
         >>> switch(conditions, value_by_condition)
         array([80, 80, 80, 90])
@@ -153,7 +177,7 @@ def switch(
 
     condlist = [conditions == condition for condition in value_by_condition]
 
-    return numpy.select(condlist, value_by_condition.values())
+    return np.select(condlist, value_by_condition.values())
 
 
 def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
@@ -161,7 +185,7 @@ def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
     if agg_func == "add":
         identity = entity.empty_array()
     elif agg_func == "multiply":
-        identity = numpy.ones(entity.count)
+        identity = np.ones(entity.count)
     else:
         message = f"Cannot aggregate an empty list of variables with {agg_func!r}."
         raise ValueError(message)
@@ -307,9 +331,28 @@ def and_(
     )
 
 
-or_ = add
-any_ = or_
-multiply = and_
+any_ = add
+
+
+def or_(
+    entity: Population,
+    period: Period,
+    variables: list[str],
+    options: list[str] | None = None,
+) -> ArrayLike:
+    """Sum a list of variables, exactly as ``add`` does."""
+    return add(entity, period, variables, options=options)
+
+
+def multiply(
+    entity: Population,
+    period: Period,
+    variables: list[str],
+    options: list[str] | None = None,
+) -> ArrayLike:
+    """Multiply a list of variables, exactly as ``and_`` does."""
+    return and_(entity, period, variables, options=options)
+
 
 select = np.select
 
@@ -457,7 +500,7 @@ def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
             entity: Population,
             period: Period,
             parameters: Callable[[Period], Any],
-        ) -> numpy.typing.ArrayLike:
+        ) -> np.typing.ArrayLike:
             if by is None:
                 return entity(variable.__name__, period.last_year)
             current_parameter = parameters(period)
@@ -521,7 +564,9 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
     return sum_of_variables
 
 
-any_of_variables = sum_of_variables
+def any_of_variables(variables: list[str] | str) -> Callable:
+    """Return a function that sums variables, exactly as ``sum_of_variables`` does."""
+    return sum_of_variables(variables)
 
 
 def index_(

@@ -28,8 +28,9 @@ class TaxScaleLike(abc.ABC):  # noqa: PLW1641  # __eq__ only refuses comparison,
     """The brackets a parameter scale declares, in the order of its file, with the
     values they have at the instant it was read at. Unlike ``thresholds``, it
     keeps a bracket's place when a threshold passes another's, and holds each of
-    several retired brackets. Empty for a tax scale built in code. It is what the
-    parameters gave: changing the tax scale does not change it."""
+    several retired brackets. Empty for a tax scale built in code, or pickled by a
+    version of core without it. It is what the parameters gave: changing the tax
+    scale does not change it."""
 
     @abc.abstractmethod
     def __init__(

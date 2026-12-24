@@ -36,6 +36,7 @@ from policyengine_core.parameters import (
     ParameterNode,
     ParameterNodeAtInstant,
     ParameterScale,
+    check_parameter_paths,
 )
 from policyengine_core.parameters.operations.homogenize_parameters import (
     homogenize_parameter_structures,
@@ -179,9 +180,9 @@ class TaxBenefitSystem(_VariableLoading):
         :meth:`apply_reform_set`), the tree is homogenized, interpolated and
         uprated, and abolition switches are added
         (:meth:`add_abolition_parameters`). Then the modelled-policies
-        metadata is loaded. Raise ``ValueError`` if there are no entities, or if
-        the tree does not fit ``parameter_aliases`` or ``removed_parameters``, or
-        ``Exception`` if ``entities`` is empty.
+        metadata is loaded. Raise ``ValueError`` if there are no entities, or if,
+        without a ``reform``, the tree does not fit ``parameter_aliases`` or
+        ``removed_parameters``. Raise ``Exception`` if ``entities`` is empty.
         """
         if entities is None:
             entities = self.entities
@@ -237,9 +238,9 @@ class TaxBenefitSystem(_VariableLoading):
             self.parameters = uprate_parameters(self.parameters)
             self.parameters = propagate_parameter_metadata(self.parameters)
             self.add_abolition_parameters()
-            declared = self.parameters.parameter_aliases
-            if declared is not None:
-                declared.check(self.parameters)
+            if not reform:
+                # A reform can use a path the country no longer does.
+                check_parameter_paths(self)
 
         self.add_modelled_policy_metadata()
 

@@ -109,6 +109,19 @@ def _update_start_instant(update_kwargs: dict) -> Instant:
     return Instant((1, 1, 1))
 
 
+def _change_key(
+    root: ParameterNode | None, parameter: Parameter, path: str
+) -> int | str:
+    """Return what a reform dictionary's changes to ``parameter`` are grouped by.
+
+    Where the country declares old paths, two paths can name one parameter, and
+    their changes are applied together. Elsewhere each path's changes are.
+    """
+    if root is None or root.parameter_aliases is None:
+        return path
+    return id(parameter)
+
+
 def _apply_updates(parameter: Parameter, updates: list[dict]) -> None:
     """Apply ``updates`` in the order they begin at, then in the order given."""
     for update in sorted(updates, key=_update_start_instant):
@@ -329,7 +342,7 @@ class Reform(TaxBenefitSystem):
 
         class reform(Reform):
             def apply(self) -> None:
-                pending: dict[int, tuple[Parameter, list[dict]]] = {}
+                pending: dict[int | str, tuple[Parameter, list[dict]]] = {}
                 # Reading the parameters can make a country package copy them.
                 root = self.parameters if parameter_values else None
                 for path, change in parameter_values.items():
@@ -337,11 +350,12 @@ class Reform(TaxBenefitSystem):
                     if not isinstance(parameter, Parameter):
                         message = f"'{path}' is not a parameter."
                         raise TypeError(message)
+                    key = _change_key(root, parameter, path)
                     period_values = change
                     if not isinstance(period_values, dict):
                         period_values = {_SCALAR_REFORM_PERIOD: change}
                         # Any change given for it before, by its other path.
-                        pending.pop(id(parameter), None)
+                        pending.pop(key, None)
                     new_updates = [
                         _period_key_update_kwargs(period_key, value)
                         for period_key, value in period_values.items()
@@ -361,7 +375,7 @@ class Reform(TaxBenefitSystem):
                             message = f"Range {name} ends before it starts."
                             raise ValueError(message)
                         ParameterAtInstant.validate_value(name, update["value"])
-                    _, updates = pending.setdefault(id(parameter), (parameter, []))
+                    _, updates = pending.setdefault(key, (parameter, []))
                     updates.extend(new_updates)
 
                 for parameter, updates in pending.values():

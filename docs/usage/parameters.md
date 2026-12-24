@@ -84,15 +84,15 @@ class CountryTaxBenefitSystem(TaxBenefitSystem):
     }
 ```
 
-An old path can stand for a parameter, a scale, a value of a scale's bracket or a folder. An old path of a folder reaches everything below it. Every read and write of an old path reaches the current parameter: `get_child`, `get_parameter`, attributes and items of the tree and of the tree at an instant, `update`, reform dictionaries and `uprating` metadata. A trace records the current path. If a reform changes one parameter by two paths, the changes apply in the order given.
+An old path can stand for a parameter, a scale, a value of a scale's bracket or a folder. An old path of a folder reaches everything below it. Every read and write of an old path reaches the current parameter: `get_child`, `get_parameter`, attributes and items of the tree and of the tree at an instant, `update`, reform dictionaries and `uprating` metadata. A trace records the current path. If a reform dictionary changes one parameter by two paths, the changes apply as if they were given for one path: in order of start date, and in the order given where they start together. A value given with no date replaces what was given before it.
 
-Reading or changing a removed path raises `RemovedParameterError`, with the text "The parameter gov.example.age.male has been removed. Change gov.example.age.by_birth_date instead." It is both a `ValueError` and an `AttributeError`, so code that catches either still does. A removed path can be a folder that still holds parameters. They are read as before, and only the path itself raises.
+Reading or changing a removed path raises `RemovedParameterError`, with the text "The parameter gov.example.age.male has been removed. Change gov.example.age.by_birth_date instead." It is both a `ValueError` and an `AttributeError`, so code that catches either still does. A removed path can be a folder that still holds parameters, which are read as before. `get_child`, `get_parameter` and a reform dictionary raise for the path itself. Reading it as an attribute, or at an instant, returns the folder, and calling `update` on that raises.
 
 Neither kind of path is in the tree. `children`, `get_descendants()`, iterating over a node at an instant, and reading one by an array of names all leave them out.
 
 `resolve_parameter_path(system, path)`, from `policyengine_core.parameters`, returns the current path of an old one, and any other path unchanged.
 
-Building the system raises a `ValueError` that lists every declaration that can't work:
+A system that sets `parameters_dir` checks its declarations when it is built, unless it is given a `reform`. One that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, after its last build step. The check raises a `ValueError` that lists every declaration that can't work:
 
 - an old path that is still in the parameters, or a removed one that still names a parameter
 - an old path that stands for a path that is not in the parameters, is removed, or is itself an old path

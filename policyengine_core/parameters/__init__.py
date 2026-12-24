@@ -27,6 +27,7 @@ from .parameter_node import ParameterNode
 from .parameter_node_at_instant import ParameterNodeAtInstant
 from .parameter_paths import ParameterAliases as ParameterAliases
 from .parameter_paths import RemovedParameterError as RemovedParameterError
+from .parameter_paths import check_parameter_paths as check_parameter_paths
 from .parameter_paths import resolve_parameter_path as resolve_parameter_path
 from .parameter_scale import BracketAtInstant as BracketAtInstant
 from .parameter_scale import ParameterScale

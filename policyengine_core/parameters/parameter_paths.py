@@ -13,7 +13,7 @@ the parameter it leads to, so each tree and each copy of one finds its own.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, NamedTuple, Self
 
 from policyengine_core import parameters
 from policyengine_core.errors import ParameterNotFoundError
@@ -72,8 +72,10 @@ class ParameterAliases:
             can be a parameter, a scale, a value of a scale's bracket, or a
             folder, whose descendants the old path reaches too.
         :param removed: Each removed path, with the message its error gives. A
-            removed path can be a folder that still has children: they are read
-            as before, and only the path itself raises.
+            removed path can be a folder that still has children, which are read
+            as before. ``get_child`` and ``get_parameter`` then raise for the
+            path itself, and so does an attribute the folder doesn't have, such
+            as ``update``.
         """
         self.aliases = dict(aliases)
         self.removed = dict(removed)
@@ -199,26 +201,37 @@ def _find(root: ParameterNode, path: str) -> PathTarget | None:
     return node
 
 
-def _declared_above(
-    node: PathTarget | None,
-) -> tuple[ParameterNode, ParameterAliases] | None:
-    """Return the top node of ``node``'s tree and the paths declared on it.
+class _Declared(NamedTuple):
+    """The declarations that a look-up of an old name goes by."""
 
-    The nearest node that holds declarations is that top node. The copy that
-    ``parameters.baseline`` holds has its own, so its old paths stay in it.
-    """
+    root: ParameterNode
+    """The top node of the tree they were declared for."""
+    aliases: ParameterAliases
+    root_path: str = ""
+    """The path of ``root`` from where the look-up started. A copy of a tree kept
+    in another, as policyengine-uk's current-law parameters are, has declarations
+    of its own, and its old paths reach its own parameters."""
+
+
+def _declared_on(node: PathTarget) -> ParameterAliases | None:
+    """Return the declarations that ``node`` itself holds."""
+    return getattr(node, "__dict__", {}).get("parameter_aliases")
+
+
+def _declared_above(node: PathTarget | None) -> _Declared | None:
+    """Return the declarations on ``node`` or the nearest node above it."""
     seen = set()
     while node is not None and id(node) not in seen:
         seen.add(id(node))
-        aliases = getattr(node, "__dict__", {}).get("parameter_aliases")
+        aliases = _declared_on(node)
         if aliases is not None:
-            return node, aliases
+            return _Declared(node, aliases)
         node = getattr(node, "parent", None)
     return None
 
 
 def _find_declared(
-    declared: tuple[ParameterNode, ParameterAliases] | None, folder: object, name: str
+    declared: _Declared | None, folder: object, name: str
 ) -> tuple[PathTarget, str] | None:
     """Return what the old name ``name`` of ``folder`` stands for, and its path.
 
@@ -227,12 +240,12 @@ def _find_declared(
     """
     if declared is None or "." in name:
         return None
-    root, aliases = declared
-    current = aliases.current_path(getattr(folder, "name", None) or "", name)
+    folder_path = getattr(folder, "name", None) or ""
+    current = declared.aliases.current_path(folder_path, name)
     if current is None:
         return None
-    found = _find(root, current)
-    return None if found is None else (found, current)
+    found = _find(declared.root, current)
+    return None if found is None else (found, _join(declared.root_path, current))
 
 
 def find_old_name(folder: ParameterNode, name: str) -> PathTarget | None:
@@ -249,7 +262,7 @@ def find_old_name(folder: ParameterNode, name: str) -> PathTarget | None:
 
 
 def _child(
-    declared: tuple[ParameterNode, ParameterAliases] | None,
+    declared: _Declared | None,
     node: PathTarget,
     node_path: str,
     name: str,
@@ -268,7 +281,7 @@ def _child(
 
 
 def _bracket(
-    declared: tuple[ParameterNode, ParameterAliases] | None,
+    declared: _Declared | None,
     node: PathTarget,
     node_path: str,
     path_part: str,
@@ -313,9 +326,13 @@ def find_descendant(start: ParameterNode, path: str) -> tuple[PathTarget, str]:
             name = path_part.split("[")[0] if path_part.count("[") == 1 else path_part
             msg = f"Could not find the parameter {path} (failed at {name})."
             raise ValueError(msg) from error
-    if declared is not None and _is_folder(node) and node.name in declared[1].removed:
+        aliases = _declared_on(node)
+        if aliases is not None:
+            declared = _Declared(node, aliases, node_path)
+    removed = {} if declared is None else declared.aliases.removed
+    if removed and _is_folder(node) and node.name in removed:
         # A removed parameter whose path is now a folder.
-        raise RemovedParameterError(node.name, declared[1].removed[node.name])
+        raise RemovedParameterError(node.name, removed[node.name])
     return node, node_path
 
 
@@ -338,6 +355,20 @@ def resolve_parameter_path(system: TaxBenefitSystem, path: str) -> str:
         return path
 
 
+def check_parameter_paths(system: TaxBenefitSystem) -> None:
+    """Raise ``ValueError`` if ``system``'s parameters don't fit its declared paths.
+
+    The error names every entry of ``parameter_aliases`` and
+    ``removed_parameters`` that can't work. ``TaxBenefitSystem`` checks the tree
+    it builds from ``parameters_dir``. A system that calls ``load_parameters``
+    itself calls this after its last build step, since a step can add a
+    parameter that an old path stands for.
+    """
+    tree = system.parameters
+    if tree is not None and tree.parameter_aliases is not None:
+        tree.parameter_aliases.check(tree)
+
+
 def current_path_for(node: AtInstantLike, path: str) -> str:
     """Return ``path``'s current path in the tree that ``node`` is in.
 
@@ -348,7 +379,7 @@ def current_path_for(node: AtInstantLike, path: str) -> str:
     if declared is None:
         return path
     try:
-        return find_descendant(declared[0], path)[1]
+        return find_descendant(declared.root, path)[1]
     except ValueError:
         return path
 
@@ -384,9 +415,9 @@ class OldNamesAtInstant:
         that would keep the parameter tree in memory.
         """
         declared = _declared_above(folder)
-        if declared is None or not declared[1].has_names_in(folder.name or ""):
+        if declared is None or not declared.aliases.has_names_in(folder.name or ""):
             return None
-        return cls(folder, declared[1], instant)
+        return cls(folder, declared.aliases, instant)
 
     def read(self, name: str) -> tuple[str, Any] | None:
         """Return the current path of the old name ``name``, and its value.

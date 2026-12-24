@@ -1,0 +1,1 @@
+Self uprating compounds growth per year, month or day and accepts sign changes over odd spans, yearly cadences read the index on the configured month and day, and cadences round up from exact amounts.

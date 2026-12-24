@@ -218,16 +218,12 @@ policyengine_core/parameters/operations/_base_mode_uprating.py :: reportPossibly
 policyengine_core/parameters/operations/_base_mode_uprating.py :: reportPossiblyUnboundVariable :: "interval" is possibly unbound
 policyengine_core/parameters/operations/_base_mode_uprating.py :: reportPossiblyUnboundVariable :: "rounding_fn" is possibly unbound
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportArgumentType :: Argument of type "Instant | None" cannot be assigned to parameter "instant" of type "Instant | Period | date | str | int | tuple[Unknown, ...]" in function "__call__"
-policyengine_core/parameters/operations/_cadence_uprating.py :: reportArgumentType :: Argument of type "Instant | None" cannot be assigned to parameter "instant" of type "Instant | Period | date | str | int | tuple[Unknown, ...]" in function "__call__"
-policyengine_core/parameters/operations/_cadence_uprating.py :: reportArgumentType :: Argument of type "Instant | None" cannot be assigned to parameter "instant" of type "Instant | Period | date | str | int | tuple[Unknown, ...]" in function "__call__"
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportArgumentType :: Argument of type "Instant | None" cannot be assigned to parameter "instant" of type "Instant | Period | date | str | int | tuple[Unknown, ...]" in function "get_at_instant"
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportArgumentType :: Argument of type "Instant | None" cannot be assigned to parameter "instant" of type "Instant | Period | date | str | int | tuple[Unknown, ...]" in function "get_at_instant"
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportArgumentType :: Argument of type "Instant | None" cannot be assigned to parameter "instant" of type "Instant | Period | date | str | int | tuple[Unknown, ...]" in function "get_at_instant"
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_unrounded_cadence_value" for class "ParameterAtInstant"
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportOptionalMemberAccess :: "offset" is not a known attribute of "None"
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportOptionalMemberAccess :: "offset" is not a known attribute of "None"
-policyengine_core/parameters/operations/_cadence_uprating.py :: reportOptionalMemberAccess :: "year" is not a known attribute of "None"
-policyengine_core/parameters/operations/_cadence_uprating.py :: reportOptionalMemberAccess :: "year" is not a known attribute of "None"
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportOptionalSubscript :: Object of type "None" is not subscriptable
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportOptionalSubscript :: Object of type "None" is not subscriptable
 policyengine_core/parameters/operations/_cadence_uprating.py :: reportOptionalSubscript :: Object of type "None" is not subscriptable

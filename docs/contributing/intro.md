@@ -9,17 +9,10 @@ If you file an issue or a pull request, one of the maintainers (primarily [@nikh
 
 ## Changelog Entries
 
-Before you send out a pull request, make sure to add a description of your changes to [changelog_entry.yaml](../../changelog_entry.yaml).
-For example,
-```yaml
-- bump: patch
-  changes:
-    fixed:
-    - Fixed a bug causing Windows tests to fail.
-```
-You can find more examples in [changelog.yaml](../../changelog.yaml). Note that you do not need to add the date field.
-That field is automatically populated by `make changelog`. Also, note that **you should not run `make changelog` 
-yourself**, as [our GitHub workflows](../../.github/workflows) will do this for you as part of the build process.
+Before opening a pull request, add a one-sentence Markdown fragment to
+[`changelog.d/`](https://github.com/PolicyEngine/policyengine-core/tree/master/changelog.d), such as `fix-windows-tests.fixed.md`.
+Use a type listed in the [changelog fragment guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/github-prs.md#changelog-fragment).
+The release workflow builds the changelog from these fragments after merge.
 
 ## Pull requests
 

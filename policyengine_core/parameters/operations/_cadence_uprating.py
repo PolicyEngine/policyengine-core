@@ -1,7 +1,10 @@
 """Cadence uprating: values set at fixed intervals from an index's growth."""
 
+from __future__ import annotations
+
 import math
-from datetime import datetime
+from numbers import Integral
+from typing import TYPE_CHECKING, cast
 
 # rrule is purposely imported this way to allow for programmatic
 # calling of rrule.YEARLY, rrule.MONTHLY, and rrule.DAILY
@@ -19,6 +22,12 @@ from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
 )
 from policyengine_core.periods import instant
+
+if TYPE_CHECKING:
+    from datetime import datetime
+    from fractions import Fraction
+
+    from policyengine_core.periods import Instant
 
 # The form of a cadence date, YYYY-MM-DD: its parts, the digits in each part,
 # and the largest month and day numbers.
@@ -163,8 +172,7 @@ def find_cadence_last(
     last_end: datetime = rrule_obj[-1]
 
     if validate_pair:
-        end_start_diff = relativedelta(cadence_options["end"], cadence_options["start"])
-        last_start = last_end - end_start_diff
+        last_start = _matching_date(last_end, cadence_options, "end", "start")
         if uprater(instant(last_start.date())) is None:
             msg = (
                 f"Error while uprating using {uprater.name}: no valid "
@@ -174,13 +182,31 @@ def find_cadence_last(
             )
             raise ValueError(msg)
 
-    # We're seeking the last uprating enactment date, not end date; find gap between
-    # end and enactment, find the date corresponding to that gap, then return that
-    enactment_end_diff: relativedelta = relativedelta(
-        cadence_options["enactment"], cadence_options["end"]
-    )
-    last_enactment: datetime = last_end + enactment_end_diff
-    return last_enactment
+    # We're seeking the last uprating enactment date, not end date
+    return _matching_date(last_end, cadence_options, "end", "enactment")
+
+
+def _matching_date(
+    date: datetime, cadence_options: dict, known: str, wanted: str
+) -> datetime:
+    """Return the ``wanted`` cadence date that goes with ``date``, a ``known`` one.
+
+    On a yearly cadence, the configured dates move by whole years, so an index
+    date keeps its month and day (29 February becomes 28 February in a year
+    without one). Months have different lengths, so counting months and days
+    back from the enactment date can miss the configured day. That count serves
+    only the dates that aren't an anniversary of the configured one: on a
+    monthly cadence, or after an ``effective`` date with another month or day.
+    """
+    if cadence_options.get("interval", "year") == "year":
+        years = relativedelta(years=date.year - cadence_options[known].year)
+        if date == cadence_options[known] + years:
+            return cadence_options[wanted] + years
+    # Subtracting a relativedelta isn't always adding its reverse, so count from
+    # the earlier date to the later one, whichever is wanted.
+    if cadence_options[wanted] > cadence_options[known]:
+        return date + relativedelta(cadence_options[wanted], cadence_options[known])
+    return date - relativedelta(cadence_options[known], cadence_options[wanted])
 
 
 def uprate_by_cadence(
@@ -193,7 +219,10 @@ def uprate_by_cadence(
     """Project values on the parameter's cadence.
 
     With unrounded carry, finite inputs use exact decimal arithmetic.
-    Each projection stores its unrounded value for future index extensions.
+    Each projection stores the exact amount the next one grows from: the
+    unrounded amount with unrounded carry, or else the exact multiple of a
+    fractional interval. The float published for that multiple can be a hair
+    above it, and rounding up from the float would add an interval.
     An explicit amount sets both the historical value and the carry seed.
     A removal pauses projections and their index pair checks until reinstatement.
     """
@@ -218,15 +247,7 @@ def uprate_by_cadence(
     # Generate a list of iterations
     iterations = rrule.rrule(freq=rrule_interval, dtstart=first_date, until=last_date)
 
-    # Determine the offset between the first enactment
-    # date and the first start and end date
     uprated_data: list[ParameterAtInstant] = []
-    enactment_start_offset: relativedelta = relativedelta(
-        cadence_options["enactment"], cadence_options["start"]
-    )
-    enactment_end_offset: relativedelta = relativedelta(
-        cadence_options["enactment"], cadence_options["end"]
-    )
 
     # Set a starting reference value to calculate against
     reference_value = parameter.get_at_instant(instant(first_date.date()))
@@ -238,14 +259,24 @@ def uprate_by_cadence(
         has_value_on_enactment = False
         while history and history[-1].instant_str <= enactment_instant:
             entry = history.pop()
-            reference_value = getattr(entry, "_unrounded_cadence_value", entry.value)
+            reference_value = entry.value
+            carried_value = getattr(entry, "_unrounded_cadence_value", None)
+            # An exact multiple serves only while the value it stands for is there
+            if carried_value is not None and (
+                carry_unrounded or float(carried_value) == entry.value
+            ):
+                reference_value = carried_value
             has_value_on_enactment = entry.instant_str == enactment_instant
         if has_value_on_enactment or reference_value is None:
             continue
 
         # Calculate the start and end calculation dates
-        start_calc_date: datetime = enactment_date - enactment_start_offset
-        end_calc_date: datetime = enactment_date - enactment_end_offset
+        start_calc_date = _matching_date(
+            enactment_date, cadence_options, "enactment", "start"
+        )
+        end_calc_date = _matching_date(
+            enactment_date, cadence_options, "enactment", "end"
+        )
 
         # Find uprater value at cadence start
         start_val = uprating_parameter.get_at_instant(instant(start_calc_date.date()))
@@ -272,29 +303,37 @@ def uprate_by_cadence(
                 (reference_value, start_val, end_val, rounding["interval"]),
             )
         ):
-            unrounded_value = _exact_growth(reference_value, start_val, end_val)
+            carried_value = _exact_growth(reference_value, start_val, end_val)
             step = exact_decimal(rounding["interval"])
             round_intervals = {
                 "nearest": round,
                 "upwards": math.ceil,
                 "downwards": math.floor,
             }[rounding["type"]]
-            published_value = float(round_intervals(unrounded_value / step) * step)
+            published_value = float(round_intervals(carried_value / step) * step)
         else:
-            published_value = unrounded_value = _project(
-                reference_value, start_val, end_val, meta
-            )
+            published_value = _project(reference_value, start_val, end_val, meta)
+            carried_value = _exact_multiple(published_value, rounding)
 
         entry = ParameterAtInstant(
             parameter.name, enactment_instant, data={"value": published_value}
         )
-        if carry_unrounded:
-            entry._unrounded_cadence_value = unrounded_value
+        # Unrounded with unrounded carry, else an exact multiple of the interval
+        entry._unrounded_cadence_value = carried_value
         uprated_data.append(entry)
 
-        reference_value = unrounded_value if carry_unrounded else published_value
+        reference_value = carried_value
 
     return uprated_data
+
+
+def _exact_multiple(amount: float, rounding: dict | float | None) -> float | Fraction:
+    """Return the multiple of a fractional rounding interval that ``amount`` prints."""
+    step = rounding["interval"] if isinstance(rounding, dict) else rounding
+    if not step or not step % 1 or not math.isfinite(amount):
+        return amount
+    unit = exact_decimal(step)
+    return round(exact_decimal(amount) / unit) * unit
 
 
 def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> dict:
@@ -352,24 +391,70 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
 
 
 def construct_uprater_self(parameter: Parameter, meta: dict, anchor: str) -> Parameter:
+    """Return the index that extends a parameter's own growth past ``anchor``.
+
+    The growth from ``from`` to ``to`` compounds once for each ``interval``.
+    """
     last_instant = instant(anchor)
-    start_instant = instant(
-        meta.get(
-            "from",
-            last_instant.offset(-1, meta.get("interval", "year")),
-        )
-    )
-    start = parameter(start_instant)
+    interval = meta.get("interval", "year")
+    number = meta.get("number", 10)
+    if isinstance(number, bool) or not isinstance(number, Integral) or number < 0:
+        raise _self_error(parameter, "`number` must be a whole number, 0 or more")
+    start_instant = instant(meta.get("from", last_instant.offset(-1, interval)))
     end_instant = instant(meta.get("to", last_instant))
-    end = parameter(end_instant)
-    increase = _project(1, start, end, {}) if end != 0 else 0.0
-    if "from" in meta:
-        increase **= 1 / (end_instant.year - start_instant.year)
+    growth = _self_growth(
+        parameter,
+        cast("Instant", start_instant),
+        cast("Instant", end_instant),
+        interval,
+    )
     data = {str(last_instant): 1.0}
     value = 1.0
-    for i in range(meta.get("number", 10)):
-        data[str(last_instant.offset(i + 1, meta.get("interval", "year")))] = (
-            value * increase
-        )
-        value *= increase
+    for i in range(number):
+        value *= growth
+        data[str(last_instant.offset(i + 1, interval))] = value
     return Parameter("self", data=data)
+
+
+def _self_growth(
+    parameter: Parameter, start_instant: Instant, end_instant: Instant, interval: str
+) -> float:
+    """Return the constant growth per interval between two of a parameter's values."""
+    start = parameter(start_instant)
+    end = parameter(end_instant)
+    count = _whole_intervals(start_instant, end_instant, interval)
+    if count is None:
+        span = f"{start_instant} to {end_instant}"
+        raise _self_error(parameter, f"{span} isn't a whole number of {interval}s")
+    if end == 0:
+        return 0.0
+    growth = _project(1, start, end, {})
+    if count == 1:
+        return growth
+    if growth < 0 and count % 2 == 0:
+        reason = f"no constant growth turns {start} into {end} over {count} {interval}s"
+        raise _self_error(parameter, reason)
+    return math.copysign(abs(growth) ** (1 / count), growth)
+
+
+def _whole_intervals(start: Instant, end: Instant, interval: str) -> int | None:
+    """Count the intervals between two dates, or ``None`` if they aren't whole.
+
+    A date at the end of a month matches the last day of a shorter month.
+    """
+    if interval == "day":
+        count = (end.date - start.date).days
+    else:
+        count = end.year - start.year
+        if interval == "month":
+            count = count * _MONTHS_PER_YEAR + end.month - start.month
+        if (
+            start.offset(count, interval) != end
+            and end.offset(-count, interval) != start
+        ):
+            return None
+    return count if count > 0 else None
+
+
+def _self_error(parameter: Parameter, reason: str) -> ValueError:
+    return ValueError(f"Failed to uprate {parameter.name} using self: {reason}.")

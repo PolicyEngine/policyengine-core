@@ -30,8 +30,8 @@ Core's default returns `None`: the package does not report its structural reform
 
 `policyengine_core.simulations.reform_matching` works out which values a baseline run recorded (see `Simulation.record_dependencies()`) a reform run may reuse. `classify_keys(record, reform_simulation)` compares the reform simulation's built parameter tree with current law's, path by path at every date, and sorts the recorded keys:
 
-- **recomputed:** the key read a changed parameter path, or depends, directly or through other keys, on a key that did. A path read matches a changed path when it is the same path, lies above it or lies under it, with bracket indices as path components: a change to `scale[2].rate` matches a read recorded at the scale's own path. A changed `gov.abolitions.<variable>` changes every key of that variable.
-- **flagged:** the key's formula made a declared current-law call; it is never reusable.
+- **recomputed:** the key read a changed parameter path, or depends, directly or through other keys, on a key that did. A path read matches a changed path when it is the same path, lies above it or lies under it, with bracket indices as path components: a change to `scale[2].rate` matches a read recorded at the scale's own path. A path read in current law's parameters (`parameters.current_law(period)`) is not compared with the changed paths when the reform run compares with current law, whose values the reform leaves as they are. A changed `gov.abolitions.<variable>` changes every key of that variable.
+- **flagged:** the key's formula made a declared current-law call, or read current law's parameters on a branch with a tax-benefit system or `baseline` of its own; it is never reusable.
 - **reusable:** every other key, except keys on a branch created more than once while recording or under one, keys stored twice, keys on a branch whose system a formula replaced or under one, and keys with no stored value. A key whose value came from an unknown source (a macro-cache read) is recomputed whenever the reform changes any parameter path.
 - **conditional:** the reusable keys that depend on flagged keys, each with those flagged keys.
 

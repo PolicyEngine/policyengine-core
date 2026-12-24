@@ -56,7 +56,8 @@ tracer):
   the period: the parameters of `simulation.current_law_system`. It isn't
   reported as a current-law call. The tracer records each path read
   (`record_current_law_parameter_access`, kept as
-  `TraceNode.current_law_parameters` by the full tracer).
+  `TraceNode.current_law_parameters` by the full tracer, and not shown in a
+  `FlatTrace`).
 - `simulation.compares_with_current_law` says whether the simulation compares
   with current law.
 - `simulation.current_law_system` is the current-law tax-benefit system.
@@ -194,9 +195,11 @@ keys the value under. Each `KeyRecord` lists the keys the value read (the
 calculations its formula asked for, stored values read directly, values read
 from the simulations its own was branched from, and inputs), the parameter
 paths read (`parameter_paths`), those read in current law's parameters
-(`current_law_parameter_paths`), the variables whose known periods it listed, the inputs its
-formula set on branches, the declared current-law calls its formula made
-(`flagged`), the store-history records written while it was calculated
+(`current_law_parameter_paths`), the variables whose known periods it listed,
+the inputs its formula set on branches, the declared current-law calls its
+formula made and its reads of current law's parameters on a branch with a
+tax-benefit system or `baseline` of its own (either makes it `flagged`), the
+store-history records written while it was calculated
 (`store_marks`), and whether it is an input, was stored twice with different
 arrays, or had a formula that built or calculated a simulation not recorded
 with it. `record.branch_creations` counts how many times each branch path was

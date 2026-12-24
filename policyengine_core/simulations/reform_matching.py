@@ -10,9 +10,10 @@ recorded keys into:
   date, or depends, directly or through other keys, on a key that did;
 - **flagged:** the key's formula made a declared current-law call
   (``current_law_simulation``, ``compares_with_current_law``,
-  ``current_law_system`` or the deprecated ``baseline``), so its value may
-  differ in a run that compares with current law even when nothing it read
-  changed;
+  ``current_law_system`` or the deprecated ``baseline``), or read current
+  law's parameters on a branch with a tax-benefit system or ``baseline`` of its
+  own, so its value may differ in a run that compares with current law even
+  when nothing it read changed;
 - **reusable:** a key the reform cannot change, whose value a seeded reform
   run may take from the baseline run;
 - **conditional:** the reusable keys that depend on flagged keys, each with
@@ -249,7 +250,7 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     """Sort a baseline run's recorded keys into recomputed, flagged and reusable.
 
     The keys are sorted into those a reform run must recompute, those
-    flagged for a declared current-law call and those it may reuse (see the
+    flagged for a current-law call and those it may reuse (see the
     module's documentation); or the classification refuses, with the reason.
 
     ``reform_simulation`` is the reform run's simulation; current law's
@@ -499,9 +500,7 @@ def _system_change_effects(
     branch under it, may change. Returns the keys on such branches; for
     each key such a formula read, or that replaced a system, the keys on
     the branch; and the keys on a branch whose system was built from a
-    changed parameter path, or that read current law's parameters on such a
-    branch (without a reform those are the replaced system's, and with one
-    they are current law's).
+    changed parameter path.
     """
     keys_by_branch_path: dict[BranchPath, list[DependencyKey]] = {}
     for key in record.keys:
@@ -521,11 +520,6 @@ def _system_change_effects(
             system_edges.setdefault(source, set()).update(keys_on_branch)
         if any(changed.matches(path) for path in change.parameter_paths):
             affected.update(keys_on_branch)
-        affected.update(
-            key
-            for key in keys_on_branch
-            if record.keys[key].current_law_parameter_paths
-        )
     return under_changed_systems, system_edges, affected
 
 

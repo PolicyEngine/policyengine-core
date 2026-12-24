@@ -64,6 +64,11 @@ value is calculated again when an input appears there later;
 ``StoreHistory.record_store``)."""
 
 
+CURRENT_LAW_PARAMETERS = "parameters.current_law"
+"""A :class:`CurrentLawCallRecord` ``call``: a read of current law's parameters
+on a simulation with a tax-benefit system or ``baseline`` of its own."""
+
+
 def _period_key(period: Period | PeriodKey | str) -> PeriodKey:
     if isinstance(period, PeriodKey):
         return period
@@ -182,6 +187,14 @@ class CurrentLawCallRecord:
     ``current_law``, ``compares_with_current_law``, ``current_law_system``,
     ``current_law_simulation`` or ``baseline``; ``variable`` and ``period``
     are the value a ``current_law`` call read, ``None`` otherwise.
+
+    One ``call`` is not a ``tracers.CurrentLawCall``:
+    :data:`CURRENT_LAW_PARAMETERS`, for a read made with
+    ``parameters.current_law(period)`` on a simulation whose tax-benefit
+    system or ``baseline`` isn't the recorded simulation's, such as a branch
+    made with ``clone_system=True``. Such a branch reads its own system
+    without a reform and current law's with one, so the value may differ in a
+    reform run though no parameter it read changed.
     """
 
     call: str
@@ -226,7 +239,9 @@ class KeyRecord:
       listed; its value may change when any of them gains a value.
     - ``branch_inputs``: the inputs its formula set on other simulations
       (branches).
-    - ``current_law_calls``: the declared current-law calls its formula made.
+    - ``current_law_calls``: the declared current-law calls its formula made,
+      and :data:`CURRENT_LAW_PARAMETERS` if it read current law's parameters
+      on a branch with a tax-benefit system or ``baseline`` of its own.
     - ``store_marks``: the store-history records written while it was
       calculated besides its stores (including :data:`STORE_RECORD` for each
       record written for another key with no value there), and
@@ -258,7 +273,7 @@ class KeyRecord:
 
     @property
     def flagged(self) -> bool:
-        """Whether its formula made a declared current-law call."""
+        """Whether its formula made a call in ``current_law_calls``."""
         return bool(self.current_law_calls)
 
     @property
@@ -385,7 +400,7 @@ class DependencyRecord:
     format_version: int = FORMAT_VERSION
 
     def flagged_keys(self) -> frozenset[DependencyKey]:
-        """Return the keys whose formula made a declared current-law call."""
+        """Return the keys whose ``KeyRecord`` is ``flagged``."""
         return frozenset(key for key, record in self.keys.items() if record.flagged)
 
     def dependents(self) -> dict[DependencyKey, frozenset[DependencyKey]]:

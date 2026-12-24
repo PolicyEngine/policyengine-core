@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -11,6 +12,12 @@ if TYPE_CHECKING:
     from policyengine_core.parameters import ParameterNode, ParameterNodeAtInstant
     from policyengine_core.periods import Instant, Period
     from policyengine_core.tracers import TracingParameterNode
+
+
+def _given(
+    tree: ParameterNode | TracingParameterNode,
+) -> ParameterNode | TracingParameterNode:
+    return tree
 
 
 class FormulaParameters:
@@ -47,10 +54,13 @@ class FormulaParameters:
         self._current_law_tree = current_law_tree
 
     def __call__(
-        self, period: Instant | Period | datetime.date | str | int | tuple
+        self, instant: Instant | Period | datetime.date | str | int | tuple
     ) -> ParameterNodeAtInstant:
-        """Return the simulation's own parameters on the first day of ``period``."""
-        return self._tree(period)
+        """Return the simulation's own parameters at ``instant``.
+
+        For a period, that is its first day.
+        """
+        return self._tree(instant)
 
     def current_law(
         self, period: Instant | Period | datetime.date | str | int | tuple
@@ -68,7 +78,9 @@ class FormulaParameters:
         ``KeyRecord.current_law_parameter_paths``). It is not a declared
         current-law call: a reform that changes a parameter leaves current
         law's value of it unchanged, so a value calculated from it can be
-        reused.
+        reused. A dependency record notes the read as such a call only on a
+        branch with a tax-benefit system or ``baseline`` of its own (see
+        ``KeyRecord``).
         """
         return self._current_law_tree()(period)
 
@@ -83,6 +95,13 @@ class FormulaParameters:
         if name.startswith("__") or "_tree" not in self.__dict__:
             raise AttributeError(name)
         return getattr(self._tree, name)
+
+    def __getstate__(self) -> dict[str, object]:
+        """Return what a copy or pickle holds: both parameter trees."""
+        # What core gives as ``current_law_tree`` refers to the simulation and
+        # can't be pickled, so a copy holds the tree it returns.
+        current_law_tree = functools.partial(_given, self._current_law_tree())
+        return {"_tree": self._tree, "_current_law_tree": current_law_tree}
 
     def __repr__(self) -> str:
         """Return the ``repr`` of the simulation's own parameter tree."""

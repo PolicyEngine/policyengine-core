@@ -25,7 +25,7 @@ hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
 
-def _deep_copy_branch(simulation, name, clone_system=False):
+def _deep_copy_branch(simulation, name, *, clone_system=False):
     """``get_branch`` as it was before branches shared arrays."""
     if name == simulation.branch_name:
         return simulation
@@ -197,7 +197,7 @@ def _read(tree, simulation, operation):
 
 def _branch(tree, simulation, operation):
     _, _, name, clone_system = operation
-    branch = tree.make_branch(simulation, name, clone_system)
+    branch = tree.make_branch(simulation, name, clone_system=clone_system)
     if branch is not simulation and all(branch is not n for n in tree.nodes):
         tree.nodes.append(branch)
         tree.branched_from.append(simulation)

@@ -152,7 +152,7 @@ class BaseModeCase:
 
 
 @st.composite
-def base_mode_cases(draw, rounded: bool | None = None) -> BaseModeCase:
+def base_mode_cases(draw, *, rounded: bool | None = None) -> BaseModeCase:
     first_year = draw(st.integers(1995, 2010))
     last_year = draw(st.integers(first_year + 1, 2040))
     index = draw(index_paths(first_year, last_year))
@@ -332,12 +332,15 @@ EXACT_EXAMPLES = [
 ]
 
 
-def with_examples(*extra_args):
-    """Add each of EXACT_EXAMPLES as a Hypothesis example, then ``extra_args``."""
+def with_examples(**extra_arguments):
+    """Add each of EXACT_EXAMPLES as a Hypothesis example, with ``extra_arguments``.
+
+    Each example passes ``case`` and the extra arguments by name.
+    """
 
     def decorate(test):
         for case in reversed(EXACT_EXAMPLES):
-            test = example(case, *extra_args)(test)
+            test = example(case=case, **extra_arguments)(test)
         return test
 
     return decorate
@@ -362,7 +365,7 @@ def test_the_increase_is_a_whole_number_of_intervals(case):
 
 @PROPERTY_SETTINGS
 @given(base_mode_cases(rounded=True), st.booleans())
-@with_examples(False)
+@with_examples(floor=False)
 def test_each_value_is_the_exact_rounded_increase(case, floor):
     case = replace(case, floor=floor) if floor else case
     for instant_str, value in case.projected(case.uprate()):

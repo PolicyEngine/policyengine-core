@@ -75,7 +75,10 @@ from tests.fixtures.uprating_order import (  # noqa: E402
     simulation,
 )
 
-SYSTEMS = {True: build_system(True), False: build_system(False)}
+SYSTEMS = {
+    True: build_system(auto_carry_over=True),
+    False: build_system(auto_carry_over=False),
+}
 
 YEARS = [str(year) for year in range(2009, 2019)]
 INPUT_YEARS = [str(year) for year in range(2010, 2017)]

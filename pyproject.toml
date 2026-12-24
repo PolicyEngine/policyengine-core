@@ -169,9 +169,9 @@ ignore = [
     "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607",
     "S608", "SLF001", "T201", "TID253",
 ]
-# Test classes set list attributes as country packages do
-# (rule core.quality.tests-country-package-conventions).
-"tests/**" = ["RUF012"]
+# Test classes name variables, formulas and reforms, and set list attributes,
+# as country packages do (rule core.quality.tests-country-package-conventions).
+"tests/**" = ["N801", "N805", "RUF012"]
 # unittest tests use self.assert* (rule core.quality.unittest-ruff-exemptions).
 "scripts/*/tests/**" = ["PT"]
 # CI scripts (rule core.quality.ci-cd-scripts-ruff-exemptions).

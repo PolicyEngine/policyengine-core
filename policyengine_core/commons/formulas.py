@@ -19,7 +19,6 @@ from numpy import maximum as max_
 from numpy import minimum as min_
 from numpy import round as round_
 from numpy import where
-from numpy.typing import NDArray
 
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
@@ -157,7 +156,7 @@ def switch(
     return numpy.select(condlist, value_by_condition.values())
 
 
-def _no_variables(entity: Population, agg_func: str) -> NDArray[Any]:
+def _no_variables(entity: Population, agg_func: str) -> numpy.typing.NDArray[Any]:
     """Aggregate an empty list of variables: zeros to add, ones to multiply."""
     if agg_func == "add":
         identity = entity.empty_array()
@@ -171,7 +170,7 @@ def _no_variables(entity: Population, agg_func: str) -> NDArray[Any]:
         identity = entity.transform_and_bubble_up(identity)
     # Each projector transforms with a population method, which gives an
     # array.
-    return cast("NDArray[Any]", identity)
+    return cast("numpy.typing.NDArray[Any]", identity)
 
 
 def for_each_variable(
@@ -181,7 +180,7 @@ def for_each_variable(
     agg_func: str = "add",
     group_agg_func: str = "add",
     options: list[str] | None = None,
-) -> NDArray[Any]:
+) -> numpy.typing.NDArray[Any]:
     """Apply operations to lists of variables.
 
     Args:
@@ -232,7 +231,9 @@ def for_each_variable(
         elif variable_entity.is_person:
             # A person's variable reaches here only for a group entity, which
             # chose how to aggregate its members' values above.
-            aggregate = cast("Callable[..., NDArray[Any]]", aggregate_members)
+            aggregate = cast(
+                "Callable[..., numpy.typing.NDArray[Any]]", aggregate_members
+            )
             values = aggregate(entity.members(variable, period, options=options))
         elif entity.entity.is_person:
             msg = (
@@ -249,7 +250,7 @@ def for_each_variable(
             values = entity.sum(person_shares)
         result = values if result is None else combine(result, values)
     # ``variables`` isn't empty, so the loop has set the result.
-    return cast("NDArray[Any]", result)
+    return cast("numpy.typing.NDArray[Any]", result)
 
 
 def add(
@@ -257,7 +258,7 @@ def add(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> NDArray[Any]:
+) -> numpy.typing.NDArray[Any]:
     """Sum a list of variables.
 
     Args:
@@ -287,7 +288,7 @@ def and_(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> NDArray[Any]:
+) -> numpy.typing.NDArray[Any]:
     """Perform a logical and operation on a list of variables.
 
     Args:
@@ -375,7 +376,9 @@ def random(population: Population) -> Never:
     raise RuntimeError(msg)
 
 
-def is_in(values: numpy.typing.ArrayLike, *targets: object) -> NDArray[numpy.bool_]:
+def is_in(
+    values: numpy.typing.ArrayLike, *targets: object
+) -> numpy.typing.NDArray[numpy.bool_]:
     """Return true if the value is in the list of targets.
 
     Args:
@@ -515,7 +518,7 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
         entity: Population,
         period: Period,
         parameters: Callable[[Period], Any],
-    ) -> NDArray[Any]:
+    ) -> numpy.typing.NDArray[Any]:
         if isinstance(variables, str):
             # A string parameter name is passed
             node = parameters(period)

@@ -79,6 +79,7 @@ if TYPE_CHECKING:
     from policyengine_core.holders._stored_value import StoredValue
     from policyengine_core.simulations import Simulation
     from policyengine_core.tracers.full_tracer import FullTracer
+    from policyengine_core.tracers.trace_node import TraceNode
 
 __all__ = ["DependencyRecorder", "RecordingTracer", "order_only_check"]
 
@@ -219,6 +220,10 @@ class RecordingTracer(SimpleTracer):
         """Pass the read of ``parameter`` to the recorder."""
         self.recorder.record_parameter_access(parameter, period, branch_name, value)
 
+    def record_current_law_parameter_access(self, read: TraceNode) -> None:
+        """Pass the read of a parameter of current law's to the recorder."""
+        self.recorder.record_current_law_parameter_access(read.name)
+
     def record_current_law_call(
         self,
         call: str,
@@ -302,6 +307,15 @@ class DependencyRecorder:
         if self._frames:
             self._frames[-1].data.parameter_paths[parameter] = None
 
+    def record_current_law_parameter_access(self, parameter: str) -> None:
+        """Note that the calculation running now read current law's ``parameter``.
+
+        That is a read made with ``parameters.current_law(period)``. Only the
+        parameter's path is kept. Nothing is noted outside a calculation.
+        """
+        if self._frames:
+            self._frames[-1].data.current_law_parameter_paths[parameter] = None
+
     def record_current_law_call(
         self,
         call: str,
@@ -337,6 +351,7 @@ class DependencyRecorder:
             keys[key] = KeyRecord(
                 reads=tuple(data.reads),
                 parameter_paths=tuple(data.parameter_paths),
+                current_law_parameter_paths=tuple(data.current_law_parameter_paths),
                 known_periods_reads=tuple(data.known_periods_reads),
                 branch_inputs=tuple(data.branch_inputs),
                 current_law_calls=tuple(data.current_law_calls),

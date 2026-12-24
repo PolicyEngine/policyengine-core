@@ -1,0 +1,1 @@
+Add `parameters.current_law(period)`, with which a formula reads current law's parameter values. A formula's `parameters` argument is now a `FormulaParameters`, which gives everything else as before, and a dependency record lists the paths read this way in `KeyRecord.current_law_parameter_paths`.

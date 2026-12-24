@@ -630,7 +630,6 @@ policyengine_core/simulations/_simulation_dataset_inputs.py :: reportOptionalMem
 policyengine_core/simulations/_simulation_dataset_inputs.py :: reportOptionalMemberAccess :: "split" is not a known attribute of "None"
 policyengine_core/simulations/_simulation_dataset_inputs.py :: reportOptionalMemberAccess :: "split" is not a known attribute of "None"
 policyengine_core/simulations/_simulation_dataset_inputs.py :: reportPossiblyUnboundVariable :: "data_copy" is possibly unbound
-policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "parameter_node" of type "AtInstantLike" in function "__init__"
 policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"
 policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"
 policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"

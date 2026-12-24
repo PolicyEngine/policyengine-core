@@ -96,6 +96,17 @@ class FullTracer:
                 ),
             )
 
+    def record_current_law_parameter_access(self, read: tracers.TraceNode) -> None:
+        """Record that the calculation running now read a parameter of current law's.
+
+        The formula read it with ``parameters.current_law(period)``. It is
+        kept apart from the reads ``record_parameter_access`` records, in the
+        calculation's ``current_law_parameters``. A read made outside any
+        calculation is not recorded.
+        """
+        if self._current_node is not None:
+            self._current_node.current_law_parameters.append(read)
+
     def record_formula_run(self) -> None:
         """Note that the calculation running now ran its formula.
 

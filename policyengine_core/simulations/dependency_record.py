@@ -218,7 +218,10 @@ class KeyRecord:
       formula stored under another key (an input it set on a branch, say),
       what that formula had read when it stored it, and the formula's own
       key.
-    - ``parameter_paths``: every parameter path read, at any date.
+    - ``parameter_paths``: every path read in the simulation's own parameters,
+      at any date.
+    - ``current_law_parameter_paths``: every path read in current law's
+      parameters (``parameters.current_law(period)``), at any date.
     - ``known_periods_reads``: the variables whose known or input periods it
       listed; its value may change when any of them gains a value.
     - ``branch_inputs``: the inputs its formula set on other simulations
@@ -251,6 +254,7 @@ class KeyRecord:
     created_simulation: bool = False
     order_only_reads: tuple[DependencyKey, ...] = ()
     order_only_known_periods: tuple[KnownPeriodsRead, ...] = ()
+    current_law_parameter_paths: tuple[str, ...] = ()
 
     @property
     def flagged(self) -> bool:
@@ -297,6 +301,7 @@ def _referenced_keys_and_paths(
         paths.update(read.branch_path for read in key_record.known_periods_reads)
         paths.update(read.branch_path for read in key_record.order_only_known_periods)
         parameter_paths.update(key_record.parameter_paths)
+        parameter_paths.update(key_record.current_law_parameter_paths)
     for change in record.system_changes.values():
         all_keys.update(change.changed_by)
         all_keys.update(change.reads)
@@ -344,6 +349,7 @@ def _key_record_json(
     fields: tuple[tuple[str, Callable[[Any], Any]], ...] = (
         ("reads", key_positions),
         ("parameter_paths", parameter_positions),
+        ("current_law_parameter_paths", parameter_positions),
         ("known_periods_reads", known_positions),
         ("branch_inputs", key_positions),
         ("current_law_calls", as_json),
@@ -496,6 +502,10 @@ class DependencyRecord:
                 reads=tuple(key_list[index] for index in item.get("reads", ())),
                 parameter_paths=tuple(
                     parameter_list[index] for index in item.get("parameter_paths", ())
+                ),
+                current_law_parameter_paths=tuple(
+                    parameter_list[index]
+                    for index in item.get("current_law_parameter_paths", ())
                 ),
                 known_periods_reads=known(item.get("known_periods_reads", ())),
                 branch_inputs=tuple(

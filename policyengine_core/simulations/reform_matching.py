@@ -32,7 +32,9 @@ Parameter paths are compared by components (:func:`path_components`), with
 bracket indices as components, so a change to ``scale[2].rate`` matches a
 read recorded at the scale's own path. A recorded path matches a changed
 path when it is the same path, lies above it (a read of a node or scale
-stands for everything below it) or lies under it.
+stands for everything below it) or lies under it. Paths read in current law's
+parameters (``parameters.current_law(period)``) are recorded apart, and are not
+compared with the changed paths when the reform run compares with current law.
 """
 
 from __future__ import annotations
@@ -62,6 +64,7 @@ from policyengine_core.simulations.dependency_record import (
     BranchPath,
     DependencyKey,
     DependencyRecord,
+    KeyRecord,
 )
 
 if TYPE_CHECKING:
@@ -161,15 +164,15 @@ def _refuse(reason: str) -> KeyClassification:
     return KeyClassification(refusal=reason)
 
 
-def _current_law_system_of(simulation):
+def _current_law_system_of(simulation, *, compares: bool):
     """Return the system that current law's values come from.
 
-    That is the one the simulation compares with, or, for a simulation that
-    does not compare with current law, its class's
+    That is the one the simulation ``compares`` with, or, for a simulation
+    that does not compare with current law, its class's
     ``default_tax_benefit_system_instance``. Read without a declared
     current-law call, and without building the current-law copy.
     """
-    if simulation._current_law_source().compares:
+    if compares:
         return simulation._current_law_system()
     return getattr(simulation, "default_tax_benefit_system_instance", None)
 
@@ -285,7 +288,8 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     country package whose structural reforms follow parameter values must
     apply them to a reform's system and report them there.
     """
-    current_law_system = _current_law_system_of(reform_simulation)
+    compares = reform_simulation._current_law_source().compares
+    current_law_system = _current_law_system_of(reform_simulation, compares=compares)
     if current_law_system is None:
         return _refuse(
             "There is no current-law system to compare the reform with: the "
@@ -317,7 +321,9 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     under_changed_systems, system_edges, affected_by_systems = _system_change_effects(
         record, changed
     )
-    affected = _affected_keys(record, changes, changed) | affected_by_systems
+    affected = affected_by_systems | _affected_keys(
+        record, changes, changed, compares=compares
+    )
     dependents = record.dependents()
 
     def readers(key: DependencyKey) -> Iterable[DependencyKey]:
@@ -444,20 +450,35 @@ def _comparison_refusal(
 
 
 def _affected_keys(
-    record: DependencyRecord, changes: ParameterChanges, changed: _PathMatcher
+    record: DependencyRecord,
+    changes: ParameterChanges,
+    changed: _PathMatcher,
+    *,
+    compares: bool,
 ) -> set[DependencyKey]:
     """Return the recorded keys the reform's changes reach directly.
 
     A key is reached when its variable's abolition switch changed, it read
     a changed parameter path, or, when any path changed, its calculation
     read values from an unknown source.
+
+    Paths read in current law's parameters (``current_law_parameter_paths``)
+    are left out for a reform run that ``compares`` with current law: the
+    reform leaves current law's values as they are. In a run that does not
+    compare with it, those are the run's own parameters.
     """
+
+    def paths_read(key_record: KeyRecord) -> tuple[str, ...]:
+        if compares:
+            return key_record.parameter_paths
+        return key_record.parameter_paths + key_record.current_law_parameter_paths
+
     return {
         key
         for key, key_record in record.keys.items()
         if (
             key.variable in changes.abolished_variables
-            or any(changed.matches(path) for path in key_record.parameter_paths)
+            or any(changed.matches(path) for path in paths_read(key_record))
             or (
                 changed
                 and any(mark.kind == UNKNOWN_SOURCES for mark in key_record.store_marks)
@@ -478,7 +499,9 @@ def _system_change_effects(
     branch under it, may change. Returns the keys on such branches; for
     each key such a formula read, or that replaced a system, the keys on
     the branch; and the keys on a branch whose system was built from a
-    changed parameter path.
+    changed parameter path, or that read current law's parameters on such a
+    branch (without a reform those are the replaced system's, and with one
+    they are current law's).
     """
     keys_by_branch_path: dict[BranchPath, list[DependencyKey]] = {}
     for key in record.keys:
@@ -498,6 +521,11 @@ def _system_change_effects(
             system_edges.setdefault(source, set()).update(keys_on_branch)
         if any(changed.matches(path) for path in change.parameter_paths):
             affected.update(keys_on_branch)
+        affected.update(
+            key
+            for key in keys_on_branch
+            if record.keys[key].current_law_parameter_paths
+        )
     return under_changed_systems, system_edges, affected
 
 

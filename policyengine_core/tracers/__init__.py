@@ -15,6 +15,9 @@ from .performance_log import PerformanceLog
 from .simple_tracer import SimpleTracer
 from .trace_node import CurrentLawCall, TraceNode
 from .tracing_parameter_node_at_instant import (
+    CurrentLawParameterReads as CurrentLawParameterReads,
+)
+from .tracing_parameter_node_at_instant import (
     TracingChildren,
     TracingParameterNode,
     TracingParameterNodeAtInstant,

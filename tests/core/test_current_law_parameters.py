@@ -400,3 +400,22 @@ def test_reform_matching_recomputes_current_law_reads_on_a_branch_with_its_own_s
         np.array(SALARIES) * CURRENT_LAW_RATE,
         rtol=1e-6,
     )
+
+
+def test_reform_matching_recomputes_current_law_reads_without_a_comparison():
+    """Current law, in such a run, is the run's own system."""
+    current_law_run = simulation_with({"current_law_tax": current_law_tax})
+    with current_law_run.record_dependencies() as recorder:
+        current_law_run.calculate("current_law_tax", PERIOD)
+    reform_system = current_law_run.default_tax_benefit_system_instance.clone()
+    reform_system.parameters.taxes.income_tax_rate.update(
+        start="2015-01-01", value=REFORM_RATE
+    )
+    reform_run = type(current_law_run)(
+        tax_benefit_system=reform_system, situation=SITUATION
+    )
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    assert classification.refusal is None
+    assert key("current_law_tax") in classification.recomputed

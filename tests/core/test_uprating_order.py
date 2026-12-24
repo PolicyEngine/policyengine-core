@@ -62,7 +62,10 @@ from tests.fixtures.uprating_order import (
     simulation,
 )
 
-SYSTEMS = {True: build_system(True), False: build_system(False)}
+SYSTEMS = {
+    True: build_system(auto_carry_over=True),
+    False: build_system(auto_carry_over=False),
+}
 
 
 @pytest.fixture(params=[True, False], ids=["carry_over", "no_carry_over"])

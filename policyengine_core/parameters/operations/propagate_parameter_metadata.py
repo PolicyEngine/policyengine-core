@@ -21,7 +21,7 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
         ParameterNode: The edited parameter root.
 
     """
-    UNPROPAGAGED_METADATA = ["breakdown", "label", "name", "description"]
+    unpropagated_metadata = ["breakdown", "label", "name", "description"]
 
     for parameter in root.get_descendants():
         if parameter.metadata.get("propagate_metadata_to_children"):
@@ -30,7 +30,7 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
                     {
                         key: value
                         for key, value in parameter.metadata.items()
-                        if key not in UNPROPAGAGED_METADATA
+                        if key not in unpropagated_metadata
                     }
                 )
 

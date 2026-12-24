@@ -8,12 +8,12 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 def test_bad_subtracts_raises_error():
     """A basic test of an ill-defined subtracts attribute in a variable."""
-    Person = Entity("person", "people", "Person", "A person")
-    system = TaxBenefitSystem([Person])
+    person_entity = Entity("person", "people", "Person", "A person")
+    system = TaxBenefitSystem([person_entity])
 
     class some_income(Variable):
         value_type = float
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "Income"
         subtracts = ["income_not_defined"]

@@ -36,7 +36,7 @@ def test_parameter_homogenization():
     from policyengine_core.entities import Entity
     from policyengine_core.model_api import ETERNITY, Enum, Variable
 
-    Person = Entity("person", "people", "Person", "A person")
+    person_entity = Entity("person", "people", "Person", "A person")
 
     class Country(Enum):
         ENGLAND = "England"
@@ -46,7 +46,7 @@ def test_parameter_homogenization():
 
     class country(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Country
         default_value = Country.ENGLAND
@@ -68,7 +68,7 @@ def test_parameter_homogenization():
 
     class region(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Region
         default_value = Region.NORTH_EAST
@@ -76,14 +76,14 @@ def test_parameter_homogenization():
 
     class family_size(Variable):
         value_type = int
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "family size"
 
     from policyengine_core.parameters import homogenize_parameter_structures
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
-    system = TaxBenefitSystem([Person])
+    system = TaxBenefitSystem([person_entity])
     system.add_variables(country, region, family_size)
     system.parameters = root
 
@@ -113,7 +113,7 @@ def test_breakdown_mismatch_raises_error():
     )
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
-    Person = Entity("person", "people", "Person", "A person")
+    person_entity = Entity("person", "people", "Person", "A person")
 
     class Color(Enum):
         RED = "Red"
@@ -121,7 +121,7 @@ def test_breakdown_mismatch_raises_error():
 
     class color(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Color
         default_value = Color.RED
@@ -140,7 +140,7 @@ def test_breakdown_mismatch_raises_error():
         }
     )
 
-    system = TaxBenefitSystem([Person])
+    system = TaxBenefitSystem([person_entity])
     system.add_variables(color)
     system.parameters = root
 
@@ -161,7 +161,7 @@ def test_breakdown_partial_coverage_is_ok():
     from policyengine_core.periods import Instant
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
-    Person = Entity("person", "people", "Person", "A person")
+    person_entity = Entity("person", "people", "Person", "A person")
 
     class Color(Enum):
         RED = "Red"
@@ -170,7 +170,7 @@ def test_breakdown_partial_coverage_is_ok():
 
     class color(Variable):
         value_type = Enum
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         possible_values = Color
         default_value = Color.RED
@@ -188,7 +188,7 @@ def test_breakdown_partial_coverage_is_ok():
         }
     )
 
-    system = TaxBenefitSystem([Person])
+    system = TaxBenefitSystem([person_entity])
     system.add_variables(color)
     system.parameters = root
 

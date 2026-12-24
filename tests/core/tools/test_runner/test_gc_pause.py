@@ -29,7 +29,7 @@ from policyengine_core.tools.test_runner import (
 from tests.fixtures import yaml_tests
 
 
-class BuildFailed(Exception):
+class BuildFailedError(Exception):
     pass
 
 
@@ -37,7 +37,7 @@ class RecordingSystem:
     """A stand-in system recording whether collection was enabled at each build step.
 
     Each step appends its name and ``gc.isenabled()`` to ``log``, and the
-    step named by ``fail_at`` raises ``BuildFailed``.
+    step named by ``fail_at`` raises ``BuildFailedError``.
     """
 
     def __init__(self, log, fail_at=None, reforms=(), extensions=()):
@@ -49,7 +49,7 @@ class RecordingSystem:
     def _step(self, name):
         self.log.append((name, gc.isenabled()))
         if self.fail_at == name:
-            raise BuildFailed(name)
+            raise BuildFailedError(name)
 
     def clone(self):
         self._step("clone")
@@ -184,7 +184,7 @@ def test_collection_state_after_a_call_equals_the_state_before(
     if fail_at is None:
         _get_tax_benefit_system(baseline, ["some.reform"], ["some.extension"])
     else:
-        with pytest.raises(BuildFailed, match=fail_at):
+        with pytest.raises(BuildFailedError, match=fail_at):
             _get_tax_benefit_system(baseline, ["some.reform"], ["some.extension"])
     assert gc.isenabled() is enabled_before
     # Only a build that returns, for a caller with collection on, collects.
@@ -215,14 +215,14 @@ def _fail_with_collection_paused():
     with _automatic_gc_paused():
         assert not gc.isenabled()
         msg = "body"
-        raise BuildFailed(msg)
+        raise BuildFailedError(msg)
 
 
 def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
     for enabled_before in (True, False):
         set_gc(enabled_before)
         del gc_calls[:]
-        with pytest.raises(BuildFailed, match="body"):
+        with pytest.raises(BuildFailedError, match="body"):
             _fail_with_collection_paused()
         assert gc.isenabled() is enabled_before
         assert collections(gc_calls) == []

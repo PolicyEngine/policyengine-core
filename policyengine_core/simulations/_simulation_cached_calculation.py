@@ -134,7 +134,7 @@ class _CachedCalculation(_FormulaRuns):
 
             cached_array = holder.get_array(period, self.branch_name)
             if counts is not None:
-                counts._count_cache(self, STORED_VALUES, cached_array is not None)
+                counts._count_cache(self, STORED_VALUES, hit=cached_array is not None)
             if cached_array is not None:
                 if (
                     converting
@@ -147,7 +147,9 @@ class _CachedCalculation(_FormulaRuns):
             if frames and frames[-1].simulation is self:
                 cached_array = frames[-1].recall(variable_name, period)
                 if counts is not None:
-                    counts._count_cache(self, RETRY_RESULTS, cached_array is not None)
+                    counts._count_cache(
+                        self, RETRY_RESULTS, hit=cached_array is not None
+                    )
                 if cached_array is not None:
                     return cached_array
 

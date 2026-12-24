@@ -126,7 +126,7 @@ def _remove(entry: _InProgress) -> list[_InProgress]:
     return stack
 
 
-def count_parameter_cache(cache: str, hit: bool) -> None:
+def count_parameter_cache(cache: str, *, hit: bool) -> None:
     """Count a parameter-cache lookup for this thread's innermost counted calculation.
 
     A lookup made outside any counted calculation is not counted.
@@ -134,7 +134,7 @@ def count_parameter_cache(cache: str, hit: bool) -> None:
     stack = getattr(_in_progress, "stack", None)
     if stack:
         entry = stack[-1]
-        entry.counts._add_cache_lookup(cache, entry.branch, hit)
+        entry.counts._add_cache_lookup(cache, entry.branch, hit=hit)
 
 
 class _InProgress:
@@ -194,7 +194,7 @@ class CalculationCounts:
     Read them with :meth:`to_dict`, during the block or after it.
     """
 
-    def __init__(self, peak_memory: bool = False) -> None:
+    def __init__(self, *, peak_memory: bool = False) -> None:
         self._peak_memory = peak_memory
         self._lock = threading.Lock()
         self._totals: dict[tuple[str, Period | None, BranchPath], _Totals] = {}
@@ -349,11 +349,11 @@ class CalculationCounts:
             return True
         return False
 
-    def _count_cache(self, simulation: Simulation, cache: str, hit: bool) -> None:
+    def _count_cache(self, simulation: Simulation, cache: str, *, hit: bool) -> None:
         if not self._is_finished_for(simulation):
-            self._add_cache_lookup(cache, _branch_path(simulation), hit)
+            self._add_cache_lookup(cache, _branch_path(simulation), hit=hit)
 
-    def _add_cache_lookup(self, cache: str, branch: BranchPath, hit: bool) -> None:
+    def _add_cache_lookup(self, cache: str, branch: BranchPath, *, hit: bool) -> None:
         if self._finished:
             return
         with self._lock:

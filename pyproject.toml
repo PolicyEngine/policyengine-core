@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.49.49"
+version = "3.49.51"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -41,6 +41,9 @@ dev = [
     "build",
     "ruff==0.16.10",
     "coverage",
+    # make changed-line-coverage, which pr.yaml's Changed-line coverage job
+    # runs (rule core.quality.diff-coverage); API v1's range.
+    "diff-cover>=10.6,<11",
     "furo",
     "hypothesis>=6.62,<7",
     "jupyter-book<1",
@@ -77,6 +80,11 @@ Homepage = "https://github.com/policyengine/policyengine-core"
 # uv refuses to run the project with an older release. CI installs the one
 # release .github/uv-version.txt names (rule core.dependencies.uv-version-pinned).
 required-version = ">=0.13"
+# diff-cover, in the dev extra, needs chardet. requests 2.32, which uv.lock
+# records, warns on import when chardet is 6 or later, so every import of
+# policyengine_core in the dev environment would print that warning. Remove
+# this once uv.lock records requests 2.33 or later, which accepts chardet 7.
+constraint-dependencies = ["chardet<6"]
 
 [build-system]
 requires = ["hatchling"]
@@ -169,15 +177,38 @@ ignore = [
     "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607",
     "S608", "SLF001", "T201", "TID253",
 ]
-# Test classes set list attributes as country packages do
-# (rule core.quality.tests-country-package-conventions).
-"tests/**" = ["RUF012"]
+# Test classes name variables, formulas and reforms, and set list attributes,
+# as country packages do (rule core.quality.tests-country-package-conventions).
+"tests/**" = ["N801", "N805", "RUF012"]
 # unittest tests use self.assert* (rule core.quality.unittest-ruff-exemptions).
 "scripts/*/tests/**" = ["PT"]
 # CI scripts (rule core.quality.ci-cd-scripts-ruff-exemptions).
 ".github/**" = ["N999", "S310", "S603", "S607", "T201", "TID253"]
 # Command-line scripts (rule core.quality.command-line-scripts-ruff-exemptions).
 "scripts/**" = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+
+# coverage.py's settings, which make test reads (rule
+# core.quality.diff-coverage). source makes coverage.py measure every module
+# in a package directory under policyengine_core (one with an __init__.py),
+# whether or not a test imports it, and nothing outside it: diff-cover counts
+# no line of a file the report doesn't list, so a module no test imports would
+# otherwise pass whatever its changes. relative_files makes a report written
+# in one checkout name the same files in another, as the Changed-line coverage
+# job reads the Test job's reports.
+[tool.coverage.run]
+source = ["policyengine_core"]
+relative_files = true
+
+# Lines that never run by design, which would otherwise count as not run:
+# imports under `if TYPE_CHECKING:`, where Ruff's TC rules move them, and `...`
+# alone on a line, the body of a Protocol method or another stub.
+# exclude_also keeps coverage.py's default patterns, `# pragma: no cover`
+# among them. coverage.py 7.13's defaults already match these two kinds of
+# line, and more (`if typing.TYPE_CHECKING:`, `def f(): ...` on one line);
+# the two patterns are listed so that these two stay left out whatever a later
+# release's defaults are.
+[tool.coverage.report]
+exclude_also = ['^\s*if TYPE_CHECKING:', '^\s*\.\.\.\s*(#.*)?$']
 
 [tool.pyright]
 # Pyright checks these paths in make quality-check, which pr.yaml's Quality

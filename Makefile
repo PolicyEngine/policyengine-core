@@ -1,4 +1,4 @@
-.PHONY: all documentation format install test-country-template pyright test quality quality-check compare-template-values benchmark-country-packages build changelog
+.PHONY: all documentation format install test-country-template pyright test changed-line-coverage quality quality-check compare-template-values benchmark-country-packages build changelog
 
 all: install format test build changelog
 
@@ -33,6 +33,24 @@ pyright:
 test: test-country-template
 	uv run --frozen --all-extras coverage run -a --branch -m pytest tests --disable-pytest-warnings --reruns 2 --reruns-delay 5
 	uv run --frozen --all-extras coverage xml -i
+
+# At least 80% of the lines a branch changes in policyengine_core that
+# coverage.py measures must have run in the tests (rule
+# core.quality.diff-coverage), a line counting as run if any report says so.
+# COVERAGE_REPORTS defaults to the coverage.xml that make test writes, and
+# COMPARE_WITH to origin/master, the branch's base after git fetch origin
+# master. make test adds to an earlier .coverage file, so run
+# uv run --frozen --all-extras coverage erase before it. coverage.py names
+# each module relative to policyengine_core, and diff-cover also looks a
+# changed file up by that name, so --include counts only changed files under
+# policyengine_core. pr.yaml's Changed-line coverage job passes the four
+# Ubuntu Test runs' reports and HEAD^1, the base branch in the merge commit
+# CI checks out.
+COVERAGE_REPORTS ?= coverage.xml
+COMPARE_WITH ?= origin/master
+
+changed-line-coverage:
+	uv run --frozen --all-extras diff-cover $(COVERAGE_REPORTS) --compare-branch=$(COMPARE_WITH) --include 'policyengine_core/**/*.py' --fail-under=80
 
 # The quality checks, the same in the pre-commit hook and in pr.yaml's Quality
 # checks job (core.quality.make-quality): Ruff's fixes first, then every check.

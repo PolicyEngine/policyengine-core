@@ -373,7 +373,9 @@ def _memory_summary(usage: dict) -> dict:
     }
 
 
-def _calculate(simulation: Simulation, plan: dict, record: dict, counted: bool) -> None:
+def _calculate(
+    simulation: Simulation, plan: dict, record: dict, *, counted: bool
+) -> None:
     """Calculate the plan's variable as the stage's ``calculate`` part.
 
     In a counted run, calculate it with core's counters on, and read the memory
@@ -409,8 +411,8 @@ def _calculate(simulation: Simulation, plan: dict, record: dict, counted: bool) 
 
 def _run_import(
     plan: dict,
-    package: ModuleType | None,
-    sample: pd.DataFrame | None,
+    _package: ModuleType | None,
+    _sample: pd.DataFrame | None,
     record: dict,
     *,
     counted: bool,
@@ -423,9 +425,9 @@ def _run_import(
 
 
 def _run_system_build(
-    plan: dict,
+    _plan: dict,
     package: ModuleType,
-    sample: pd.DataFrame | None,
+    _sample: pd.DataFrame | None,
     record: dict,
     *,
     counted: bool,
@@ -440,7 +442,7 @@ def _run_system_build(
 def _run_reform(
     plan: dict,
     package: ModuleType,
-    sample: pd.DataFrame | None,
+    _sample: pd.DataFrame | None,
     record: dict,
     *,
     counted: bool,
@@ -457,7 +459,7 @@ def _run_reform(
 def _run_household(
     plan: dict,
     package: ModuleType,
-    sample: pd.DataFrame | None,
+    _sample: pd.DataFrame | None,
     record: dict,
     *,
     counted: bool,
@@ -465,7 +467,7 @@ def _run_household(
     situation = copy.deepcopy(plan["situation"])
     with _timed_part(record, "construct"):
         simulation = package.Simulation(situation=situation)
-    _calculate(simulation, plan, record, counted)
+    _calculate(simulation, plan, record, counted=counted)
     return simulation
 
 
@@ -479,7 +481,7 @@ def _run_population(
 ) -> Microsimulation:
     with _timed_part(record, "construct"):
         simulation = package.Microsimulation(dataset=sample)
-    _calculate(simulation, plan, record, counted)
+    _calculate(simulation, plan, record, counted=counted)
     return simulation
 
 

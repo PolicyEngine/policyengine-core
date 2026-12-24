@@ -270,7 +270,11 @@ running the command).</p>
 <p><code class="docutils literal notranslate"><span class="pre">--stages</span></code> chooses the stages (all five by default):</p>
 <p><code class="docutils literal notranslate"><span class="pre">import</span></code>
 : <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">&lt;package&gt;</span></code>. policyengine-us and policyengine-uk build their
-tax-benefit system when imported, so this stage includes one system build.</p>
+tax-benefit system when imported, so this stage includes one system build.
+Core’s country template builds its system when <code class="docutils literal notranslate"><span class="pre">Simulation</span></code> or
+<code class="docutils literal notranslate"><span class="pre">Microsimulation</span></code> is first read, so its import includes none. Before every
+other stage’s timed part, the script reads the package’s <code class="docutils literal notranslate"><span class="pre">Simulation</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Microsimulation</span></code>, so no stage is timed building that system.</p>
 <p><code class="docutils literal notranslate"><span class="pre">system_build</span></code>
 : Building another <code class="docutils literal notranslate"><span class="pre">CountryTaxBenefitSystem()</span></code> after the import.
 policyengine-uk keeps its processed parameters from the first build, so

@@ -67,6 +67,37 @@ parameter.metadata["reference"] = [*parameter.metadata["reference"], new_referen
 
 The same holds within one tree: a dated value written in dictionary form (`value:`, with or without `metadata:`) holds its parameter's metadata values, and `propagate_parameter_metadata` gives a node's descendants the node's values.
 
+## Renaming or removing a parameter
+
+Reforms, saved policies and formulas in other packages name a parameter by its path, so moving or deleting its file breaks them. A country package keeps them working by declaring the change on its system class:
+
+```python
+class CountryTaxBenefitSystem(TaxBenefitSystem):
+    parameter_aliases = {
+        # old path: current path
+        "gov.example.rates.main": "gov.example.income_tax[1].rate",
+        "gov.example.labor_supply": "gov.example.labour_supply",
+    }
+    removed_parameters = {
+        # removed path: what to do instead
+        "gov.example.age.male": "Change gov.example.age.by_birth_date instead.",
+    }
+```
+
+An old path can stand for a parameter, a scale, a value of a scale's bracket or a folder. An old path of a folder reaches everything below it. Every read and write of an old path reaches the current parameter: `get_child`, `get_parameter`, attributes and items of the tree and of the tree at an instant, `update`, reform dictionaries and `uprating` metadata. A trace records the current path. If a reform changes one parameter by two paths, the changes apply in the order given.
+
+Reading or changing a removed path raises `RemovedParameterError`, with the text "The parameter gov.example.age.male has been removed. Change gov.example.age.by_birth_date instead." It is both a `ValueError` and an `AttributeError`, so code that catches either still does. A removed path can be a folder that still holds parameters. They are read as before, and only the path itself raises.
+
+Neither kind of path is in the tree. `children`, `get_descendants()`, iterating over a node at an instant, and reading one by an array of names all leave them out.
+
+`resolve_parameter_path(system, path)`, from `policyengine_core.parameters`, returns the current path of an old one, and any other path unchanged.
+
+Building the system raises a `ValueError` that lists every declaration that can't work:
+
+- an old path that is still in the parameters, or a removed one that still names a parameter
+- an old path that stands for a path that is not in the parameters, is removed, or is itself an old path
+- an old or removed path in a folder that is not in the parameters. An attribute read such as `rates.main` starts in that folder, so keep it, with only a `README.md` if it holds no parameter now. When a whole folder is gone, declare the folder's own path.
+
 ## When two brackets start at the same amount
 
 A reform can close a band by moving one bracket's threshold onto another's. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The 40% rate then applies from the first pound of taxable income. Thresholds that meet through uprating or rounding follow the same rules.
@@ -80,6 +111,15 @@ scale = parameters("2026-01-01").gov.example.income_tax  # its second threshold 
 scale.thresholds  # [0, 0, 125_140]
 scale.rates  # [0.2, 0.4, 0.45]
 ```
+
+`thresholds` and `rates` are in the order the rates apply, which is not the order in the file once a reform moves a threshold past another. To read a bracket by its place in the file, use `brackets`. It holds the `threshold`, `rate`, `amount`, `average_rate` and `base` that each bracket has on the date, and `None` for one it doesn't have:
+
+```python
+scale.brackets[1].threshold  # 0
+scale.brackets[1].rate  # 0.4
+```
+
+`brackets` keeps what the parameters gave. Changing the scale you read, with `add_bracket` or `multiply_rates` for example, does not change it.
 
 Thresholds of `-.inf` follow the same rules. Brackets at `.inf` are retired, so they need no order: Core merges them into one.
 

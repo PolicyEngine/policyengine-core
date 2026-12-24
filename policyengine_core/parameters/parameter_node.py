@@ -25,6 +25,12 @@ from .helpers import (
 )
 from .parameter import Parameter
 from .parameter_node_at_instant import ParameterNodeAtInstant
+from .parameter_paths import (
+    ParameterAliases,
+    PathTarget,
+    find_descendant,
+    find_old_name,
+)
 
 EXCLUDED_PARAMETER_CHILD_NAMES = ["reference", "__pycache__"]
 
@@ -212,6 +218,11 @@ class ParameterNode(AtInstantLike):
 
     parent: "ParameterNode" = None
     """The parent of the node, or None if the node is the root of the tree."""
+
+    parameter_aliases: ParameterAliases | None = None
+    """The old and removed paths the country declares, on the top node of a tree
+    (see ``parameter_paths``). ``children`` holds none of them, and ``clone``
+    carries them to the copy, where an old path reaches the copy's parameter."""
 
     _change_count: int = 0
     """How many times a change below this node was recorded: each
@@ -458,6 +469,20 @@ class ParameterNode(AtInstantLike):
             setattr(self, name, child)
         child.parent = self
 
+    def __getattr__(self, key: str) -> PathTarget:
+        """Return the parameter or node that ``key``, an old name, stands for.
+
+        Python calls this only for a name that is not an attribute. Raises
+        ``RemovedParameterError``, an ``AttributeError``, for a name the country
+        removed, and in a removed folder for any name it doesn't have.
+        """
+        if not key.startswith("__"):
+            found = find_old_name(self, key)
+            if found is not None:
+                return found
+        # Raises the error Python gives for a missing attribute.
+        return super().__getattribute__(key)
+
     def __repr__(self) -> str:
         """Return each child's name, followed by its indented representation.
 
@@ -475,7 +500,8 @@ class ParameterNode(AtInstantLike):
     def get_descendants(self) -> Iterable[Union["ParameterNode", Parameter]]:
         """Return a generator of every parameter and node under this `ParameterNode`.
 
-        Each child comes before its own descendants, recursively.
+        Each child comes before its own descendants, recursively. Old paths that
+        the country declares are not children, so they are left out.
         """
         for child in self.children.values():
             yield child
@@ -560,32 +586,13 @@ class ParameterNode(AtInstantLike):
     def get_child(self, path: str) -> "ParameterNode":
         """Return the descendant at ``path``, such as ``tax.brackets[3].rate``.
 
+        An old path that the country declares gives the parameter's current one.
         Raises ``ValueError`` when no descendant has that path, or when a bracket
-        index is malformed.
+        index is malformed, and ``RemovedParameterError``, a ``ValueError`` with
+        the country's message, for a path that the country removed.
         """
-        node = self
         for path_part in path.split("."):
-            # The error below names the part without its index once that has
-            # been split off.
-            name = path_part
-            if "[" in name and not name.endswith("]"):
+            if "[" in path_part and not path_part.endswith("]"):
                 message = f"Missing closing bracket in parameter path '{path}'."
                 raise ValueError(message)
-            try:
-                if "[" not in name:
-                    node = node.children[name]
-                else:
-                    try:
-                        name, index = name.split("[")
-                        index = int(index[:-1])
-                        node = node.children[name].brackets[index]
-                    except Exception as error:
-                        msg = (
-                            "Invalid bracket syntax (should be e.g. "
-                            "tax.brackets[3].rate"
-                        )
-                        raise ValueError(msg) from error
-            except Exception as error:
-                msg = f"Could not find the parameter {path} (failed at {name})."
-                raise ValueError(msg) from error
-        return node
+        return find_descendant(self, path)[0]

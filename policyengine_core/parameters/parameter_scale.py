@@ -6,6 +6,7 @@ import os
 import typing
 import warnings
 from collections.abc import Iterable
+from dataclasses import dataclass
 from itertools import combinations
 from math import inf
 
@@ -23,6 +24,22 @@ from policyengine_core.taxscales import (
 from policyengine_core.warnings import ParameterBracketWarning
 
 _VALUES = ("amount", "average_rate", "rate")
+
+
+@dataclass(frozen=True, slots=True)
+class BracketAtInstant:
+    """One declared bracket of a scale, at one instant.
+
+    Each value is the one the parameters give, before ``rate`` or
+    ``average_rate`` is multiplied by ``base``, and ``None`` if the bracket has
+    none at the instant.
+    """
+
+    threshold: float | None = None
+    amount: float | None = None
+    rate: float | None = None
+    average_rate: float | None = None
+    base: float | None = None
 
 
 def _values_by_date(
@@ -348,8 +365,27 @@ class ParameterScale(AtInstantLike):
     def _get_at_instant(self, instant: Instant) -> TaxScaleLike:
         brackets = [bracket.get_at_instant(instant) for bracket in self.brackets]
         rows = [b._children for b in brackets]
-        brackets = [brackets[i] for i in self._order(rows, instant)]
+        ordered = [brackets[i] for i in self._order(rows, instant)]
+        scale = self._tax_scale(rows, ordered)
+        # The tax scale sorts its brackets, adds up those at infinity and leaves
+        # out one with no value, so it doesn't show which bracket was which.
+        scale.brackets = tuple(
+            BracketAtInstant(
+                threshold=row.get("threshold"),
+                amount=row.get("amount"),
+                rate=row.get("rate"),
+                average_rate=row.get("average_rate"),
+                base=row.get("base"),
+            )
+            for row in rows
+        )
+        return scale
 
+    def _tax_scale(self, rows: list[dict], brackets: list) -> TaxScaleLike:
+        """Build the tax scale of the scale's type from its ordered brackets.
+
+        ``rows`` holds each bracket's values by name.
+        """
         if self.metadata.get("type") == "single_amount":
             scale = SingleAmountTaxScale()
             _add_amount_brackets(scale, brackets)

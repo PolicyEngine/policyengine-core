@@ -41,6 +41,7 @@ from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
 )
 from policyengine_core.parameters.parameter_node import ParameterNode
+from policyengine_core.parameters.parameter_paths import current_path_for
 from policyengine_core.periods import instant
 
 if TYPE_CHECKING:
@@ -391,11 +392,13 @@ def _uprating_dependencies(
     """Return the parameters to uprate that the parameter's index names.
 
     The index name is looked up in the parameter's own subtree first, then as
-    written; the first name that names parameters to uprate gives them.
+    written; the first name that names parameters to uprate gives them. An index
+    named by an old path is looked up by its current one.
     """
     dependency_name = get_uprating_dependency_name(parameter)
     dependency_parameters = []
     if dependency_name is not None:
+        dependency_name = current_path_for(parameter, dependency_name)
         for scoped_dependency_name in get_scoped_uprating_dependency_names(
             parameter,
             dependency_name,

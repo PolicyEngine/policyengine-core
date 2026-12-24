@@ -19,6 +19,10 @@ from policyengine_core.errors import ParameterNotFoundError
 if TYPE_CHECKING:
     from policyengine_core.parameters.parameter_node import ParameterNode
 
+from policyengine_core.parameters.parameter_paths import (
+    OldNamesAtInstant,
+    RemovedParameterError,
+)
 from policyengine_core.parameters.vectorial_parameter_node_at_instant import (
     VectorialParameterNodeAtInstant,
 )
@@ -102,10 +106,22 @@ class _LazyChildren:
     child up front shared their ``_children`` mapping.
     """
 
-    __slots__ = ("absent", "added", "children", "instant", "resolved", "source")
+    __slots__ = (
+        "absent",
+        "added",
+        "children",
+        "instant",
+        "old_names",
+        "resolved",
+        "source",
+    )
 
-    def __init__(self, instant: str, source: dict) -> None:
+    def __init__(
+        self, instant: str, source: dict, old_names: OldNamesAtInstant | None = None
+    ) -> None:
         self.instant = instant
+        # The old names the country declares in this folder; None if it has none.
+        self.old_names = old_names
         # Each child's parameter node as at construction, in order; None once
         # every child is resolved.
         self.source = source
@@ -137,6 +153,8 @@ class _LazyChildren:
             # ``(None, slots)``, as ``object.__getstate__`` gives for a class
             # with ``__slots__``.
             state = state[1]
+        # A version of core without old names pickled none.
+        state = {"old_names": None, **state}
         for name in self.__slots__:
             setattr(self, name, state[name])
 
@@ -165,6 +183,11 @@ class ParameterNodeAtInstant:
     nodes. Its pickle holds this version's lazy state, which earlier versions
     of core can't load. At an instant that is not a date, and in a subclass,
     every child is built up front, as before.
+
+    An old name that the country declares for a renamed parameter gives that
+    parameter's value, by attribute or by item. It is not one of the node's
+    children, so iterating over the node, its ``repr`` and a read by an array of
+    names leave it out. A removed name raises ``RemovedParameterError``.
     """
 
     def __init__(self, name: str, node: "ParameterNode", instant_str: str) -> None:
@@ -189,7 +212,9 @@ class ParameterNodeAtInstant:
         if _STATE in source:
             msg = f"{_STATE!r} cannot name a parameter."
             raise ValueError(msg)
-        state = _LazyChildren(instant_str, source)
+        state = _LazyChildren(
+            instant_str, source, OldNamesAtInstant.of(node, instant_str)
+        )
         self.__dict__[_STATE] = state
         cls = type(self)
         if cls is not ParameterNodeAtInstant:
@@ -244,7 +269,8 @@ class ParameterNodeAtInstant:
     def __getattr__(self, key: str) -> Any:  # noqa: ANN401  # child node, scale or YAML value
         """Return the child named ``key``, reading it from the parameters if needed.
 
-        For ``_children``, reads every child and returns them by name. Raises
+        For ``_children``, reads every child and returns them by name. An old
+        name gives its current parameter's value. Raises
         ``ParameterNotFoundError`` when the node has no child ``key`` with a value
         at the instant, and ``AttributeError`` while a copy or pickle is restoring
         the instance.
@@ -264,6 +290,10 @@ class ParameterNodeAtInstant:
             # another copy changes only that copy's attribute, as before.
             self.__dict__.setdefault(key, child_at_instant)
             return child_at_instant
+        old_name = None if state.old_names is None else state.old_names.read(key)
+        if old_name is not None and old_name[1] is not None:
+            # Not kept as an attribute: see ``OldNamesAtInstant``.
+            return old_name[1]
         # A root node has no name: the error names the child alone.
         param_name = f"{self._name}[{key}]" if self._name else key
         raise ParameterNotFoundError(param_name, self._instant_str)
@@ -310,7 +340,8 @@ class ParameterNodeAtInstant:
 
         An array of keys indexes a ``VectorialParameterNodeAtInstant`` built from
         this node the first time, then cached.
-        A child given with ``add_child`` comes before one from the parameters.
+        A child given with ``add_child`` comes before one from the parameters. An
+        old name gives its current parameter's value.
         Raises ``KeyError`` when the node has no child ``key`` with a value at the
         instant. An array holding a key that names no child raises
         ``ParameterNotFoundError``, an ``AttributeError``, not ``KeyError``.
@@ -334,17 +365,23 @@ class ParameterNodeAtInstant:
             return vectorial[key]
         state = self.__dict__[_STATE]
         children = state.children
+        child_at_instant: Any
         if children is not None:
             # Every child is resolved: the items are ``_children``'s.
-            return children[key]
-        child_at_instant = state.added.get(key, _MISSING)
-        if child_at_instant is _MISSING:
-            child_at_instant = state.resolved.get(key, _MISSING)
+            child_at_instant = children.get(key, _MISSING)
+        else:
+            child_at_instant = state.added.get(key, _MISSING)
             if child_at_instant is _MISSING:
-                child_at_instant = _resolve(state, key)
+                child_at_instant = state.resolved.get(key, _MISSING)
                 if child_at_instant is _MISSING:
-                    raise KeyError(key)
-        return child_at_instant
+                    child_at_instant = _resolve(state, key)
+        if child_at_instant is not _MISSING:
+            return child_at_instant
+        if state.old_names is not None and isinstance(key, str):
+            old_name = state.old_names.read(key)
+            if old_name is not None and old_name[1] is not None:
+                return old_name[1]
+        raise KeyError(key)
 
     def __iter__(self) -> Iterator:
         """Return an iterator over the children's names, reading every child first."""
@@ -360,6 +397,21 @@ class ParameterNodeAtInstant:
                 for name, value in self._children.items()
             ]
         )
+
+
+def old_name_path(node_at_instant: ParameterNodeAtInstant, name: str) -> str | None:
+    """Return the current path of the parameter that the old name ``name`` reads.
+
+    ``None`` for any other name, a removed one included.
+    """
+    old_names = node_at_instant.__dict__[_STATE].old_names
+    if old_names is None:
+        return None
+    try:
+        old_name = old_names.read(name)
+    except RemovedParameterError:
+        return None
+    return None if old_name is None else old_name[0]
 
 
 def _resolve(state: _LazyChildren, child_name: str) -> object:

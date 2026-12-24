@@ -25,6 +25,10 @@ from .parameter import Parameter
 from .parameter_at_instant import ParameterAtInstant
 from .parameter_node import ParameterNode
 from .parameter_node_at_instant import ParameterNodeAtInstant
+from .parameter_paths import ParameterAliases as ParameterAliases
+from .parameter_paths import RemovedParameterError as RemovedParameterError
+from .parameter_paths import resolve_parameter_path as resolve_parameter_path
+from .parameter_scale import BracketAtInstant as BracketAtInstant
 from .parameter_scale import ParameterScale
 from .parameter_scale_bracket import ParameterScaleBracket
 from .vectorial_parameter_node_at_instant import (

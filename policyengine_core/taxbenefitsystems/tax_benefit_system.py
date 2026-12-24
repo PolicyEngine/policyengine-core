@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
+    ClassVar,
     Dict,
     List,
     Optional,
@@ -31,6 +32,7 @@ from policyengine_core.errors import VariableNotFoundError
 from policyengine_core.parameters import (
     AtInstantLike,
     Parameter,
+    ParameterAliases,
     ParameterNode,
     ParameterNodeAtInstant,
     ParameterScale,
@@ -53,7 +55,7 @@ from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from policyengine_core.entities import Entity
     from policyengine_core.reforms.structural_reform_report import (
@@ -98,6 +100,12 @@ class TaxBenefitSystem(_VariableLoading):
     """
     parameters_dir: str = None
     """Directory containing the YAML parameter tree."""
+    parameter_aliases: ClassVar[Mapping[str, str]] = {}
+    """Each renamed parameter's or folder's old path, with its current path. Every
+    read and write of an old path reaches the current parameter."""
+    removed_parameters: ClassVar[Mapping[str, str]] = {}
+    """Each removed parameter's path, with a message, such as what to use instead.
+    Reading or changing the path raises ``RemovedParameterError`` with it."""
     auto_carry_over_input_variables: bool = False
     """Whether a variable with no formula result for a period (and no
     ``uprating`` path from an earlier period) takes an input from another
@@ -171,7 +179,8 @@ class TaxBenefitSystem(_VariableLoading):
         :meth:`apply_reform_set`), the tree is homogenized, interpolated and
         uprated, and abolition switches are added
         (:meth:`add_abolition_parameters`). Then the modelled-policies
-        metadata is loaded. Raise ``ValueError`` if there are no entities, or
+        metadata is loaded. Raise ``ValueError`` if there are no entities, or if
+        the tree does not fit ``parameter_aliases`` or ``removed_parameters``, or
         ``Exception`` if ``entities`` is empty.
         """
         if entities is None:
@@ -228,6 +237,9 @@ class TaxBenefitSystem(_VariableLoading):
             self.parameters = uprate_parameters(self.parameters)
             self.parameters = propagate_parameter_metadata(self.parameters)
             self.add_abolition_parameters()
+            declared = self.parameters.parameter_aliases
+            if declared is not None:
+                declared.check(self.parameters)
 
         self.add_modelled_policy_metadata()
 
@@ -503,6 +515,9 @@ class TaxBenefitSystem(_VariableLoading):
     ) -> None:
         """Load the legislation parameters from a directory of YAML parameter files.
 
+        The tree gets the paths declared in ``parameter_aliases`` and
+        ``removed_parameters``.
+
         :param path_to_yaml_dir: Absolute path towards the YAML parameter directory.
 
         Example:
@@ -517,6 +532,10 @@ class TaxBenefitSystem(_VariableLoading):
         if self.preprocess_parameters is not None:
             parameters = self.preprocess_parameters(parameters)
 
+        if self.parameter_aliases or self.removed_parameters:
+            parameters.parameter_aliases = ParameterAliases(
+                self.parameter_aliases, self.removed_parameters
+            )
         self.parameters = parameters
 
     def _get_baseline_parameters_at_instant(

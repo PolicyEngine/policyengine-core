@@ -16,6 +16,7 @@ from policyengine_core._step_timings import (
 )
 from policyengine_core.parameters import Parameter, ParameterAtInstant, ParameterNode
 from policyengine_core.parameters.parameter_node import deepcopy_without_reads
+from policyengine_core.parameters.parameter_paths import find_descendant
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
@@ -106,6 +107,12 @@ def _update_start_instant(update_kwargs: dict) -> Instant:
     if "period" in update_kwargs:
         return update_kwargs["period"].start
     return Instant((1, 1, 1))
+
+
+def _apply_updates(parameter: Parameter, updates: list[dict]) -> None:
+    """Apply ``updates`` in the order they begin at, then in the order given."""
+    for update in sorted(updates, key=_update_start_instant):
+        parameter.update(**update)
 
 
 class Reform(TaxBenefitSystem):
@@ -307,6 +314,11 @@ class Reform(TaxBenefitSystem):
         start instant are applied in their given order (the last wins for any
         overlap). Non-string keys are coerced to ``str``.
 
+        A path can be an old one that the country declares. Entries that reach
+        one parameter by two paths are applied as entries of one path, those of
+        the path given later last, and a value given with no period replaces
+        what was given before it.
+
         The reform checks every path, period and value before applying any update.
         An error inside a custom parameter's update method can leave partial changes.
 
@@ -317,7 +329,7 @@ class Reform(TaxBenefitSystem):
 
         class reform(Reform):
             def apply(self) -> None:
-                pending: list[tuple[Parameter, dict]] = []
+                pending: dict[int, tuple[Parameter, list[dict]]] = {}
                 # Reading the parameters can make a country package copy them.
                 root = self.parameters if parameter_values else None
                 for path, change in parameter_values.items():
@@ -328,12 +340,14 @@ class Reform(TaxBenefitSystem):
                     period_values = change
                     if not isinstance(period_values, dict):
                         period_values = {_SCALAR_REFORM_PERIOD: change}
-                    updates = [
+                        # Any change given for it before, by its other path.
+                        pending.pop(id(parameter), None)
+                    new_updates = [
                         _period_key_update_kwargs(period_key, value)
                         for period_key, value in period_values.items()
                     ]
-                    updates.sort(key=_update_start_instant)
-                    for update in updates:
+                    new_updates.sort(key=_update_start_instant)
+                    for update in new_updates:
                         # Instants check calendar dates only when formatted.
                         start = _update_start_instant(update)
                         period = update.get("period")
@@ -347,10 +361,11 @@ class Reform(TaxBenefitSystem):
                             message = f"Range {name} ends before it starts."
                             raise ValueError(message)
                         ParameterAtInstant.validate_value(name, update["value"])
-                        pending.append((parameter, update))
+                    _, updates = pending.setdefault(id(parameter), (parameter, []))
+                    updates.extend(new_updates)
 
-                for parameter, update in pending:
-                    parameter.update(**update)
+                for parameter, updates in pending.values():
+                    _apply_updates(parameter, updates)
                 if pending and self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()
 
@@ -376,7 +391,10 @@ def set_parameter(
     the parameter's ``update`` with ``value`` and either ``period`` or ``start``
     and ``stop``. With ``return_modifier``, return the modifier function, which
     takes and returns a parameter tree, instead of a reform class. The modifier
-    raises ``ValueError`` when the path does not lead to a node.
+    raises ``ValueError`` when the path does not lead to a node: a
+    ``RemovedParameterError``, with the country's message, when the country
+    removed it. An old path that the country declares changes the parameter's
+    current one.
     """
     if stop is not None:
         stop = instant_(stop)
@@ -388,27 +406,7 @@ def set_parameter(
         path = path.name
 
     def modifier(parameters: ParameterNode) -> ParameterNode:
-        node = parameters
-        for segment in path.split("."):
-            # The error below names the text before a bracket once it is split off.
-            name = segment
-            try:
-                if "[" not in name:
-                    node = node.children[name]
-                else:
-                    try:
-                        name, index = name.split("[")
-                        index = int(index[:-1])
-                        node = node.children[name].brackets[index]
-                    except Exception as error:
-                        msg = (
-                            "Invalid bracket syntax (should be e.g. "
-                            "tax.brackets[3].rate"
-                        )
-                        raise ValueError(msg) from error
-            except Exception as error:
-                msg = f"Could not find the parameter {path} (failed at {name})."
-                raise ValueError(msg) from error
+        node, _ = find_descendant(parameters, path)
         node.update(period=period, value=value, start=start, stop=stop)
         return parameters
 

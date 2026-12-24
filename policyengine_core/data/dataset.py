@@ -12,13 +12,10 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Union
+from typing import TYPE_CHECKING, Dict, List, Union
 
-import h5py
 import numpy as np
 import pandas as pd
-import requests
-from huggingface_hub import HfApi
 
 from policyengine_core.tools.google_cloud import (
     download_gcs_file,
@@ -32,6 +29,9 @@ from policyengine_core.tools.hugging_face import (
     parse_hf_url,
 )
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
+
+if TYPE_CHECKING:
+    import h5py
 
 # The HTTP status code of a successful request.
 _HTTP_STATUS_OK = 200
@@ -71,7 +71,7 @@ def atomic_write(file: Path, content: bytes) -> None:
                 raise
 
 
-def _store_array(h5_file: h5py.File, key: str, value: object, file: Path) -> None:
+def _store_array(h5_file: "h5py.File", key: str, value: object, file: Path) -> None:
     """Write one array at ``key``, replacing any array already there."""
     if key in h5_file:
         del h5_file[key]
@@ -84,6 +84,8 @@ def _store_array(h5_file: h5py.File, key: str, value: object, file: Path) -> Non
 
 def _write_time_period_arrays(data: dict, file: Path) -> None:
     """Replace ``file`` with one array for each variable and time period."""
+    import h5py
+
     with h5py.File(file, "w") as h5_file:
         for variable, values in data.items():
             for time_period, value in values.items():
@@ -92,6 +94,8 @@ def _write_time_period_arrays(data: dict, file: Path) -> None:
 
 def _write_arrays(data: dict, file: Path) -> None:
     """Write one array for each variable to ``file``, keeping its other arrays."""
+    import h5py
+
     with h5py.File(file, "a" if file.exists() else "w") as h5_file:
         for variable, value in data.items():
             _store_array(h5_file, variable, value, file)
@@ -194,7 +198,7 @@ class Dataset:
 
     def load(
         self, key: str | None = None, mode: str = "r"
-    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
+    ) -> "h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore":
         """Open the dataset's file, or read the value stored under ``key``.
 
         With no ``key``, return a reader for the whole file, which can be
@@ -219,6 +223,8 @@ class Dataset:
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             if key is None:
                 # If no key provided, return the basic H5 reader.
                 return h5py.File(file, mode=mode)
@@ -258,6 +264,8 @@ class Dataset:
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             with h5py.File(file, "a") as f:
                 # Overwrite if existing
                 if key in f:
@@ -323,6 +331,8 @@ class Dataset:
             with pd.HDFStore(file) as f:
                 data = {table_name: f[table_name] for table_name in f}
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            import h5py
+
             with h5py.File(file, "r") as f:
                 data = {}
                 for variable in f:
@@ -331,6 +341,8 @@ class Dataset:
                         key = f"{variable}/{time_period}"
                         data[variable][time_period] = np.array(f[key])
         elif self.data_format == Dataset.ARRAYS:
+            import h5py
+
             with h5py.File(file, "r") as f:
                 data = {variable: np.array(f[variable]) for variable in f}
         return data
@@ -371,6 +383,8 @@ class Dataset:
             with pd.HDFStore(self.file_path) as f:
                 return list(f.keys())
         elif self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             with h5py.File(self.file_path, "r") as f:
                 return list(f.keys())
         elif self.data_format == Dataset.FLAT_FILE:
@@ -381,7 +395,7 @@ class Dataset:
 
     def __getattr__(
         self, name: str
-    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
+    ) -> "h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore":
         """Load the key ``name``, so that a dataset's keys can be read as attributes.
 
         This returns ``self.load(name)``. In the ``TIME_PERIOD_ARRAYS`` format a
@@ -439,6 +453,8 @@ class Dataset:
                 for other URLs.
 
         """
+        import requests
+
         if url is None:
             url = self.url
 
@@ -567,6 +583,8 @@ class Dataset:
         # If it's a h5 file, check the first key
 
         if file_path.suffix == ".h5":
+            import h5py
+
             with h5py.File(file_path, "r") as f:
                 keys = list(f.keys())
                 first_key = keys[0]
@@ -611,7 +629,7 @@ class Dataset:
                 "data_format": Dataset.FLAT_FILE,
                 "file_path": "dataframe",
                 "time_period": time_period,
-                "load": lambda self: dataframe,
+                "load": lambda _self: dataframe,
             },
         )()
 
@@ -626,6 +644,8 @@ class Dataset:
             file_name (str): The path of the file in the repository.
 
         """
+        from huggingface_hub import HfApi
+
         print(  # noqa: T201  # transfer progress on standard error, which users read
             f"Uploading to HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,

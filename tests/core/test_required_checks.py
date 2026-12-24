@@ -1,11 +1,11 @@
 """Required checks and PR description are the checks master's ruleset requires.
 
 Rule core.ci.required-checks: pr.yaml's Required checks job waits for every
-other pr.yaml job except the six policyengine-us jobs, whose rule is advisory,
-and passes only when each of them succeeded. A skipped job fails it, as a
-failed or cancelled one does. Rule core.process.pr-tracking-issue's PR
-description workflow runs whenever a pull request's description or commits
-change.
+other pr.yaml job except the six policyengine-us jobs and the four
+policyengine-uk jobs, whose rules are advisory, and passes only when each of
+them succeeded. A skipped job fails it, as a failed or cancelled one does.
+Rule core.process.pr-tracking-issue's PR description workflow runs whenever a
+pull request's description or commits change.
 
 GitHub evaluates the job's expression; these tests evaluate it with
 ``evaluate``, which reads the subset of GitHub's expression syntax the job
@@ -35,6 +35,15 @@ POLICYENGINE_US_JOBS = frozenset(
         "PolicyEngineUSSPM",
         "PolicyEngineUSContrib",
         "PolicyEngineUSCompare",
+    }
+)
+# Rule core.compatibility.policyengine-uk-main-python-tests is advisory too.
+POLICYENGINE_UK_JOBS = frozenset(
+    {
+        "PolicyEngineUKPlan",
+        "PolicyEngineUKPython",
+        "PolicyEngineUKYAML",
+        "PolicyEngineUKCompare",
     }
 )
 # The results GitHub gives a job its needs list.
@@ -134,12 +143,13 @@ def evaluate(expression: str, results: list[str]) -> object:
     return _Evaluator(match.group(1), results).evaluate()
 
 
-def test_required_checks_waits_for_every_job_but_the_policyengine_us_jobs():
+def test_required_checks_waits_for_every_job_but_the_country_package_jobs():
     jobs = load(PR_WORKFLOW)["jobs"]
 
     assert set(jobs) >= POLICYENGINE_US_JOBS
+    assert set(jobs) >= POLICYENGINE_UK_JOBS
     assert sorted(jobs[REQUIRED_JOB]["needs"]) == sorted(
-        set(jobs) - POLICYENGINE_US_JOBS - {REQUIRED_JOB}
+        set(jobs) - POLICYENGINE_US_JOBS - POLICYENGINE_UK_JOBS - {REQUIRED_JOB}
     )
 
 

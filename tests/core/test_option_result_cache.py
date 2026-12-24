@@ -31,10 +31,10 @@ from tests.fixtures.option_caches import (
 )
 
 
-def fresh_and_after(probe, inputs, target, prior, carry_over=False):
+def fresh_and_after(probe, inputs, target, prior, *, carry_over=False):
     """``target`` in a new simulation, and after running ``prior`` first."""
-    fresh = build(probe, inputs, carry_over)
-    used = build(probe, inputs, carry_over)
+    fresh = build(probe, inputs, carry_over=carry_over)
+    used = build(probe, inputs, carry_over=carry_over)
     prior_result = run(used, *prior)
     return run(fresh, *target), run(used, *target), prior_result
 

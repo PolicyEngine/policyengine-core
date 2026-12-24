@@ -46,7 +46,7 @@ class add_dynamic_variable(Reform):
 
         See https://openfisca.org/doc/coding-the-legislation/reforms.html#writing-a-reform
         """
-        NewVariable = create_dynamic_variable(
+        new_variable = create_dynamic_variable(
             name="goes_to_school",
             value_type=bool,
             entity=Person,
@@ -56,4 +56,4 @@ class add_dynamic_variable(Reform):
             reference="https://law.gov.example/goes_to_school",
         )
 
-        self.add_variable(NewVariable)
+        self.add_variable(new_variable)

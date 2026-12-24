@@ -121,7 +121,7 @@ class _Frame:
     _UNKNOWN = object()
 
     def __init__(
-        self, simulation: Simulation, variable: str, period: Any, own_key: bool
+        self, simulation: Simulation, variable: str, period: Any, *, own_key: bool
     ) -> None:
         self.simulation = simulation
         self.variable = variable

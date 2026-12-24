@@ -45,7 +45,7 @@ class _EagerIndexStorage:
         self._derived = set()
         self.is_eternal = is_eternal
 
-    def clone(self, share_arrays=False):
+    def clone(self, *, share_arrays=False):
         clone = _EagerIndexStorage(self.is_eternal)
         if share_arrays:
             for key, array in self._arrays.items():
@@ -79,7 +79,7 @@ class _EagerIndexStorage:
             self._shared.discard(key)
         return values
 
-    def put(self, value, period, branch_name="default", derived=False):
+    def put(self, value, period, branch_name="default", *, derived=False):
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)

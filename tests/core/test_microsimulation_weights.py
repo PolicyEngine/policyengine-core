@@ -9,7 +9,7 @@ from policyengine_core.simulations import Microsimulation as CoreMicrosimulation
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
-def _weighted_dataset(include_person_weight: bool = True) -> Dataset:
+def _weighted_dataset(*, include_person_weight: bool = True) -> Dataset:
     data = {
         "person_id__2022": [0, 1, 2],
         "person_household_id__2022": [0, 0, 1],

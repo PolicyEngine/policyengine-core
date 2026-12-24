@@ -34,7 +34,10 @@ from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.experimental import MemoryConfig
 from tests.fixtures.uprating_order import build_system, simulation
 
-SYSTEMS = {True: build_system(True), False: build_system(False)}
+SYSTEMS = {
+    True: build_system(auto_carry_over=True),
+    False: build_system(auto_carry_over=False),
+}
 HELPER_INPUTS = {
     "uprated_monthly_stock": [7.0, 9.0],
     "uprated_monthly": [84.0, 108.0],

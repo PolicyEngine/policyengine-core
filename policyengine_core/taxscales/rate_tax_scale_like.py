@@ -9,7 +9,7 @@ import typing
 
 import numpy as np
 
-from policyengine_core import tools
+from policyengine_core import _text_helpers
 from policyengine_core.errors import EmptyArgumentError
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
@@ -34,7 +34,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
 
     def __repr__(self) -> str:
         """Return the thresholds and rates as indented YAML-style text."""
-        return tools.indent(
+        return _text_helpers.indent(
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  rate: {rate}"

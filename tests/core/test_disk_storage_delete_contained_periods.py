@@ -30,7 +30,7 @@ BACKENDS = ("memory", "disk")
 
 @pytest.fixture
 def make_storage(tmp_path):
-    def make(backend, is_eternal=False):
+    def make(backend, *, is_eternal=False):
         if backend == "memory":
             return InMemoryStorage(is_eternal=is_eternal)
         directory = tmp_path / f"storage_{len(list(tmp_path.iterdir()))}"

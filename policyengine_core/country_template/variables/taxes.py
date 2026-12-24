@@ -103,12 +103,12 @@ class housing_tax(Variable):
 
         # `housing_occupancy_status` is an Enum variable
         occupancy_status = household("housing_occupancy_status", january)
-        HousingOccupancyStatus = (
+        status_enum = (
             occupancy_status.possible_values
         )  # Get the enum associated with the variable
         # To access an enum element, we use the `.` notation.
-        tenant = occupancy_status == HousingOccupancyStatus.tenant
-        owner = occupancy_status == HousingOccupancyStatus.owner
+        tenant = occupancy_status == status_enum.tenant
+        owner = occupancy_status == status_enum.owner
 
         # The tax is applied only if the household owns or rents its main residency
         return (owner + tenant) * tax_amount

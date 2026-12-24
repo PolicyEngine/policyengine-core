@@ -290,8 +290,8 @@ def test_any(tax_benefit_system):
     tools.assert_near(has_household_member_with_age_inf_18, [True, False])
 
     condition_age_2 = age > 18
-    has_household_CHILD_with_age_sup_18 = household.any(condition_age_2, role=CHILD)
-    tools.assert_near(has_household_CHILD_with_age_sup_18, [False, True])
+    has_household_child_with_age_sup_18 = household.any(condition_age_2, role=CHILD)
+    tools.assert_near(has_household_child_with_age_sup_18, [False, True])
 
 
 def test_all(tax_benefit_system):

@@ -114,7 +114,7 @@ def _result(call):
     return ("value", np.asarray(value).tolist())
 
 
-def _apply(simulation, operation, empty_fast_cache_first=False):
+def _apply(simulation, operation, *, empty_fast_cache_first=False):
     kind, variable, period, *rest = operation
     if kind == "set_input":
         return _result(lambda: simulation.set_input(variable, period, [rest[0]]))

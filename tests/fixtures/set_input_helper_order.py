@@ -184,7 +184,7 @@ def build_system() -> CountryTaxBenefitSystem:
     return system
 
 
-def build_simulation(system=None, on_disk: bool = False):
+def build_simulation(system=None, *, on_disk: bool = False):
     """Build a simulation of ``COUNT`` people with no inputs.
 
     With ``on_disk``, every value is stored on disk rather than in memory.
@@ -339,7 +339,7 @@ def storable_on_disk(period: str) -> bool:
 
 
 def read_all(
-    simulation, names=NAMES, other_periods_of=NAMES, on_disk: bool = False
+    simulation, names=NAMES, other_periods_of=NAMES, *, on_disk: bool = False
 ) -> dict:
     """Return every read of ``names`` in a fixed order, keyed by (name, period).
 

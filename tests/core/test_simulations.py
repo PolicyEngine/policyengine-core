@@ -1327,3 +1327,31 @@ def test_dataset_columns_reach_set_input_as_written(tax_benefit_system):
     np.testing.assert_array_equal(
         simulation.get_array("salary", february), [1_000, 2_000]
     )
+
+
+def test_build_from_populations_links_the_populations_once(monkeypatch):
+    simulation = CountryTemplateSimulation(situation=single)
+    called = []
+
+    def recording(method_name):
+        original = getattr(CountryTemplateSimulation, method_name)
+
+        def record_then_call(self):
+            called.append(method_name)
+            return original(self)
+
+        return record_then_call
+
+    for method_name in ("link_to_entities_instances", "create_shortcuts"):
+        monkeypatch.setattr(
+            CountryTemplateSimulation, method_name, recording(method_name)
+        )
+    system = simulation.tax_benefit_system
+    populations = system.instantiate_entities()
+
+    simulation.build_from_populations(populations)
+
+    assert called == ["link_to_entities_instances", "create_shortcuts"]
+    assert simulation.persons is populations[system.person_entity.key]
+    for population in populations.values():
+        assert population.simulation is simulation

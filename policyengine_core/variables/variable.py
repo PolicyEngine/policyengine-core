@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, List, Self, Type
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from policyengine_core import periods, tools
+from policyengine_core import _text_helpers, periods
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.holders import (
@@ -132,7 +132,7 @@ class Variable(_VariableAttributes):
 
         formulas_attr, unexpected_attrs = helpers._partition(
             attr,
-            lambda name, value: name.startswith(config.FORMULA_NAME_PREFIX),
+            lambda name, _value: name.startswith(config.FORMULA_NAME_PREFIX),
         )
         self.formulas = self.set_formulas(formulas_attr)
 
@@ -163,14 +163,14 @@ class Variable(_VariableAttributes):
         )
 
         # Allow inheritance for some properties
-        INHERITED_ALLOWED_PROPERTIES = (
+        inherited_allowed_properties = (
             "label",
             "value_type",
             "entity",
             "definition_period",
         )
 
-        for property_name in INHERITED_ALLOWED_PROPERTIES:
+        for property_name in inherited_allowed_properties:
             if not attr.get(property_name) and property_name in dir(self.__class__):
                 attr[property_name] = getattr(self, property_name)
         return attr
@@ -636,7 +636,7 @@ class Variable(_VariableAttributes):
                 raise ValueError(msg) from error
         if self.value_type in (float, int) and isinstance(value, str):
             try:
-                value = tools.eval_expression(value)
+                value = _text_helpers.eval_expression(value)
             except (SyntaxError, ArithmeticError) as error:
                 msg = f"I couldn't understand '{value}' as a value for '{self.name}'"
                 raise ValueError(msg) from error

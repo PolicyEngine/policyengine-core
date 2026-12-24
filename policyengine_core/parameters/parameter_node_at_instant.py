@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Union
 
 import numpy as np
 
-from policyengine_core import parameters, periods, tools
+from policyengine_core import _text_helpers, parameters, periods
 from policyengine_core.errors import ParameterNotFoundError
 
 if TYPE_CHECKING:
@@ -354,7 +354,9 @@ class ParameterNodeAtInstant:
         """Return each child's name, followed by its indented representation."""
         return os.linesep.join(
             [
-                os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
+                os.linesep.join(["{}:", "{}"]).format(
+                    name, _text_helpers.indent(repr(value))
+                )
                 for name, value in self._children.items()
             ]
         )

@@ -747,10 +747,10 @@ family_status = np.asarray(["single", "couple", "single", "couple"])
 def check_tracing_params(accessor, param_key):
     tracer = FullTracer()
     tracer._enter_calculation("A", "2015-01")
-    tracingParams = TracingParameterNodeAtInstant(
+    tracing_params = TracingParameterNodeAtInstant(
         parameters("2015-01-01"), tracer, None
     )
-    param = accessor(tracingParams)
+    param = accessor(tracing_params)
     assert tracer.trees[0].parameters[0].name == param_key
     assert tracer.trees[0].parameters[0].value == pytest.approx(param)
 
@@ -759,27 +759,35 @@ def check_tracing_params(accessor, param_key):
     "test",
     [
         (
-            lambda P: P.rate.single.owner.z1,
+            lambda parameters_at_instant: parameters_at_instant.rate.single.owner.z1,
             "rate.single.owner.z1",
         ),  # basic case
         (
-            lambda P: P.rate.single.owner[zone],
+            lambda parameters_at_instant: parameters_at_instant.rate.single.owner[zone],
             "rate.single.owner",
         ),  # fancy indexing on leaf
         (
-            lambda P: P.rate.single[housing_occupancy_status].z1,
+            lambda parameters_at_instant: (
+                parameters_at_instant.rate.single[housing_occupancy_status].z1
+            ),
             "rate.single",
         ),  # on a node
         (
-            lambda P: P.rate.single[housing_occupancy_status][zone],
+            lambda parameters_at_instant: parameters_at_instant.rate.single[
+                housing_occupancy_status
+            ][zone],
             "rate.single",
         ),  # double fancy indexing
         (
-            lambda P: P.rate[family_status][housing_occupancy_status].z2,
+            lambda parameters_at_instant: (
+                parameters_at_instant.rate[family_status][housing_occupancy_status].z2
+            ),
             "rate",
         ),  # double + node
         (
-            lambda P: P.rate[family_status][housing_occupancy_status][zone],
+            lambda parameters_at_instant: parameters_at_instant.rate[family_status][
+                housing_occupancy_status
+            ][zone],
             "rate",
         ),  # triple
     ],
@@ -804,3 +812,15 @@ def test_browse_trace():
 
     browsed_nodes = [node.name for node in tracer.browse_trace()]
     assert browsed_nodes == ["B", "C", "D", "E", "F"]
+
+
+def test_variable_graph_draws_with_a_pyvis_network():
+    from pyvis.network import Network
+
+    from policyengine_core.tracers.variable_graph import VariableGraph
+
+    network = VariableGraph(FullTracer())._network()
+
+    assert isinstance(network, Network)
+    assert network.directed
+    assert network.height == "100vh"

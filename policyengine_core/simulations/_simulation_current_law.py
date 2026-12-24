@@ -11,7 +11,7 @@ from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY
 from policyengine_core.simulations._simulation_measurements import _Measurements
 from policyengine_core.simulations.current_law_values import (
-    LOGGER as current_law_values_logger,
+    LOGGER as CURRENT_LAW_VALUES_LOGGER,
 )
 from policyengine_core.simulations.current_law_values import (
     CurrentLawValues,
@@ -390,7 +390,7 @@ class _CurrentLawReads(_Measurements):
             return
         self.__dict__["_supplied_current_law"] = None
         source_run_id = supplied.values.source_run_id
-        current_law_values_logger.warning(
+        CURRENT_LAW_VALUES_LOGGER.warning(
             "Dropped the current-law values supplied from simulation run %s, "
             "because %s; the current-law copy calculates them when a read needs "
             "them.",

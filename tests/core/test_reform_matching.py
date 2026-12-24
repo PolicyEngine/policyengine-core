@@ -343,7 +343,7 @@ def test_values_compared_as_core_reads_them():
     assert change_of(latest(np.float64(0.5)), latest(0.5)) == frozenset()
     assert change_of(latest(np.array(0.5)), latest(0.5)) == frozenset()
     assert change_of(latest(float("nan")), latest(float("nan"))) == frozenset()
-    assert change_of(latest(True), latest(1)) == {"rate"}
+    assert change_of(latest(value=True), latest(1)) == {"rate"}
     assert change_of(latest({1: 0.5}), latest({"1": 0.5})) == {"rate"}
     assert change_of(latest([True, False]), latest([1, 0])) == {"rate"}
     assert change_of(latest([1, 2]), latest([1.0, 2.0])) == frozenset()

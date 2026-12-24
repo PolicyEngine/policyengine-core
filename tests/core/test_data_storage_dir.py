@@ -767,7 +767,7 @@ def test_clone_given_other_simulations_folder_reads_values_after_that_one_is_col
 def test_disk_storage_preserving_its_folder_in_other_simulations_folder_keeps_it(
     order,
 ):
-    first, folder = _first_folder(True)
+    first, folder = _first_folder(first_stored=True)
     nested = disk_simulation(folder).clone()
     stored = values("disk_amount", 6)
     nested.set_input("disk_amount", "2015", stored)

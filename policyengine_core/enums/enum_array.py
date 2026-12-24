@@ -1,3 +1,14 @@
+"""The ``EnumArray`` class: a NumPy array of the indices of enum items.
+
+``==`` and ``!=`` compare the indices with enum items. Only some operators raise
+``TypeError``: ``-array``, the order comparisons, ``array + x``, ``array * x``,
+``array & x`` and ``array | x``, and subtraction and ``~`` unless the array holds
+booleans. For a boolean array, NumPy itself still raises ``TypeError`` when both
+sides of a subtraction are booleans. ``x + array``, ``x * array``, ``/``, ``%``,
+``**`` and the other operators raise no error, and an array result is an
+``EnumArray``. The array pickles its enum by module and name.
+"""
+
 from __future__ import annotations
 
 import importlib
@@ -5,7 +16,7 @@ import operator
 import typing
 from enum import Enum as PythonEnum
 from functools import lru_cache
-from typing import Any, NoReturn, Optional, Tuple, Type
+from typing import NoReturn, Optional, Tuple, Type
 
 import numpy as np
 
@@ -106,18 +117,35 @@ class EnumArray(np.ndarray):
         input_array: np.int_,
         possible_values: type[Enum] | None = None,
     ) -> typing.Self:
+        """Return ``input_array`` as an ``EnumArray`` of the enum ``possible_values``.
+
+        The array is a view of ``input_array`` when that is already a NumPy array.
+        """
         obj = np.asarray(input_array).view(cls)
         obj.possible_values = possible_values
         return obj
 
     # See previous comment
     def __array_finalize__(self, obj: np.int_ | None) -> None:
+        """Copy ``possible_values`` from ``obj``, the array this one is made from.
+
+        ``possible_values`` is ``None`` when ``obj`` has none, as for the plain
+        array that ``__new__`` views before it sets ``possible_values``. Does
+        nothing when ``obj`` is ``None``, which happens only for an array that
+        ``ndarray.__new__`` builds directly.
+        """
         if obj is None:
             return
 
         self.possible_values = getattr(obj, "possible_values", None)
 
     def __reduce__(self) -> tuple:
+        """Return the function and arguments that rebuild the array when unpickled.
+
+        The arguments are the indices as a plain NumPy array, the enum's module and
+        qualified name (``None`` without an enum) and the array's class, which
+        ``_restore_enum_array`` receives.
+        """
         # ndarray's own ``__reduce__`` rebuilds the array without
         # ``possible_values``, so an unpickled EnumArray could be neither
         # decoded nor compared with an enum item. The enum travels by name
@@ -138,12 +166,26 @@ class EnumArray(np.ndarray):
         return other
 
     def __eq__(self, other: object) -> np.ndarray | np.bool_:
+        """Return, item by item, whether the indices equal ``other``.
+
+        An enum item of the array's enum, or of an enum with the same class name
+        and member names, is replaced by the index its name has in the array's enum;
+        an item of any other enum equals nothing.
+        """
         return self.view(np.ndarray) == self._comparison_value(other)
 
     def __ne__(self, other: object) -> np.ndarray | np.bool_:
+        """Return, item by item, whether the indices differ from ``other``.
+
+        ``other`` is read as ``__eq__`` reads it.
+        """
         return self.view(np.ndarray) != self._comparison_value(other)
 
-    def _forbidden_operation(self, other: Any) -> NoReturn:
+    # Arrays compare element by element, so they cannot be hashed. Python
+    # already sets this for a class that defines __eq__ without __hash__.
+    __hash__ = None
+
+    def _forbidden_operation(self, other: object) -> NoReturn:
         msg = (
             "Forbidden operation. The only operations allowed on EnumArrays "
             "are '==' and '!='."
@@ -244,7 +286,7 @@ class EnumArray(np.ndarray):
             list(self.possible_values),
         )
 
-    def decode_to_str(self) -> np.str_:
+    def decode_to_str(self) -> np.ndarray:
         """Return the array of string identifiers corresponding to self.
 
         For instance:
@@ -262,9 +304,11 @@ class EnumArray(np.ndarray):
         )
 
     def __repr__(self) -> str:
+        """Return the class name and the array of the decoded enum items."""
         return f"{self.__class__.__name__}({self.decode()!s})"
 
     def __str__(self) -> str:
+        """Return the array of the items' names, as ``decode_to_str`` gives it."""
         return str(self.decode_to_str())
 
 

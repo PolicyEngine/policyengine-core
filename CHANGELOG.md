@@ -1,3 +1,31 @@
+## [3.49.49] - 2026-12-23
+
+### Changed
+
+- Split long functions into smaller private helpers, replaced module-level `global` statements with module state objects, and fixed Ruff's other Pylint findings, without changing calculated values.
+
+
+## [3.49.48] - 2026-12-23
+
+### Changed
+
+- Added type annotations to core's functions and scripts; ten private parameters are now keyword-only.
+
+
+## [3.49.47] - 2026-12-23
+
+### Fixed
+
+- Applying a reform no longer copies the parameter dates already read from current law, which took more time and memory with each date.
+
+
+## [3.49.46] - 2026-12-23
+
+### Changed
+
+- Document every module, class and function Ruff's docstring rules check, and every public member of `Simulation`, `Holder`, `SimulationBuilder` and `TaxBenefitSystem`.
+
+
 ## [3.49.45] - 2026-12-23
 
 ### Changed

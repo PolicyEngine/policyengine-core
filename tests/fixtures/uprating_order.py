@@ -95,9 +95,10 @@ DISK_STORES_ANY_PERIOD = _disk_stores_any_period()
 
 
 def can_store_on_disk(period) -> bool:
-    """Whether the tests may store a value for ``period`` on disk here: any
-    period where ``year:2012:2`` can be stored, otherwise only one whose string
-    form has no colon.
+    """Return whether the tests may store a value for ``period`` on disk here.
+
+    They may store any period where ``year:2012:2`` can be stored, otherwise
+    only one whose string form has no colon.
     """
     return DISK_STORES_ANY_PERIOD or ":" not in str(periods.period(period))
 
@@ -233,7 +234,10 @@ def index(year: int) -> float:
 
 
 def assert_bitwise_equal(actual, expected, message=""):
-    """Same dtype, shape and bytes: ``-0.0`` and ``0.0`` differ."""
+    """Assert that ``actual`` and ``expected`` have the same dtype, shape and bytes.
+
+    So ``-0.0`` and ``0.0`` differ.
+    """
     actual, expected = np.asarray(actual), np.asarray(expected)
     assert actual.dtype == expected.dtype, (
         f"{message}: {actual.dtype} != {expected.dtype}"
@@ -245,7 +249,7 @@ def assert_bitwise_equal(actual, expected, message=""):
 
 
 def _stored_inputs(system, inputs, variable):
-    """The inputs as ``set_input`` stores them, cast to the variable's type.
+    """Return the inputs as ``set_input`` stores them, cast to the variable's type.
 
     The reference rule covers inputs in the variable's own unit, and inputs
     in any unit to a variable with no ``set_input`` helper (stored as given).
@@ -254,8 +258,8 @@ def _stored_inputs(system, inputs, variable):
     """
     definition = system.get_variable(variable)
     stored = {}
-    for period, values in inputs.get(variable, {}).items():
-        period = periods.period(period)
+    for given_period, values in inputs.get(variable, {}).items():
+        period = periods.period(given_period)
         if period.unit != definition.definition_period and definition.set_input:
             msg = (
                 f"{variable}: an input for {period} goes through set_input, "
@@ -267,9 +271,10 @@ def _stored_inputs(system, inputs, variable):
 
 
 def last_day(stored_period):
-    """The number of the period's last day, counting days as
-    ``date.toordinal`` does, also after 9999-12-31, the last date ``datetime``
-    can represent.
+    """Return the ordinal number of the period's last day, also after 9999-12-31.
+
+    Days are counted as ``date.toordinal`` does, also after 9999-12-31, the
+    last date ``datetime`` can represent.
 
     For days, the start's number plus the days after it: their ``stop``
     raises ``OverflowError`` past that date. For months and years, ``stop``
@@ -288,10 +293,12 @@ def last_day(stored_period):
 
 
 def _latest(stored_period):
-    """Of inputs in one unit class, the latest: the one that starts last; on
-    a tie, the one that ends last, then the larger unit, then the period's
-    string form. Distinct periods never tie, so the choice does not depend on
-    the order the inputs are listed in.
+    """Return the sort key that picks the latest of inputs in one unit class.
+
+    The latest is the one that starts last; on a tie, the one that ends last,
+    then the larger unit, then the period's string form. Distinct periods
+    never tie, so the choice does not depend on the order the inputs are
+    listed in.
     """
     return (
         stored_period.start,
@@ -311,7 +318,7 @@ def _uprating_factor(system, definition, earlier, period):
 
 
 def reference(system, inputs, variable, period):
-    """The uprating and carry-over rules, computed from the inputs alone.
+    """Return the value the uprating and carry-over rules give, from the inputs alone.
 
     ``period`` is in the variable's definition period.
     """

@@ -19,6 +19,8 @@ from policyengine_core.simulations.helpers import (
 from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
+    from collections.abc import Container
+
     from numpy.typing import ArrayLike
 
     from policyengine_core.entities import Entity, Role
@@ -198,7 +200,12 @@ class _BuilderState:
     roles: dict[Any, list[int]]
     variable_entities: dict[Any, Entity]
 
-    def get_input(self, variable: str, period_str: str) -> Any:
+    def get_input(self, variable: str, period_str: str) -> np.ndarray | None:
+        """Return the buffered input array of ``variable`` for a period, or ``None``.
+
+        ``period_str`` is the period's key in the input buffer. A variable
+        with no buffer yet gets an empty one.
+        """
         if variable not in self.input_buffer:
             self.input_buffer[variable] = {}
         return self.input_buffer[variable].get(period_str)
@@ -228,17 +235,24 @@ class _BuilderState:
 
     # Returns the total number of instances of this entity, including when there is
     # replication along axes
-    def get_count(self, entity_name):
+    def get_count(self, entity_name: str) -> int:
+        """Return the number of instances of ``entity_name``, axes copies included."""
         return self.axes_entity_counts.get(entity_name, self.entity_counts[entity_name])
 
     # Returns the ids of instances of this entity, including when there is replication
     # along axes
-    def get_ids(self, entity_name):
+    def get_ids(self, entity_name: str) -> list:
+        """Return the IDs of the instances of ``entity_name``, axes copies included."""
         return self.axes_entity_ids.get(entity_name, self.entity_ids[entity_name])
 
     # Returns the memberships of individuals in this entity, including when there is
     # replication along axes
-    def get_memberships(self, entity_name):
+    def get_memberships(self, entity_name: str) -> list[int]:
+        """Return the index of each person's instance of ``entity_name``.
+
+        Axes copies are included. The persons entity has no memberships, and
+        gets an empty list.
+        """
         # Return empty array for the "persons" entity
         return self.axes_memberships.get(
             entity_name, self.memberships.get(entity_name, [])
@@ -246,11 +260,19 @@ class _BuilderState:
 
     # Returns the roles of individuals in this entity, including when there is
     # replication along axes
-    def get_roles(self, entity_name):
+    def get_roles(self, entity_name: str) -> list:
+        """Return each person's role in ``entity_name``, axes copies included.
+
+        The persons entity has no roles, and gets an empty list.
+        """
         # Return empty array for the "persons" entity
         return self.axes_roles.get(entity_name, self.roles.get(entity_name, []))
 
-    def get_variable_entity(self, variable_name):
+    def get_variable_entity(self, variable_name: str) -> Entity:
+        """Return the entity registered for ``variable_name``.
+
+        ``SimulationBuilder.register_variable`` records it.
+        """
         return self.variable_entities[variable_name]
 
 
@@ -260,6 +282,10 @@ class _EntityDeclaration(_BuilderState):
     def declare_person_entity(
         self, person_singular: str, persons_ids: typing.Iterable
     ) -> None:
+        """Set the IDs and count of the persons population ``person_singular``.
+
+        Also record the entity's plural name in ``persons_plural``.
+        """
         person_instance = self.populations[person_singular]
         person_instance.ids = _id_array(persons_ids)
         person_instance.count = len(person_instance.ids)
@@ -269,12 +295,18 @@ class _EntityDeclaration(_BuilderState):
     def declare_entity(
         self, entity_singular: str, entity_ids: typing.Iterable
     ) -> Population:
+        """Set the IDs and count of the ``entity_singular`` population; return it."""
         entity_instance = self.populations[entity_singular]
         entity_instance.ids = _id_array(entity_ids)
         entity_instance.count = len(entity_instance.ids)
         return entity_instance
 
     def nb_persons(self, entity_singular: str, role: Role = None) -> ArrayLike:
+        """Return the number of members of each instance of ``entity_singular``.
+
+        With ``role``, only the members with that role (or one of its
+        subroles) count.
+        """
         return self.populations[entity_singular].nb_persons(role=role)
 
     def join_with_persons(
@@ -332,16 +364,22 @@ class _EntityDeclaration(_BuilderState):
     def explicit_singular_entities(
         self, tax_benefit_system: TaxBenefitSystem, input_dict: dict
     ) -> dict:
-        """Preprocess ``input_dict`` to make single-entity shortcuts explicit entities
+        """Expand the single-entity shortcut in ``input_dict`` into plural entities.
+
+        A key of ``input_dict`` that is an entity's singular name describes
+        that entity's only instance: the result lists it under the entity's
+        plural name, with the singular name as its ID, replacing any entry
+        ``input_dict`` has under that plural name. The result keeps the other
+        keys that are plural entity names, and ``axes``, and drops any other
+        key. ``input_dict`` is returned unchanged when it has no singular key.
 
         Example:
         >>> simulation_builder.explicit_singular_entities(
+            tax_benefit_system,
             {'persons': {'Javier': {}, }, 'household': {'parents': ['Javier']}}
             )
-        >>> {
-            'persons': {'Javier': {}},
-            'households': {'household': {'parents': ['Javier']}}
-        }
+        >>> {'persons': {'Javier': {}},
+             'households': {'household': {'parents': ['Javier']}}}
 
         """
         axes = input_dict.get("axes")
@@ -383,6 +421,13 @@ class _EntityDeclaration(_BuilderState):
         return self.entity_ids[entity.plural]
 
     def add_default_group_entity(self, persons_ids: ArrayLike, entity: Entity) -> None:
+        """Put every person in ``persons_ids`` into one instance of ``entity``.
+
+        The instance's ID is the entity's key. Roles are given in person
+        order, filling each of the entity's roles up to its maximum before
+        the next; ``SituationParsingError`` is raised if the roles can't hold
+        everyone.
+        """
         persons_count = len(persons_ids)
         self.entity_ids[entity.plural] = [entity.key]
         self.entity_counts[entity.plural] = 1
@@ -498,15 +543,22 @@ class _EntityDeclaration(_BuilderState):
 
     def check_persons_to_allocate(
         self,
-        persons_plural,
-        entity_plural,
+        persons_plural: str,
+        entity_plural: str,
         persons_ids,
-        person_id,
-        entity_id,
-        role_id,
-        persons_to_allocate,
-        index,
-    ):
+        person_id: str,
+        entity_id: str,
+        role_id: str,
+        persons_to_allocate: Container[str],
+        index: int,
+    ) -> None:
+        """Check that ``person_id`` can take a role in the group ``entity_id``.
+
+        Raise ``SituationParsingError`` if ``person_id`` isn't a string, isn't
+        one of ``persons_ids``, or isn't in ``persons_to_allocate`` (because
+        it already has a role in this entity). ``role_id`` and ``index`` say
+        where the ID sits in the situation, for the error's path.
+        """
         check_type(person_id, str, [entity_plural, entity_id, role_id, str(index)])
         if person_id not in persons_ids:
             raise SituationParsingError(
@@ -521,7 +573,17 @@ class _EntityDeclaration(_BuilderState):
                 f"{person_id} has been declared more than once in {entity_plural}",
             )
 
-    def init_variable_values(self, entity, instance_object, instance_id):
+    def init_variable_values(
+        self, entity: Entity, instance_object: dict[str, Any], instance_id: str
+    ) -> None:
+        """Buffer the input values that ``instance_object`` gives for one instance.
+
+        ``instance_object`` maps variable names to values by period
+        (``{period: value}``), or to a single value for the builder's default
+        period. Raise ``SituationParsingError`` if a variable doesn't exist or
+        belongs to another entity, if a value isn't given by period and there
+        is no default period, or if a period isn't valid.
+        """
         for variable_name, variable_values in instance_object.items():
             path_in_json = [entity.plural, instance_id, variable_name]
             try:
@@ -533,6 +595,7 @@ class _EntityDeclaration(_BuilderState):
 
             instance_index = self.get_ids(entity.plural).index(instance_id)
 
+            values_by_period = variable_values
             if not isinstance(variable_values, dict):
                 if self.default_period is None:
                     raise SituationParsingError(
@@ -543,9 +606,9 @@ class _EntityDeclaration(_BuilderState):
                         "2500}}, or {'birth_date': {'ETERNITY': "
                         "'1980-01-01'}}.",
                     )
-                variable_values = {self.default_period: variable_values}
+                values_by_period = {self.default_period: variable_values}
 
-            for period_str, value in variable_values.items():
+            for period_str, value in values_by_period.items():
                 try:
                     _buffer_period(period_str)
                 except ValueError as e:
@@ -561,8 +624,25 @@ class _EntityDeclaration(_BuilderState):
                 )
 
     def add_variable_value(
-        self, entity, variable, instance_index, instance_id, period_str, value
-    ):
+        self,
+        entity: Entity,
+        variable: Variable,
+        instance_index: int,
+        instance_id: str,
+        period_str: str | int | Period,
+        value: ArrayLike,
+    ) -> None:
+        """Write one instance's ``value`` of ``variable`` into the input buffer.
+
+        A ``None`` value is skipped. The value is parsed as a boolean if the
+        variable is one, checked with the variable's ``check_set_value``, and
+        written at ``instance_index`` of the buffered array for
+        ``period_str``, which starts from the variable's default values.
+        Raise ``SituationParsingError`` if the period is invalid, or if the value
+        fails the boolean parsing or the check. A value that passes them but
+        that NumPy can't write into one element of the array, such as a list,
+        raises NumPy's own error (``ValueError`` for a list) instead.
+        """
         path_in_json = [entity.plural, instance_id, variable.name, period_str]
 
         if value is None:

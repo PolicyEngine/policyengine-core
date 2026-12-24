@@ -40,15 +40,34 @@ _calculation_frames: ContextVar[tuple] = ContextVar("_calculation_frames", defau
 # changing ordinary frames' scoped read tracking or convergence decisions.
 _restricted_frames = set()
 _restricted_frames_lock = Lock()
-# Activity between restricted calculations must also invalidate their shared
-# attempt cache, even when no restricted child is currently running.
-_unobserved_activity_generation = 0
+
+
+@dataclass
+class _FrameActivityState:
+    """Counts the calculation frames read and change, in every simulation.
+
+    - ``unobserved_activity_generation``: how many times activity outside
+      every frame has been noted. Activity between restricted calculations
+      must also invalidate their shared attempt cache, even when no
+      restricted child is currently running.
+    - ``open_dependency_recordings``: how many ``record_dependencies``
+      blocks are open, in any simulation. While one is, a simulation that
+      is not recorded tells the recorder of a formula that built it or
+      calculated in it (``_note_unrecorded_simulation``).
+    """
+
+    unobserved_activity_generation: int = 0
+    open_dependency_recordings: int = 0
+
+
+frame_activity_state = _FrameActivityState()
+"""The counts now: functions here change its attributes, and readers read
+them through it, so every module sees one value."""
 
 
 def _note_unobserved_activity() -> None:
-    global _unobserved_activity_generation
     with _restricted_frames_lock:
-        _unobserved_activity_generation += 1
+        frame_activity_state.unobserved_activity_generation += 1
         for frame in _restricted_frames:
             frame.unobserved_activity = True
 
@@ -66,7 +85,8 @@ class _AttemptResult:
 
     def is_current(self, simulation: Simulation) -> bool:
         return (
-            self.activity_generation == _unobserved_activity_generation
+            self.activity_generation
+            == frame_activity_state.unobserved_activity_generation
             and self.epoch == simulation._input_epoch
             and self.inputs_set == simulation._inputs_set
             and all(
@@ -121,7 +141,7 @@ class _Frame:
         "untracked_changes",
     )
 
-    def __init__(self, simulation: Simulation, stale_parent: bool = False):
+    def __init__(self, simulation: Simulation, stale_parent: bool = False) -> None:
         self.simulation = simulation
         self.created_branches = {}
         self.carried_branches = {}
@@ -154,12 +174,15 @@ class _Frame:
         self.created_branches = {}
 
     def note_branch(self, simulation: Simulation) -> None:
-        """A name path must refer to just one simulation within an attempt.
+        """Note ``simulation`` under its name path, flagging a second one there.
 
-        A direct clone retains the branch's name and ancestors. Distinct
-        clones at that path can take turns making identical stores without
-        having reached the same state. Recreating one branch between attempts
-        is still comparable, since this map resets on each restart.
+        A name path must refer to just one simulation within an attempt: if
+        another simulation is already noted at the path, the frame's
+        ``untracked_changes`` is set. A direct clone retains the branch's name
+        and ancestors. Distinct clones at that path can take turns making
+        identical stores without having reached the same state. Recreating one
+        branch between attempts is still comparable, since this map resets on
+        each restart.
         """
         path = _branch_path(simulation)
         previous = self.branch_identities.setdefault(path, simulation)
@@ -167,13 +190,15 @@ class _Frame:
             self.untracked_changes = True
 
     def transition_signature(self, result: ArrayLike) -> tuple | None:
-        """A complete, comparable branch transition, or no convergence proof.
+        """Return the attempt's branch changes, reads and result value, or ``None``.
 
-        Two identical transitions returning identical values reach a fixed
-        point for deterministic formulas. Only foreign branches qualify:
-        own-simulation changes still require the existing input-first rerun.
-        Every stale read's intervening drops must have been observed in this
-        context; a thread's unobserved writes cannot prove convergence.
+        The tuple is a complete, comparable branch transition; ``None`` means
+        the attempt gives no convergence proof. Two identical transitions
+        returning identical values reach a fixed point for deterministic
+        formulas. Only foreign branches qualify: own-simulation changes still
+        require the existing input-first rerun. Every stale read's intervening
+        drops must have been observed in this context; a thread's unobserved
+        writes cannot prove convergence.
         """
         # Include read-only clones too: the same logged mutation can target
         # a different clone on each attempt after inspecting several clones.
@@ -271,7 +296,7 @@ class _Frame:
                 (other, epoch, other._inputs_set) for other, epoch in self.reads.items()
             ),
             tuple(self.registrations),
-            _unobserved_activity_generation,
+            frame_activity_state.unobserved_activity_generation,
         )
 
     def recall(self, variable: str, period: Period) -> ArrayLike | None:
@@ -308,7 +333,7 @@ class _Frame:
                 _restricted_frames.add(self)
         return self
 
-    def __exit__(self, *exc_info) -> bool:
+    def __exit__(self, *exc_info: object) -> bool:
         if self.stale_parent:
             with _restricted_frames_lock:
                 _restricted_frames.discard(self)
@@ -318,15 +343,9 @@ class _Frame:
         return False
 
 
-# How many ``record_dependencies`` blocks are open, in any simulation: while
-# one is, a simulation that is not recorded tells the recorder of a formula
-# that built it or calculated in it (``_note_unrecorded_simulation``).
-_open_dependency_recordings = 0
-
-
 def _dependency_recordings_open() -> bool:
     """Whether a ``record_dependencies`` block is open, in any simulation."""
-    return _open_dependency_recordings > 0
+    return frame_activity_state.open_dependency_recordings > 0
 
 
 def _count_dependency_recording(change: int) -> None:
@@ -336,14 +355,16 @@ def _count_dependency_recording(change: int) -> None:
     :func:`_dependency_recordings_open`, never as a name they import, so all
     of them see one value.
     """
-    global _open_dependency_recordings
-    _open_dependency_recordings += change
+    frame_activity_state.open_dependency_recordings += change
 
 
 def _note_unrecorded_simulation(simulation: Simulation) -> None:
-    """Tell the recorder of the formula running now, if it records, that the
-    formula built ``simulation`` or calculated in it, and ``simulation`` is
-    not recorded by that recorder (it is recorded by none, or by another).
+    """Tell the running formula's recorder about a simulation it doesn't record.
+
+    If the formula running now records its dependencies, its recorder notes
+    that the formula built ``simulation`` or calculated in it, and that
+    ``simulation`` is not recorded by that recorder (it is recorded by none,
+    or by another).
     """
     caller = _formula_simulation.get()
     if caller is None or caller is simulation:
@@ -356,8 +377,9 @@ def _note_unrecorded_simulation(simulation: Simulation) -> None:
 
 
 def _simulation_and_branches(simulation: Simulation) -> list[Simulation]:
-    """``simulation`` and every branch it holds, at any depth (the
-    current-law copy is one), each once.
+    """Return ``simulation`` and every branch it holds, at any depth, each once.
+
+    The current-law copy is one of the branches.
     """
     found = {}
     waiting = [simulation]
@@ -371,17 +393,17 @@ def _simulation_and_branches(simulation: Simulation) -> list[Simulation]:
 
 
 def _frame_for(simulation: Simulation, outermost: bool) -> _Frame | None:
-    """A new frame for a calculation in ``simulation``, or ``None`` to share
-    the frame it runs in.
+    """Return a new frame for a calculation in ``simulation``, or ``None``.
 
-    A calculation nested in another in the same simulation shares that one's
-    frame while it can cache: the shared frame began no later and notes at
-    least the same reads, each at the first epoch noted, so it is stale
-    whenever the nested calculation's own would be, and the nested one keeps
-    a result only when it would have anyway. The outermost calculation has its
-    own, to run again from (``Simulation.calculate``). Once a shared frame
-    cannot cache, independent nested work gets a fresh frame so it can still
-    cache. Reads and mutations remain guarded (``_Frame.may_keep``).
+    ``None`` means the calculation shares the frame it runs in. A calculation
+    nested in another in the same simulation shares that one's frame while it
+    can cache: the shared frame began no later and notes at least the same
+    reads, each at the first epoch noted, so it is stale whenever the nested
+    calculation's own would be, and the nested one keeps a result only when it
+    would have anyway. The outermost calculation has its own, to run again
+    from (``Simulation.calculate``). Once a shared frame cannot cache,
+    independent nested work gets a fresh frame so it can still cache. Reads
+    and mutations remain guarded (``_Frame.may_keep``).
     """
     if outermost:
         return _Frame(simulation)
@@ -446,10 +468,12 @@ def _hand_to_waiting_ancestors(
 
 
 def _value_signature(value: ArrayLike) -> tuple | None:
-    """An immutable exact value comparison, including float signs and enum type.
+    """Return an immutable form of ``value`` for exact comparison, or ``None``.
 
-    Object and string arrays have no supported convergence comparison. Bytes
-    avoid both hash collisions and later mutation of a retained array view.
+    The form (dtype, shape, enum type and the array's bytes) tells float signs
+    and enum types apart. Object and string arrays, and masked arrays, have no
+    supported convergence comparison, and give ``None``. Bytes avoid both hash
+    collisions and later mutation of a retained array view.
     """
     if np.ma.isMaskedArray(value):
         return None
@@ -546,8 +570,9 @@ def _note_input_change(
 
 
 def _taint_waiting_frames(simulation: Simulation) -> None:
-    """An unobserved mutation cannot certify a waiting calculation's fixed point.
+    """Set ``untracked_changes`` on the frames open in ``simulation`` and its ancestors.
 
+    An unobserved mutation cannot certify a waiting calculation's fixed point.
     A thread without a formula context can write before the first read, so
     counting only drops since that read would miss its mutation entirely.
     The simulation and its ancestors may have frames waiting on that thread.

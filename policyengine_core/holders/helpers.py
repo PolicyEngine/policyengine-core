@@ -1,5 +1,13 @@
+"""Store a variable's input set for a period other than one of its own periods.
+
+``set_input_dispatch_by_period`` copies the value to each of the variable's own
+periods in the period set, and ``set_input_divide_by_period`` divides it between
+them. The other functions find the inputs already stored, store the new ones,
+and drop the values the simulation calculated from the values replaced.
+"""
+
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -14,11 +22,18 @@ from policyengine_core.holders.holder import (
     parse_boolean_input,
 )
 from policyengine_core.periods import Period
+from policyengine_core.simulations._input_periods import _end_order
 
 log = logging.getLogger(__name__)
 
 
 def get_input_branch(holder: Holder) -> str:
+    """Return the branch the running ``set_input`` call stores inputs under.
+
+    ``Holder.set_input`` appends its ``branch_name`` to the simulation's
+    ``_user_input_contexts`` while it runs. Return the last name appended, or
+    ``"default"`` when the holder has no simulation or no call is running.
+    """
     simulation = getattr(holder, "simulation", None)
     user_input_contexts = getattr(simulation, "_user_input_contexts", None)
     if user_input_contexts:
@@ -27,15 +42,23 @@ def get_input_branch(holder: Holder) -> str:
 
 
 def get_stored_array(holder: Holder, period: Period, branch_name: str) -> ArrayLike:
+    """Return the value stored for ``period`` under ``branch_name`` itself.
+
+    Read memory storage, then disk storage, and return ``None`` if neither
+    holds a value. Unlike ``Holder.get_array``, no other branch is read.
+    """
     return holder._get_array_from_storage(period, branch_name)
 
 
 def _is_input(
     holder: Holder, period: Period, branch_name: str, storage_name: str
 ) -> bool:
-    """Whether the value stored for ``period`` under ``branch_name`` was set
-    as an input, rather than calculated by the simulation (a formula result,
-    or a default, carried-over or uprated value).
+    """Return whether the value stored for ``period`` was set as an input.
+
+    The value is the one stored under ``branch_name`` in the ``storage_name``
+    tier (``"memory"`` or ``"disk"``). An input is set rather than calculated
+    by the simulation (a formula result, or a default, carried-over or
+    uprated value).
 
     Use the same supplied-input tier record as reform replay. A cache write
     can leave a registry entry behind or hide an input in another tier, and
@@ -57,10 +80,12 @@ def _is_input(
 def get_stored_input(
     holder: Holder, period: Period, branch_name: str
 ) -> ArrayLike | None:
-    """The supplied input under this exact branch, preferring memory to disk.
+    """Return the supplied input under this exact branch, preferring memory to disk.
 
-    A surviving disk input is still known when a non-input memory cache
-    hides it; overlap cleanup removes that cache after the helper succeeds.
+    Return ``None`` when neither tier holds an input for ``period`` under
+    ``branch_name``. A surviving disk input is still known when a non-input
+    memory cache hides it; overlap cleanup removes that cache after the helper
+    succeeds.
     """
     # Checked before reading, so that a calculated value a branch still
     # shares with its parent is not copied only to be replaced.
@@ -78,9 +103,9 @@ def get_stored_input(
 def _store_input(
     holder: Holder, period: Period, array: ArrayLike, branch_name: str
 ) -> None:
-    """Store ``array`` as the input for ``period``, replacing any value the
-    simulation calculated for it.
+    """Store ``array`` as the input for ``period`` under ``branch_name``.
 
+    The input replaces any value the simulation calculated for the period.
     The value is added to the simulation's record of inputs even when the
     helper is called directly instead of through ``Holder.set_input``, and
     ``calculate``'s fast cache drops the value it held for the period.
@@ -95,12 +120,15 @@ def _store_input(
     holder._set(period, array, branch_name, is_input=input_keys is not None)
 
 
-def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None:
-    """Drop ``calculate``'s fast-cache entries for the variable's
-    ``changed_periods``, if the simulation reads ``branch_name``.
+def _evict_fast_cache(
+    holder: Holder, changed_periods: Iterable[Period], branch_name: str
+) -> None:
+    """Drop ``calculate``'s fast-cache entries for ``changed_periods``.
 
-    The fast cache holds what this simulation's ``calculate`` returned; a
-    value stored under a branch it does not read changes none of that.
+    Only the variable's entries are dropped, and only if the simulation reads
+    ``branch_name``. The fast cache holds what this simulation's ``calculate``
+    returned; a value stored under a branch it does not read changes none of
+    that.
     """
     simulation = getattr(holder, "simulation", None)
     fast_cache = getattr(simulation, "_fast_cache", None)
@@ -117,8 +145,14 @@ def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None
 
 
 def _branches_read_with(holder: Holder, branch_name: str) -> list[str]:
-    """``branch_name`` and the branches whose values the holder's simulation
-    reads when ``branch_name`` stores none: its ancestors, then ``default``.
+    """Return ``branch_name`` and the branches read when it stores no value.
+
+    When the holder's simulation reads ``branch_name``, return every branch the
+    simulation reads, in its order: its own branch, its ancestors, then
+    ``default``. So when ``branch_name`` is an ancestor or ``default``, the
+    result also holds the branches below it, down to the simulation's own.
+    Return only ``branch_name`` when the simulation does not read it, or has no
+    ``_get_visible_branch_names`` method to list the branches it reads.
     """
     simulation = getattr(holder, "simulation", None)
     get_visible_branch_names = getattr(simulation, "_get_visible_branch_names", None)
@@ -132,9 +166,9 @@ def _branches_read_with(holder: Holder, branch_name: str) -> list[str]:
 def _drop_calculated_overlapping(
     holder: Holder, period: Period, branch_name: str
 ) -> None:
-    """Drop what the simulation calculated for the variable over ``period``,
-    once a helper has set inputs for its sub-periods.
+    """Drop what the simulation calculated for the variable over ``period``.
 
+    Called once a helper has set inputs for the sub-periods of ``period``.
     Besides the sub-periods the helper replaced, the simulation may hold
     values it calculated from them: ``calculate_add`` caches the sum of a
     variable over a longer period (a monthly variable's ``2013``), and
@@ -181,8 +215,10 @@ def _drop_calculated_overlapping(
 def _drop_calculated_over_own_period(
     holder: Holder, period: Period, branch_name: str
 ) -> None:
-    """Drop what the simulation calculated for the variable over periods
-    that overlap the variable's own periods covered by an input.
+    """Drop what the simulation calculated over periods overlapping an input.
+
+    The values dropped are the variable's, for periods that overlap the
+    variable's own periods covered by the input (``period``).
 
     ``calculate`` adds up a monthly flow over a year, or divides a yearly
     flow into a month, and caches the result at that period. The value the
@@ -218,8 +254,6 @@ def _periods_overlap(first: Period, second: Period) -> bool:
     try:
         return not (first.start > second.stop or first.stop < second.start)
     except OverflowError:
-        from policyengine_core.simulations.simulation import _end_order
-
         return first.start.date.toordinal() < _end_order(
             second
         ) and second.start.date.toordinal() < _end_order(first)
@@ -265,7 +299,9 @@ def set_input_dispatch_by_period(
     *,
     before_store: Callable[[], None] = lambda: None,
 ) -> None:
-    """This function can be declared as a ``set_input`` attribute of a variable.
+    """Copy an input set for ``period`` to each of the variable's own periods in it.
+
+    This function can be declared as a ``set_input`` attribute of a variable.
 
     Copy across whole periods. A date or a span of months can select the period
     that starts there.
@@ -330,7 +366,9 @@ def set_input_divide_by_period(
     *,
     before_store: Callable[[], None] = lambda: None,
 ) -> None:
-    """This function can be declared as a ``set_input`` attribute of a variable.
+    """Divide an input set for ``period`` between the variable's own periods in it.
+
+    This function can be declared as a ``set_input`` attribute of a variable.
 
     Divide over whole periods. A date or a span of months can select the period
     that starts there.

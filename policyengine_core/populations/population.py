@@ -1,10 +1,12 @@
+"""Hold one entity's members in a simulation, and calculate variables for them."""
+
 import traceback
 from collections.abc import Container
 from typing import TYPE_CHECKING, Any, List, Optional, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import populations, projectors
 from policyengine_core.data_storage._memory_usage import (
@@ -23,9 +25,22 @@ if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
     from policyengine_core.variables import Variable
 
+# A role that pairs partners has one subrole for each partner.
+_PARTNER_SUBROLE_COUNT = 2
+
 
 class Population:
-    def __init__(self, entity: Entity):
+    """The members of one entity in a simulation, and the holders of their values.
+
+    Formulas call a population (``person('salary', period)``) to calculate a
+    variable for every member. The population keeps the members' ``count``
+    and ``ids``, and a ``Holder`` for each variable, made on first use by
+    ``get_holder``. An attribute it does not have, such as
+    ``person.household``, is looked up as a projector shortcut.
+    """
+
+    def __init__(self, entity: Entity) -> None:
+        """Create an empty population of ``entity``, with no simulation yet."""
         self.simulation: Simulation = None
         self.entity = entity
         self._holders = {}
@@ -35,6 +50,13 @@ class Population:
     def clone(
         self, simulation: "Simulation", share_arrays: bool = False
     ) -> "Population":
+        """Return a copy of the population for ``simulation``.
+
+        Each holder is cloned for the copy; with ``share_arrays``, a clone's
+        in-memory storage shares the original's arrays and copies each one
+        when it is first read (see ``Holder.clone``). The copy has the same
+        ``count`` and the same ``ids`` list.
+        """
         result = Population(self.entity)
         result.simulation = simulation
         sharing = {"share_arrays": True} if share_arrays else {}
@@ -47,6 +69,12 @@ class Population:
         return result
 
     def has_any_input(self, variable_name: str) -> bool:
+        """Return whether any value of ``variable_name`` is stored, on any branch.
+
+        Every stored value counts, calculated or set as an input (see
+        ``Holder.get_known_periods``). Makes the variable's holder if there is
+        none yet.
+        """
         return len(self.get_holder(variable_name).get_known_periods()) > 0
 
     def has_stored_values(self) -> bool:
@@ -67,18 +95,33 @@ class Population:
         ]
 
     def empty_array(self) -> np.ndarray:
+        """Return a float array of zeros with one value per member."""
         return np.zeros(self.count)
 
-    def filled_array(self, value: Any, dtype: Any = None) -> np.ndarray:
-        import pandas as pd
+    def filled_array(
+        self,
+        value: object,
+        dtype: DTypeLike | pd.api.extensions.ExtensionDtype | None = None,
+    ) -> np.ndarray:
+        """Return an array of ``dtype`` that holds ``value`` for every member.
 
+        A pandas extension dtype, such as pandas 3's ``StringDtype``, gives an
+        ``object`` array, as ``numpy.full`` cannot make one of those.
+        """
         # Handle pandas extension dtypes (e.g., StringDtype in pandas 3)
         # numpy.full() cannot handle these, so convert to object dtype
         if isinstance(dtype, pd.api.extensions.ExtensionDtype):
             dtype = object
         return np.full(self.count, value, dtype)
 
-    def __getattr__(self, attribute: str) -> Any:
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # Pyright also types GroupPopulation attributes read from a Population-typed value with it
+        """Return the projector that ``attribute`` names, as in ``person.household``.
+
+        Raise ``AttributeError`` when no projector shortcut matches
+        ``attribute``. Also raise it, without looking for a shortcut, for
+        ``entity``, ``simulation`` and the names that copy and pickle look up
+        while they rebuild a population, since the lookup would recurse there.
+        """
         # The shortcut lookup reads ``self.entity`` and ``self.simulation``.
         # They are missing while copy or pickle rebuilds a population (both
         # probe the new, empty instance for ``__setstate__`` before restoring
@@ -110,11 +153,18 @@ class Population:
         return projector
 
     def get_index(self, id: str) -> int:
+        """Return the position of the member ``id`` in ``ids``.
+
+        This calls ``ids.index``, so it works only when ``ids`` is a list: a
+        NumPy array of IDs, as ``build_default_simulation`` stores, raises
+        ``AttributeError``.
+        """
         return self.ids.index(id)
 
     # Calculations
 
     def check_array_compatible_with_entity(self, array: np.ndarray) -> None:
+        """Raise ``ValueError`` unless ``array`` has one value per member."""
         if self.count != array.size:
             msg = (
                 f"Input {array} is not a valid value for the entity "
@@ -124,6 +174,17 @@ class Population:
             raise ValueError(msg)
 
     def check_period_validity(self, variable_name: str, period: Period) -> None:
+        """Raise ``ValueError`` if ``period`` is ``None``.
+
+        The message names the file, the line number and the code of the
+        call two frames up the stack. That is the formula that asked for
+        ``variable_name`` without a period only when it called a person
+        population, ``current_law`` on any population, or
+        ``Simulation.supplied_current_law_value`` directly. A call of a group
+        population, or a call through a projector or a ``PopulationSubset``,
+        passes through core's own frames, so the message names core's code
+        (``GroupPopulation.__call__`` for a group population).
+        """
         if period is None:
             stack = traceback.extract_stack()
             filename, line_number, _function_name, line_of_code = stack[-3]
@@ -144,7 +205,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
         """Calculate ``variable_name`` for the entity and the period ``period``.
 
         It uses the variable's formula if it exists.
@@ -168,7 +229,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 f"(trying to compute variable {variable_name})".encode()
             )
 
-        from policyengine_core.simulations.microsimulation import (
+        from policyengine_core.simulations.microsimulation import (  # noqa: PLC0415  # import cycle: the simulations package imports this module
             Microsimulation,
         )
 
@@ -213,7 +274,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
         """Calculate ``variable_name`` under current law, for this entity.
 
         In a simulation that compares with current law (one built with a
@@ -269,6 +330,13 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         )
 
     def get_holder(self, variable_name: str) -> Holder:
+        """Return the holder of ``variable_name``'s values, making it on first use.
+
+        Raise ``VariableNotFoundError`` if the system has no such variable,
+        and ``ValueError`` if it belongs to another entity. An existing holder
+        takes the system's current definition of the variable when its
+        storage fits (see ``Holder.fits_definition``).
+        """
         self.entity.check_variable_defined_for_entity(variable_name)
         variable = self.entity.get_variable(variable_name)
         holder = self._holders.get(variable_name)
@@ -294,8 +362,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return variable
         return holder.variable
 
-    def get_memory_usage(self, variables: list[str] | None = None):
-        """The memory the population's holders keep in use, by variable.
+    def get_memory_usage(self, variables: list[str] | None = None) -> dict:
+        """Return the memory the population's holders keep in use, by variable.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of
         the first holder (in the order the holders were made) whose values
@@ -328,8 +396,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         }
 
     def _memory_usage(self, counter: _ByteCounter) -> dict:
-        """Each holder's stored values' memory usage, by variable, counted
-        with ``counter`` (see :meth:`Holder._memory_usage`).
+        """Return each holder's stored values' memory usage, by variable.
+
+        Count with ``counter`` (see :meth:`Holder._memory_usage`).
         """
         return {
             variable_name: holder._memory_usage(counter)
@@ -338,7 +407,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
     @projectors.projectable
     def has_role(self, role: Role) -> ArrayLike:
-        """Check if a person has a given role within its `GroupEntity`
+        """Check if a person has a given role within its `GroupEntity`.
 
         Example:
         >>> person.has_role(Household.CHILD)
@@ -373,7 +442,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
 
-        if not role.subroles or len(role.subroles) != 2:
+        if not role.subroles or len(role.subroles) != _PARTNER_SUBROLE_COUNT:
             msg = (
                 "Projection to partner is only implemented for roles "
                 "having exactly two subroles."
@@ -406,6 +475,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         condition: ArrayLike = True,
     ) -> NDArray[np.intp]:
         """Get the rank of a person within an entity according to a criteria.
+
         The person with rank 0 has the minimum value of criteria.
         If condition is specified, then the persons who don't respect it are not taken
         into account and their rank is -1.

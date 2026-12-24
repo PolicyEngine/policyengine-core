@@ -185,7 +185,7 @@ def build_system() -> CountryTaxBenefitSystem:
 
 
 def build_simulation(system=None, on_disk: bool = False):
-    """A simulation of ``COUNT`` people with no inputs.
+    """Build a simulation of ``COUNT`` people with no inputs.
 
     With ``on_disk``, every value is stored on disk rather than in memory.
     """
@@ -205,12 +205,12 @@ def build_simulation(system=None, on_disk: bool = False):
 
 
 def sub_periods(name: str, period: str) -> list[str]:
-    """The variable's own periods within ``period``, as a helper walks them."""
+    """Return the variable's own periods within ``period``, as a helper walks them."""
     unit = periods.MONTH if name in MONTHLY else periods.YEAR
-    period = periods.period(period)
-    after = period.start.offset(period.size, period.unit)
+    whole_period = periods.period(period)
+    after = whole_period.start.offset(whole_period.size, whole_period.unit)
     result = []
-    sub_period = period.start.period(unit)
+    sub_period = whole_period.start.period(unit)
     while sub_period.start < after:
         result.append(str(sub_period))
         sub_period = sub_period.offset(1)
@@ -298,9 +298,11 @@ class Reference:
         return None
 
     def value(self, name: str, period: str, branch: str = "default") -> np.ndarray:
-        """What a plain ``calculate`` of one of the variable's own periods
-        returns: the branch's input, else the default branch's, else the
-        formula result or the default value.
+        """Return what a plain ``calculate`` of ``name`` at ``period`` returns.
+
+        ``period`` is one of the variable's own periods. The result is the
+        branch's input, else the default branch's, else the formula result or
+        the default value.
         """
         for branch_name in dict.fromkeys([branch, "default"]):
             known = self.inputs.get((name, branch_name, period))
@@ -322,14 +324,15 @@ def apply_input(simulation, name: str, period: str, values) -> str | None:
 
 
 def read(simulation, name: str, period: str) -> np.ndarray:
-    """A plain ``calculate``, as a plain array (enums as their indices)."""
+    """Return a plain ``calculate``, as a plain array (enums as their indices)."""
     return np.asarray(simulation.calculate(name, period))
 
 
 def storable_on_disk(period: str) -> bool:
-    """The properties' conservative disk period domain.
+    """Return whether the property tests may store ``period`` on disk.
 
-    Compound-period filename portability has separate coverage in
+    Only periods whose string form has no colon qualify, a conservative
+    choice. Compound-period filename portability has separate coverage in
     ``test_disk_period_filenames.py``; these properties retain simple periods.
     """
     return ":" not in period
@@ -338,9 +341,12 @@ def storable_on_disk(period: str) -> bool:
 def read_all(
     simulation, names=NAMES, other_periods_of=NAMES, on_disk: bool = False
 ) -> dict:
-    """Every read of ``names`` in a fixed order: each variable's own periods,
-    then, for those in ``other_periods_of``, the periods of another size
-    (with ``on_disk``, only those disk storage can hold).
+    """Return every read of ``names`` in a fixed order, keyed by (name, period).
+
+    The reads are each variable's own periods, then, for those in
+    ``other_periods_of``, the periods of another size (with ``on_disk``, only
+    those whose string form has no colon, a narrower choice than what disk
+    storage can hold; see ``storable_on_disk``).
     """
     result = {}
     for name in names:
@@ -355,7 +361,7 @@ def read_all(
 
 
 def input_record(simulation) -> set:
-    """The simulation's record of inputs for the fixture's variables."""
+    """Return the simulation's record of inputs for the fixture's variables."""
     return {
         (name, branch, str(period))
         for name, branch, period in simulation._user_input_keys

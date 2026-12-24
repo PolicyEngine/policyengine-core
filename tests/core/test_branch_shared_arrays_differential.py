@@ -138,7 +138,10 @@ def _result(function):
 
 
 def _same_bytes(left, right):
-    """Same dtype, shape and bytes (values, for object arrays)."""
+    """Return whether two arrays have the same dtype, shape and bytes.
+
+    Object arrays are compared by their values instead of their bytes.
+    """
     if left.dtype != right.dtype or left.shape != right.shape:
         return False
     if left.dtype.kind == "O":
@@ -156,60 +159,77 @@ def _same(left, right):
     return left == right
 
 
+def _set_input(simulation, operation):
+    _, _, variable, period, seed = operation
+    count = (
+        simulation.persons.count
+        if variable in PERSON_INPUTS
+        else simulation.household.count
+    )
+    values = (np.arange(count, dtype=float) + 1) * seed
+    return _result(lambda: simulation.set_input(variable, period, values))
+
+
+def _read(tree, simulation, operation):
+    """Read a value; for ``write_in_place``, then write into what was read."""
+    kind, _, (variable, unit), period_index, get_only = operation
+    period = (MONTHS if unit == "month" else YEARS)[period_index]
+    if get_only:
+        result = _result(lambda: simulation.get_array(variable, period))
+    else:
+        result = _result(lambda: simulation.calculate(variable, period))
+    if (
+        kind == "write_in_place"
+        and result[0] == "array"
+        and all(simulation is not parent for parent in tree.branched_from)
+    ):
+        # What a formula does when it writes into a value it read.
+        value = (
+            simulation.get_array(variable, period)
+            if get_only
+            else simulation.calculate(variable, period)
+        )
+        value += 1
+        value[0] = -7
+        return _result(lambda: simulation.get_array(variable, period))
+    return result
+
+
+def _branch(tree, simulation, operation):
+    _, _, name, clone_system = operation
+    branch = tree.make_branch(simulation, name, clone_system)
+    if branch is not simulation and all(branch is not n for n in tree.nodes):
+        tree.nodes.append(branch)
+        tree.branched_from.append(simulation)
+    return ("branch", [n is branch for n in tree.nodes].index(True))
+
+
+def _drop(tree, simulation):
+    parent = simulation.parent_branch
+    if parent is None:
+        return ("root",)
+    del parent.branches[simulation.branch_name]
+    for population in simulation.populations.values():
+        for holder in population._holders.values():
+            holder._memory_storage._arrays.clear()
+    tree.nodes = [n for n in tree.nodes if n is not simulation]
+    return ("dropped",)
+
+
 def _apply(tree, operation):
     kind, index = operation[0], operation[1]
     simulation = tree.node(index)
     if kind == "set_input":
-        _, _, variable, period, seed = operation
-        count = (
-            simulation.persons.count
-            if variable in PERSON_INPUTS
-            else simulation.household.count
-        )
-        values = (np.arange(count, dtype=float) + 1) * seed
-        return _result(lambda: simulation.set_input(variable, period, values))
+        return _set_input(simulation, operation)
     if kind in ("read", "write_in_place"):
-        _, _, (variable, unit), period_index, get_only = operation
-        period = (MONTHS if unit == "month" else YEARS)[period_index]
-        if get_only:
-            result = _result(lambda: simulation.get_array(variable, period))
-        else:
-            result = _result(lambda: simulation.calculate(variable, period))
-        if (
-            kind == "write_in_place"
-            and result[0] == "array"
-            and all(simulation is not parent for parent in tree.branched_from)
-        ):
-            # What a formula does when it writes into a value it read.
-            value = (
-                simulation.get_array(variable, period)
-                if get_only
-                else simulation.calculate(variable, period)
-            )
-            value += 1
-            value[0] = -7
-            return _result(lambda: simulation.get_array(variable, period))
-        return result
+        return _read(tree, simulation, operation)
     if kind == "delete":
         _, _, variable, period = operation
         return _result(lambda: simulation.delete_arrays(variable, period))
     if kind == "branch":
-        _, _, name, clone_system = operation
-        branch = tree.make_branch(simulation, name, clone_system)
-        if branch is not simulation and all(branch is not n for n in tree.nodes):
-            tree.nodes.append(branch)
-            tree.branched_from.append(simulation)
-        return ("branch", [n is branch for n in tree.nodes].index(True))
+        return _branch(tree, simulation, operation)
     if kind == "drop":
-        parent = simulation.parent_branch
-        if parent is None:
-            return ("root",)
-        del parent.branches[simulation.branch_name]
-        for population in simulation.populations.values():
-            for holder in population._holders.values():
-                holder._memory_storage._arrays.clear()
-        tree.nodes = [n for n in tree.nodes if n is not simulation]
-        return ("dropped",)
+        return _drop(tree, simulation)
     if kind == "invalidate":
         simulation._invalidate_all_caches()
         return ("invalidated",)
@@ -217,7 +237,12 @@ def _apply(tree, operation):
 
 
 def _assert_arrays_shared_with_the_parent_are_views(tree):
-    """A branch can only write into an array once it has copied it."""
+    """Check that a branch can only write into an array once it has copied it.
+
+    An array a branch stores that shares memory with one of its parent
+    branch's arrays must be one of the branch's shared keys, and must not be
+    writeable.
+    """
     for simulation in tree.nodes[1:]:
         parent_arrays = list(stored_arrays(simulation.parent_branch).values())
         shared = shared_keys(simulation)

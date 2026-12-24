@@ -31,13 +31,13 @@ class HouseholdsFileError(ValueError):
     """A households file is not in the expected form."""
 
 
-def default_households_file(country_package: str):
-    """The households file core ships for a country package, or ``None``."""
+def default_households_file(country_package: str) -> Path | None:
+    """Return the households file core ships for a country package, or ``None``."""
     path = HOUSEHOLD_FILES / f"{country_package.split('.', maxsplit=1)[0]}.yaml"
     return path if path.exists() else None
 
 
-def _json_ready(value):
+def _json_ready(value: object) -> object:
     """Convert YAML dates and keys so the plan can be written as JSON."""
     if isinstance(value, dict):
         return {str(key): _json_ready(item) for key, item in value.items()}
@@ -48,7 +48,7 @@ def _json_ready(value):
     return value
 
 
-def _variable_list(contents: dict, key: str, path) -> list:
+def _variable_list(contents: dict, key: str, path: Path) -> list:
     names = contents.get(key)
     if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
         msg = f"{path}: {key} must be a list of variable names"
@@ -56,7 +56,7 @@ def _variable_list(contents: dict, key: str, path) -> list:
     return names
 
 
-def read_households(path) -> dict:
+def read_households(path: str | Path) -> dict:
     """Read and check a households file, returning JSON-ready contents."""
     path = Path(path)
     try:

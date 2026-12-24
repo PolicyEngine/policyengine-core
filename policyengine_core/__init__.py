@@ -1,3 +1,10 @@
+"""Shared engine that country packages use to define and compute tax-benefit models.
+
+The package's top level exports ``Simulation``, ``Microsimulation``,
+``TaxBenefitSystem``, ``get_runtime_metadata``, and the step-timing tools
+``StepTiming``, ``StepTimings`` and ``record_step_timings``.
+"""
+
 from policyengine_core._step_timings import (
     StepTiming,
     StepTimings,

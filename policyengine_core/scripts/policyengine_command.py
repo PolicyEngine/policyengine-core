@@ -1,3 +1,12 @@
+"""The ``policyengine-core`` command-line program.
+
+Its subcommands are ``test`` (run YAML tests), ``data`` (manage a country
+package's datasets), ``dependency-map`` (trace which variables read each
+parameter and which variables feed which) and ``compare-versions`` (compare a
+country package's parameters, variables and calculated values under two
+environments).
+"""
+
 import argparse
 import sys
 import warnings
@@ -9,7 +18,8 @@ from policyengine_core.scripts import add_tax_benefit_system_arguments
 """
 
 
-def get_parser():
+def get_parser() -> argparse.ArgumentParser:
+    """Build the command's argument parser, with a subparser for each subcommand."""
     parser = argparse.ArgumentParser()
 
     subparsers = parser.add_subparsers(help="Available commands", dest="command")
@@ -17,7 +27,7 @@ def get_parser():
         True  # Can be added as an argument of add_subparsers in Python 3
     )
 
-    def build_test_parser(parser):
+    def build_test_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         parser.add_argument(
             "path",
             help="paths (files or directories) of tests to execute",
@@ -100,7 +110,7 @@ def get_parser():
 
         return parser
 
-    def build_data_parser(parser):
+    def build_data_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         parser.add_argument("dataset", help="The dataset to focus on.")
         parser = add_tax_benefit_system_arguments(parser, country_only=True)
         parser.add_argument(
@@ -112,7 +122,9 @@ def get_parser():
 
         return parser
 
-    def build_dependency_map_parser(parser):
+    def build_dependency_map_parser(
+        parser: argparse.ArgumentParser,
+    ) -> argparse.ArgumentParser:
         parser = add_tax_benefit_system_arguments(parser, country_only=True)
         parser.add_argument(
             "--population",
@@ -151,7 +163,7 @@ def get_parser():
     )
     parser_dependency_map = build_dependency_map_parser(parser_dependency_map)
 
-    from policyengine_core.tools._version_comparison.command import (
+    from policyengine_core.tools._version_comparison.command import (  # noqa: PLC0415  # not loaded by import policyengine_core
         add_arguments as add_compare_versions_arguments,
     )
 
@@ -165,28 +177,37 @@ def get_parser():
     return parser
 
 
-def main():
+def main() -> None:
+    """Run the subcommand named in the command's arguments, and exit with its result."""
     parser = get_parser()
 
     args, _ = parser.parse_known_args()
 
     if args.command == "test":
-        from policyengine_core.scripts.run_test import main
+        from policyengine_core.scripts.run_test import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "data":
-        from policyengine_core.scripts.run_data import main
+        from policyengine_core.scripts.run_data import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "dependency-map":
-        from policyengine_core.tools.dependency_map import main
+        from policyengine_core.tools.dependency_map import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "compare-versions":
-        from policyengine_core.tools._version_comparison.command import main
+        from policyengine_core.tools._version_comparison.command import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
     return None

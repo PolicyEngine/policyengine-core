@@ -1,6 +1,8 @@
+"""Keep one variable's values for a population, by branch and period."""
+
 import os
 import warnings
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
 
 import numpy as np
 import psutil
@@ -19,9 +21,13 @@ from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders._holder_inputs import _HolderInputs
+from policyengine_core.holders._stored_value import StoredValue
 from policyengine_core.periods import Period
+from policyengine_core.simulations._frames import _note_input_change
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
 
@@ -149,7 +155,13 @@ class Holder(_HolderInputs):
     # even though it assigns the inputs new store sequence numbers.
     _conversion_inputs: frozenset[tuple[str, str, str]] = frozenset()
 
-    def __init__(self, variable: "Variable", population: "Population"):
+    def __init__(self, variable: "Variable", population: "Population") -> None:
+        """Create the storage for ``variable``'s values for ``population``.
+
+        Under ``simulation.memory_config``, a variable outside ``priority_variables``
+        also gets disk storage, and ``put_in_cache`` stores nothing for one in
+        ``variables_to_drop``. A read-only simulation's holder starts read-only.
+        """
         self.population = population
         self.variable = variable
         self.simulation = population.simulation
@@ -174,8 +186,9 @@ class Holder(_HolderInputs):
             self._make_read_only()
 
     def _make_read_only(self) -> None:
-        """Make every array this holder stores non-writable, now and from
-        here on (see ``Simulation.make_read_only``).
+        """Make every array this holder stores non-writable, now and from here on.
+
+        See ``Simulation.make_read_only``.
         """
         self._memory_storage.make_read_only()
         if self._disk_storage is not None:
@@ -184,13 +197,12 @@ class Holder(_HolderInputs):
     def _follow_definition(self, variable: "Variable") -> None:
         """Take ``variable`` as this holder's definition when its storage fits.
 
-        A definition for the same entity, with the same ``ETERNITY`` storage,
-        replaces the holder's own, so reads and writes follow it: a
-        neutralized definition reads its default and ignores new inputs, and
-        a restored one stores them again. A change of entity or of
-        ``ETERNITY`` storage needs a new holder, so this leaves the holder as
-        it is; ``Simulation.apply_reform`` drops such holders when it binds
-        them to the reformed system.
+        A definition for the same entity, with the same ``ETERNITY`` storage, replaces
+        the holder's own, so reads and writes follow it: a neutralized definition reads
+        its default and ignores new inputs, and a restored one stores them again. A
+        change of entity or of ``ETERNITY`` storage needs a new holder, so this leaves
+        the holder as it is; ``Simulation.apply_reform`` drops such holders when it
+        binds them to the reformed system.
         """
         if variable is not self.variable and self.fits_definition(variable):
             self.variable = variable
@@ -247,14 +259,14 @@ class Holder(_HolderInputs):
     def _input_unchanged(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> bool:
-        """Whether :meth:`set_input` would store, for ``period`` itself, the
-        input :meth:`get_array` already reads there for ``branch_name``.
+        """Return whether ``array`` is the input already read for ``period``.
 
-        Then nothing calculated from that input changes. An input a
-        ``set_input`` helper spreads over other periods never counts, nor
-        does a value equal only after conversion to the variable's type (a
-        float rounded to float32, say), nor ``-0.0`` for ``0.0`` (``1 / x``
-        tells them apart).
+        That is, whether :meth:`set_input` would store, for ``period`` itself, the input
+        :meth:`get_array` already reads there for ``branch_name``. Then nothing
+        calculated from that input changes. An input a ``set_input`` helper spreads over
+        other periods never counts, nor does a value equal only after conversion to the
+        variable's type (a float rounded to float32, say), nor ``-0.0`` for ``0.0``
+        (``1 / x`` tells them apart).
         """
         if self.variable.set_input and period.unit != self.variable.definition_period:
             return False
@@ -331,19 +343,15 @@ class Holder(_HolderInputs):
     def get_memory_usage(self) -> dict:
         """Get data about the memory the holder's values keep in use.
 
-        ``total_nb_bytes`` counts each block of memory once: an array stored
-        for several periods, the whole array a view was made from, and each
-        distinct object an ``object`` array refers to (see
-        :meth:`InMemoryStorage.get_memory_usage`). It includes
-        ``fast_cache_nb_bytes``, the memory that only the simulation's fast
-        cache holds for this variable. Values held only on disk are not
-        counted.
-
-        Called on its own, the holder counts all the memory its values refer
-        to. :meth:`Simulation.get_memory_usage` and
-        :meth:`Population.get_memory_usage` count memory that several holders
-        refer to in the first holder's ``total_nb_bytes`` only, and in the
-        ``shared_nb_bytes`` of each later one.
+        ``total_nb_bytes`` counts each block of memory once: an array stored for several
+        periods, the whole array a view was made from, and each distinct object an
+        ``object`` array refers to (see :meth:`InMemoryStorage.get_memory_usage`). It
+        includes ``fast_cache_nb_bytes``, the memory that only the simulation's fast
+        cache holds for this variable. Values held only on disk are not counted. Called
+        on its own, the holder counts all the memory its values refer to.
+        :meth:`Simulation.get_memory_usage` and :meth:`Population.get_memory_usage`
+        count memory that several holders refer to in the first holder's
+        ``total_nb_bytes`` only, and in the ``shared_nb_bytes`` of each later one.
 
         :returns: Memory usage data
         :rtype: dict
@@ -374,11 +382,11 @@ class Holder(_HolderInputs):
         return usage
 
     def _memory_usage(self, counter: _ByteCounter) -> dict:
-        """:meth:`get_memory_usage` for the stored values alone, counting
-        with ``counter``: memory it counted before is reported in
+        """Return :meth:`get_memory_usage`'s dictionary for the stored values alone.
+
+        Count with ``counter``: memory it counted before is reported in
         ``shared_nb_bytes`` (see :meth:`InMemoryStorage._memory_usage`).
-        ``fast_cache_nb_bytes`` starts at zero; the caller adds the fast
-        cache's arrays.
+        ``fast_cache_nb_bytes`` starts at zero; the caller adds the fast cache's arrays.
         """
         usage = {
             "nb_cells_by_array": self.population.count,
@@ -406,11 +414,10 @@ class Holder(_HolderInputs):
     def get_known_periods(self, branch_name: str | None = None) -> list[Period]:
         """Get the list of periods the variable value is known for.
 
-        With ``branch_name``, list each period ``get_array(period,
-        branch_name)`` reads a stored value for, once: those stored under
-        that branch, its ``parent_branch`` ancestors or ``default`` (see
-        ``_readable_branches``). Without it, list the period of every value
-        stored, under any branch; that branch may not read some of them.
+        With ``branch_name``, list each period ``get_array(period, branch_name)``
+        reads a stored value for, once: those under that branch, its ``parent_branch``
+        ancestors or ``default`` (see ``_readable_branches``). Without it, list the
+        period of every value stored, under any branch; that branch may not read some.
         """
         recorder = getattr(self.simulation, "_dependency_recorder", None)
         if recorder is not None:
@@ -437,7 +444,7 @@ class Holder(_HolderInputs):
     def set_input(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> None:
-        """Set a variable's value (``array``) for a given period (``period``)
+        """Set a variable's value (``array``) for a given period (``period``).
 
         :param array: the input value for the variable
         :param period: the period at which the value is setted
@@ -448,18 +455,15 @@ class Holder(_HolderInputs):
         >>> holder.get_array('2018-04')
         >>> [12, 14]
 
-
         If a ``set_input`` property has been set for the variable, this method may
         accept inputs for periods not matching the ``definition_period`` of the
         variable. To read more about this, check the `documentation
         <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
 
         Custom handlers store replayable inputs with ``holder._set`` or
-        ``holder.set_input``. Values written through ``put_in_cache`` are
-        excluded from input export and reform replay.
-
-        Raises ``ReadOnlySimulationError`` for a read-only simulation's
-        holder (see ``Simulation.make_read_only``).
+        ``holder.set_input``. Values written through ``put_in_cache`` are excluded from
+        input export and reform replay. Raises ``ReadOnlySimulationError`` for a
+        read-only simulation's holder (see ``Simulation.make_read_only``).
         """
         refuse_on_read_only(getattr(self, "simulation", None), "set_input")
 
@@ -480,35 +484,11 @@ class Holder(_HolderInputs):
         simulation = getattr(self, "simulation", None)
 
         def invalidate() -> None:
-            if simulation is None:
-                return
-            # On a branch, drop what may have been calculated from the value
-            # this input replaces (see ``Simulation.set_input``), unless it
-            # replaces the same input. Either way the branch stops reading
-            # macro-cache files, which are keyed by branch name and period,
-            # not by inputs: a file for its name (written by this branch, or
-            # by another simulation's branch of the same name) may hold values
-            # calculated without this input, even before the branch read any.
-            if getattr(simulation, "parent_branch", None) is None:
-                simulation._drop_values_that_may_depend_on(self.variable.name, period)
-            else:
-                simulation.macro_cache_read = False
-                if not self._input_unchanged(period, array, branch_name):
-                    simulation._drop_values_that_may_depend_on(
-                        self.variable.name, period
-                    )
-            # A calculation running meanwhile looks for inputs set for its own
-            # period (``Simulation._cache_result``).
-            simulation._inputs_set += 1
+            self._invalidate_before_input(period, array, branch_name)
 
-        if simulation is not None:
-            if not hasattr(simulation, "_user_input_keys"):
-                simulation._user_input_keys = set()
-            if not hasattr(simulation, "_user_input_contexts"):
-                simulation._user_input_contexts = []
-            simulation._user_input_contexts.append(branch_name)
+        self._enter_input_context(branch_name)
         try:
-            from policyengine_core.holders.helpers import (
+            from policyengine_core.holders.helpers import (  # noqa: PLC0415  # import cycle: helpers imports this module
                 PERIOD_HANDLERS,
                 _drop_calculated_over_own_period,
             )
@@ -522,20 +502,9 @@ class Holder(_HolderInputs):
                         self, period, array, before_store=invalidate
                     )
                 invalidate()
-                started = getattr(simulation, "_calculations_started", 0)
-                try:
-                    return self.variable.set_input(self, period, array)
-                finally:
-                    if (
-                        simulation is not None
-                        and simulation._calculations_started != started
-                    ):
-                        # The handler calculated, maybe between its stores,
-                        # from inputs it had not yet replaced (also if it
-                        # then failed: the inputs it stored stay).
-                        simulation._drop_values_that_may_depend_on(
-                            self.variable.name, period
-                        )
+                return self._run_custom_input_handler(
+                    self.variable.set_input, period, array
+                )
             # Refuse a bad value before anything changes. Countries replace
             # ``_set``, so it takes the same arguments as ever.
             value = self._to_array(array, validate_nan=True)
@@ -548,6 +517,60 @@ class Holder(_HolderInputs):
         finally:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
+
+    def _enter_input_context(self, branch_name: str) -> None:
+        """Note that ``set_input`` stores for ``branch_name`` until it returns."""
+        simulation = getattr(self, "simulation", None)
+        if simulation is None:
+            return
+        if not hasattr(simulation, "_user_input_keys"):
+            simulation._user_input_keys = set()
+        if not hasattr(simulation, "_user_input_contexts"):
+            simulation._user_input_contexts = []
+        simulation._user_input_contexts.append(branch_name)
+
+    def _invalidate_before_input(
+        self, period: Period, array: ArrayLike, branch_name: str
+    ) -> None:
+        """Prepare the simulation for the input ``set_input`` is about to store.
+
+        On a branch, drop what may have been calculated from the value this
+        input replaces (see ``Simulation.set_input``), unless it replaces the
+        same input. Either way the branch stops reading macro-cache files,
+        which are keyed by branch name and period, not by inputs: a file for
+        its name (written by this branch, or by another simulation's branch of
+        the same name) may hold values calculated without this input, even
+        before the branch read any. Then count the input.
+        """
+        simulation = getattr(self, "simulation", None)
+        if simulation is None:
+            return
+        if getattr(simulation, "parent_branch", None) is None:
+            simulation._drop_values_that_may_depend_on(self.variable.name, period)
+        else:
+            simulation.macro_cache_read = False
+            if not self._input_unchanged(period, array, branch_name):
+                simulation._drop_values_that_may_depend_on(self.variable.name, period)
+        # A calculation running meanwhile looks for inputs set for its own
+        # period (``Simulation._cache_result``).
+        simulation._inputs_set += 1
+
+    def _run_custom_input_handler(
+        self, handler: "Callable[..., None]", period: Period, array: ArrayLike
+    ) -> None:
+        """Run ``handler``, the variable's own ``set_input``; return what it returns.
+
+        If the handler calculated, maybe between its stores, from inputs it
+        had not yet replaced, drop what may depend on the variable at
+        ``period``; also if it then failed, since the inputs it stored stay.
+        """
+        simulation = getattr(self, "simulation", None)
+        started = getattr(simulation, "_calculations_started", 0)
+        try:
+            return handler(self, period, array)
+        finally:
+            if simulation is not None and simulation._calculations_started != started:
+                simulation._drop_values_that_may_depend_on(self.variable.name, period)
 
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):
@@ -567,7 +590,7 @@ class Holder(_HolderInputs):
             raise ValueError(msg)
 
     def _to_array(
-        self, value: Any, validate_nan: bool = False, *, divide: bool = False
+        self, value: ArrayLike, validate_nan: bool = False, *, divide: bool = False
     ) -> np.ndarray:
         if validate_nan and self.variable.value_type is bool:
             value = self.variable.parse_boolean_input(value)
@@ -617,16 +640,9 @@ class Holder(_HolderInputs):
         sequence_number: int | None = None,
     ) -> None:
         simulation = getattr(self, "simulation", None)
-        user_input_contexts = (
-            None if derived else getattr(simulation, "_user_input_contexts", None)
+        is_input, branch_name = self._input_kind_and_branch(
+            branch_name, derived=derived, is_input=is_input
         )
-        # A value is an input when stored while ``set_input`` runs, unless the
-        # caller says otherwise: ``put_in_cache`` stores calculated values,
-        # including those a custom ``set_input`` handler calculates.
-        if is_input is None:
-            is_input = bool(user_input_contexts)
-        if is_input and user_input_contexts and branch_name == "default":
-            branch_name = user_input_contexts[-1]
         value = self._to_array(value, validate_nan=validate_nan)
         if self.variable.definition_period != periods.ETERNITY and period is None:
             msg = (
@@ -648,15 +664,9 @@ class Holder(_HolderInputs):
             >= self.simulation.memory_config.max_memory_occupation_pc
         )
 
-        stored_period = (
-            self._storage_period(period)
-            if is_input
-            or hasattr(self, "_user_input_storage")
-            or (not derived and getattr(simulation, "_user_input_keys", None))
-            else None
+        stored_period = self._input_storage_period(
+            period, branch_name, is_input=is_input, derived=derived
         )
-        if stored_period is not None:
-            self._seed_input_storage(stored_period, branch_name)
 
         if sequence_number is None or not derived:
             # Inputs are always numbered when stored: a calculation running
@@ -685,14 +695,10 @@ class Holder(_HolderInputs):
         self._evict_fast_cache(period, branch_name)
         if stored_period is not None:
             tier = "disk" if should_store_on_disk else "memory"
-            if self._conversion_inputs:
-                self._conversion_inputs -= {(branch_name, str(stored_period), tier)}
-            self._record_input_storage(
+            self._record_stored_input_tier(
                 stored_period, branch_name, tier, is_input=is_input
             )
         if not derived and simulation is not None:
-            from policyengine_core.simulations.simulation import _note_input_change
-
             # Raw cache writes are effects a stale caller must repeat, even
             # though they are not supplied inputs for replay or export.
             _note_input_change(
@@ -715,12 +721,13 @@ class Holder(_HolderInputs):
             )
         if recorder is not None:
             recorder._note_value_stored(
-                self, period, branch_name, value, previous, is_input
+                self, StoredValue(period, branch_name, value, previous, is_input)
             )
 
     def _stored_value(self, period: Period, branch_name: str) -> ArrayLike | None:
-        """The value stored for ``period`` under ``branch_name`` itself, in
-        memory or on disk, or ``None``.
+        """Return the value stored for ``period`` under ``branch_name`` itself.
+
+        Read memory, then disk, and return ``None`` if neither holds one.
         """
         value = self._memory_storage.get(period, branch_name)
         if value is None and self._disk_storage is not None:
@@ -736,16 +743,14 @@ class Holder(_HolderInputs):
     ) -> None:
         """Cache ``value`` for ``period``.
 
-        ``derived`` marks a value the simulation calculated rather than took
-        as input: a formula result, a carried, uprated or default value, a
-        twelfth of a yearly flow cached at a month by ``calculate_divide``,
-        or a sum over several sub-periods cached by ``calculate_add``.
-        Auto-carry-over never carries such a value into another period (see
-        ``is_derived``). The mark is stored with the value, for the (branch,
-        period) key written, and any later write to that key replaces it.
-
-        A derived value never replaces an input that ``get_array(period,
-        branch_name)`` reads: the input is kept and nothing is stored.
+        ``derived`` marks a value the simulation calculated rather than took as input: a
+        formula result, a carried, uprated or default value, a twelfth of a yearly flow
+        cached at a month by ``calculate_divide``, or a sum over several sub-periods
+        cached by ``calculate_add``. Auto-carry-over never carries such a value into
+        another period (see ``is_derived``). The mark is stored with the value, for the
+        (branch, period) key written, and any later write to that key replaces it. A
+        derived value never replaces an input that ``get_array(period, branch_name)``
+        reads: the input is kept and nothing is stored.
         """
         if self._do_not_store or (
             self.simulation.opt_out_cache

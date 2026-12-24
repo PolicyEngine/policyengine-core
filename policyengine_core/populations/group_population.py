@@ -1,5 +1,7 @@
+"""Hold the population of a group entity, such as households, and its members."""
+
 from collections.abc import Callable, Container
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -15,7 +17,22 @@ if TYPE_CHECKING:
 
 
 class GroupPopulation(Population):
-    def __init__(self, entity: Entity, members: Population):
+    """The population of a group entity, such as households, and its members.
+
+    Each member is a person of ``members``: ``members_entity_id`` gives each
+    person's group, ``members_role`` their role and ``members_position``
+    their position in the group. The methods sum, combine or pick members'
+    values for each group, and ``project`` gives each person their group's
+    value.
+    """
+
+    def __init__(self, entity: Entity, members: Population) -> None:
+        """Create an empty population of the group ``entity``.
+
+        Its members are persons of ``members``. Which group and role each
+        person has is set later, through ``members_entity_id`` and
+        ``members_role``.
+        """
         super().__init__(entity)
         self.members: Population = members
         self._members_entity_id: ArrayLike = None
@@ -28,7 +45,13 @@ class GroupPopulation(Population):
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
+        """Calculate ``variable_name`` for each group, for ``period``.
+
+        A person variable is calculated for the members, with ``options``, and
+        summed over each group. Any other variable is calculated as by
+        ``Population.__call__``.
+        """
         variable = self.simulation.tax_benefit_system.variables.get(variable_name)
         if variable.entity.is_person:
             return self.sum(self.members(variable_name, period, options))
@@ -40,6 +63,13 @@ class GroupPopulation(Population):
         members: Population,
         share_arrays: bool = False,
     ) -> "GroupPopulation":
+        """Return a copy of the group population for ``simulation`` and ``members``.
+
+        ``members`` is the persons' population in ``simulation``. Each holder
+        is cloned for the copy, sharing arrays with ``share_arrays`` as in
+        ``Population.clone``. The copy has the same ``count``, ``ids`` and
+        membership arrays.
+        """
         result = GroupPopulation(self.entity, members)
         result.simulation = simulation
         # Pass ``result`` (the cloned population) to ``holder.clone`` so the
@@ -64,6 +94,11 @@ class GroupPopulation(Population):
 
     @property
     def members_position(self) -> ArrayLike:
+        """Each person's position in their group, from 0, in person order.
+
+        Unless set, it is computed from ``members_entity_id`` on first read
+        and kept. ``None`` while ``members_entity_id`` is not set.
+        """
         if self._members_position is None and self.members_entity_id is not None:
             # We could use self.count and self.members.count , but with the current
             # initilization, we are not sure count will be set before members_position
@@ -87,6 +122,11 @@ class GroupPopulation(Population):
 
     @property
     def members_entity_id(self) -> ArrayLike:
+        """The index of each person's group, in person order.
+
+        Setting an empty sequence stores an empty integer array, so that it can
+        still index arrays.
+        """
         return self._members_entity_id
 
     @members_entity_id.setter
@@ -99,27 +139,40 @@ class GroupPopulation(Population):
 
     @property
     def members_role(self) -> ArrayLike:
+        """Each person's role in their group, in person order.
+
+        Unless set, every person gets ``flattened_roles[0]``, on first read: the
+        first subrole when the first role has subroles (``first_parent``, not
+        ``parent``, in the country template). Setting ``None`` changes nothing.
+        """
         if self._members_role is None:
             default_role = self.entity.flattened_roles[0]
             self._members_role = np.repeat(default_role, len(self.members_entity_id))
         return self._members_role
 
     @members_role.setter
-    def members_role(self, members_role: ArrayLike):
+    def members_role(self, members_role: ArrayLike) -> None:
         if members_role is not None:
             self._members_role = np.array(members_role)
 
     @property
     def ordered_members_map(self) -> ArrayLike:
-        """Mask to group the persons by entity
-        This function only caches the map value, to see what the map is used for, see
-        value_nth_person method.
+        """Indices that order the persons by group (``numpy.argsort``).
+
+        The indices sort ``members_entity_id``, so they group the persons by
+        entity. This property only computes the map once and keeps it; to see
+        what the map is used for, see the ``value_nth_person`` method.
         """
         if self._ordered_members_map is None:
             self._ordered_members_map = np.argsort(self.members_entity_id)
         return self._ordered_members_map
 
     def get_role(self, role_name: str) -> Role:
+        """Return the entity's role whose key is ``role_name``, or ``None``.
+
+        The roles searched are ``flattened_roles``, in which a role with
+        subroles is replaced by its subroles.
+        """
         return next(
             (role for role in self.entity.flattened_roles if role.key == role_name),
             None,
@@ -180,9 +233,17 @@ class GroupPopulation(Population):
         self,
         array: ArrayLike,
         reducer: Callable,
-        neutral_element: Any,
+        neutral_element: ArrayLike,
         role: Role = None,
     ) -> ArrayLike:
+        """Combine the members' values of ``array`` for each group with ``reducer``.
+
+        Each group's result starts at ``neutral_element``. For each position
+        in a group, ``reducer(result, values)`` takes the values of the
+        persons at that position, and ``neutral_element`` for groups with
+        fewer members. With ``role``, members without that role count as
+        ``neutral_element``. ``array`` must have one value per person.
+        """
         self.members.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
         position_in_entity = self.members_position
@@ -276,7 +337,7 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def nb_persons(self, role: Role = None) -> ArrayLike:
-        """Returns the number of persons contained in the entity.
+        """Return the number of persons contained in the entity.
 
         If ``role`` is provided, only the entity member with the given role are taken
         into account.
@@ -298,7 +359,7 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def value_from_person(
-        self, array: ArrayLike, role: Role, default: Any = 0
+        self, array: ArrayLike, role: Role, default: object = 0
     ) -> ArrayLike:
         """Get the value of ``array`` for the person with the unique role ``role``.
 
@@ -334,7 +395,9 @@ class GroupPopulation(Population):
         return result
 
     @projectors.projectable
-    def value_nth_person(self, n: int, array: ArrayLike, default: Any = 0) -> ArrayLike:
+    def value_nth_person(
+        self, n: int, array: ArrayLike, default: object = 0
+    ) -> ArrayLike:
         """Get the value of array for the person whose position in the entity is n.
 
         Note that this position is arbitrary, and that members are not sorted.
@@ -362,12 +425,21 @@ class GroupPopulation(Population):
         return result
 
     @projectors.projectable
-    def value_from_first_person(self, array: ArrayLike):
+    def value_from_first_person(self, array: ArrayLike) -> ArrayLike:
+        """Return the value of ``array`` for each group's person at position 0.
+
+        A group with no members gets 0 (see ``value_nth_person``).
+        """
         return self.value_nth_person(0, array)
 
     # Projection entity -> person(s)
 
     def project(self, array: ArrayLike, role: Role = None) -> ArrayLike:
+        """Return each person's value of their group in ``array``.
+
+        ``array`` has one value per group. With ``role``, persons without
+        that role get 0.
+        """
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
         if role is None:

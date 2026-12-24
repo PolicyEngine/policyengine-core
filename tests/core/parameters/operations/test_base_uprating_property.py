@@ -53,6 +53,7 @@ import sys
 from dataclasses import dataclass, replace
 from decimal import Inexact, localcontext
 from fractions import Fraction
+from typing import NamedTuple
 
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
@@ -93,7 +94,7 @@ def index_paths(draw, first_year: int, last_year: int) -> dict:
 
 @st.composite
 def roundings(draw):
-    """A ``rounding`` block in one of the forms chained mode also reads."""
+    """Draw a ``rounding`` block in one of the forms chained mode also reads."""
     interval = draw(INTERVALS)
     form = draw(st.sampled_from(["mapping", "bare"]))
     if form == "bare":
@@ -289,7 +290,7 @@ FLOAT_NOISE_UP_CASE = BaseModeCase(
 
 
 def decimal(number) -> Fraction:
-    """The exact value of the decimal a number prints as."""
+    """Return the exact value of the decimal a number prints as."""
     if isinstance(number, float):
         return Fraction(repr(number))
     return Fraction(number)
@@ -304,7 +305,7 @@ def round_intervals(intervals: Fraction, rounding_type: str) -> int:
 
 
 def exact_value(case: BaseModeCase, instant_str: str) -> float:
-    """The unique rounded value of the recorded decimal inputs."""
+    """Return the unique rounded value of the recorded decimal inputs."""
     rounding_type, interval = rounding_rule(case.rounding)
     step = decimal(interval)
     base = decimal(case.base_value)
@@ -456,30 +457,53 @@ def test_a_large_base_does_not_erase_a_decimal_shortfall():
     assert case.uprate()("2021-01-01") == 10_000_000.01
 
 
+class _ComputedInputCase(NamedTuple):
+    """One uprating step from computed inputs, and the amount it rounds to."""
+
+    base: float
+    index_at_base: float
+    index_at_t: float
+    rounding_type: str
+    interval: float
+    expected: float
+
+
+def _computed_input_case_id(case: _ComputedInputCase) -> str:
+    """Name a case as pytest named its six values: joined with hyphens."""
+    return "-".join(str(value) for value in case)
+
+
 @pytest.mark.parametrize(
-    ("base", "index_at_base", "index_at_t", "rounding_type", "interval", "expected"),
+    "computed_input_case",
     [
         # Computed inputs use their recorded decimal, on either side of a
         # boundary or tie. Their intended precision cannot be inferred.
-        (100.0, 0.1, 0.1 + 0.2, "upwards", 100, 400.0),
-        (100.0, 0.4, 0.7 + 0.1, "downwards", 100, 100.0),
-        (100.0, 0.1, 0.35 + 0.1, "nearest", 100, 400.0),
-        (1_000.0, 100.0, 100.0 + 0.1 + 0.6, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 100.0 + 0.2 + 0.4, "upwards", 1, 1_007.0),
-        (1_000.0, 100.0, 100.699999999 + 1e-14, "downwards", 1, 1_006.0),
-        (100.0, 0.1 + 0.2, 0.6, "downwards", 100, 100.0),
-        (0.1 + 0.7, 1.0, 2.0, "downwards", 0.1, 1.5),
-        (300.0, 100.0, 103.0, "downwards", 0.1 + 0.2, 308.7),
-        (1_000.0, 100.0, 100.69999999999713, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 100.69999999999928, "downwards", 1, 1_006.0),
-        (1_000.0, 100.0, 299.99999999999784, "downwards", 1, 2_999.0),
+        _ComputedInputCase(100.0, 0.1, 0.1 + 0.2, "upwards", 100, 400.0),
+        _ComputedInputCase(100.0, 0.4, 0.7 + 0.1, "downwards", 100, 100.0),
+        _ComputedInputCase(100.0, 0.1, 0.35 + 0.1, "nearest", 100, 400.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.0 + 0.1 + 0.6, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.0 + 0.2 + 0.4, "upwards", 1, 1_007.0),
+        _ComputedInputCase(
+            1_000.0, 100.0, 100.699999999 + 1e-14, "downwards", 1, 1_006.0
+        ),
+        _ComputedInputCase(100.0, 0.1 + 0.2, 0.6, "downwards", 100, 100.0),
+        _ComputedInputCase(0.1 + 0.7, 1.0, 2.0, "downwards", 0.1, 1.5),
+        _ComputedInputCase(300.0, 100.0, 103.0, "downwards", 0.1 + 0.2, 308.7),
+        _ComputedInputCase(1_000.0, 100.0, 100.69999999999713, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 100.69999999999928, "downwards", 1, 1_006.0),
+        _ComputedInputCase(1_000.0, 100.0, 299.99999999999784, "downwards", 1, 2_999.0),
     ],
+    ids=_computed_input_case_id,
 )
-def test_computed_inputs_round_their_recorded_decimal(
-    base, index_at_base, index_at_t, rounding_type, interval, expected
-):
-    case = one_step_case(base, index_at_base, index_at_t, rounding_type, interval)
-    assert case.uprate()("2021-01-01") == expected
+def test_computed_inputs_round_their_recorded_decimal(computed_input_case):
+    case = one_step_case(
+        computed_input_case.base,
+        computed_input_case.index_at_base,
+        computed_input_case.index_at_t,
+        computed_input_case.rounding_type,
+        computed_input_case.interval,
+    )
+    assert case.uprate()("2021-01-01") == computed_input_case.expected
 
 
 def test_exact_rounding_does_not_depend_on_the_decimal_context():
@@ -780,7 +804,7 @@ CHAINED_NEAREST_UP = chained_case(
 
 
 def uprating_outcome(data: dict, uprate) -> object:
-    """The values each parameter ends up with, or the error uprating raises."""
+    """Return the values each parameter ends up with, or the error uprating raises."""
     try:
         root = uprate(ParameterNode(data=copy.deepcopy(data)))
     except Exception as error:  # noqa: BLE001 - the error is the outcome
@@ -816,7 +840,9 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
     ],
 )
 def test_chained_mode_keeps_its_float_rounding(case, expected):
-    """Whole intervals in chained mode retain float products and half-to-even
+    """Check that chained mode keeps its float rounding of whole intervals.
+
+    Whole intervals in chained mode retain float products and half-to-even
     rounding.
     """
     root = uprate_parameters(ParameterNode(data=copy.deepcopy(case.data)))

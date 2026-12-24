@@ -1,3 +1,12 @@
+"""Run a formula only for the entities that a mask selects.
+
+``make_partially_executed_formula`` wraps a formula so that it runs on a
+``PopulationSubset``, a view of a population restricted to the masked
+entities, and fills the other entities with a default value.
+``CallableSubset`` lets that view's aggregation methods, such as ``sum``,
+take arrays of the subset.
+"""
+
 from collections.abc import Callable
 from typing import Any
 
@@ -11,12 +20,34 @@ from policyengine_core.variables import Variable
 
 
 class CallableSubset:
-    def __init__(self, population: Population, callable: Callable, mask: ArrayLike):
+    """A population method, such as ``sum``, restricted to a subset's entities.
+
+    Calls ``callable`` on arrays of the whole population and returns the
+    result's items that ``mask`` selects.
+    """
+
+    def __init__(
+        self, population: Population, callable: Callable, mask: ArrayLike
+    ) -> None:
+        """Store the population, the method to call and the boolean mask."""
         self.population = population
         self.callable = callable
         self.mask = mask
 
-    def __call__(self, array: ArrayLike = None, *args, **kwargs):
+    def __call__(
+        self, array: ArrayLike = None, *args: object, **kwargs: object
+    ) -> np.ndarray:
+        """Call the method and return the items of its result that the mask selects.
+
+        Without ``array``, passes only ``*args`` and ``**kwargs``. An ``array``
+        with one value per member of the population is passed as it is.
+        A shorter ``array``, with one value per selected member, is first
+        spread over all members, with zeros for the others; a mask of
+        another size is projected onto the members to place it. A first
+        positional argument is always taken as ``array``, so an argument that
+        is not an array must be passed by keyword: ``subset.nb_persons(role)``
+        raises ``TypeError``, while ``subset.nb_persons(role=role)`` works.
+        """
         if array is None:
             return self.callable(*args, **kwargs)[self.mask]
         # Here, we're in e.g. household.sum(...).
@@ -37,14 +68,37 @@ class CallableSubset:
 
 
 class PopulationSubset:
-    def __init__(self, population: Population, mask: ArrayLike):
+    """A view of a population that returns values only for its masked entities.
+
+    Calling it, or one of the aggregation methods ``sum``, ``min``, ``max``,
+    ``nb_persons``, ``any``, ``all`` and ``value_from_first_person``, returns
+    the population's result restricted to ``mask``. Only an
+    ``EntityToPersonProjector``, such as ``person.household``, is wrapped in
+    another ``PopulationSubset`` with the same mask. Other attributes, other
+    projectors (such as ``household.first_person``) included, come from the
+    population unchanged.
+    """
+
+    def __init__(self, population: Population, mask: ArrayLike) -> None:
+        """Store the population and the boolean mask of its selected entities."""
         self.population = population
         self.mask = mask
 
-    def __call__(self, *args, **kwargs):
+    def __call__(
+        self,
+        *args: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+        **kwargs: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+    ) -> ArrayLike:
+        """Call the population, as in ``person("age", period)``, for the subset."""
         return self.population(*args, **kwargs)[self.mask]
 
-    def __getattribute__(self, attribute):
+    def __getattribute__(self, attribute: str) -> Any:  # noqa: ANN401  # any attribute of the population
+        """Return the population's attribute, restricted to the mask where needed.
+
+        ``population`` and ``mask`` are the subset's own. An
+        ``EntityToPersonProjector`` and the aggregation methods are wrapped as
+        the class docstring describes; any other attribute is the population's.
+        """
         if attribute in ("population", "mask"):
             return object.__getattribute__(self, attribute)
         original_result = getattr(self.population, attribute)
@@ -70,6 +124,18 @@ def make_partially_executed_formula(
     default_value: Any = 0,
     value_type: type = float,
 ) -> Callable:
+    """Return a formula that runs ``formula`` only where ``mask`` is true.
+
+    ``mask`` is a boolean array or the name of a variable. A variable of
+    another entity is read through the attribute named after that entity's
+    key, such as ``person.household``. The returned formula starts from an array of
+    ``default_value``, made as ones of dtype ``value_type`` times
+    ``default_value``, so NumPy's type promotion sets its dtype: a ``bool``
+    ``value_type`` with the default ``default_value`` of 0 gives integers. It
+    returns that array as it is when the mask selects no entity, and otherwise
+    calls ``formula`` with a ``PopulationSubset`` of the selected entities and
+    puts its result in their places.
+    """
     # Edge cases that need to be covered: calling the entity itself, its
     # members and its parent entity, each with a variable and a period.
 

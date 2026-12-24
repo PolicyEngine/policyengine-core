@@ -1,3 +1,5 @@
+"""The ``data`` subcommand: list, generate, download, upload or remove datasets."""
+
 import importlib
 from argparse import ArgumentParser
 from typing import List
@@ -9,6 +11,12 @@ from policyengine_core.scripts import detect_country_package
 
 
 def dataset_summary(datasets: list[Dataset]) -> str:
+    """Return a table of the datasets' names and labels, and whether each is stored.
+
+    Stored datasets come first. When the optional ``tabulate`` package is
+    installed, the table is its ``pretty`` format, a grid drawn with ``+``,
+    ``-`` and ``|``, not Markdown; otherwise it is pandas' plain text.
+    """
     df = pd.DataFrame(
         {
             "Label": [ds.label for ds in datasets],
@@ -23,7 +31,20 @@ def dataset_summary(datasets: list[Dataset]) -> str:
         return df.to_string()
 
 
-def main(parser: ArgumentParser):
+def main(parser: ArgumentParser) -> None:
+    """Run the ``data`` subcommand's action on a country package's dataset.
+
+    With no ``--country-package``, the first installed country package that
+    exports ``DATASETS`` is used. The dataset name ``datasets`` with the action
+    ``list`` prints a table of all the package's datasets. Otherwise the named
+    dataset's method of the action's name runs with any extra arguments, except
+    ``list``. ``list`` is meant to print the files stored for each of the
+    dataset's years, but fails: ``Dataset`` defines neither ``years`` nor
+    ``file``, so ``Dataset.__getattr__`` loads a key named ``years`` from the
+    dataset's file. For the array formats that raises ``KeyError`` when the file
+    is stored and ``FileNotFoundError`` when it isn't; a table dataset raises
+    ``KeyError`` and a flat file ``ValueError``.
+    """
     # Get arguments as well as kwargs
     args, extra_args = parser.parse_known_args()
 

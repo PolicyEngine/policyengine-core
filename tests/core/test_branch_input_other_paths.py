@@ -391,7 +391,12 @@ def test_fast_cache_hit_in_a_thread_counts_as_a_read():
 
 
 def _consumer_of(worker, result_2020):
-    """A simulation in another family whose ``result`` for 2020 reads ``worker``."""
+    """Build a simulation whose ``result`` for 2020 calls ``result_2020``.
+
+    The simulation is a new root, in another family than ``worker``'s. Callers
+    pass a ``result_2020`` that reads ``worker``; this function does not use
+    ``worker`` itself.
+    """
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 

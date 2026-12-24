@@ -1,6 +1,13 @@
+"""Helpers that check test results, and tools for tests, data files and comparisons."""
+
+import json
 import os
+from typing import Protocol
+from urllib.parse import urlencode
 
 import numexpr
+import numpy as np
+from numpy.typing import ArrayLike
 
 from policyengine_core.enums import EnumArray
 
@@ -8,13 +15,22 @@ from .test_from_situation import generate_test_from_situation
 
 
 def assert_near(
-    value,
-    target_value,
-    absolute_error_margin=None,
-    message="",
-    relative_error_margin=None,
-):
-    """:param value: Value returned by the test
+    value: object,
+    target_value: object,
+    absolute_error_margin: float | None = None,
+    message: str = "",
+    relative_error_margin: float | None = None,
+) -> None:
+    """Assert that ``value`` is within the error margins of ``target_value``.
+
+    With neither margin given, the absolute margin is 0. An ``EnumArray`` is
+    compared by item name (``assert_enum_equals``), datetime values must also
+    be equal (``assert_datetime_equals``), and a string ``target_value`` is
+    first evaluated with ``eval_expression``. Values are compared as float32
+    when ``value`` is float32, and as float64 otherwise. A value outside a
+    margin raises ``AssertionError``.
+
+    :param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails
@@ -23,8 +39,6 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-    import numpy as np
-
     if absolute_error_margin is None and relative_error_margin is None:
         absolute_error_margin = 0
     if not isinstance(value, np.ndarray):
@@ -74,27 +88,57 @@ def assert_near(
     return None
 
 
-def assert_datetime_equals(value, target_value, message=""):
+def assert_datetime_equals(
+    value: np.ndarray, target_value: ArrayLike, message: str = ""
+) -> None:
+    """Assert that every element of ``value`` equals ``target_value``.
+
+    The ``AssertionError`` message starts with ``message``.
+    """
     if not (value == target_value).all():
         msg = f"{message}{value} differs from {target_value}."
         raise AssertionError(msg)
 
 
-def assert_enum_equals(value, target_value, message=""):
-    value = value.decode_to_str()
-    if not (value == target_value).all():
-        msg = f"{message}{value} differs from {target_value}."
+def assert_enum_equals(
+    value: EnumArray, target_value: object, message: str = ""
+) -> None:
+    """Assert that the item names of the ``EnumArray`` ``value`` equal ``target_value``.
+
+    The ``AssertionError`` message starts with ``message``.
+    """
+    decoded = value.decode_to_str()
+    if not (decoded == target_value).all():
+        msg = f"{message}{decoded} differs from {target_value}."
         raise AssertionError(msg)
 
 
-def indent(text):
+def indent(text: str) -> str:
+    """Return ``text`` with two spaces added at the start of each of its lines."""
     return "  {}".format(text.replace(os.linesep, f"{os.linesep}  "))
 
 
-def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
-    import json
-    import urllib
+class _JsonScenario(Protocol):
+    """A scenario that gives its JSON form."""
 
+    def to_json(self) -> object:
+        """Return the scenario as JSON-ready values."""
+        ...
+
+
+def get_trace_tool_link(
+    scenario: _JsonScenario,
+    variables: list[str],
+    api_url: str,
+    trace_tool_url: str,
+) -> str:
+    """Build a link to a trace tool for ``scenario`` and ``variables``.
+
+    The link is ``trace_tool_url`` with a query string holding the scenario
+    and variables as JSON (``simulation``) and ``api_url``. The function calls
+    ``urllib.urlencode``, which Python 3 does not have, so a call raises
+    ``AttributeError``.
+    """
     scenario_json = scenario.to_json()
     simulation_json = {
         "scenarios": [scenario_json],
@@ -103,7 +147,7 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     return (
         trace_tool_url
         + "?"
-        + urllib.urlencode(
+        + urlencode(
             {
                 "simulation": json.dumps(simulation_json),
                 "api_url": api_url,
@@ -112,7 +156,12 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     )
 
 
-def eval_expression(expression):
+def eval_expression(expression: str) -> np.ndarray | str:
+    """Evaluate the text ``expression`` with ``numexpr``.
+
+    Return ``expression`` unchanged if ``numexpr`` raises ``KeyError`` or
+    ``TypeError`` (for a name it does not know, for instance).
+    """
     try:
         return numexpr.evaluate(expression)
     except (KeyError, TypeError):

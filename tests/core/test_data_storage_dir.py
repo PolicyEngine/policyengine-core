@@ -91,8 +91,11 @@ def _files(folder):
 
 
 def _run(script, tmp_path, **environment):
-    """Run ``script`` in a new interpreter that makes temporary folders in
-    ``tmp_path``, and return what it printed.
+    """Run ``script`` in a new interpreter, and return what it printed.
+
+    The interpreter makes temporary folders in ``tmp_path`` (``TMPDIR``) and
+    gets ``environment`` as extra environment variables. The test fails if the
+    script exits with a non-zero code.
     """
     result = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(script)],
@@ -101,6 +104,7 @@ def _run(script, tmp_path, **environment):
         capture_output=True,
         text=True,
         timeout=600,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     return result.stdout
@@ -585,7 +589,9 @@ _RESTORED_FORK = """
 def test_a_restored_storage_writes_over_no_file_a_forked_process_reads(
     tmp_path, deleted, writer
 ):
-    """After forking, a storage, a clone made from it after the fork, or a
+    """Check that a restored storage writes over no file a forked process reads.
+
+    After forking, a storage, a clone made from it after the fork, or a
     clone made before it read the files back (``restore``) writes a new file
     for such a key rather than over the file the child reads, even after the
     source dropped that key.
@@ -605,7 +611,7 @@ def test_a_restored_storage_writes_over_no_file_a_forked_process_reads(
 
 
 def _restored(storage_dir):
-    """A new storage reading back the values stored in ``storage_dir``."""
+    """Return a new storage reading back the values stored in ``storage_dir``."""
     restored = OnDiskStorage(storage_dir, preserve_storage_dir=True)
     restored.restore()
     return restored
@@ -691,7 +697,9 @@ def test_a_disk_storage_preserving_its_folder_keeps_it_at_exit(tmp_path):
 
 
 def test_disk_storage_reading_a_folder_another_removes_keeps_it_and_preserves_nothing():
-    """It keeps the storage that removes the folder alive, and the folder
+    """Check that a disk storage reading another's folder keeps the owner alive.
+
+    It keeps the storage that removes the folder alive, and the folder
     goes once both are collected.
     """
     simulation = disk_simulation()
@@ -714,8 +722,10 @@ def test_disk_storage_reading_a_folder_another_removes_keeps_it_and_preserves_no
 
 
 def _first_folder(first_stored):
-    """A simulation and the folder it made, in which it stored a value or
-    nothing.
+    """Return a disk simulation and the folder it made.
+
+    With ``first_stored``, the simulation stores a value in that folder;
+    without it, it stores nothing.
     """
     first = disk_simulation()
     if first_stored:

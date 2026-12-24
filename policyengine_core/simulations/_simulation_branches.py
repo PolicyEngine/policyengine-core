@@ -1,4 +1,4 @@
-"""The part of ``Simulation`` that clones simulations."""
+"""The part of ``Simulation`` that clones simulations and makes their branches."""
 
 from __future__ import annotations
 
@@ -10,12 +10,16 @@ from typing import TYPE_CHECKING, cast
 from policyengine_core import commons
 from policyengine_core.data_storage.storage_directory import directory_containing
 from policyengine_core.simulations._frames import (
+    _calculation_frames,
     _dependency_recordings_open,
     _note_unrecorded_simulation,
 )
 from policyengine_core.simulations._simulation_dataset_inputs import _DatasetInputs
 
 if TYPE_CHECKING:
+    from policyengine_core.simulations._simulation_current_law import (
+        _CurrentLawSource,
+    )
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -32,7 +36,7 @@ class _BranchClone:
     shares.
     """
 
-    def __init__(self, simulation: Simulation):
+    def __init__(self, simulation: Simulation) -> None:
         self.simulation = simulation
         self.pending = True
 
@@ -49,6 +53,108 @@ _branch_clone: ContextVar[_BranchClone | None] = ContextVar(
 
 class _Branches(_DatasetInputs):
     """Clone the simulation."""
+
+    def _copy_attributes_to(self, new: Simulation) -> None:
+        """Copy this simulation's instance attributes to ``new``, its clone.
+
+        Leaves out those ``clone`` gives the clone itself. Aliases of this
+        simulation's methods (``calc`` and ``df``, and any a subclass adds)
+        are bound methods of this simulation, which a plain copy carries over
+        as they are: the clone's ``calc`` calculated on this simulation, and
+        kept it alive. Each is bound to the clone instead.
+        """
+        new_dict = new.__dict__
+        for key, value in self.__dict__.items():
+            if key not in (
+                "debug",
+                "trace",
+                "tracer",
+                "branches",
+                "_fast_cache",
+                # A copy of a read-only simulation is not read-only.
+                "_read_only",
+                "_read_only_parameters",
+                # A copy is not counted: it would add to this simulation's
+                # figures under the same branch name. ``get_branch`` passes
+                # them on to a branch, under the branch's name.
+                "_calculation_counts",
+                # Nor recorded: ``get_branch`` gives a branch the recorder.
+                "_dependency_recorder",
+            ):
+                new_dict[key] = value
+        for key, value in new_dict.items():
+            if isinstance(value, types.MethodType) and value.__self__ is self:
+                new_dict[key] = types.MethodType(value.__func__, new)
+
+    def _set_clone_storage_folder(self, new: Simulation) -> None:
+        """Set where ``new``, a clone of this simulation, stores values on disk.
+
+        The clone stores what it puts on disk in a folder of its own, made
+        when first needed, never in this simulation's. Disk storages the two
+        each made for a variable in one folder would write the same files
+        (the clone keeps the branch name), and each would remove the other's
+        files when collected. The disk storages the clone copies from this
+        simulation's holders do read this simulation's files: they keep its
+        folder until they are collected (see ``OnDiskStorage.clone``). A
+        clone of a simulation given a folder makes its own inside that one,
+        and so does one made in a process forked from the one this
+        simulation's folder is for (see ``data_storage_dir``). Until it makes
+        its own, it keeps the temporary folder it will make it in, if a
+        simulation made that one.
+        """
+        if self._data_storage_dir is not None and (
+            not self._made_data_storage_dir()
+            or self._storage_dir_pid not in (None, os.getpid())
+        ):
+            new._storage_dir_parent = self._data_storage_dir
+        new._data_storage_dir = None
+        new._storage_directory = None
+        if new._storage_dir_parent is not None:
+            new._storage_dir_keeper = directory_containing(new._storage_dir_parent)
+
+    def _give_clone_current_law(
+        self,
+        new: Simulation,
+        current_law: _CurrentLawSource,
+        *,
+        branching: bool,
+        debug: bool,
+        trace: bool,
+    ) -> None:
+        """Give ``new``, a clone of this simulation, its record of current law.
+
+        ``current_law`` is this simulation's record. A branch shares its
+        parent's record of where its current-law values come from: formulas
+        that run in a branch read the parent's current-law copy.
+        ``get_branch`` gives the branch that record once the clone is made.
+        Until then, every clone of this simulation made while it is announced
+        as a branch's (``branching``; not only the one that shares its arrays:
+        a subclass ``clone`` may clone it directly first, and a country
+        package may announce a clone only to share arrays; see
+        ``_BranchClone``) gets a record of its own that does not refer to
+        this simulation.
+        """
+        if branching:
+            new.__dict__["_current_law"] = current_law.for_announced_branch(
+                cast("Simulation", self), new
+            )
+        elif current_law.owner is self:
+            # This simulation's own record. A shared copy filled this
+            # simulation's caches with the clone's current-law calculations
+            # and took inputs set through either, ``subsample`` of the clone
+            # left the copy at the old size, and the clone kept this
+            # simulation alive through the copy's ``parent_branch``. A record
+            # this simulation shares with its parent stays shared.
+            new.__dict__["_current_law"] = current_law.for_clone(
+                cast("Simulation", self), new, debug, trace
+            )
+        new_current_law = new.__dict__["_current_law"]
+        if new_current_law is not current_law and new_current_law.simulation is None:
+            # The clone builds its own copy from its own inputs when it needs
+            # one, so an input set on the clone reaches it; values supplied for
+            # this simulation's inputs would not. ``get_branch`` gives a branch
+            # this simulation's values back.
+            new.__dict__["_supplied_current_law"] = None
 
     def clone(
         self,
@@ -100,55 +206,9 @@ class _Branches(_DatasetInputs):
         if share_arrays:
             request.pending = False
         new = cast("Simulation", commons.empty_clone(self))
-        new_dict = new.__dict__
-
-        for key, value in self.__dict__.items():
-            if key not in (
-                "debug",
-                "trace",
-                "tracer",
-                "branches",
-                "_fast_cache",
-                # A copy of a read-only simulation is not read-only.
-                "_read_only",
-                "_read_only_parameters",
-                # A copy is not counted: it would add to this simulation's
-                # figures under the same branch name. ``get_branch`` passes
-                # them on to a branch, under the branch's name.
-                "_calculation_counts",
-                # Nor recorded: ``get_branch`` gives a branch the recorder.
-                "_dependency_recorder",
-            ):
-                new_dict[key] = value
-        # Aliases of this simulation's methods (``calc`` and ``df``, and any a
-        # subclass adds) are bound methods of this simulation, which the copy
-        # above carried over as they were: the clone's ``calc`` calculated on
-        # this simulation, and kept it alive. Bind each to the clone.
-        for key, value in new_dict.items():
-            if isinstance(value, types.MethodType) and value.__self__ is self:
-                new_dict[key] = types.MethodType(value.__func__, new)
+        self._copy_attributes_to(new)
         new._fast_cache = {}
-        # The clone stores what it puts on disk in a folder of its own, made
-        # when first needed, never in this simulation's. Disk storages the
-        # two each made for a variable in one folder would write the same
-        # files (the clone keeps the branch name), and each would remove the
-        # other's files when collected. The disk storages the clone copies
-        # from this simulation's holders do read this simulation's files:
-        # they keep its folder until they are collected (see
-        # ``OnDiskStorage.clone``). A clone of a simulation given a folder
-        # makes its own inside that one, and so does one made in a process
-        # forked from the one this simulation's folder is for (see
-        # ``data_storage_dir``). Until it makes its own, it keeps the
-        # temporary folder it will make it in, if a simulation made that one.
-        if self._data_storage_dir is not None and (
-            not self._made_data_storage_dir()
-            or self._storage_dir_pid not in (None, os.getpid())
-        ):
-            new._storage_dir_parent = self._data_storage_dir
-        new._data_storage_dir = None
-        new._storage_directory = None
-        if new._storage_dir_parent is not None:
-            new._storage_dir_keeper = directory_containing(new._storage_dir_parent)
+        self._set_clone_storage_folder(new)
         # Each simulation records its own inputs. A shared record let an
         # input set on one replay, in the other's ``apply_reform``, whatever
         # the other had calculated for that period, as an input.
@@ -210,38 +270,45 @@ class _Branches(_DatasetInputs):
         # A ``set_input`` running on this simulation is not running on the copy.
         new._user_input_contexts = []
 
-        # A branch shares its parent's record of where its current-law
-        # values come from: formulas that run in a branch read the parent's
-        # current-law copy. ``get_branch`` gives the branch that record once
-        # the clone is made. Until then, every clone of this simulation made
-        # while it is announced as a branch's (not only the one that shares
-        # its arrays; a subclass ``clone`` may clone it directly first, and a
-        # country package may announce a clone only to share arrays; see
-        # ``_BranchClone``) gets a record of its own that does not refer to
-        # this simulation.
         branching = request is not None and request.simulation is self
-        if branching:
-            new.__dict__["_current_law"] = current_law.for_announced_branch(
-                cast("Simulation", self), new
-            )
-        elif current_law.owner is self:
-            # This simulation's own record. A shared copy filled this
-            # simulation's caches with the clone's current-law calculations
-            # and took inputs set through either, ``subsample`` of the clone
-            # left the copy at the old size, and the clone kept this
-            # simulation alive through the copy's ``parent_branch``. A record
-            # this simulation shares with its parent stays shared.
-            new.__dict__["_current_law"] = current_law.for_clone(
-                cast("Simulation", self), new, debug, trace
-            )
-        new_current_law = new.__dict__["_current_law"]
-        if new_current_law is not current_law and new_current_law.simulation is None:
-            # The clone builds its own copy from its own inputs when it needs
-            # one, so an input set on the clone reaches it; values supplied for
-            # this simulation's inputs would not. ``get_branch`` gives a branch
-            # this simulation's values back.
-            new.__dict__["_supplied_current_law"] = None
+        self._give_clone_current_law(
+            new, current_law, branching=branching, debug=debug, trace=trace
+        )
 
         if _dependency_recordings_open() and not branching:
             _note_unrecorded_simulation(new)
         return new
+
+    def _registered_branch(self, name: str) -> Simulation:
+        """Return the branch registered under ``name``, noting the lookup."""
+        branch = self.branches[name]
+        frames = _calculation_frames.get()
+        if frames:
+            # The lookup name can differ from the branch object's own
+            # name, so retain the registration actually resolved.
+            frames[-1].registrations.add((self, name, branch))
+        return branch
+
+    def _share_tracers_and_counts(
+        self, branch: Simulation, name: str, *, clone_system: bool
+    ) -> None:
+        """Give ``branch`` this simulation's recorder, tracer and counter."""
+        recorder = getattr(self, "_dependency_recorder", None)
+        if recorder is not None:
+            # Before ``trace``, whose setter then keeps the recorder.
+            branch.__dict__["_dependency_recorder"] = recorder
+        if self.trace:
+            branch.trace = True
+            branch.tracer = self.tracer
+        if recorder is not None:
+            current_law = self.__dict__.get("_current_law")
+            recorder._branch_created(
+                self,
+                branch,
+                clone_system,
+                current_law_copy=name == "baseline"
+                and getattr(current_law, "building", False),
+            )
+        counts = getattr(self, "_calculation_counts", None)
+        if counts is not None:
+            branch.__dict__["_calculation_counts"] = counts

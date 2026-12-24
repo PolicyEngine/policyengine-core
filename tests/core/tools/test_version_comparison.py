@@ -11,6 +11,7 @@ import sys
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
@@ -29,6 +30,9 @@ from policyengine_core.tools._version_comparison import (
     recorder,
     reforms,
 )
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 TEMPLATE = "policyengine_core.country_template"
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "version_comparison"
@@ -712,9 +716,11 @@ def test_install_builds_a_fresh_environment_with_uv(tmp_path):
         return subprocess.CompletedProcess(arguments, 0, "", "")
 
     python = environments.resolve_python(
-        "baseline",
-        python=None,
-        install=["policyengine-core==3.43.0", "policyengine-us==2.178.0"],
+        environments.SideEnvironment(
+            "baseline",
+            python=None,
+            install=["policyengine-core==3.43.0", "policyengine-us==2.178.0"],
+        ),
         workdir=tmp_path,
         python_version="3.13",
         run=record_command,
@@ -744,9 +750,9 @@ def test_install_builds_a_fresh_environment_with_uv(tmp_path):
 def test_install_without_uv_says_uv_is_needed(tmp_path):
     with pytest.raises(environments.SideError, match="uv"):
         environments.resolve_python(
-            "candidate",
-            python=None,
-            install=["policyengine-core"],
+            environments.SideEnvironment(
+                "candidate", python=None, install=["policyengine-core"]
+            ),
             workdir=tmp_path,
             python_version="3.13",
             which=lambda name: None,
@@ -756,9 +762,9 @@ def test_install_without_uv_says_uv_is_needed(tmp_path):
 def test_an_existing_python_is_used_as_given(tmp_path):
     assert (
         environments.resolve_python(
-            "baseline",
-            python=sys.executable,
-            install=None,
+            environments.SideEnvironment(
+                "baseline", python=sys.executable, install=None
+            ),
             workdir=tmp_path,
             python_version="3.13",
         )
@@ -883,6 +889,7 @@ def test_compare_versions_finds_no_difference_between_an_environment_and_itself(
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads((output / "report.json").read_text())
@@ -900,15 +907,15 @@ def test_compare_versions_exits_with_1_and_names_a_changed_parameter(
         original_init(self, *args, **kwargs)
         self.parameters.taxes.income_tax_rate.update(period="year:2015:20", value=0.2)
 
-    def run_side(side, python, plan_path, record_directory, workers, log_directory):
-        plan = json.loads(Path(plan_path).read_text())
+    def run_side(side_run):
+        plan = json.loads(Path(side_run.plan_path).read_text())
         job_ids = [job["id"] for job in plan["jobs"]]
         with monkeypatch.context() as patch:
-            if side == "candidate":
+            if side_run.side == "candidate":
                 patch.setattr(
                     CountryTaxBenefitSystem, "__init__", init_with_a_higher_rate
                 )
-            recorder.run_jobs(plan, job_ids, record_directory)
+            recorder.run_jobs(plan, job_ids, side_run.record_directory)
 
     parser, subcommands = compare_versions_parser()
     assert "compare-versions" in subcommands.choices
@@ -962,11 +969,11 @@ def comparison_arguments(tmp_path, *extra):
     )
 
 
-def run_side_in_this_process(
-    side, python, plan_path, record_directory, workers, log_directory
-):
-    plan = json.loads(Path(plan_path).read_text())
-    recorder.run_jobs(plan, [job["id"] for job in plan["jobs"]], record_directory)
+def run_side_in_this_process(side_run):
+    plan = json.loads(Path(side_run.plan_path).read_text())
+    recorder.run_jobs(
+        plan, [job["id"] for job in plan["jobs"]], side_run.record_directory
+    )
 
 
 def households_record(run):
@@ -1112,7 +1119,7 @@ def test_parameter_paths_are_looked_up_among_a_nodes_children():
     )
     assert recorder._parameter_at_path(root, "tax[0].rate")("2021-01-01") == 0.1
     assert recorder._boolean_leaves(
-        SimpleNamespace(parameters=root), "medicaid.parent"
+        cast("TaxBenefitSystem", SimpleNamespace(parameters=root)), "medicaid.parent"
     ) == ["medicaid.parent.in_effect"]
     assert recorder.reform_changes(
         {"scale": {"medicaid.parent.income_limit": 2}}, root, [2025]
@@ -1280,7 +1287,10 @@ def test_an_interpreter_named_in_the_current_folder_is_given_by_its_full_path(
     (tmp_path / "python-here").symlink_to(sys.executable)
     monkeypatch.chdir(tmp_path)
     python = environments.resolve_python(
-        "baseline", "python-here", None, tmp_path, "3.13", which=lambda name: None
+        environments.SideEnvironment("baseline", "python-here", None),
+        tmp_path,
+        "3.13",
+        which=lambda name: None,
     )
     assert python == str(Path.cwd() / "python-here")
 

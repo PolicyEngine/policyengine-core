@@ -1,3 +1,6 @@
+"""The ``test`` subcommand: run YAML tests on a country package's tax-benefit system."""
+
+import argparse
 import logging
 import os
 import sys
@@ -6,7 +9,13 @@ from policyengine_core.scripts import build_tax_benefit_system
 from policyengine_core.tools.test_runner import run_tests
 
 
-def main(parser):
+def main(parser: argparse.ArgumentParser) -> None:
+    """Run the YAML tests at the given paths, and exit with the tests' result.
+
+    The tax-benefit system is built from the command's country package,
+    extensions and reforms. Logging goes to standard output, at the ``DEBUG``
+    level with ``--verbose`` and the ``WARNING`` level without it.
+    """
     args = parser.parse_args()
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.WARNING,

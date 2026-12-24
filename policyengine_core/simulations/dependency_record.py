@@ -1,5 +1,7 @@
-"""What each stored value was calculated from: the record a dependency
-recorder makes (see :meth:`Simulation.record_dependencies`).
+"""The record of what each stored value was calculated from.
+
+It is the record a dependency recorder makes (see
+:meth:`Simulation.record_dependencies`).
 
 A **key** (:class:`DependencyKey`) names one stored value: the branch path of
 the simulation that stored it, the variable and the period storage keys the
@@ -30,7 +32,7 @@ from policyengine_core import periods
 from policyengine_core.simulations.current_law_values import PeriodKey
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
     from policyengine_core.periods import Period
@@ -70,8 +72,10 @@ def _period_key(period: Period | PeriodKey | str) -> PeriodKey:
 
 @dataclasses.dataclass(frozen=True)
 class DependencyKey:
-    """One stored value: the branch path of the simulation that stored it,
-    the variable, and the period storage keys it under.
+    """The key of one stored value: a branch path, a variable and a period.
+
+    The branch path is that of the simulation that stored the value, and the
+    period is the one storage keys it under.
     """
 
     branch_path: BranchPath
@@ -85,12 +89,14 @@ class DependencyKey:
         variable: str,
         period: Period | PeriodKey | str,
     ) -> DependencyKey:
-        """The key for ``variable`` at ``period`` (a ``Period``, a period
-        string or a ``PeriodKey``) stored on ``branch_path``.
+        """Return the key for ``variable`` at ``period`` stored on ``branch_path``.
+
+        ``period`` is a ``Period``, a period string or a ``PeriodKey``.
         """
         return cls(tuple(branch_path), variable, _period_key(period))
 
     def to_json(self) -> dict:
+        """Return the key as a dictionary of JSON-ready values."""
         return {
             "branch_path": list(self.branch_path),
             "variable": self.variable,
@@ -99,6 +105,7 @@ class DependencyKey:
 
     @classmethod
     def from_json(cls, data: Mapping) -> DependencyKey:
+        """Return the key that :meth:`to_json` gave as ``data``."""
         return cls(
             tuple(str(name) for name in data["branch_path"]),
             str(data["variable"]),
@@ -106,13 +113,16 @@ class DependencyKey:
         )
 
     def __str__(self) -> str:
+        """Return the key as text, such as ``default/baseline:income_tax@2026``."""
         period = self.period.to_period()
         return f"{'/'.join(self.branch_path)}:{self.variable}@{period}"
 
 
 @dataclasses.dataclass(frozen=True)
 class KnownPeriodsRead:
-    """A calculation listed the periods for which ``variable`` holds a value
+    """A calculation's listing of the periods for which a variable has values.
+
+    The calculation listed the periods for which ``variable`` holds a value
     (or an input) as the simulation at ``branch_path`` reads them: its own
     values and those of the simulations it was branched from.
     """
@@ -121,10 +131,12 @@ class KnownPeriodsRead:
     variable: str
 
     def to_json(self) -> dict:
+        """Return the listing as a dictionary of JSON-ready values."""
         return {"branch_path": list(self.branch_path), "variable": self.variable}
 
     @classmethod
     def from_json(cls, data: Mapping) -> KnownPeriodsRead:
+        """Return the listing that :meth:`to_json` gave as ``data``."""
         return cls(
             tuple(str(name) for name in data["branch_path"]), str(data["variable"])
         )
@@ -132,7 +144,8 @@ class KnownPeriodsRead:
 
 @dataclasses.dataclass(frozen=True)
 class StoreMark:
-    """A store-history record a calculation wrote besides storing values:
+    """A store-history record a calculation wrote besides storing values.
+
     ``kind`` is :data:`DERIVED` (with the ``variable`` derived),
     :data:`UNKNOWN_SOURCES`, :data:`NO_VALUE` or :data:`STORE_RECORD` (with
     the ``key`` the record was written for).
@@ -143,6 +156,7 @@ class StoreMark:
     key: DependencyKey | None = None
 
     def to_json(self) -> dict:
+        """Return the mark as a dictionary of JSON-ready values."""
         data = {"kind": self.kind, "variable": self.variable}
         if self.key is not None:
             data["key"] = self.key.to_json()
@@ -150,6 +164,7 @@ class StoreMark:
 
     @classmethod
     def from_json(cls, data: Mapping) -> StoreMark:
+        """Return the mark that :meth:`to_json` gave as ``data``."""
         variable = data.get("variable")
         key = data.get("key")
         return cls(
@@ -161,9 +176,10 @@ class StoreMark:
 
 @dataclasses.dataclass(frozen=True)
 class CurrentLawCallRecord:
-    """A declared current-law call a formula made (``tracers.CurrentLawCall``
-    without the branch name): ``call`` is ``current_law``,
-    ``compares_with_current_law``, ``current_law_system``,
+    """A declared current-law call a formula made.
+
+    It is a ``tracers.CurrentLawCall`` without the branch name: ``call`` is
+    ``current_law``, ``compares_with_current_law``, ``current_law_system``,
     ``current_law_simulation`` or ``baseline``; ``variable`` and ``period``
     are the value a ``current_law`` call read, ``None`` otherwise.
     """
@@ -173,6 +189,7 @@ class CurrentLawCallRecord:
     period: PeriodKey | None = None
 
     def to_json(self) -> dict:
+        """Return the call as a dictionary of JSON-ready values."""
         return {
             "call": self.call,
             "variable": self.variable,
@@ -181,6 +198,7 @@ class CurrentLawCallRecord:
 
     @classmethod
     def from_json(cls, data: Mapping) -> CurrentLawCallRecord:
+        """Return the call that :meth:`to_json` gave as ``data``."""
         variable = data.get("variable")
         period = data.get("period")
         return cls(
@@ -247,10 +265,12 @@ class KeyRecord:
 
 @dataclasses.dataclass(frozen=True)
 class SystemChange:
-    """A formula replaced the tax-benefit system of the simulation at a
-    branch path (``get_branch(..., clone_system=True)``, or an assignment to
-    ``tax_benefit_system``): ``changed_by`` are the keys of the formulas
-    that did, and ``reads`` and ``parameter_paths`` what they had read then.
+    """The formulas that replaced the tax-benefit system at a branch path.
+
+    A formula replaced the tax-benefit system of the simulation at a branch
+    path (``get_branch(..., clone_system=True)``, or an assignment to
+    ``tax_benefit_system``): ``changed_by`` are the keys of the formulas that
+    did, and ``reads`` and ``parameter_paths`` what they had read then.
     """
 
     changed_by: tuple[DependencyKey, ...] = ()
@@ -258,12 +278,97 @@ class SystemChange:
     parameter_paths: tuple[str, ...] = ()
 
 
+def _referenced_keys_and_paths(
+    record: DependencyRecord,
+) -> tuple[set[DependencyKey], set[BranchPath], set[str]]:
+    """Return every key, branch path and parameter path ``record`` names.
+
+    That is its keys and those their records and system changes read or
+    name, the branch paths of all of them and of the branch creations,
+    system changes and known-period reads, and every parameter path read.
+    """
+    all_keys = set(record.keys)
+    paths = set(record.branch_creations) | set(record.system_changes)
+    parameter_paths = set()
+    for key_record in record.keys.values():
+        all_keys.update(key_record.reads)
+        all_keys.update(key_record.branch_inputs)
+        all_keys.update(key_record.order_only_reads)
+        paths.update(read.branch_path for read in key_record.known_periods_reads)
+        paths.update(read.branch_path for read in key_record.order_only_known_periods)
+        parameter_paths.update(key_record.parameter_paths)
+    for change in record.system_changes.values():
+        all_keys.update(change.changed_by)
+        all_keys.update(change.reads)
+        parameter_paths.update(change.parameter_paths)
+    paths.update(key.branch_path for key in all_keys)
+    return all_keys, paths, parameter_paths
+
+
+def _key_order(key: DependencyKey) -> tuple[BranchPath, str, str, str, int]:
+    """Sort keys by branch path, variable, and period unit, start and size."""
+    return (
+        key.branch_path,
+        key.variable,
+        key.period.unit,
+        key.period.start,
+        -1 if key.period.size is None else key.period.size,
+    )
+
+
+def _key_record_json(
+    key_record: KeyRecord,
+    key_index: dict[DependencyKey, int],
+    path_index: dict[BranchPath, int],
+    parameter_index: dict[str, int],
+) -> dict[str, Any]:
+    """Return a key record's fields as ``DependencyRecord.to_json`` lists them.
+
+    A key, branch path or parameter path is given as its position in the
+    record's list of them. A field that is empty or false is left out.
+    """
+
+    def key_positions(keys: tuple[DependencyKey, ...]) -> list[int]:
+        return [key_index[key] for key in keys]
+
+    def known_positions(reads: tuple[KnownPeriodsRead, ...]) -> list[list[Any]]:
+        return [[path_index[read.branch_path], read.variable] for read in reads]
+
+    def parameter_positions(names: tuple[str, ...]) -> list[int]:
+        return [parameter_index[name] for name in names]
+
+    def as_json(items: tuple[CurrentLawCallRecord | StoreMark, ...]) -> list[dict]:
+        return [item.to_json() for item in items]
+
+    # Each field's name and how it is written; a flag is written as true.
+    fields: tuple[tuple[str, Callable[[Any], Any]], ...] = (
+        ("reads", key_positions),
+        ("parameter_paths", parameter_positions),
+        ("known_periods_reads", known_positions),
+        ("branch_inputs", key_positions),
+        ("current_law_calls", as_json),
+        ("store_marks", as_json),
+        ("is_input", bool),
+        ("stored_twice", bool),
+        ("created_simulation", bool),
+        ("order_only_reads", key_positions),
+        ("order_only_known_periods", known_positions),
+    )
+    return {
+        name: to_json(getattr(key_record, name))
+        for name, to_json in fields
+        if getattr(key_record, name)
+    }
+
+
 @dataclasses.dataclass(frozen=True)
 class DependencyRecord:
-    """The keys stored while a recorder ran, each with its :class:`KeyRecord`;
-    how many times each branch path was created (``branch_creations``); and
-    the branch paths whose tax-benefit system a formula replaced
-    (``system_changes``).
+    """Recorded keys with their records, branch creation counts and system changes.
+
+    The record holds the keys stored while a recorder ran, each with its
+    :class:`KeyRecord`; how many times each branch path was created
+    (``branch_creations``); and the branch paths whose tax-benefit system a
+    formula replaced (``system_changes``).
     """
 
     keys: Mapping[DependencyKey, KeyRecord]
@@ -274,7 +379,7 @@ class DependencyRecord:
     format_version: int = FORMAT_VERSION
 
     def flagged_keys(self) -> frozenset[DependencyKey]:
-        """The keys whose formula made a declared current-law call."""
+        """Return the keys whose formula made a declared current-law call."""
         return frozenset(key for key, record in self.keys.items() if record.flagged)
 
     def dependents(self) -> dict[DependencyKey, frozenset[DependencyKey]]:
@@ -308,80 +413,30 @@ class DependencyRecord:
     # ----- JSON ----- #
 
     def to_json(self) -> dict:
-        """The record as JSON-ready data. Keys are listed once, sorted, in
-        ``keys``, and referred to by position elsewhere; branch paths and
-        parameter paths likewise.
+        """Return the record as JSON-ready data.
+
+        Keys are listed once, sorted, in ``keys``, and referred to by position
+        elsewhere; branch paths and parameter paths likewise.
         """
-        all_keys = set(self.keys)
-        paths = set(self.branch_creations) | set(self.system_changes)
-        parameter_paths = set()
-        for record in self.keys.values():
-            all_keys.update(record.reads)
-            all_keys.update(record.branch_inputs)
-            all_keys.update(record.order_only_reads)
-            paths.update(read.branch_path for read in record.known_periods_reads)
-            paths.update(read.branch_path for read in record.order_only_known_periods)
-            parameter_paths.update(record.parameter_paths)
-        for change in self.system_changes.values():
-            all_keys.update(change.changed_by)
-            all_keys.update(change.reads)
-            parameter_paths.update(change.parameter_paths)
-        paths.update(key.branch_path for key in all_keys)
+        all_keys, paths, parameter_paths = _referenced_keys_and_paths(self)
         path_list = sorted(paths)
         path_index = {path: index for index, path in enumerate(path_list)}
-        key_list = sorted(
-            all_keys,
-            key=lambda key: (
-                key.branch_path,
-                key.variable,
-                key.period.unit,
-                key.period.start,
-                -1 if key.period.size is None else key.period.size,
-            ),
-        )
+        key_list = sorted(all_keys, key=_key_order)
         key_index = {key: index for index, key in enumerate(key_list)}
         parameter_list = sorted(parameter_paths)
         parameter_index = {name: index for index, name in enumerate(parameter_list)}
-
-        def known(reads):
-            return [[path_index[read.branch_path], read.variable] for read in reads]
 
         records = []
         for key in key_list:
             record = self.keys.get(key)
             if record is None:
                 continue
-            item: dict[str, Any] = {"key": key_index[key]}
-            if record.reads:
-                item["reads"] = [key_index[read] for read in record.reads]
-            if record.parameter_paths:
-                item["parameter_paths"] = [
-                    parameter_index[name] for name in record.parameter_paths
-                ]
-            if record.known_periods_reads:
-                item["known_periods_reads"] = known(record.known_periods_reads)
-            if record.branch_inputs:
-                item["branch_inputs"] = [
-                    key_index[read] for read in record.branch_inputs
-                ]
-            if record.current_law_calls:
-                item["current_law_calls"] = [
-                    call.to_json() for call in record.current_law_calls
-                ]
-            if record.store_marks:
-                item["store_marks"] = [mark.to_json() for mark in record.store_marks]
-            for flag in ("is_input", "stored_twice", "created_simulation"):
-                if getattr(record, flag):
-                    item[flag] = True
-            if record.order_only_reads:
-                item["order_only_reads"] = [
-                    key_index[read] for read in record.order_only_reads
-                ]
-            if record.order_only_known_periods:
-                item["order_only_known_periods"] = known(
-                    record.order_only_known_periods
-                )
-            records.append(item)
+            records.append(
+                {
+                    "key": key_index[key],
+                    **_key_record_json(record, key_index, path_index, parameter_index),
+                }
+            )
         return {
             "format_version": self.format_version,
             "branch_paths": [list(path) for path in path_list],
@@ -410,8 +465,9 @@ class DependencyRecord:
 
     @classmethod
     def from_json(cls, data: Mapping) -> DependencyRecord:
-        """The record :meth:`to_json` gave. Raises ``ValueError`` for another
-        format version.
+        """Return the record that :meth:`to_json` gave as ``data``.
+
+        Raises ``ValueError`` for another format version.
         """
         version = data.get("format_version")
         if version != FORMAT_VERSION:
@@ -428,7 +484,7 @@ class DependencyRecord:
             for path, variable, period in data["keys"]
         ]
 
-        def known(items):
+        def known(items: Iterable[Sequence[Any]]) -> tuple[KnownPeriodsRead, ...]:
             return tuple(
                 KnownPeriodsRead(path_list[path], str(variable))
                 for path, variable in items
@@ -488,8 +544,9 @@ class DependencyRecord:
 
     @classmethod
     def load(cls, path: str | Path) -> DependencyRecord:
-        """Read a record :meth:`save` wrote. Raises ``ValueError`` for another
-        format version.
+        """Read a record :meth:`save` wrote.
+
+        Raises ``ValueError`` for another format version.
         """
         with gzip.open(path, "rt", encoding="utf-8") as file:
             return cls.from_json(json.load(file))

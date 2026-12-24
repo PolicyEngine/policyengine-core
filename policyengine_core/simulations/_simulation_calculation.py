@@ -36,6 +36,7 @@ from policyengine_core.variables import QuantityType, Variable
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from policyengine_core.periods import Instant
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -43,11 +44,11 @@ class _Calculation(_CachedCalculation):
     """Calculate, add, divide, map or tabulate variables; make simulations read-only."""
 
     def make_read_only(self) -> None:
-        """Make this simulation refuse every change to its inputs, stored
-        values and tax-benefit system.
+        """Make this simulation refuse changes to its inputs, values and system.
 
-        It still calculates a value it does not hold yet, and keeps it. From
-        here on:
+        It refuses every change to its inputs, stored values and tax-benefit
+        system. It still calculates a value it does not hold yet, and keeps
+        it. From here on:
 
         - ``set_input`` and ``delete_arrays`` (on the simulation or one of its
           holders), ``drop_computed_arrays``, ``invalidate_cache_entry``,
@@ -131,13 +132,13 @@ class _Calculation(_CachedCalculation):
             make_non_writable(array)
 
     def _refuse_if_parameters_changed(self) -> None:
-        """Raise ``ReadOnlySimulationError`` if the parameters a read-only
-        simulation recorded have changed since (see :meth:`make_read_only`).
+        """Raise ``ReadOnlySimulationError`` if the recorded parameters changed.
 
-        The tree is the same while its top node holds the same ``children``
-        mapping: a shallow copy of the top node (policyengine-us makes one
-        for each traced simulation) holds the original's, while a clone or
-        another tree holds its own.
+        The parameters are those a read-only simulation recorded (see
+        :meth:`make_read_only`). The tree is the same while its top node holds
+        the same ``children`` mapping: a shallow copy of the top node
+        (policyengine-us makes one for each traced simulation) holds the
+        original's, while a clone or another tree holds its own.
         """
         recorded_children, recorded_change_counts = self._read_only_parameters
         parameters = self.tax_benefit_system.parameters
@@ -163,7 +164,7 @@ class _Calculation(_CachedCalculation):
     def calculate(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         map_to: str | None = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
@@ -329,16 +330,26 @@ class _Calculation(_CachedCalculation):
         target_entity: str,
         how: str | None = None,
     ):
-        """Maps values from one entity to another.
+        """Map values from one entity to another.
 
         Args:
-            arr (np.array): The values in their original position.
+            values (np.array): The values in their original position.
             source_entity (str): The source entity key.
             target_entity (str): The target entity key.
             how (str, optional): A function to use when mapping. Defaults to None.
+                From persons to a group: ``"sum"`` (used when ``how`` is
+                ``None``), ``"any"``, ``"min"``, ``"max"``, ``"all"`` or
+                ``"value_from_first_person"``. From a group to persons:
+                ``None`` gives each person their group's value, ``"mean"``
+                divides it equally among the group's persons, and any other
+                value makes the method return ``None``. Between two group
+                entities, ``how`` is ignored: each group's value is divided
+                equally among its persons, then summed in the target group.
+                Between an entity and itself, ``values`` is returned as is.
 
         Raises:
-            ValueError: If an invalid (dis)aggregation function is passed.
+            ValueError: If ``how`` is not one of the functions above, only when
+                mapping from persons to a group. No other mapping checks ``how``.
 
         Returns:
             np.array: The mapped values.
@@ -396,6 +407,8 @@ class _Calculation(_CachedCalculation):
         Args:
             variable_names (List[str]): A list of variable names to calculate.
             period (Period): The period to calculate for.
+            map_to (str): The key of the entity to map every variable to. If
+                None, every variable is mapped to the first variable's entity.
 
         Returns:
             pd.DataFrame: A dataframe containing the calculated variables.
@@ -428,9 +441,22 @@ class _Calculation(_CachedCalculation):
     def calculate_add(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
+        """Calculate ``variable_name`` over ``period`` as a sum over sub-periods.
+
+        ``period`` is split into periods of the variable's definition period,
+        the variable is calculated for each, and the values are added; a
+        float32 sum is added up in float64 and returned as float32. The sum is
+        cached at ``period`` only where a plain ``calculate`` there would
+        return it (see ``_cache_option_result``). ``decode_enums`` is accepted
+        and not used here.
+
+        Raise ``ValueError`` if ``period``'s unit is shorter than the variable's
+        definition period, whatever its length (a yearly variable over 24
+        months raises), or if the variable isn't defined by day, month or year.
+        """
         recorder = getattr(self, "_dependency_recorder", None)
         recording_frame = (
             recorder._open(
@@ -540,9 +566,20 @@ class _Calculation(_CachedCalculation):
     def calculate_divide(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
+        """Calculate a yearly ``variable_name`` over a month or a year.
+
+        For a one-month ``period``, return the value for the year that holds
+        the month, divided by 12, cached at ``period`` only where a plain
+        ``calculate`` there would return it (see ``_cache_option_result``).
+        For a one-year ``period``, return the value for that year.
+        ``decode_enums`` is accepted and not used here.
+
+        Raise ``ValueError`` if the variable isn't defined by year, or if
+        ``period`` isn't a single month or a single year.
+        """
         recorder = getattr(self, "_dependency_recorder", None)
         recording_frame = (
             recorder._open(

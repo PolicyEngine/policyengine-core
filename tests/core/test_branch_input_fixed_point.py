@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import contextvars
 import threading
+from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import NamedTuple
 from unittest.mock import Mock
 
 import numpy as np
@@ -59,23 +61,83 @@ def _in_thread(call):
     return values[0]
 
 
-def _simulation(
-    values,
-    definition_period=periods.YEAR,
-    delete_derived=False,
-    alternating=False,
-    own_input=False,
-    thread_operation=None,
-    masked_inputs=False,
-    recreate_branch=False,
-    cache_mode="memory",
-    branch_depth=1,
-):
-    values = np.asarray(values, dtype=np.float32)
-    calls = []
+@dataclass(frozen=True)
+class _ResetOptions:
+    """How ``_simulation``'s formula resets its branch, and where values go."""
 
+    definition_period: str = periods.YEAR
+    delete_derived: bool = False
+    alternating: bool = False
+    own_input: bool = False
+    thread_operation: str | None = None
+    masked_inputs: bool = False
+    recreate_branch: bool = False
+    cache_mode: str = "memory"
+    branch_depth: int = 1
+
+
+def _reset_branch(simulation, options):
+    branch = simulation.get_branch("persistent")
+    for depth in range(1, options.branch_depth):
+        branch = branch.get_branch(f"nested_{depth}")
+    branch.delete_arrays("fp_cap")
+    if options.delete_derived:
+        branch.delete_arrays("fp_capped")
+    return branch
+
+
+def _new_cap(branch, person, period, attempt, options):
+    def read_base():
+        return branch.calculate("fp_base", period)
+
+    maximum = (
+        _in_thread(read_base) if options.thread_operation == "read" else read_base()
+    )
+    if options.alternating:
+        maximum = np.full(person.count, 1.0 + attempt % 2)
+    if options.masked_inputs:
+        maximum = np.ma.array(np.ones(person.count), mask=bool(attempt % 2))
+    return maximum
+
+
+def _set_cap(branch, period, maximum, options):
+    def change():
+        return branch.set_input("fp_cap", period, maximum)
+
+    if options.thread_operation == "change":
+        _in_thread(change)
+    else:
+        change()
+
+
+def _reset_formula(values, calls, options):
+    def outer(person, period):
+        calls.append(str(period))
+        simulation = person.simulation
+        # The branch inherits a record of the input it will replace.
+        person("fp_cap", period)
+        branch = _reset_branch(simulation, options)
+        if options.thread_operation == "before_read":
+            _in_thread(lambda: branch.set_input("fp_thread_source", period, values + 1))
+        maximum = _new_cap(branch, person, period, len(calls), options)
+        _set_cap(branch, period, maximum, options)
+        result = branch.calculate("fp_capped", period)
+        if options.masked_inputs:
+            result = np.asarray(result) * 0
+        if options.recreate_branch:
+            del simulation.branches["persistent"]
+        if options.own_input:
+            simulation.set_input("fp_outer", period, np.full(person.count, 9.0))
+        return result
+
+    return outer
+
+
+def _reset_variables(values, calls, options):
     def base(person, period):
-        source = "fp_thread_source" if thread_operation == "before_read" else "fp_x"
+        source = (
+            "fp_thread_source" if options.thread_operation == "before_read" else "fp_x"
+        )
         return np.abs(person(source, period)) / 2 + 5
 
     def cap(person, period):
@@ -84,55 +146,20 @@ def _simulation(
     def capped(person, period):
         return np.minimum(person("fp_x", period), person("fp_cap", period))
 
-    def outer(person, period):
-        calls.append(str(period))
-        simulation = person.simulation
-        # The branch inherits a record of the input it will replace.
-        person("fp_cap", period)
-        branch = simulation.get_branch("persistent")
-        for depth in range(1, branch_depth):
-            branch = branch.get_branch(f"nested_{depth}")
-        branch.delete_arrays("fp_cap")
-        if delete_derived:
-            branch.delete_arrays("fp_capped")
-        if thread_operation == "before_read":
-            _in_thread(lambda: branch.set_input("fp_thread_source", period, values + 1))
-
-        def read_base():
-            return branch.calculate("fp_base", period)
-
-        maximum = _in_thread(read_base) if thread_operation == "read" else read_base()
-        if alternating:
-            maximum = np.full(person.count, 1.0 + len(calls) % 2)
-        if masked_inputs:
-            maximum = np.ma.array(np.ones(person.count), mask=bool(len(calls) % 2))
-
-        def change():
-            return branch.set_input("fp_cap", period, maximum)
-
-        if thread_operation == "change":
-            _in_thread(change)
-        else:
-            change()
-        result = branch.calculate("fp_capped", period)
-        if masked_inputs:
-            result = np.asarray(result) * 0
-        if recreate_branch:
-            del simulation.branches["persistent"]
-        if own_input:
-            simulation.set_input("fp_outer", period, np.full(person.count, 9.0))
-        return result
-
-    system = CountryTaxBenefitSystem()
-    system.add_variables(
+    definition_period = options.definition_period
+    return (
         _variable("fp_x", definition_period),
         _variable("fp_thread_source", definition_period),
         _variable("fp_base", definition_period, base),
         _variable("fp_cap", definition_period, cap),
         _variable("fp_capped", definition_period, capped),
-        _variable("fp_outer", definition_period, outer),
+        _variable(
+            "fp_outer", definition_period, _reset_formula(values, calls, options)
+        ),
     )
-    simulation = SimulationBuilder().build_default_simulation(system, count=len(values))
+
+
+def _apply_cache_mode(simulation, system, cache_mode):
     if cache_mode == "disk":
         simulation.memory_config = MemoryConfig(0)
     elif cache_mode == "drop":
@@ -147,18 +174,37 @@ def _simulation(
             population._holders = {}
         for variable in system.variables:
             simulation.get_holder(variable)
+
+
+def _set_reset_inputs(simulation, values, options):
     input_periods = (
         ["2020"]
-        if definition_period == periods.YEAR
+        if options.definition_period == periods.YEAR
         else [f"2020-{month:02d}" for month in range(1, 13)]
     )
     for input_period in input_periods:
         simulation.set_input("fp_x", input_period, values)
-        if thread_operation == "before_read":
+        if options.thread_operation == "before_read":
             # Its history follows cap's, so writing it preserves the cap
             # dependency that the formula's later contextual set invalidates.
             simulation.calculate("fp_cap", input_period)
             simulation.set_input("fp_thread_source", input_period, values)
+
+
+def _simulation(values, **reset_options):
+    """Build the reset simulation; ``reset_options`` are ``_ResetOptions`` fields.
+
+    Its callers, ``test_branch_input_fixed_point_property.py``'s included,
+    pass the options by keyword.
+    """
+    options = _ResetOptions(**reset_options)
+    values = np.asarray(values, dtype=np.float32)
+    calls = []
+    system = CountryTaxBenefitSystem()
+    system.add_variables(*_reset_variables(values, calls, options))
+    simulation = SimulationBuilder().build_default_simulation(system, count=len(values))
+    _apply_cache_mode(simulation, system, options.cache_mode)
+    _set_reset_inputs(simulation, values, options)
     return simulation, calls
 
 
@@ -171,7 +217,16 @@ def _input_first_result(values):
 
 
 def _fallback_simulation(cache_mode="memory", definition_period=periods.YEAR):
-    """The review's branch reset, whose formula selects cross-period fallback."""
+    """Build a simulation whose ``carried`` formula resets a branch's input.
+
+    This is the review's branch reset, whose formula selects cross-period
+    fallback. The formula of ``carried`` reads ``cap``, deletes ``cap`` on the
+    ``worker`` branch, sets it there as an input equal to ``work``, and returns
+    ``None``, which selects the default or a real input to carry. Return the
+    simulation and the list of periods the formula ran for. ``cache_mode``
+    chooses how values are stored: in memory, on disk, with ``carried``
+    dropped, or with ``carried`` kept out of the cache.
+    """
     calls = []
 
     def cap(person, period):
@@ -252,36 +307,53 @@ def test_fixed_point_fallback_is_absent_from_every_cache(monkeypatch, tmp_path):
     cache.set_cache_value.assert_called_once()
 
 
+class _ConvertedFallbackCase(NamedTuple):
+    definition_period: str
+    quantity_type: str
+    method: str
+    requested: str
+    source: str
+    expected: float
+
+
+_CONVERTED_FALLBACK_CASES = [
+    _ConvertedFallbackCase(
+        periods.YEAR, QuantityType.FLOW, "calculate", "2020-01", "2019", 10.25
+    ),
+    _ConvertedFallbackCase(
+        periods.YEAR, QuantityType.FLOW, "calculate_divide", "2020-01", "2019", 10.25
+    ),
+    _ConvertedFallbackCase(
+        periods.YEAR, QuantityType.STOCK, "calculate", "2020-01", "2019", 123
+    ),
+    _ConvertedFallbackCase(
+        periods.MONTH, QuantityType.FLOW, "calculate", "2020", "2019-12", 1476
+    ),
+    _ConvertedFallbackCase(
+        periods.MONTH,
+        QuantityType.FLOW,
+        "calculate_add",
+        "year:2020:2",
+        "2019-12",
+        2952,
+    ),
+    _ConvertedFallbackCase(
+        periods.MONTH, QuantityType.STOCK, "calculate", "2020", "2019-12", 123
+    ),
+]
+
+
+def _case_id(case):
+    """Return the ID pytest gave the case when its fields were separate arguments."""
+    return "-".join(str(field) for field in case)
+
+
 @pytest.mark.parametrize("cache_mode", ["memory", "disk", "drop", "blacklist"])
-@pytest.mark.parametrize(
-    ("definition_period", "quantity_type", "method", "requested", "source", "expected"),
-    [
-        (periods.YEAR, QuantityType.FLOW, "calculate", "2020-01", "2019", 10.25),
-        (periods.YEAR, QuantityType.FLOW, "calculate_divide", "2020-01", "2019", 10.25),
-        (periods.YEAR, QuantityType.STOCK, "calculate", "2020-01", "2019", 123),
-        (periods.MONTH, QuantityType.FLOW, "calculate", "2020", "2019-12", 1476),
-        (
-            periods.MONTH,
-            QuantityType.FLOW,
-            "calculate_add",
-            "year:2020:2",
-            "2019-12",
-            2952,
-        ),
-        (periods.MONTH, QuantityType.STOCK, "calculate", "2020", "2019-12", 123),
-    ],
-)
+@pytest.mark.parametrize("case", _CONVERTED_FALLBACK_CASES, ids=_case_id)
 def test_converted_fixed_point_fallback_stays_out_of_every_cache(
-    cache_mode,
-    definition_period,
-    quantity_type,
-    method,
-    requested,
-    source,
-    expected,
-    monkeypatch,
-    tmp_path,
+    cache_mode, case, monkeypatch, tmp_path
 ):
+    definition_period, quantity_type, method, requested, source, expected = case
     simulation, _ = _fallback_simulation(cache_mode, definition_period)
     simulation.tax_benefit_system.get_variable("carried").quantity_type = quantity_type
     simulation.dataset = SimpleNamespace(file_path=tmp_path / "dataset.h5", name="test")

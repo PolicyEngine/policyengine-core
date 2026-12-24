@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from policyengine_core.periods import Period
     from policyengine_core.populations import Population
     from policyengine_core.simulations.simulation import Simulation
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,17 @@ class PreservedUserInput:
 class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
-    def apply_reform(self, reform: tuple | Reform):
+    def apply_reform(self, reform: tuple | Reform) -> None:
+        """Apply ``reform`` to this simulation's tax-benefit system, in place.
+
+        ``reform`` is a ``Reform`` subclass (the class, not an instance), a
+        dictionary of parameter changes (read with ``Reform.from_dict``), or a
+        tuple of reforms, applied in order. The populations and holders are
+        then bound to the changed system, and every calculated value is
+        dropped, here and in every branch below, keeping the inputs; a
+        read-only branch keeps its values. Raises ``ReadOnlySimulationError``
+        on a read-only simulation.
+        """
         refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):
             for subreform in reform:
@@ -79,17 +90,39 @@ class _ReformApplication(_CurrentLawReads):
             return
         self.invalidated_caches = set()
         # Snapshot user-provided inputs before wiping so they can be
-        # replayed into the fresh storage. Use the storage API instead of
-        # hand-building keys, since ETERNITY variables canonicalize every
-        # period to the single ETERNITY storage key.
+        # replayed into the fresh storage.
+        preserved = self._preserved_user_inputs()
+        self._user_input_keys = {
+            (user_input.variable_name, user_input.branch_name, user_input.period)
+            for user_input in preserved
+        }
+        self._clear_holder_storages()
+        for frame in _calculation_frames.get():
+            frame.untracked_changes = True
+        self._drop_computed()
+        # Replay preserved user inputs so ``calculate`` still sees them.
+        self._replay_preserved_user_inputs(preserved)
+        for population in self.populations.values():
+            for holder in population._holders.values():
+                holder._record_inputs(None)
+        for branch in self.branches.values():
+            branch._invalidate_all_caches()
+
+    def _preserved_user_inputs(self) -> list[PreservedUserInput]:
+        """Return each recorded input that a holder still holds as supplied.
+
+        Uses the storage API instead of hand-building keys, since ETERNITY
+        variables canonicalize every period to the single ETERNITY storage
+        key. Carry-over marks also include external cache writes, so only the
+        tiers that still hold the recorded, supplied input are taken: memory
+        first, else disk.
+        """
         preserved: list[PreservedUserInput] = []
         user_input_keys = getattr(self, "_user_input_keys", None) or set()
         for variable_name, branch_name, period in user_input_keys:
             holder = self.get_holder(variable_name)
             holder._seed_input_storage(period, branch_name)
             locations = holder._user_input_storage[(branch_name, str(period))][1]
-            # Carry-over marks also include external cache writes. Replay
-            # only tiers that still hold the recorded, supplied input.
             stored_value = (
                 holder._memory_storage.get(period, branch_name)
                 if "memory" in locations
@@ -132,16 +165,18 @@ class _ReformApplication(_CurrentLawReads):
                             disk_enum=holder._disk_storage._enums.get(disk_file),
                         )
                     )
-        self._user_input_keys = {
-            (user_input.variable_name, user_input.branch_name, user_input.period)
-            for user_input in preserved
-        }
-        # Iterate only over holders that already exist on each population —
-        # lazy-creating a holder for every variable in the tax-benefit
-        # system (thousands in policyengine-us) inflated the cost of
-        # ``apply_reform`` from milliseconds to seconds and broke the
-        # YAML full-suite on downstream repos. Untouched variables have
-        # no holder and therefore nothing to wipe.
+        return preserved
+
+    def _clear_holder_storages(self) -> None:
+        """Empty the storages of every holder, and its record of input tiers.
+
+        Only holders that already exist on each population: lazy-creating a
+        holder for every variable in the tax-benefit system (thousands in
+        policyengine-us) inflated the cost of ``apply_reform`` from
+        milliseconds to seconds and broke the YAML full-suite on downstream
+        repos. Untouched variables have no holder and therefore nothing to
+        wipe.
+        """
         for population in self.populations.values():
             for holder in population._holders.values():
                 holder._memory_storage._arrays = {}
@@ -155,10 +190,15 @@ class _ReformApplication(_CurrentLawReads):
                     disk_storage._forget_dropped_keys()
                 if hasattr(holder, "_user_input_storage"):
                     holder._user_input_storage = {}
-        for frame in _calculation_frames.get():
-            frame.untracked_changes = True
-        self._drop_computed()
-        # Replay preserved user inputs so ``calculate`` still sees them.
+
+    def _replay_preserved_user_inputs(
+        self, preserved: list[PreservedUserInput]
+    ) -> None:
+        """Store each preserved input again, in the tier it was preserved from.
+
+        A disk input gets its file back under a new sequence number, so it is
+        numbered after everything the wipe dropped.
+        """
         for user_input in preserved:
             holder = self.get_holder(user_input.variable_name)
             if user_input.storage == "disk" and holder._disk_storage is not None:
@@ -179,14 +219,16 @@ class _ReformApplication(_CurrentLawReads):
             holder._record_input_storage(
                 user_input.period, user_input.branch_name, user_input.storage
             )
-        for population in self.populations.values():
-            for holder in population._holders.values():
-                holder._record_inputs(None)
-        for branch in self.branches.values():
-            branch._invalidate_all_caches()
 
     def build_from_populations(self, populations: dict[str, Population]) -> None:
-        """This method of initialisation requires the populations to be pre-initialised.
+        """Build this simulation from populations that are already initialised.
+
+        This method of initialisation requires the populations to be
+        pre-initialised. Each is linked to this simulation, made an attribute
+        named after its entity's key (see :meth:`create_shortcuts`), and the
+        person population is set as ``persons``. Current-law values supplied
+        before are dropped. Raises ``ReadOnlySimulationError`` on a read-only
+        simulation.
 
         Args:
             populations (Dict[str, Population]): A dictionary of populations, indexed by
@@ -209,6 +251,7 @@ class _ReformApplication(_CurrentLawReads):
         self.create_shortcuts()
 
     def link_to_entities_instances(self) -> None:
+        """Set each population's ``simulation`` to this simulation."""
         for entity_instance in self.populations.values():
             entity_instance.simulation = cast("Simulation", self)
 
@@ -249,28 +292,10 @@ class _ReformApplication(_CurrentLawReads):
             # A reform simulation of a class with no default system instance
             # gets a baseline without a system; there is nothing to bind to.
             return
-        entities = {
-            entity.key: entity
-            for entity in [system.person_entity, *system.group_entities]
-        }
+        dropped = self._bind_populations_to_system(system)
         variables = system.variables
-        dropped = set()
-        for population in self.populations.values():
-            population.entity = entities[population.entity.key]
-            for name, holder in list(population._holders.items()):
-                variable = variables.get(name)
-                if (
-                    variable is None
-                    or variable.entity.key != population.entity.key
-                    or (variable.definition_period == ETERNITY)
-                    != holder._memory_storage.is_eternal
-                ):
-                    del population._holders[name]
-                    dropped.add(name)
-                else:
-                    holder.variable = variable
 
-        def kept(name):
+        def kept(name: str) -> bool:
             # A reform may supply a new entity's input before we drop the old holder.
             return name in variables and (
                 name not in dropped
@@ -292,3 +317,33 @@ class _ReformApplication(_CurrentLawReads):
             self.input_variables = [name for name in input_variables if kept(name)]
         for branch in self.branches.values():
             branch._bind_to_tax_benefit_system()
+
+    def _bind_populations_to_system(self, system: TaxBenefitSystem) -> set[str]:
+        """Give each population ``system``'s entity, and each holder its variable.
+
+        Drop the holders of variables ``system`` does not have, and the
+        holders its variables do not fit: those in another entity's
+        population, or with storage for (or not for) an ``ETERNITY`` variable.
+        Return the names of the dropped holders.
+        """
+        entities = {
+            entity.key: entity
+            for entity in [system.person_entity, *system.group_entities]
+        }
+        variables = system.variables
+        dropped = set()
+        for population in self.populations.values():
+            population.entity = entities[population.entity.key]
+            for name, holder in list(population._holders.items()):
+                variable = variables.get(name)
+                if (
+                    variable is None
+                    or variable.entity.key != population.entity.key
+                    or (variable.definition_period == ETERNITY)
+                    != holder._memory_storage.is_eternal
+                ):
+                    del population._holders[name]
+                    dropped.add(name)
+                else:
+                    holder.variable = variable
+        return dropped

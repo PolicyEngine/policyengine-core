@@ -42,9 +42,10 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, List, Optional, Tuple, TypeVar
+from typing import Any, Dict, List, Optional, ParamSpec, Tuple, TypeVar
 
-_Function = TypeVar("_Function", bound=Callable[..., Any])
+_Parameters = ParamSpec("_Parameters")
+_Result = TypeVar("_Result")
 # Given a step's positional arguments and its result, the parameter tree whose
 # size the step records, or None.
 _CountedTree = Callable[[tuple[Any, ...], Any], Any]
@@ -132,7 +133,7 @@ class StepTimings:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        """The record as plain values, ready to write as JSON."""
+        """Return the record as plain values, ready to write as JSON."""
         return {
             "wall_seconds": self.wall_seconds,
             "cpu_seconds": self.cpu_seconds,
@@ -246,10 +247,16 @@ _active_recorders: contextvars.ContextVar[tuple[_Recorder, ...]] = (
 )
 
 
-def _count_parameter_tree(root: Any) -> dict[str, int] | None:
-    """The size of a parameter tree, or None for anything else."""
-    # Imported here: the parameters package imports this module.
-    from policyengine_core.parameters import Parameter, ParameterNode
+def _count_parameter_tree(root: object) -> dict[str, int] | None:
+    """Return the size of a parameter tree, or None for anything else.
+
+    The size is a dictionary of the tree's numbers of parameter nodes (the root
+    included), parameters and parameter values.
+    """
+    from policyengine_core.parameters import (  # noqa: PLC0415  # import cycle: the parameters package imports this module
+        Parameter,
+        ParameterNode,
+    )
 
     if not isinstance(root, ParameterNode):
         return None
@@ -265,26 +272,24 @@ def _count_parameter_tree(root: Any) -> dict[str, int] | None:
     return {"parameter_nodes": nodes, "parameters": parameters, "values": values}
 
 
-def _returned_tree(arguments: tuple[Any, ...], result: Any) -> Any:
-    """The tree a step returns."""
+def _returned_tree(arguments: tuple[object, ...], result: object) -> object:
+    """Return the tree a step returns: its result."""
     return result
 
 
-def _system_tree(arguments: tuple[Any, ...], result: Any) -> Any:
-    """The parameters of the system a method step ran on, after the step."""
+def _system_tree(arguments: tuple[object, ...], result: object) -> object:
+    """Return the parameters of the system a method step ran on, after the step."""
     return getattr(arguments[0], "parameters", None)
 
 
-def _run_step(
-    name: str,
-    function: Callable[..., Any],
-    arguments: tuple[Any, ...],
-    keyword_arguments: dict[str, Any],
-    counted_tree: _CountedTree | None,
-) -> Any:
-    recorders = _active_recorders.get()
-    if not recorders:
-        return function(*arguments, **keyword_arguments)
+def _open_steps(
+    recorders: tuple[_Recorder, ...], name: str
+) -> tuple[list[_Recorder], list[tuple[_Recorder, _OpenStep]]]:
+    """Open a step in each open block of this thread, and start its clocks.
+
+    Returns the blocks of this thread that are still open, and the steps
+    opened, with the block of each.
+    """
     thread_id = threading.get_ident()
     active_recorders = [
         recorder
@@ -296,47 +301,85 @@ def _run_step(
         step = recorder.begin(name)
         if step is not None:
             opened.append((recorder, step))
+    if opened:
+        wall_start = time.perf_counter()
+        cpu_start = time.process_time()
+        for _recorder, step in opened:
+            step.wall_start = wall_start
+            step.cpu_start = cpu_start
+    return active_recorders, opened
+
+
+def _end_steps(
+    opened: list[tuple[_Recorder, _OpenStep]],
+    wall_end: float,
+    cpu_end: float,
+    *,
+    completed: bool,
+    counts: dict[str, int] | None,
+) -> None:
+    """End the steps opened, innermost block first, each with its own counts."""
+    for recorder, step in reversed(opened):
+        recorder.end(
+            step,
+            wall_end,
+            cpu_end,
+            completed=completed,
+            counts=None if counts is None else dict(counts),
+        )
+
+
+def _count_step_tree(
+    counted_tree: _CountedTree, arguments: tuple[Any, ...], result: object
+) -> dict[str, int] | None:
+    """Count the parameter tree a step gives, or return None if that fails."""
+    # Record nothing run while counting, so the time left out is exact.
+    counting_token = _active_recorders.set(())
+    try:
+        counts = _count_parameter_tree(counted_tree(arguments, result))
+    except Exception:  # noqa: BLE001  # any error while counting leaves the step's size unknown
+        # The step itself completed; only its size is unknown.
+        counts = None
+    finally:
+        _active_recorders.reset(counting_token)
+    return counts
+
+
+def _run_step(
+    name: str,
+    function: Callable[..., _Result],
+    arguments: tuple[Any, ...],
+    keyword_arguments: dict[str, Any],
+    counted_tree: _CountedTree | None,
+) -> _Result:
+    recorders = _active_recorders.get()
+    if not recorders:
+        return function(*arguments, **keyword_arguments)
+    active_recorders, opened = _open_steps(recorders, name)
     if not opened:
         return function(*arguments, **keyword_arguments)
-    wall_start = time.perf_counter()
-    cpu_start = time.process_time()
-    for _recorder, step in opened:
-        step.wall_start = wall_start
-        step.cpu_start = cpu_start
     try:
         result = function(*arguments, **keyword_arguments)
     except BaseException:
-        wall_end = time.perf_counter()
-        cpu_end = time.process_time()
-        for recorder, step in reversed(opened):
-            recorder.end(step, wall_end, cpu_end, completed=False, counts=None)
+        _end_steps(
+            opened,
+            time.perf_counter(),
+            time.process_time(),
+            completed=False,
+            counts=None,
+        )
         raise
     wall_end = time.perf_counter()
     cpu_end = time.process_time()
     counts = None
     try:
         if counted_tree is not None:
-            # Record nothing run while counting, so the time left out is exact.
-            counting_token = _active_recorders.set(())
-            try:
-                counts = _count_parameter_tree(counted_tree(arguments, result))
-            except Exception:  # noqa: BLE001  # any error while counting leaves the step's size unknown
-                # The step itself completed; only its size is unknown.
-                counts = None
-            finally:
-                _active_recorders.reset(counting_token)
+            counts = _count_step_tree(counted_tree, arguments, result)
     finally:
         # Also on an interrupt while counting: the step itself completed.
         counting_wall = time.perf_counter() - wall_end
         counting_cpu = time.process_time() - cpu_end
-        for recorder, step in reversed(opened):
-            recorder.end(
-                step,
-                wall_end,
-                cpu_end,
-                completed=True,
-                counts=None if counts is None else dict(counts),
-            )
+        _end_steps(opened, wall_end, cpu_end, completed=True, counts=counts)
         if counted_tree is not None:
             # Every active block ran the counting inside its open steps,
             # including a block that took this call for a call of the step it
@@ -349,7 +392,7 @@ def _run_step(
 def _timed_step(
     name: str | None = None,
     counted_tree: _CountedTree | None = None,
-) -> Callable[[_Function], _Function]:
+) -> Callable[[Callable[_Parameters, _Result]], Callable[_Parameters, _Result]]:
     """Time each call of the decorated function as a step.
 
     The step is named ``name``, or the function's qualified name. With
@@ -357,16 +400,20 @@ def _timed_step(
     gives for the call's positional arguments and result.
     """
 
-    def decorate(function: _Function) -> _Function:
+    def decorate(
+        function: Callable[_Parameters, _Result],
+    ) -> Callable[_Parameters, _Result]:
         step_name = name or function.__qualname__
 
         @functools.wraps(function)
-        def timed(*arguments: Any, **keyword_arguments: Any) -> Any:
+        def timed(
+            *arguments: _Parameters.args, **keyword_arguments: _Parameters.kwargs
+        ) -> _Result:
             return _run_step(
                 step_name, function, arguments, keyword_arguments, counted_tree
             )
 
-        return timed  # type: ignore[return-value]
+        return timed
 
     return decorate
 
@@ -375,7 +422,7 @@ def _call_step(
     name: str,
     function: Callable[[], Any],
     counted_tree: _CountedTree | None = None,
-) -> Any:
+) -> Any:  # noqa: ANN401  # what function returns; Reform.modify_parameters copies parameters declared ParameterNode | None
     """Call ``function`` with no arguments, timed as a step named ``name``.
 
     For a call that is a step only where core makes it: a reform's own

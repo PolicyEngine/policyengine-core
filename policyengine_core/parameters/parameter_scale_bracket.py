@@ -1,3 +1,5 @@
+"""The ``ParameterScaleBracket`` class: one bracket of a parameter scale."""
+
 from collections.abc import Iterable
 from typing import Any, Optional
 
@@ -38,10 +40,16 @@ class ParameterScaleBracket(ParameterNode):
         return clone
 
     @staticmethod
-    def allowed_unit_keys():
+    def allowed_unit_keys() -> list[str]:
+        """Return the metadata keys for the components' units, such as ``rate_unit``."""
         return [key + "_unit" for key in ParameterScaleBracket._component_keys]
 
     def get_descendants(self) -> Iterable[Parameter]:
+        """Return a generator of the bracket's components, in a fixed order.
+
+        The order is that of ``_component_keys``: amount, threshold, rate,
+        average_rate, base.
+        """
         for key in self._component_keys:
             if key in self.children:
                 yield self.children[key]

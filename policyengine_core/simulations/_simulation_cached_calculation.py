@@ -29,6 +29,7 @@ from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
 from policyengine_core.tracers import FullTracer, TracingParameterNodeAtInstant
+from policyengine_core.tracers.dependency_recorder import order_only_check
 from policyengine_core.variables import QuantityType, Variable
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ if TYPE_CHECKING:
 
 
 def _untraced(parameters_at_instant: object) -> object:
-    """The parameter tree at an instant, without a tracing view around it.
+    """Return the parameter tree at an instant, without a tracing view around it.
 
     A country package can trace its own parameter root, so reading it gives a
     tracing view. Core's own checks read the tree through this, so that they
@@ -222,10 +223,6 @@ class _CachedCalculation(_FormulaRuns):
                 )
                 required_holder = self.get_holder(variable.requires_computation_after)
                 if _dependency_recordings_open():
-                    from policyengine_core.tracers.dependency_recorder import (
-                        order_only_check,
-                    )
-
                     # Decides only whether to raise, not the value calculated.
                     with order_only_check():
                         required_is_known_periods = required_holder.get_known_periods()
@@ -536,8 +533,11 @@ class _CachedCalculation(_FormulaRuns):
         return not frames or frames[-1].may_keep()
 
     def _calculation_start(self) -> tuple[int, int, int]:
-        """When a calculation begins: how many drops ran here (``_input_epoch``)
-        and inputs were set here (``_inputs_set``), and a sequence number.
+        """Return the state a calculation begins at, with a new sequence number.
+
+        The tuple holds how many drops ran here (``_input_epoch``), how many
+        inputs were set here (``_inputs_set``), and a sequence number
+        (``next_sequence_number``).
         """
         return self._input_epoch, self._inputs_set, next_sequence_number()
 
@@ -652,6 +652,18 @@ class _CachedCalculation(_FormulaRuns):
         )
 
     def purge_cache_of_invalid_values(self) -> None:
+        """Delete marked values in the ``default`` branch once no calculation runs.
+
+        Does nothing while the tracer's stack holds a calculation. Otherwise,
+        for each ``(variable, period)`` in ``invalidated_caches`` (marked by
+        :meth:`invalidate_cache_entry` or by a spiral), delete the holder's
+        values for the period in the ``default`` branch and the fast-cache
+        entry, then clear the marks. In each branch this simulation reads (its
+        own, its ``parent_branch`` ancestors and ``default``), a core holder
+        also deletes an input that won the conversion; any other value stored
+        in a branch other than ``default`` stays, so on a branch simulation the
+        branch's own marked value is kept.
+        """
         # Wait for the outermost calculate() to finish before purging the cache.
         if self.tracer.stack:
             return
@@ -673,34 +685,49 @@ class _CachedCalculation(_FormulaRuns):
         self.invalidated_caches = set()
 
     def check_macro_cache(self, variable_name: str, period: str) -> bool:
-        """Check if the variable is able to have cached value"""
-        if not self.macro_cache_read:
+        """Check if the variable is able to have cached value.
+
+        Return ``True`` only if macro cache reading is on, the simulation runs
+        over a dataset that isn't a flat file, and the variable lists its
+        parameter dependencies (``exhaustive_parameter_dependencies``), none
+        of them modified.
+        """
+        return _dataset_allows_macro_cache(self) and _parameters_unmodified(
+            self, variable_name
+        )
+
+
+def _dataset_allows_macro_cache(simulation: _CachedCalculation) -> bool:
+    """Check whether the simulation reads the macro cache over a cacheable dataset."""
+    if not simulation.macro_cache_read:
+        return False
+
+    # Dataset should always exist, but just in case
+    if not hasattr(simulation, "dataset"):
+        return False
+
+    # If no dataset, no need to cache
+    if simulation.dataset is None:
+        return False
+
+    # If using a flat file dataset, we're unable to cache
+    if simulation.dataset.data_format == Dataset.FLAT_FILE:
+        return False
+
+    return bool(simulation.is_over_dataset)
+
+
+def _parameters_unmodified(simulation: _CachedCalculation, variable_name: str) -> bool:
+    """Check whether the variable lists its parameters and none is modified."""
+    variable = simulation.tax_benefit_system.get_variable(variable_name)
+    parameter_deps = variable.exhaustive_parameter_dependencies
+
+    if parameter_deps is None:
+        return False
+
+    for parameter in parameter_deps:
+        param = get_parameter(simulation.tax_benefit_system.parameters, parameter)
+        if param.modified:
             return False
 
-        # Dataset should always exist, but just in case
-        if not hasattr(self, "dataset"):
-            return False
-
-        # If no dataset, no need to cache
-        if self.dataset is None:
-            return False
-
-        # If using a flat file dataset, we're unable to cache
-        if self.dataset.data_format == Dataset.FLAT_FILE:
-            return False
-
-        if not self.is_over_dataset:
-            return False
-
-        variable = self.tax_benefit_system.get_variable(variable_name)
-        parameter_deps = variable.exhaustive_parameter_dependencies
-
-        if parameter_deps is None:
-            return False
-
-        for parameter in parameter_deps:
-            param = get_parameter(self.tax_benefit_system.parameters, parameter)
-            if param.modified:
-                return False
-
-        return True
+    return True

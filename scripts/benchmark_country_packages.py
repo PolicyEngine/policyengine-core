@@ -1,4 +1,4 @@
-"""Measure a country package's time and memory under two versions side by side.
+r"""Measure a country package's time and memory under two versions side by side.
 
 A change to core or to a country package shows what it costs with this
 command. It runs one country package in two Python environments, a
@@ -22,8 +22,8 @@ command. It runs one country package in two Python environments, a
 
 Run it from the repository root:
 
-    make benchmark-country-packages ARGS="--country-package policyengine_us \\
-        --baseline-python ../before/.venv/bin/python \\
+    make benchmark-country-packages ARGS="--country-package policyengine_us \
+        --baseline-python ../before/.venv/bin/python \
         --candidate-python ../after/.venv/bin/python"
 
 or with ``python scripts/benchmark_country_packages.py run ...``. Each side is
@@ -77,7 +77,7 @@ import sys
 import traceback
 import types
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 #: The package the parts load into when this file has no package of its own:
 #: when it runs as a program (``__package__`` is ``None``) or is loaded by its
@@ -104,6 +104,8 @@ def _part(name: str) -> types.ModuleType:
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from scripts import _benchmark_measurement as _measurement
     from scripts import _benchmark_report as _report
     from scripts._benchmark_measurement import (
@@ -116,6 +118,7 @@ if TYPE_CHECKING:
         _calculate,
         _describe_error,
         _peak_resident_bytes,
+        _PlanOptions,
         _timed_part,
         build_plan,
         describe_environment,
@@ -142,6 +145,7 @@ else:
     _calculate = vars(_measurement)["_calculate"]
     _describe_error = vars(_measurement)["_describe_error"]
     _peak_resident_bytes = vars(_measurement)["_peak_resident_bytes"]
+    _PlanOptions = vars(_measurement)["_PlanOptions"]
     _timed_part = vars(_measurement)["_timed_part"]
     build_plan = _measurement.build_plan
     describe_environment = _measurement.describe_environment
@@ -198,6 +202,7 @@ def _machine_description() -> dict:
                     ["sysctl", "-n", "machdep.cpu.brand_string"],
                     capture_output=True,
                     text=True,
+                    check=False,
                 ).stdout.strip()
                 or cpu
             )
@@ -209,7 +214,7 @@ def _machine_description() -> dict:
     except OSError:
         pass
     try:
-        import psutil
+        import psutil  # noqa: PLC0415  # a side may not have psutil
 
         memory_bytes = int(psutil.virtual_memory().total)
     except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
@@ -223,7 +228,7 @@ def _machine_description() -> dict:
     }
 
 
-def _load_average():
+def _load_average() -> list[float] | None:
     try:
         return [round(value, 2) for value in os.getloadavg()]
     except (AttributeError, OSError):
@@ -231,8 +236,11 @@ def _load_average():
 
 
 def _prepare_output(output: Path) -> None:
-    """Make the output folder, or clear an earlier run's files from one this
-    command made. Refuses a non-empty folder it did not make.
+    """Make the output folder, or clear an earlier run's files from it.
+
+    Clears them only from a folder this command made. Refuses a non-empty
+    folder it did not make, and a path that isn't a folder, with ``PlanError``.
+    Then writes the file that marks the folder as this command's.
     """
     if output.exists():
         if not output.is_dir():
@@ -261,11 +269,14 @@ def _tail(text: str, lines: int = 20) -> str:
     return "\n".join((text or "").strip().splitlines()[-lines:])
 
 
-def _run_in_side(python: str, arguments: list, workdir: Path):
-    """Run one subcommand of this file with a side's Python. ``-I`` keeps
-    ``PYTHONPATH``, user site-packages and this file's folder out of it, so
-    the side imports only its own environment's packages. Its input is
-    empty, so nothing in it can wait for an answer at a prompt nobody sees
+def _run_in_side(
+    python: str, arguments: list, workdir: Path
+) -> subprocess.CompletedProcess[str]:
+    """Run one subcommand of this file with a side's Python.
+
+    ``-I`` keeps ``PYTHONPATH``, user site-packages and this file's folder out
+    of it, so the side imports only its own environment's packages. Its input
+    is empty, so nothing in it can wait for an answer at a prompt nobody sees
     (core asks for a Hugging Face token only when its input is interactive).
     """
     return subprocess.run(
@@ -274,11 +285,14 @@ def _run_in_side(python: str, arguments: list, workdir: Path):
         text=True,
         cwd=workdir,
         stdin=subprocess.DEVNULL,
+        check=False,
     )
 
 
-def _read_record(path: Path, completed, description: dict) -> dict:
-    """The record a subcommand wrote, or one describing why it wrote none."""
+def _read_record(
+    path: Path, completed: subprocess.CompletedProcess[str], description: dict
+) -> dict:
+    """Return the record a subcommand wrote, or one describing why it wrote none."""
     if completed.returncode == 0 and path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
     return {
@@ -291,13 +305,20 @@ def _read_record(path: Path, completed, description: dict) -> dict:
     }
 
 
-def _resolve_side_python(side: str, python, install, output: Path, python_version):
+def _resolve_side_python(
+    side: str,
+    python: str | None,
+    install: list[str] | None,
+    output: Path,
+    python_version: str,
+) -> str:
     try:
-        from policyengine_core.tools._version_comparison.environments import (
-            SideError as EnvironmentError_,
-        )
-        from policyengine_core.tools._version_comparison.environments import (
+        from policyengine_core.tools._version_comparison.environments import (  # noqa: PLC0415  # would load core before the timed import
+            SideEnvironment,
             resolve_python,
+        )
+        from policyengine_core.tools._version_comparison.environments import (  # noqa: PLC0415  # would load core before the timed import
+            SideError as EnvironmentError_,
         )
     except ImportError as error:
         msg = (
@@ -307,14 +328,19 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
         )
         raise SideError(msg) from error
     try:
-        return resolve_python(side, python, install, output, python_version)
+        return resolve_python(
+            SideEnvironment(side, python, install), output, python_version
+        )
     except EnvironmentError_ as error:
         raise SideError(str(error)) from error
 
 
-def _with_text_dates(value):
-    """The value with every date YAML read (an unquoted ``2026-01-01``) as
-    ISO text, as ``Simulation`` reads a period; JSON cannot hold a date.
+def _with_text_dates(value: Any) -> Any:  # noqa: ANN401  # YAML or JSON of any shape
+    """Return the value with every date YAML read written as ISO text.
+
+    A date YAML read is an unquoted ``2026-01-01``. ISO text is how
+    ``Simulation`` reads a period, and JSON cannot hold a date. The dates in
+    dict keys and values and in lists are converted at every depth.
     """
     if isinstance(value, dict):
         return {
@@ -328,7 +354,7 @@ def _with_text_dates(value):
 
 
 def _read_mapping_file(path: str, option: str) -> dict:
-    import yaml  # type: ignore[import-untyped]
+    import yaml  # type: ignore[import-untyped]  # noqa: PLC0415  # would load yaml before the timed import
 
     try:
         file_text = Path(path).read_text(encoding="utf-8")
@@ -356,10 +382,14 @@ def _read_mapping_file(path: str, option: str) -> dict:
     return contents
 
 
-def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
-    """Refuse a side's ``--*-python`` inside the environment that the other
-    side's ``--*-install`` makes again, in place, in the output folder: both
-    sides would then run the new environment.
+def _refuse_an_environment_being_rebuilt(
+    arguments: argparse.Namespace, output: Path
+) -> None:
+    """Refuse a side's ``--*-python`` inside an environment the other side rebuilds.
+
+    The other side's ``--*-install`` makes that environment again, in place, in
+    the output folder: both sides would then run the new environment. Raises
+    ``PlanError`` naming the interpreter and the environment.
     """
     for installed in SIDES:
         if not getattr(arguments, f"{installed}_install"):
@@ -381,13 +411,9 @@ def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
                 raise PlanError(msg)
 
 
-def run(arguments) -> int:
-    stages = list(dict.fromkeys(arguments.stages or STAGES))
-    if arguments.repeats < 1:
-        msg = "--repeats must be at least 1"
-        raise PlanError(msg)
-    plan = build_plan(
-        arguments.country_package,
+def _plan_from_arguments(arguments: argparse.Namespace, stages: list) -> dict:
+    """Return the plan ``run``'s arguments ask for, reading its mapping files."""
+    options = _PlanOptions(
         variable=arguments.variable,
         period=arguments.period,
         situation=(
@@ -400,17 +426,19 @@ def run(arguments) -> int:
             if arguments.reform
             else None
         ),
-        dataset=arguments.dataset,
         population_size=arguments.population_size,
         population_seed=arguments.population_seed,
+    )
+    return build_plan(
+        arguments.country_package,
+        options=options,
+        dataset=arguments.dataset,
         stages=stages,
     )
-    output = Path(arguments.output).resolve()
-    _refuse_an_environment_being_rebuilt(arguments, output)
-    _prepare_output(output)
-    plan_path = output / "plan.json"
-    plan_path.write_text(json.dumps(plan, indent=2), encoding="utf-8")
-    machine = _machine_description()
+
+
+def _side_pythons(arguments: argparse.Namespace, output: Path) -> dict:
+    """Return each side's Python interpreter, making its environment if asked."""
     pythons = {}
     for side in SIDES:
         pythons[side] = _resolve_side_python(
@@ -421,6 +449,11 @@ def run(arguments) -> int:
             arguments.python_version
             or f"{sys.version_info.major}.{sys.version_info.minor}",
         )
+    return pythons
+
+
+def _describe_sides(pythons: dict, country_package: str, output: Path) -> dict:
+    """Return each side's versions, or raise SideError for a side that has none."""
     descriptions = {}
     for side in SIDES:
         side_folder = output / side
@@ -431,7 +464,7 @@ def run(arguments) -> int:
             [
                 "describe",
                 "--country-package",
-                plan["country_package"],
+                country_package,
                 "--record",
                 str(record_path),
             ],
@@ -448,71 +481,98 @@ def run(arguments) -> int:
             error = descriptions[side]["error"]
             msg = (
                 f"{side}: {pythons[side]} cannot import "
-                f"{plan['country_package']}: {error['type']}: {error['message']}"
+                f"{country_package}: {error['type']}: {error['message']}"
             )
             raise SideError(msg)
+    return descriptions
+
+
+def _choose_samples(pythons: dict, plan_path: Path, output: Path) -> dict:
+    """Return the record of each side's population sample, chosen in its environment."""
     samples = {}
-    if "population" in stages:
-        for side in SIDES:
-            side_folder = output / side
-            print(f"Choosing the population sample: {side}", file=sys.stderr)
-            completed = _run_in_side(
-                pythons[side],
-                [
-                    "sample",
-                    "--plan",
-                    str(plan_path),
-                    "--output",
-                    str(side_folder / "population.pkl"),
-                    "--record",
-                    str(side_folder / "population.json"),
-                ],
-                side_folder,
-            )
-            samples[side] = _read_record(
-                side_folder / "population.json", completed, {"side": side}
-            )
-    order = measurement_order(stages, arguments.repeats)
+    for side in SIDES:
+        side_folder = output / side
+        print(f"Choosing the population sample: {side}", file=sys.stderr)
+        completed = _run_in_side(
+            pythons[side],
+            [
+                "sample",
+                "--plan",
+                str(plan_path),
+                "--output",
+                str(side_folder / "population.pkl"),
+                "--record",
+                str(side_folder / "population.json"),
+            ],
+            side_folder,
+        )
+        samples[side] = _read_record(
+            side_folder / "population.json", completed, {"side": side}
+        )
+    return samples
+
+
+def _run_name(entry: dict) -> str:
+    return "counted" if entry["counted"] else f"repeat-{entry['repeat']}"
+
+
+def _measure_entry(
+    entry: dict, python: str, plan_path: Path, side_folder: Path, sample: dict | None
+) -> dict:
+    """Return the record of one measurement, run in its side's environment.
+
+    A population measurement on a side without its sample is not run.
+    """
+    stage = entry["stage"]
+    record_path = side_folder / f"{stage}-{_run_name(entry)}.json"
+    description = {
+        "stage": stage,
+        "side": entry["side"],
+        "repeat": entry["repeat"],
+        "counted": entry["counted"],
+    }
+    if stage == "population" and (sample or {}).get("error"):
+        return {
+            **description,
+            "error": {
+                "type": "NoSample",
+                "message": "this side's population sample could not be made",
+            },
+        }
+    command = [
+        "measure",
+        "--plan",
+        str(plan_path),
+        "--stage",
+        stage,
+        "--record",
+        str(record_path),
+    ]
+    if stage == "population":
+        command += ["--sample", str(side_folder / "population.pkl")]
+    if entry["counted"]:
+        command.append("--counted")
+    completed = _run_in_side(python, command, side_folder)
+    return {
+        **_read_record(record_path, completed, description),
+        **description,
+    }
+
+
+def _measure_in_order(
+    order: list, pythons: dict, plan_path: Path, output: Path, samples: dict
+) -> tuple[list, list]:
+    """Run each measurement in ``order``, printing its outcome.
+
+    Returns the records of the timed runs and of the counted runs.
+    """
     measurements: list = []
     counted: list = []
     for position, entry in enumerate(order, start=1):
         side, stage = entry["side"], entry["stage"]
-        side_folder = output / side
-        run_name = "counted" if entry["counted"] else f"repeat-{entry['repeat']}"
-        record_path = side_folder / f"{stage}-{run_name}.json"
-        description = {
-            "stage": stage,
-            "side": side,
-            "repeat": entry["repeat"],
-            "counted": entry["counted"],
-        }
-        if stage == "population" and (samples.get(side) or {}).get("error"):
-            record = {
-                **description,
-                "error": {
-                    "type": "NoSample",
-                    "message": "this side's population sample could not be made",
-                },
-            }
-        else:
-            command = [
-                "measure",
-                "--plan",
-                str(plan_path),
-                "--stage",
-                stage,
-                "--record",
-                str(record_path),
-            ]
-            if stage == "population":
-                command += ["--sample", str(side_folder / "population.pkl")]
-            if entry["counted"]:
-                command.append("--counted")
-            completed = _run_in_side(pythons[side], command, side_folder)
-            record = {
-                **_read_record(record_path, completed, description),
-                **description,
-            }
+        record = _measure_entry(
+            entry, pythons[side], plan_path, output / side, samples.get(side)
+        )
         (measurements if not entry["counted"] else counted).append(record)
         outcome = (
             f"failed: {record['error']['type']}"
@@ -520,9 +580,42 @@ def run(arguments) -> int:
             else _seconds(record.get("wall_seconds"))
         )
         print(
-            f"[{position}/{len(order)}] {stage}, {side}, {run_name}: {outcome}",
+            f"[{position}/{len(order)}] {stage}, {side}, {_run_name(entry)}: {outcome}",
             file=sys.stderr,
         )
+    return measurements, counted
+
+
+def _write_reports(output: Path, report: dict) -> None:
+    (output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (output / "report.md").write_text(render_report(report), encoding="utf-8")
+    print(f"Wrote {output / 'report.md'} and {output / 'report.json'}", file=sys.stderr)
+
+
+def run(arguments: argparse.Namespace) -> int:
+    stages = list(dict.fromkeys(arguments.stages or STAGES))
+    if arguments.repeats < 1:
+        msg = "--repeats must be at least 1"
+        raise PlanError(msg)
+    plan = _plan_from_arguments(arguments, stages)
+    output = Path(arguments.output).resolve()
+    _refuse_an_environment_being_rebuilt(arguments, output)
+    _prepare_output(output)
+    plan_path = output / "plan.json"
+    plan_path.write_text(json.dumps(plan, indent=2), encoding="utf-8")
+    machine = _machine_description()
+    pythons = _side_pythons(arguments, output)
+    descriptions = _describe_sides(pythons, plan["country_package"], output)
+    samples = {}
+    if "population" in stages:
+        samples = _choose_samples(pythons, plan_path, output)
+    measurements, counted = _measure_in_order(
+        measurement_order(stages, arguments.repeats),
+        pythons,
+        plan_path,
+        output,
+        samples,
+    )
     machine["load_average_end"] = _load_average()
     report = {
         "country_package": plan["country_package"],
@@ -538,9 +631,7 @@ def run(arguments) -> int:
         "measurements": measurements,
         "counted": counted,
     }
-    (output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    (output / "report.md").write_text(render_report(report), encoding="utf-8")
-    print(f"Wrote {output / 'report.md'} and {output / 'report.json'}", file=sys.stderr)
+    _write_reports(output, report)
     failed = any(record.get("error") for record in [*measurements, *counted]) or any(
         sample.get("error") for sample in samples.values()
     )
@@ -617,39 +708,55 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv=None) -> int:
+def _write_record(record: dict, path: str) -> None:
+    Path(path).write_text(json.dumps(record, indent=2), encoding="utf-8")
+
+
+def _measure_command(arguments: argparse.Namespace) -> int:
+    plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
+    record = measure_stage(
+        plan, arguments.stage, arguments.sample, counted=arguments.counted
+    )
+    _write_record(record, arguments.record)
+    return 0
+
+
+def _sample_command(arguments: argparse.Namespace) -> int:
+    plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
+    try:
+        record = write_population_sample(plan, arguments.output)
+    except Exception as error:  # noqa: BLE001  # records any error as the run's result
+        record = {"error": _describe_error(error)}
+    _write_record(record, arguments.record)
+    return 0
+
+
+def _describe_command(arguments: argparse.Namespace) -> int:
+    try:
+        record = describe_environment(arguments.country_package)
+    except Exception as error:  # noqa: BLE001  # records any error as the run's result
+        record = {"error": _describe_error(error)}
+    _write_record(record, arguments.record)
+    return 0
+
+
+def _run_subcommand(arguments: argparse.Namespace) -> int:
+    """Run the subcommand the arguments name; 4 for one this file has no code for."""
+    if arguments.command == "run":
+        return run(arguments)
+    if arguments.command == "measure":
+        return _measure_command(arguments)
+    if arguments.command == "sample":
+        return _sample_command(arguments)
+    if arguments.command == "describe":
+        return _describe_command(arguments)
+    return 4
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     try:
-        if arguments.command == "run":
-            return run(arguments)
-        if arguments.command == "measure":
-            plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
-            record = measure_stage(
-                plan, arguments.stage, arguments.sample, arguments.counted
-            )
-            Path(arguments.record).write_text(
-                json.dumps(record, indent=2), encoding="utf-8"
-            )
-            return 0
-        if arguments.command == "sample":
-            plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
-            try:
-                record = write_population_sample(plan, arguments.output)
-            except Exception as error:  # noqa: BLE001  # records any error as the run's result
-                record = {"error": _describe_error(error)}
-            Path(arguments.record).write_text(
-                json.dumps(record, indent=2), encoding="utf-8"
-            )
-            return 0
-        if arguments.command == "describe":
-            try:
-                record = describe_environment(arguments.country_package)
-            except Exception as error:  # noqa: BLE001  # records any error as the run's result
-                record = {"error": _describe_error(error)}
-            Path(arguments.record).write_text(
-                json.dumps(record, indent=2), encoding="utf-8"
-            )
-            return 0
+        return _run_subcommand(arguments)
     except PlanError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
@@ -659,7 +766,6 @@ def main(argv=None) -> int:
     except Exception:  # noqa: BLE001  # prints the traceback of any fault and exits with code 4
         traceback.print_exc()
         return 4
-    return 4
 
 
 if __name__ == "__main__":

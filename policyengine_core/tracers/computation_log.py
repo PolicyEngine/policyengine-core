@@ -1,3 +1,5 @@
+"""Write the calculations a full tracer recorded as an indented text log."""
+
 from __future__ import annotations
 
 import typing
@@ -16,15 +18,26 @@ if typing.TYPE_CHECKING:
 
 
 class ComputationLog:
+    """The text log of the calculations a ``FullTracer`` recorded.
+
+    The log has one text line per calculation, indented by its depth in the
+    tracer's trees, with the variable's name, period, branch and value.
+    """
+
     _full_tracer: tracers.FullTracer
 
     def __init__(self, full_tracer: tracers.FullTracer) -> None:
+        """Create the log of what ``full_tracer`` recorded."""
         self._full_tracer = full_tracer
 
     def display(
         self,
         value: Array | None,
     ) -> str:
+        """Return ``value`` as one line of text.
+
+        An ``EnumArray`` shows the names of its values (``decode_to_str``).
+        """
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
@@ -35,6 +48,13 @@ class ComputationLog:
         aggregate: bool = False,
         max_depth: int | None = None,
     ) -> list[str]:
+        """Return the log as a list of text lines, one per calculation.
+
+        Each calculation is indented two spaces per level of depth, from one
+        level for a tree's root. With ``aggregate``, the average, maximum and
+        minimum of each value replace the value. With ``max_depth``,
+        calculations deeper than ``max_depth`` are left out.
+        """
         depth = 1
 
         lines_by_tree = [
@@ -44,7 +64,7 @@ class ComputationLog:
 
         return self._flatten(lines_by_tree)
 
-    def print_log(self, aggregate=False, max_depth=100) -> None:
+    def print_log(self, aggregate=False, max_depth: int | None = 100) -> None:
         """Print the computation log of a simulation.
 
         If ``aggregate`` is ``False`` (default), print the value of each

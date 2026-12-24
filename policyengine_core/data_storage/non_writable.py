@@ -1,7 +1,9 @@
+"""Mark a stored numpy array, and a masked array's mask, non-writable."""
+
 import numpy as np
 
 
-def make_non_writable(value) -> None:
+def make_non_writable(value: object) -> None:
     """Mark ``value``'s data non-writable, if it is a numpy array.
 
     The flag is set on the array object itself, so it holds for every holder

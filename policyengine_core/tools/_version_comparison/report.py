@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from policyengine_core.tools._version_comparison.compare import (
     COUNTED_CATEGORIES,
@@ -11,13 +12,27 @@ from policyengine_core.tools._version_comparison.compare import (
     INFORMATIONAL_CATEGORIES,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
+    from policyengine_core.tools._version_comparison.compare import (
+        Comparison,
+        Difference,
+    )
+
 REPORT_FORMAT = 1
 ENTRIES_PER_CATEGORY = 20
 DETAIL_CHARACTERS = 300
+# report.md lists at most this many YAML test cases; report.json lists all.
+_LISTED_TEST_CASES = 100
 
 
 def _versions(output: Path, side: str) -> dict:
-    """The package versions a side imported, from its recorder metadata."""
+    """Return the package versions a side imported, from its recorder metadata.
+
+    They are read from the first ``meta-*.json`` file that can be read; the
+    result is empty if there is none.
+    """
     for path in sorted((output / side).glob("*/meta-*.json")):
         try:
             return json.loads(path.read_text()).get("versions") or {}
@@ -36,14 +51,14 @@ def _job_seconds(output: Path, side: str) -> dict:
     return seconds
 
 
-def _short(value) -> str:
+def _short(value: object) -> str:
     text = json.dumps(value, sort_keys=True, default=str)
     if len(text) > DETAIL_CHARACTERS:
         return text[:DETAIL_CHARACTERS] + "…"
     return text
 
 
-def _difference_line(difference) -> str:
+def _difference_line(difference: Difference) -> str:
     line = f"- {difference.part}: `{difference.key}` ({difference.reason})"
     if difference.baseline is not None or difference.candidate is not None:
         line += (
@@ -53,7 +68,9 @@ def _difference_line(difference) -> str:
     return line
 
 
-def _category_sections(differences, categories) -> list:
+def _category_sections(
+    differences: Sequence[Difference], categories: Iterable[str]
+) -> list:
     lines = []
     for category in categories:
         entries = [
@@ -70,11 +87,11 @@ def _category_sections(differences, categories) -> list:
     return lines
 
 
-def _markdown(report: dict, comparison) -> str:
+def _version_table(report: dict) -> list[str]:
+    """Return the report's title and its table of each side's package versions."""
     sides = report["sides"]
-    package = report["country_package"]
     lines = [
-        f"# Version comparison: {package}",
+        f"# Version comparison: {report['country_package']}",
         "",
         "| | Baseline | Candidate |",
         "| --- | --- | --- |",
@@ -89,7 +106,12 @@ def _markdown(report: dict, comparison) -> str:
         f"| {sides['candidate'].get('versions', {}).get(name, '')} |"
         for name in names
     )
-    lines += [
+    return lines
+
+
+def _compared_inputs(report: dict) -> list[str]:
+    """Return the lines naming the parts, years, inputs and reforms compared."""
+    lines = [
         "",
         (
             f"Parts compared: {', '.join(report['parts'])}. "
@@ -105,8 +127,7 @@ def _markdown(report: dict, comparison) -> str:
                 else "."
             )
         )
-    skipped = report["skipped"]
-    if any(entry["part"].startswith("population") for entry in skipped):
+    if any(entry["part"].startswith("population") for entry in report["skipped"]):
         lines.append("Population sample: skipped on both sides (see below).")
     elif "population" in report["parts"]:
         lines.append(
@@ -121,25 +142,35 @@ def _markdown(report: dict, comparison) -> str:
         lines.append(f"Reforms: {', '.join(report['reforms'])}.")
     if report["switch_on"]:
         lines.append(f"Switched on under: {', '.join(report['switch_on'])}.")
-    lines.append("")
-    failed = comparison.failed_on_both_sides
-    if report["counted_differences"] == 0 and not failed and not skipped:
-        lines.append("**No differences** in the compared values.")
-    elif report["counted_differences"] == 0:
-        lines.append("No counted differences in the compared values.")
-    else:
-        lines += [
-            f"**{report['counted_differences']} differences** in the compared values.",
-            "",
-            "| Category | Differences |",
-            "| --- | --- |",
-        ]
-        for category in COUNTED_CATEGORIES:
-            count = report["counts_by_category"].get(category)
-            if count:
-                lines.append(f"| {category} | {count} |")
-        lines += ["", "## Differences"]
-        lines += _category_sections(comparison.counted, COUNTED_CATEGORIES)
+    return lines
+
+
+def _counted_differences(
+    report: dict, comparison: Comparison, failed: list
+) -> list[str]:
+    """Return the summary of counted differences and their sections."""
+    if report["counted_differences"] == 0 and not failed and not report["skipped"]:
+        return ["**No differences** in the compared values."]
+    if report["counted_differences"] == 0:
+        return ["No counted differences in the compared values."]
+    lines = [
+        f"**{report['counted_differences']} differences** in the compared values.",
+        "",
+        "| Category | Differences |",
+        "| --- | --- |",
+    ]
+    for category in COUNTED_CATEGORIES:
+        count = report["counts_by_category"].get(category)
+        if count:
+            lines.append(f"| {category} | {count} |")
+    lines += ["", "## Differences"]
+    lines += _category_sections(comparison.counted, COUNTED_CATEGORIES)
+    return lines
+
+
+def _not_compared(skipped: list, failed: list) -> list[str]:
+    """Return the sections on what was skipped or failed on both sides."""
+    lines = []
     if skipped:
         lines += ["", "**Skipped on both sides**, so not compared:", ""]
         lines += [f"- {entry['part']}: {entry['reason']}" for entry in skipped]
@@ -157,28 +188,41 @@ def _markdown(report: dict, comparison) -> str:
             ),
         ]
         lines += _category_sections(failed, (FAILED_ON_BOTH_SIDES,))
-    tests = report.get("test_cases")
-    if tests and tests.get("run"):
-        changed = [case for case in tests["cases"] if case["changed"]]
-        lines += [
-            "",
-            "## YAML test cases",
-            "",
-            (
-                f"{tests['listed']} of the baseline's test cases check a variable "
-                f"whose values differ; {tests['run']} were run on both sides with "
-                f"the baseline's test files, and {len(changed)} calculated a "
-                "different value."
-            ),
-            "",
-        ]
-        lines += [
-            f"- `{case['id']}` {case['name'] or ''}".rstrip()
-            + (" (changed)" if case["changed"] else "")
-            for case in tests["cases"][:100]
-        ]
-        if len(tests["cases"]) > 100:
-            lines.append(f"- … and {len(tests['cases']) - 100} more in report.json")
+    return lines
+
+
+def _test_case_section(tests: dict | None) -> list[str]:
+    """Return the section on the YAML test cases run, if any were run."""
+    if not (tests and tests.get("run")):
+        return []
+    changed = [case for case in tests["cases"] if case["changed"]]
+    lines = [
+        "",
+        "## YAML test cases",
+        "",
+        (
+            f"{tests['listed']} of the baseline's test cases check a variable "
+            f"whose values differ; {tests['run']} were run on both sides with "
+            f"the baseline's test files, and {len(changed)} calculated a "
+            "different value."
+        ),
+        "",
+    ]
+    lines += [
+        f"- `{case['id']}` {case['name'] or ''}".rstrip()
+        + (" (changed)" if case["changed"] else "")
+        for case in tests["cases"][:_LISTED_TEST_CASES]
+    ]
+    if len(tests["cases"]) > _LISTED_TEST_CASES:
+        lines.append(
+            f"- … and {len(tests['cases']) - _LISTED_TEST_CASES} more in report.json"
+        )
+    return lines
+
+
+def _notes_and_run_times(report: dict, comparison: Comparison) -> list[str]:
+    """Return the uncounted differences, the notes and the run times table."""
+    lines = []
     if comparison.informational:
         lines += [
             "",
@@ -195,10 +239,20 @@ def _markdown(report: dict, comparison) -> str:
     for side, stages in report["timings"]["stages"].items():
         for stage, seconds in stages.items():
             lines.append(f"| {side} | {stage} | {seconds} |")
+    return lines
+
+
+def _markdown(report: dict, comparison: Comparison) -> str:
+    lines = [*_version_table(report), *_compared_inputs(report), ""]
+    failed = comparison.failed_on_both_sides
+    lines += _counted_differences(report, comparison, failed)
+    lines += _not_compared(report["skipped"], failed)
+    lines += _test_case_section(report.get("test_cases"))
+    lines += _notes_and_run_times(report, comparison)
     return "\n".join(lines) + "\n"
 
 
-def write_report(comparison, context: dict, output) -> dict:
+def write_report(comparison: Comparison, context: dict, output: str | Path) -> dict:
     """Write ``report.json`` and ``report.md`` into ``output``."""
     output = Path(output)
     sides = {

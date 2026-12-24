@@ -6,8 +6,8 @@ branch), and yields a :class:`CalculationCounts`.
 While no block is open, each counted place in a calculation reads one
 attribute that is ``None`` (``Simulation._calculation_counts``, read with
 ``getattr`` and a default, for stand-ins that do not inherit it) or one
-module attribute that is ``0`` (``open_blocks`` here) and does nothing
-else. No
+attribute that is ``0`` (``calculation_count_state.open_blocks`` here) and
+does nothing else. No
 array is kept: the counts hold numbers only.
 
 Figures are kept per branch path: the branch names from the outermost
@@ -27,7 +27,10 @@ from __future__ import annotations
 import threading
 import time
 import tracemalloc
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+
+from policyengine_core.periods import helpers
 
 if TYPE_CHECKING:
     from policyengine_core.periods import Period
@@ -44,14 +47,27 @@ RETRY_RESULTS = "retry_results"
 SYSTEM_PARAMETERS_AT_DATE = "system_parameters_at_date"
 PARAMETER_NODE_AT_DATE = "parameter_node_at_date"
 
-# How many counting blocks are open in this process. The parameter caches
-# check it before looking for the calculation a lookup belongs to.
-open_blocks = 0
 
-# Guards ``open_blocks`` and the starting and stopping of ``tracemalloc``.
+@dataclass
+class _CalculationCountState:
+    """The counting blocks open in this process.
+
+    ``open_blocks`` is how many are open. The parameter caches check it before
+    looking for the calculation a lookup belongs to. ``peak_memory_blocks`` is
+    how many of them measure peak memory, and ``started_tracemalloc`` whether
+    they started ``tracemalloc``, so the last of them to end stops it.
+    """
+
+    open_blocks: int = 0
+    peak_memory_blocks: int = 0
+    started_tracemalloc: bool = False
+
+
+calculation_count_state = _CalculationCountState()
+
+# Guards ``calculation_count_state`` and the starting and stopping of
+# ``tracemalloc``.
 _blocks_lock = threading.Lock()
-_peak_memory_blocks = 0
-_started_tracemalloc = False
 
 # Per thread: ``stack``, the counted calculations and formula runs in
 # progress, innermost last.
@@ -59,9 +75,7 @@ _in_progress = threading.local()
 
 
 def _period_parsing_caches() -> dict[str, Any]:
-    """The functions of ``periods.helpers`` cached with ``lru_cache``."""
-    from policyengine_core.periods import helpers
-
+    """Return the ``lru_cache`` functions of ``periods.helpers``, keyed by name."""
     return {
         "instant_from_string": helpers._instant_from_string,
         "parse_simple_period": helpers._parse_simple_period,
@@ -79,8 +93,10 @@ def _period_cache_figures() -> dict[str, tuple[int, int]]:
 
 
 def _branch_path(simulation: Simulation) -> BranchPath:
-    """The branch names from the outermost simulation ``simulation`` was
-    branched from (through ``parent_branch``) down to its own.
+    """Return the branch names from the outermost simulation down to ``simulation``.
+
+    The path starts at the outermost simulation ``simulation`` was branched from
+    (through ``parent_branch``) and ends with ``simulation``'s own branch name.
     """
     names = [simulation.branch_name]
     seen = {id(simulation)}
@@ -111,9 +127,9 @@ def _remove(entry: _InProgress) -> list[_InProgress]:
 
 
 def count_parameter_cache(cache: str, hit: bool) -> None:
-    """Count a parameter-cache lookup for the innermost counted calculation
-    in this thread. A lookup made outside any counted calculation is not
-    counted.
+    """Count a parameter-cache lookup for this thread's innermost counted calculation.
+
+    A lookup made outside any counted calculation is not counted.
     """
     stack = getattr(_in_progress, "stack", None)
     if stack:
@@ -134,7 +150,7 @@ class _InProgress:
         "started",
     )
 
-    def __init__(self, counts: CalculationCounts, branch: BranchPath):
+    def __init__(self, counts: CalculationCounts, branch: BranchPath) -> None:
         self.counts = counts
         self.branch = branch
         # Time spent in counted calculations run from inside this one.
@@ -178,7 +194,7 @@ class CalculationCounts:
     Read them with :meth:`to_dict`, during the block or after it.
     """
 
-    def __init__(self, peak_memory: bool = False):
+    def __init__(self, peak_memory: bool = False) -> None:
         self._peak_memory = peak_memory
         self._lock = threading.Lock()
         self._totals: dict[tuple[str, Period | None, BranchPath], _Totals] = {}
@@ -215,7 +231,7 @@ class CalculationCounts:
         self._finished = True
 
     def to_dict(self) -> dict[str, list[dict[str, Any]]]:
-        """The figures so far, as lists of records of plain values.
+        """Return the figures so far, as lists of records of plain values.
 
         ``formulas`` has one record per variable, period and branch that
         was calculated or ran a formula: ``variable``, ``period`` (as
@@ -289,38 +305,43 @@ class CalculationCounts:
     # ----- Start and end of the block ----- #
 
     def _start(self) -> None:
-        """Counts from now on. Raising, it leaves ``open_blocks`` as it was."""
-        global open_blocks, _peak_memory_blocks, _started_tracemalloc
+        """Start counting.
+
+        If this raises, ``calculation_count_state.open_blocks`` is left as it was.
+        """
+        state = calculation_count_state
         self._period_caches_at_start = _period_cache_figures()
         with _blocks_lock:
             if self._peak_memory:
-                if _peak_memory_blocks == 0 and not tracemalloc.is_tracing():
+                if state.peak_memory_blocks == 0 and not tracemalloc.is_tracing():
                     tracemalloc.start()
-                    _started_tracemalloc = True
-                _peak_memory_blocks += 1
-            open_blocks += 1
+                    state.started_tracemalloc = True
+                state.peak_memory_blocks += 1
+            state.open_blocks += 1
 
     def _finish(self) -> None:
-        global open_blocks, _peak_memory_blocks, _started_tracemalloc
+        state = calculation_count_state
         self._period_caches_at_end = _period_cache_figures()
         # Under the lock: a figure being added now is either in the report
         # read after the block, or not added at all.
         with self._lock:
             self._finished = True
         with _blocks_lock:
-            open_blocks -= 1
+            state.open_blocks -= 1
             if self._peak_memory:
-                _peak_memory_blocks -= 1
-                if _peak_memory_blocks == 0 and _started_tracemalloc:
+                state.peak_memory_blocks -= 1
+                if state.peak_memory_blocks == 0 and state.started_tracemalloc:
                     tracemalloc.stop()
-                    _started_tracemalloc = False
+                    state.started_tracemalloc = False
 
     # ----- What the counted places in a calculation call ----- #
 
     def _is_finished_for(self, simulation: Simulation) -> bool:
-        """Whether the block has ended. A simulation still holding the
-        counts then (one not reached at the end of the block, such as a
-        branch of a read-only simulation) lets go of them.
+        """Return whether the block has ended.
+
+        A simulation still holding the counts then (one not reached at the end
+        of the block, such as a branch of a read-only simulation) lets go of
+        them.
         """
         if self._finished:
             if simulation.__dict__.get("_calculation_counts") is self:
@@ -346,7 +367,10 @@ class CalculationCounts:
     def _totals_for(
         self, variable: str, period: Period | None, branch: BranchPath
     ) -> _Totals:
-        """Called with ``_lock`` held."""
+        """Return the totals for a variable, period and branch, adding them if missing.
+
+        Called with ``_lock`` held.
+        """
         key = (variable, period, branch)
         totals = self._totals.get(key)
         if totals is None:
@@ -378,9 +402,11 @@ class CalculationCounts:
     def _start_formula(
         self, simulation: Simulation, variable: Variable, period: Period
     ) -> _InProgress | None:
-        """Begin timing a formula run, or ``None`` if nothing runs: the
-        variable has no formula for the period, and nothing to add or
-        subtract (as for the tracer's ``record_formula_run``).
+        """Begin timing a formula run, or return ``None`` if nothing is timed.
+
+        Nothing is timed when the block has ended, or when nothing runs: the
+        variable has no formula for the period, and nothing to add or subtract
+        (as for the tracer's ``record_formula_run``).
         """
         if self._is_finished_for(simulation):
             return None

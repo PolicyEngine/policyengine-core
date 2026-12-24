@@ -23,7 +23,12 @@ import pytest
 from policyengine_core import parameters
 from policyengine_core.country_template import entities as template_entities
 from policyengine_core.errors import ParameterNotFoundError
-from policyengine_core.parameters import Parameter, ParameterNode, get_parameter
+from policyengine_core.parameters import (
+    Parameter,
+    ParameterNode,
+    get_parameter,
+    uprate_parameters,
+)
 from policyengine_core.reforms import Reform, set_parameter
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tracers import FullTracer, TracingParameterNodeAtInstant
@@ -71,7 +76,7 @@ brackets:
 }
 
 
-def build_system(directory, files=(), **declared) -> Any:
+def build_system(directory, files=(), reform=None, **declared) -> Any:
     """Return a system whose files are ``FILES``, with ``files`` added."""
     for file_name, text in {**FILES, **dict(files)}.items():
         file_path = directory / file_name
@@ -84,7 +89,7 @@ def build_system(directory, files=(), **declared) -> Any:
         parameter_aliases = declared.get("aliases", {})
         removed_parameters = declared.get("removed", {})
 
-    return System()
+    return System(reform=reform)
 
 
 @pytest.fixture
@@ -396,6 +401,86 @@ def test_every_wrong_declaration_is_named(tmp_path):
     assert "gov.second" in str(error.value)
 
 
+def test_a_system_that_loads_its_own_parameters_can_check_them(tmp_path):
+    build_system(tmp_path)
+
+    def load(**declared):
+        class System(TaxBenefitSystem):
+            entities = template_entities.entities
+            parameter_aliases = declared.get("aliases", {})
+
+            def __init__(self):
+                super().__init__()
+                self.load_parameters(str(tmp_path))
+
+        return System()
+
+    core_parameters.check_parameter_paths(load())
+    core_parameters.check_parameter_paths(load(aliases=ALIASES))
+    with pytest.raises(ValueError, match=r"gov\.missing, which isn't"):
+        core_parameters.check_parameter_paths(load(aliases={"gov.old": "gov.missing"}))
+
+
+def test_a_reform_given_to_the_constructor_can_use_an_old_path(tmp_path):
+    """The declarations are the country's, so a reform can't make them wrong."""
+
+    class AddsAtOldPath(Reform):
+        def apply(self):
+            added = Parameter(OLD_RATE, data={"values": {"2015-01-01": 0.4}})
+            tree: Any = self.parameters
+            tree.gov.insurance.class_1.rates.employee.add_child("main", added)
+
+    system = build_system(tmp_path, reform=AddsAtOldPath, aliases=ALIASES)
+
+    assert system.parameters.get_child(OLD_RATE)(INSTANT) == 0.4
+    assert system.parameters.get_child(RATE)(INSTANT) == 0.12
+
+
+def test_an_old_path_in_a_copy_kept_in_the_tree_reaches_the_copy(system):
+    """policyengine-uk keeps its current-law parameters in the tree it reforms."""
+    tree = system.parameters
+    tree.add_child("current_law", tree.clone())
+    tree.get_child(RATE).update(start="2015-01-01", value=0.2)
+    old_path, path = f"current_law.{OLD_RATE}", f"current_law.{RATE}"
+
+    for read in READS.values():
+        if read is not READS["get_child of a folder"]:
+            assert read(system, old_path) == 0.12
+            assert read(system, OLD_RATE) == 0.2
+    assert core_parameters.resolve_parameter_path(system, old_path) == path
+    with pytest.raises(ValueError, match="Nothing read it"):
+        tree.get_child(f"current_law.{REMOVED_SWITCH}")
+
+    changed = reformed(system, {old_path: {"2020-01-01": 0.9}})
+    assert changed.parameters.get_child(path)(INSTANT) == 0.9
+    assert changed.parameters.get_child(RATE)(INSTANT) == 0.2
+
+
+def test_a_parameter_in_a_copy_grows_with_the_copys_index():
+    tree: Any = ParameterNode(
+        "",
+        data={
+            "gov": {
+                "prices": {"values": {"2015-01-01": 1, "2020-01-01": 2}},
+                "benefit": {
+                    "values": {"2015-01-01": 100},
+                    "metadata": {"uprating": "gov.old_prices"},
+                },
+            }
+        },
+    )
+    tree.parameter_aliases = core_parameters.ParameterAliases(
+        {"gov.old_prices": "gov.prices"}, {}
+    )
+    tree.add_child("current_law", tree.clone())
+    tree.gov.prices.update(start="2020-01-01", value=5)
+
+    uprate_parameters(tree)
+
+    assert tree.gov.benefit(INSTANT) == 500
+    assert tree.current_law.gov.benefit(INSTANT) == 200
+
+
 def test_a_child_added_at_an_old_path_is_read_in_its_place(system):
     tree = system.parameters
     added = Parameter(OLD_RATE, data={"values": {"2015-01-01": 0.4}})
@@ -443,6 +528,18 @@ def test_changes_through_two_paths_apply_in_the_order_given(system, paths):
     assert (rate("2020-01-01"), rate("2022-01-01")) == (0.3, 0.2)
     rate = reformed(system, no_date).parameters.get_child(RATE)
     assert (rate("2020-01-01"), rate("2022-01-01")) == (0.3, 0.3)
+
+
+def test_two_spellings_of_a_bracket_apply_in_turn_without_aliases(tmp_path):
+    undeclared = build_system(tmp_path)
+    changes = {
+        f"{SCALE}[1].rate": {"2022-01-01": 0.5},
+        f"{SCALE}[-2].rate": {"2020-01-01": 0.6},
+    }
+
+    rate = reformed(undeclared, changes).parameters.get_child(RATE)
+
+    assert (rate("2020-01-01"), rate("2022-01-01")) == (0.6, 0.6)
 
 
 def test_a_parameter_grows_with_an_index_named_by_its_old_path(tmp_path):

@@ -311,7 +311,9 @@ def contribution_after_reform(read_the_scale_first):
 def test_a_reform_of_a_bracket_reads_the_same_whatever_was_calculated_first():
     # ``Parameter.update`` on a bracket's rate clears the caches above the
     # scale, because the bracket's ``parent`` is its scale.
-    assert contribution_after_reform(False) == contribution_after_reform(True)
+    assert contribution_after_reform(
+        read_the_scale_first=False
+    ) == contribution_after_reform(read_the_scale_first=True)
 
 
 @pytest.mark.parametrize("read_the_scale_first", [False, True])

@@ -21,7 +21,9 @@ BRANCH = ("default", "branch")
 
 
 def open_calculation(recorder, simulation, variable="salary", *, own_key=True):
-    return recorder._open(simulation, variable, periods.period(JANUARY), own_key)
+    return recorder._open(
+        simulation, variable, periods.period(JANUARY), own_key=own_key
+    )
 
 
 def caller_and_calculation(recorder, *, own_key=True):

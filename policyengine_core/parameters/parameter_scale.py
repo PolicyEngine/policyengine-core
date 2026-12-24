@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from itertools import combinations
 from math import inf
 
-from policyengine_core import commons, parameters, tools
+from policyengine_core import _text_helpers, commons, parameters
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters import AtInstantLike, config, helpers
 from policyengine_core.periods.instant_ import Instant
@@ -212,7 +212,7 @@ class ParameterScale(AtInstantLike):
         return os.linesep.join(
             ["brackets:"]
             + [
-                tools.indent("-" + tools.indent(repr(bracket))[1:])
+                _text_helpers.indent("-" + _text_helpers.indent(repr(bracket))[1:])
                 for bracket in self.brackets
             ]
         )

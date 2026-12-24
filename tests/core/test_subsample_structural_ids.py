@@ -210,7 +210,9 @@ def test_loaded_structural_leaves_survive_independent_of_formula_caches(
 
 @pytest.mark.parametrize("shuffled", [False, True])
 def test_formula_only_integer_roles_preserve_loaded_subroles(shuffled):
-    simulation = make_population_simulation(False, shuffled)
+    simulation = make_population_simulation(
+        recorded_structural_inputs=False, shuffled=shuffled
+    )
     source_roles = roles_by_person(simulation)
 
     class integer_role(Variable):

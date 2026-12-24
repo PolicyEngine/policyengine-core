@@ -8,7 +8,7 @@ from policyengine_core.experimental import MemoryConfig
 from policyengine_core.simulations import Simulation, SimulationBuilder
 
 
-def build_simulation(on_disk: bool = True, count: int = 1) -> Simulation:
+def build_simulation(*, on_disk: bool = True, count: int = 1) -> Simulation:
     # A tax-benefit system keeps the last simulation built on it, so give
     # each simulation its own for the tests that release one.
     simulation = SimulationBuilder().build_default_simulation(

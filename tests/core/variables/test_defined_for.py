@@ -8,18 +8,18 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 def test_defined_for_no_deps():
     """A basic test of the defined-for logic, on a variable with no dependencies."""
-    Person = Entity("person", "people", "Person", "A person")
-    system = TaxBenefitSystem([Person])
+    person_entity = Entity("person", "people", "Person", "A person")
+    system = TaxBenefitSystem([person_entity])
 
     class in_england(Variable):
         value_type = bool
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "In England"
 
     class income(Variable):
         value_type = float
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "Income"
         defined_for = "in_england"
@@ -48,18 +48,18 @@ def test_defined_for_no_deps():
 
 def test_defined_for_with_deps():
     """An intermediate defined-for test, on a variable with one dependent variable."""
-    Person = Entity("person", "people", "Person", "A person")
-    system = TaxBenefitSystem([Person])
+    person_entity = Entity("person", "people", "Person", "A person")
+    system = TaxBenefitSystem([person_entity])
 
     class in_england(Variable):
         value_type = bool
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "In England"
 
     class tax(Variable):
         value_type = float
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "Tax"
 
@@ -68,7 +68,7 @@ def test_defined_for_with_deps():
 
     class income(Variable):
         value_type = float
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "Income"
         defined_for = "in_england"

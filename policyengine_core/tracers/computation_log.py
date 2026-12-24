@@ -61,7 +61,7 @@ class ComputationLog:
         depth = 1
 
         lines_by_tree = [
-            self._get_node_log(node, depth, aggregate, max_depth)
+            self._get_node_log(node, depth, aggregate=aggregate, max_depth=max_depth)
             for node in self._full_tracer.trees
         ]
 
@@ -90,16 +90,19 @@ class ComputationLog:
         self,
         node: tracers.TraceNode,
         depth: int,
+        *,
         aggregate: bool,
         max_depth: int | None,
     ) -> list[str]:
         if max_depth is not None and depth > max_depth:
             return []
 
-        node_log = [self._print_line(depth, node, aggregate, max_depth)]
+        node_log = [self._print_line(depth, node, aggregate=aggregate)]
 
         children_logs = [
-            self._get_node_log(child, depth + 1, aggregate, max_depth)
+            self._get_node_log(
+                child, depth + 1, aggregate=aggregate, max_depth=max_depth
+            )
             for child in node.children
         ]
 
@@ -109,8 +112,8 @@ class ComputationLog:
         self,
         depth: int,
         node: tracers.TraceNode,
+        *,
         aggregate: bool,
-        max_depth: int | None,
     ) -> str:
         indent = "  " * depth
         value = node.value

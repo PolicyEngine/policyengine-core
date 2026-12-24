@@ -319,14 +319,14 @@ class YamlItem(pytest.Item):
         unsafe_input = self.test.get("input", {})
         if unsafe_input is None:
             unsafe_input = {}
-        input = {}
+        inputs = {}
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
                 parametric_reform_items.append((key, value))
             else:
-                input[key] = value
-        return input, parametric_reform_items
+                inputs[key] = value
+        return inputs, parametric_reform_items
 
     def _reforms(self, parametric_reform_items: list) -> list:
         inline_reforms = _inline_parameter_modifiers(parametric_reform_items)

@@ -65,7 +65,7 @@ def growth(from_year: int, to_year: int) -> float:
     return 1.1 ** (to_year - from_year)
 
 
-def build_system(auto_carry_over: bool = False) -> CountryTaxBenefitSystem:
+def build_system(*, auto_carry_over: bool = False) -> CountryTaxBenefitSystem:
     system = CountryTaxBenefitSystem()
     system.auto_carry_over_input_variables = auto_carry_over
     system.parameters.add_child(
@@ -223,7 +223,7 @@ def test_root_fallback_default_is_not_kept_in_any_cache(
         _simulation_calculation as calculation_module,
     )
 
-    simulation = new_simulation(build_system(auto_carry_over))
+    simulation = new_simulation(build_system(auto_carry_over=auto_carry_over))
     simulation.dataset = SimpleNamespace(file_path=tmp_path / "dataset.h5", name="test")
     cache = Mock()
     cache.get_cache_path.return_value = tmp_path / "missing-cache.h5"

@@ -1,3 +1,24 @@
+## [3.49.52] - 2026-12-24
+
+### Changed
+
+- Importing policyengine_core.country_template no longer builds its system and dataset, or creates a folder; both happen when `system`, `Simulation`, `Microsimulation` or `DATASETS` is first read. Read them by name: `from policyengine_core.country_template import *` no longer gives them. Moved `eval_expression` and `indent` into a private module; `policyengine_core.tools` still provides both.
+
+
+## [3.49.51] - 2026-12-24
+
+### Changed
+
+- Pull requests now fail when fewer than 80% of the lines they change in policyengine_core are run by the tests; coverage now measures every module in policyengine_core.
+
+
+## [3.49.50] - 2026-12-24
+
+### Changed
+
+- Renamed private names and made private boolean parameters keyword-only, keeping every public name and signature.
+
+
 ## [3.49.49] - 2026-12-23
 
 ### Changed

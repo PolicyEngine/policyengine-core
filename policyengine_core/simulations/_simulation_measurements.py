@@ -124,7 +124,7 @@ class _Measurements(_StoredValues):
                     "counted by an open count_calculations block."
                 )
                 raise RuntimeError(msg)
-        counts = CalculationCounts(peak_memory)
+        counts = CalculationCounts(peak_memory=peak_memory)
         counts._start()
         try:
             for simulation in counted:
@@ -205,7 +205,7 @@ class _Measurements(_StoredValues):
         try:
             for simulation in recorded:
                 recorder._note_recorded(
-                    simulation, bool(simulation.trace), simulation.tracer
+                    simulation, traced=bool(simulation.trace), tracer=simulation.tracer
                 )
                 simulation.__dict__["_dependency_recorder"] = recorder
                 # The setter gives it the recording tracer standing in for

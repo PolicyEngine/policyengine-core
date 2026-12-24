@@ -93,16 +93,16 @@ def get_neutralized_variable(variable: variables.Variable) -> variables.Variable
 
 
 def _partition(
-    dict: Mapping[_Key, _Value], predicate: Callable[[_Key, _Value], bool]
+    mapping: Mapping[_Key, _Value], predicate: Callable[[_Key, _Value], bool]
 ) -> tuple[dict[_Key, _Value], dict[_Key, _Value]]:
-    """Split ``dict`` into the items ``predicate(key, value)`` accepts and the rest.
+    """Split ``mapping`` into the items ``predicate(key, value)`` accepts and the rest.
 
     Returns the two new dicts, accepted items first.
     """
     true_dict = {}
     false_dict = {}
 
-    for key, value in dict.items():
+    for key, value in mapping.items():
         if predicate(key, value):
             true_dict[key] = value
         else:

@@ -1,4 +1,6 @@
-"""The shell scripts the policyengine-us jobs run, and get-changelog-diff.sh.
+"""The shell scripts the policyengine-us and policyengine-uk jobs run, and others.
+
+get-changelog-diff.sh is the other one tested here.
 
 update-version.sh is tested in test_dependabot.py, and publish-git-tag.sh in
 test_release_tagging.py.
@@ -23,6 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
 POLICYENGINE_US = "PolicyEngine/policyengine-us"
+POLICYENGINE_UK = "PolicyEngine/policyengine-uk"
 # Two policyengine-us commits, as gh and git name them.
 FIRST_COMMIT = "1" * 40
 SECOND_COMMIT = "2" * 40
@@ -509,6 +512,386 @@ def test_jobs_finished_check_fails_on_each_test_job_that_did_not_succeed(
     assert workspace.calls() == []
 
 
+# --- download-policyengine-uk-outcomes.sh (PolicyEngineUKPlan) ---------------
+
+# The commits two policyengine-uk release runs tested: each run's version
+# commit, which its release-manifest artifact names.
+UK_RELEASE_COMMITS = {"202": "a" * 40, "203": "b" * 40}
+UK_RUN_LIST = (
+    "gh",
+    "run",
+    "list",
+    "--repo",
+    POLICYENGINE_UK,
+    "--workflow",
+    "versioning.yaml",
+    "--branch",
+    "main",
+    "--status",
+    "success",
+    "--limit",
+    "40",
+    "--json",
+    "databaseId,attempt,event",
+    "--jq",
+    '.[] | select(.attempt == 1 and .event != "pull_request") | .databaseId',
+)
+UK_LOCK = """[[package]]
+name = "policyengine-core"
+version = "3.49.22"
+
+[[package]]
+name = "policyengine-uk"
+version = "3.11.1"
+"""
+
+
+def outcome_artifacts(shards: int, *, expired: bool = False) -> str:
+    """Return the lines gh gives for a run's test-outcomes artifacts."""
+    return "\n".join(
+        f"test-outcomes-{shard} {str(expired).lower()}"
+        for shard in range(1, shards + 1)
+    )
+
+
+def uk_release_runs_gh(artifacts: dict[str, str], missing: str = "") -> str:
+    """Return a gh stand-in for policyengine-uk's release runs 201, 202 and 203.
+
+    ``artifacts`` gives the "name expired" lines of each run's test-outcomes
+    artifacts; a run it leaves out has none. ``gh run download`` writes the
+    release manifest and the outcome logs of shards 1 to 9, except the files
+    ``missing`` names, given as "<run>:<path>".
+    """
+    cases = "\n".join(
+        f'  "api repos/{POLICYENGINE_UK}/actions/runs/{run}/artifacts?per_page=100")\n'
+        f"    printf '%s\\n' {shlex.quote(lines)}\n"
+        "    ;;"
+        for run, lines in artifacts.items()
+    )
+    commits = " ".join(f"{run}:{sha}" for run, sha in UK_RELEASE_COMMITS.items())
+    return f"""
+case "$1 $2" in
+  "run list")
+    printf "%s\\n" 201 202 203
+    ;;
+{cases}
+  "run download")
+    if [ "$8" = --name ]; then
+      for entry in {commits}; do
+        if [ "${{entry%%:*}}" = "$3" ]; then
+          mkdir -p release
+          printf '{{"package": "policyengine-uk", "sha": "%s"}}\\n' "${{entry#*:}}" \\
+            > release/manifest.json
+        fi
+      done
+    else
+      for shard in 1 2 3 4 5 6 7 8 9; do
+        file="released/test-outcomes-$shard/outcomes-$shard.jsonl"
+        [ "$3:$file" = {shlex.quote(missing)} ] && continue
+        mkdir -p "$(dirname "$file")"
+        touch "$file"
+      done
+    fi
+    ;;
+  "api repos/{POLICYENGINE_UK}/contents/uv.lock?ref="*)
+    printf "%s" {shlex.quote(UK_LOCK)}
+    ;;
+esac
+"""
+
+
+def uk_artifacts_call(run: str) -> tuple[str, ...]:
+    """Return the call that lists a release run's test-outcomes artifacts."""
+    return (
+        "gh",
+        "api",
+        f"repos/{POLICYENGINE_UK}/actions/runs/{run}/artifacts?per_page=100",
+        "--jq",
+        (
+            '.artifacts[] | select(.name | startswith("test-outcomes-")) '
+            '| "\\(.name) \\(.expired)"'
+        ),
+    )
+
+
+def uk_downloads(run: str) -> list[tuple[str, ...]]:
+    """Return the calls that download a release run's manifest and outcomes."""
+    patterns = []
+    for shard in range(1, 10):
+        patterns += ["--pattern", f"test-outcomes-{shard}"]
+    return [
+        (
+            "gh",
+            "run",
+            "download",
+            run,
+            "--repo",
+            POLICYENGINE_UK,
+            "--dir",
+            "release",
+            "--name",
+            "release-manifest",
+        ),
+        (
+            "gh",
+            "run",
+            "download",
+            run,
+            "--repo",
+            POLICYENGINE_UK,
+            "--dir",
+            "released",
+            *patterns,
+        ),
+    ]
+
+
+def uk_lock_call(sha: str) -> tuple[str, ...]:
+    """Return the call that reads policyengine-uk's uv.lock at a commit."""
+    return (
+        "gh",
+        "api",
+        f"repos/{POLICYENGINE_UK}/contents/uv.lock?ref={sha}",
+        "-H",
+        "Accept: application/vnd.github.raw",
+    )
+
+
+def uk_baseline(run: str) -> str:
+    sha = UK_RELEASE_COMMITS[run]
+    run_url = f"https://github.com/{POLICYENGINE_UK}/actions/runs/{run}"
+    return (
+        f"baseline=policyengine-uk release run [{run}]({run_url}) at "
+        f"`{sha[:7]}`, with Core 3.49.22\n"
+    )
+
+
+def test_download_outcomes_keeps_the_newest_run_that_tested_a_release(tmp_path):
+    workspace = Workspace(tmp_path)
+    # Run 201 released nothing, so it kept no test outcomes.
+    workspace.stand_in("gh", uk_release_runs_gh({"202": outcome_artifacts(10)}))
+    result = workspace.run("download-policyengine-uk-outcomes.sh", workspace.root)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    sha = UK_RELEASE_COMMITS["202"]
+    assert workspace.github_output.read_text() == f"sha={sha}\n" + uk_baseline("202")
+    assert workspace.calls() == [
+        UK_RUN_LIST,
+        uk_artifacts_call("201"),
+        uk_artifacts_call("202"),
+        *uk_downloads("202"),
+        uk_lock_call(sha),
+    ]
+    released = workspace.root / "released"
+    assert sorted(path.name for path in released.iterdir()) == sorted(
+        f"test-outcomes-{shard}" for shard in range(1, 10)
+    )
+
+
+def test_download_outcomes_skips_a_run_that_lacks_an_outcome_log(tmp_path):
+    workspace = Workspace(tmp_path)
+    workspace.stand_in(
+        "gh",
+        uk_release_runs_gh(
+            {"202": outcome_artifacts(10), "203": outcome_artifacts(10)},
+            missing="202:released/test-outcomes-5/outcomes-5.jsonl",
+        ),
+    )
+    result = workspace.run("download-policyengine-uk-outcomes.sh", workspace.root)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        (
+            "::warning::Release run 202 lacks a test outcome log or its manifest; "
+            "trying an earlier one."
+        )
+    ]
+    sha = UK_RELEASE_COMMITS["203"]
+    assert workspace.github_output.read_text() == f"sha={sha}\n" + uk_baseline("203")
+    # Run 202's partial download is removed before run 203's.
+    assert workspace.calls()[-1] == uk_lock_call(sha)
+
+
+@pytest.mark.parametrize(
+    ("artifacts", "expected_error"),
+    [
+        (
+            {"202": outcome_artifacts(11)},
+            (
+                "::error::policyengine-uk's release run 202 kept 11 test outcome "
+                "artifacts, not test-outcomes-1 to test-outcomes-10: its tests are "
+                "split differently now, so PolicyEngineUKPython's shards need to "
+                "change with them."
+            ),
+        ),
+        (
+            {"202": outcome_artifacts(10, expired=True)},
+            (
+                "::error::No successful policyengine-uk release run from the last 7 "
+                "days has the test outcomes of shards 1 to 9."
+            ),
+        ),
+        (
+            {},
+            (
+                "::error::No successful policyengine-uk release run from the last 7 "
+                "days has the test outcomes of shards 1 to 9."
+            ),
+        ),
+    ],
+    ids=["shards-changed", "outcomes-expired", "nothing-released"],
+)
+def test_download_outcomes_fails_without_a_comparable_run(
+    tmp_path, artifacts, expected_error
+):
+    workspace = Workspace(tmp_path)
+    workspace.stand_in("gh", uk_release_runs_gh(artifacts))
+    result = workspace.run("download-policyengine-uk-outcomes.sh", workspace.root)
+    assert result.returncode == 1
+    assert result.stdout.splitlines()[-1] == expected_error
+    assert workspace.github_output.read_text() == ""
+    assert not any(call[:3] == ("gh", "run", "download") for call in workspace.calls())
+
+
+# --- run-policyengine-uk-python-shard.sh (PolicyEngineUKPython) ---------------
+
+UK_LEFT_OUT = (
+    "policyengine_uk/tests/code_health/test_core_version_gate.py"
+    "::test_the_installed_core_is_qualified"
+)
+
+
+@pytest.mark.parametrize("uv_exit_status", [0, 1])
+def test_python_shard_runs_policyengine_uks_shard_command(tmp_path, uv_exit_status):
+    workspace = Workspace(tmp_path)
+    checkout = workspace.root / "policyengine-uk"
+    checkout.mkdir()
+    workspace.stand_in("uv", f"exit {uv_exit_status}")
+    result = workspace.run("run-policyengine-uk-python-shard.sh", checkout, SHARD="3")
+    # A failing test fails the step, which the job's continue-on-error keeps
+    # from failing the job.
+    assert result.returncode == uv_exit_status
+    assert workspace.calls() == [
+        (
+            "uv",
+            "run",
+            "--frozen",
+            "--no-sync",
+            "pytest",
+            "policyengine_uk/tests",
+            "-c",
+            "pyproject.toml",
+            "-p",
+            "no:cacheprovider",
+            # Core's plugin: a failing property test isn't shrunk, which
+            # could exhaust the runner's memory.
+            "-p",
+            "no_hypothesis_shrinking",
+            "-p",
+            "pytest_outcome_log",
+            "--outcome-log=../candidate/outcomes-3.jsonl",
+            "-o",
+            "xfail_strict=true",
+            "--maxfail=0",
+            "-n",
+            "4",
+            "--dist",
+            "worksteal",
+            "--shard",
+            "3/10",
+            "--continue-on-collection-errors",
+            "--deselect",
+            UK_LEFT_OUT,
+        )
+    ]
+
+
+def test_python_shard_needs_its_shard_number(tmp_path):
+    workspace = Workspace(tmp_path)
+    checkout = workspace.root / "policyengine-uk"
+    checkout.mkdir()
+    result = workspace.run("run-policyengine-uk-python-shard.sh", checkout)
+    assert result.returncode != 0
+    assert "SHARD: Set SHARD to the shard number, 1 to 9" in result.stderr
+    assert workspace.calls() == []
+
+
+# --- run-policyengine-uk-yaml-tests.sh (PolicyEngineUKYAML) -------------------
+
+
+@pytest.mark.parametrize(
+    ("uv_exit_status", "expected_status"),
+    # pytest exits 1 when a test fails, which compare sorts out; any other
+    # failing status means the tests stopped before they all ran, and the
+    # release run kept no record of them to show which did not.
+    [(0, 0), (1, 0), (2, 2), (4, 4)],
+)
+def test_yaml_tests_fail_only_when_they_stop_early(
+    tmp_path, uv_exit_status, expected_status
+):
+    workspace = Workspace(tmp_path)
+    checkout = workspace.root / "policyengine-uk"
+    checkout.mkdir()
+    workspace.stand_in("uv", f"exit {uv_exit_status}")
+    result = workspace.run("run-policyengine-uk-yaml-tests.sh", checkout)
+    assert result.returncode == expected_status
+    expected_errors = (
+        [
+            (
+                "::error::The YAML policy tests stopped before they all ran: "
+                f"policyengine-core test exited {uv_exit_status}."
+            )
+        ]
+        if expected_status
+        else []
+    )
+    assert result.stdout.splitlines() == expected_errors
+    assert workspace.calls() == [
+        (
+            "uv",
+            "run",
+            "--frozen",
+            "--no-sync",
+            "policyengine-core",
+            "test",
+            "policyengine_uk/tests/policy",
+            "-c",
+            "policyengine_uk",
+        )
+    ]
+
+
+# --- check-policyengine-uk-jobs-finished.sh (PolicyEngineUKCompare) -----------
+
+
+@pytest.mark.parametrize(
+    ("job_results", "expected_errors"),
+    [
+        ({"PYTHON_TESTS": "success", "YAML_TESTS": "success"}, []),
+        (
+            {"PYTHON_TESTS": "failure", "YAML_TESTS": "success"},
+            ["::error::The policyengine-uk Python job did not finish: failure."],
+        ),
+        (
+            {"PYTHON_TESTS": "cancelled", "YAML_TESTS": "skipped"},
+            [
+                "::error::The policyengine-uk Python job did not finish: cancelled.",
+                "::error::The policyengine-uk YAML job did not finish: skipped.",
+            ],
+        ),
+    ],
+)
+def test_policyengine_uk_jobs_finished_check_fails_on_each_job_that_did_not_succeed(
+    tmp_path, job_results, expected_errors
+):
+    workspace = Workspace(tmp_path)
+    result = workspace.run(
+        "check-policyengine-uk-jobs-finished.sh", workspace.root, **job_results
+    )
+    assert result.stdout.splitlines() == expected_errors
+    assert result.returncode == (1 if expected_errors else 0)
+    assert workspace.calls() == []
+
+
 # --- update-certificate-authorities.sh (the policyengine-us-main action) ------
 
 
@@ -587,6 +970,8 @@ CHECK_DEPENDENCIES = (
     "python",
     "../core/.github/country_main_tests.py",
     "check-install",
+    "--package",
+    "us",
 )
 
 

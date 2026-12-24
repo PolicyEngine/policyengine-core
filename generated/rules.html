@@ -261,9 +261,9 @@
 <tr class="row-even"><td><p>mechanical</p></td>
 <td class="text-right"><p>43</p></td>
 <td class="text-right"><p>28</p></td>
-<td class="text-right"><p>1</p></td>
 <td class="text-right"><p>2</p></td>
-<td class="text-right"><p>74</p></td>
+<td class="text-right"><p>2</p></td>
+<td class="text-right"><p>75</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>2</p></td>
@@ -282,7 +282,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 73 of 77 rules.</p>
+<p><strong>Blocking:</strong> 73 of 78 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -297,6 +297,7 @@
 <section id="advisory-checked-but-not-blocking">
 <h3>Advisory (checked but not blocking)<a class="headerlink" href="#advisory-checked-but-not-blocking" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-uk-main-python-tests</span></code>: On every pull request that is not a draft, policyengine-uk’s Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code>: On every pull request that is not a draft, policyengine-us’s Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></li>
 </ul>
 </section>
@@ -381,6 +382,7 @@
 <section id="exceptions-and-review-dates">
 <h3>Exceptions and review dates<a class="headerlink" href="#exceptions-and-review-dates" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/actions/policyengine-uk-main/action.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">--reinstall-package</span> <span class="pre">policyengine-core</span> <span class="pre">../core</span></code>); remove when the policyengine-uk jobs stop testing this core in policyengine-uk’s environment (The policyengine-uk jobs install policyengine-uk from its own uv.lock, then install this core’s checkout over the core that lock names, so policyengine-uk’s tests run with this core; core’s uv.lock doesn’t apply there.)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/check_distributions.py</span></code> (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--python</span></code>); remove when make build stops checking the install a user gets (The install check installs the built wheel as a user would, resolving its dependencies without the lock.)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/install-core-into-policyengine-us.sh</span></code> (<code class="docutils literal notranslate"><span class="pre">--reinstall-package</span> <span class="pre">policyengine-core</span> <span class="pre">../core</span></code>); remove when the policyengine-us jobs stop testing this core in policyengine-us’s environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core’s checkout over the core that lock names, so policyengine-us’s tests run with this core; core’s uv.lock doesn’t apply there.)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--system</span> <span class="pre">.</span> <span class="pre">-r</span> <span class="pre">.github/requirements/legacy-country-smoke.txt</span></code>); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core’s uv.lock.)</p></li>
@@ -1006,7 +1008,7 @@
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.required-checks</span></code></p></td>
-<td><p>pr.yaml’s Required checks job, the one pr.yaml check for master’s ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it.</p></td>
+<td><p>pr.yaml’s Required checks job, the one pr.yaml check for master’s ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs and the four policyengine-uk jobs, whose rules are advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
@@ -1506,7 +1508,16 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:SmokeTestForMultipleVersions</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-uk-main-python-tests</span></code></p></td>
+<td><p>On every pull request that is not a draft, policyengine-uk’s Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></td>
+<td><p>mechanical</p></td>
+<td><p>advisory</p></td>
+<td><p>no</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">PolicyEngineUKPlan</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUKPython</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUKYAML</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUKCompare</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKPlan</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKPython</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKYAML</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKCompare</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code></p></td>
 <td><p>On every pull request that is not a draft, policyengine-us’s Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></td>
 <td><p>mechanical</p></td>
 <td><p>advisory</p></td>
@@ -1522,6 +1533,12 @@
   r_core_compatibility_country_smoke_tests(&quot;core.compatibility.country-smoke-tests (enforced)&quot;)
   e_CI_job_SmokeTestForMultipleVersions[&quot;CI job SmokeTestForMultipleVersions&quot;]
   j_CI_pr_yaml_SmokeTestForMultipleVersions[&quot;CI pr.yaml:SmokeTestForMultipleVersions&quot;]
+  r_core_compatibility_policyengine_uk_main_python_tests(&quot;core.compatibility.policyengine-uk-main-python-tests (advisory)&quot;)
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare[&quot;CI job PolicyEngineUKPlan, PolicyEngineUKPython, PolicyEngineUKYAML, PolicyEngineUKCompare&quot;]
+  j_CI_pr_yaml_PolicyEngineUKPlan[&quot;CI pr.yaml:PolicyEngineUKPlan&quot;]
+  j_CI_pr_yaml_PolicyEngineUKPython[&quot;CI pr.yaml:PolicyEngineUKPython&quot;]
+  j_CI_pr_yaml_PolicyEngineUKYAML[&quot;CI pr.yaml:PolicyEngineUKYAML&quot;]
+  j_CI_pr_yaml_PolicyEngineUKCompare[&quot;CI pr.yaml:PolicyEngineUKCompare&quot;]
   r_core_compatibility_policyengine_us_main_python_tests(&quot;core.compatibility.policyengine-us-main-python-tests (advisory)&quot;)
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare[&quot;CI job PolicyEngineUSPlan, PolicyEngineUSRest, PolicyEngineUSMicrosimulation, PolicyEngineUSSPM, PolicyEngineUSContrib, PolicyEngineUSCompare&quot;]
   j_CI_pr_yaml_PolicyEngineUSPlan[&quot;CI pr.yaml:PolicyEngineUSPlan&quot;]
@@ -1532,6 +1549,11 @@
   j_CI_pr_yaml_PolicyEngineUSCompare[&quot;CI pr.yaml:PolicyEngineUSCompare&quot;]
   r_core_compatibility_country_smoke_tests --&gt; e_CI_job_SmokeTestForMultipleVersions
   e_CI_job_SmokeTestForMultipleVersions --&gt; j_CI_pr_yaml_SmokeTestForMultipleVersions
+  r_core_compatibility_policyengine_uk_main_python_tests --&gt; e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --&gt; j_CI_pr_yaml_PolicyEngineUKPlan
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --&gt; j_CI_pr_yaml_PolicyEngineUKPython
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --&gt; j_CI_pr_yaml_PolicyEngineUKYAML
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --&gt; j_CI_pr_yaml_PolicyEngineUKCompare
   r_core_compatibility_policyengine_us_main_python_tests --&gt; e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSPlan
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSRest

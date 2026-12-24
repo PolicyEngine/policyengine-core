@@ -1249,9 +1249,10 @@ both, so a merge waits until they pass:</p>
 <ul class="simple">
 <li><p><strong>Required checks</strong> (<code class="docutils literal notranslate"><span class="pre">core.ci.required-checks</span></code>), the <code class="docutils literal notranslate"><span class="pre">required</span></code> job of
 <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>, needs every other job of that workflow except
-the six policyengine-us jobs, whose rule is advisory, and passes only when
-each of them succeeded. It runs even when one failed (<code class="docutils literal notranslate"><span class="pre">if:</span> <span class="pre">always()</span></code>),
-since GitHub counts a skipped required check as passed, and a skipped job
+the six policyengine-us jobs and the four policyengine-uk jobs, whose rules
+are advisory, and passes only when each of them succeeded. It runs even
+when one failed (<code class="docutils literal notranslate"><span class="pre">if:</span> <span class="pre">always()</span></code>), since GitHub counts a skipped required
+check as passed, and a skipped job
 fails it, as a failed or cancelled one does. When you add a job to
 <code class="docutils literal notranslate"><span class="pre">pr.yaml</span></code>, add it to the <code class="docutils literal notranslate"><span class="pre">required</span></code> job’s <code class="docutils literal notranslate"><span class="pre">needs</span></code>:
 <code class="docutils literal notranslate"><span class="pre">tests/core/test_required_checks.py</span></code> fails otherwise.</p></li>

@@ -386,26 +386,59 @@ naming an issue names that issue itself.</p></li>
 <li><p>Call out any commands that were not run and why.</p></li>
 </ul>
 </section>
-<section id="policyengine-us-compatibility">
-<h2>policyengine-us compatibility<a class="headerlink" href="#policyengine-us-compatibility" title="Permalink to this heading">#</a></h2>
-<p>policyengine-us CI installs each new Core release, so a Core change can break
-policyengine-us right after it is released. On every push to a PR marked ready
-(not a draft), CI runs policyengine-us main’s Python tests (not its YAML tests)
-against the PR’s Core and compares them with policyengine-us’s latest
-successful release run. It takes about 30 minutes. Mark a draft ready to start
-it.</p>
-<p>Before reporting a PR as ready for review or merge, wait for the bot comment
-headed <strong>policyengine-us main against this Core</strong>. The bot keeps one comment
-and edits it on each push, so check that its commit is the PR’s head commit.</p>
+<section id="country-package-compatibility">
+<h2>Country package compatibility<a class="headerlink" href="#country-package-compatibility" title="Permalink to this heading">#</a></h2>
+<p>A new install of policyengine-us or policyengine-uk takes each new Core
+release, so a Core change can break either package right after it is
+released. On every push to a PR that isn’t a draft, CI runs each package’s
+main-branch tests against the PR’s Core, at the commit the package’s latest
+successful release run tested, and compares the results with that run’s.
+Mark a draft ready to start them.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Package</p></th>
+<th class="head"><p>What runs</p></th>
+<th class="head"><p>About</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>policyengine-us</p></td>
+<td><p>Its Python tests: the Rest shards, Microsimulation, SPM and the contrib tests. Not its YAML tests.</p></td>
+<td><p>30 minutes</p></td>
+</tr>
+<tr class="row-odd"><td><p>policyengine-uk</p></td>
+<td><p>Its Python tests of shards 1 to 9 of 10, and its YAML policy tests. Shard 10, whose tests need a licensed dataset, is left out, and so is <code class="docutils literal notranslate"><span class="pre">test_core_version_gate.py::test_the_installed_core_is_qualified</span></code>, which passes only with the Core versions policyengine-uk has qualified. Hypothesis doesn’t shrink a failing property test’s example: when a Core breaks many of them, shrinking them all can run the runner out of memory.</p></td>
+<td><p>50 minutes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Before reporting a PR as ready for review or merge, wait for both bot
+comments, headed <strong>policyengine-us main against this Core</strong> and
+<strong>policyengine-uk main against this Core</strong>. The bot keeps one comment per
+package and edits it on each push, so check that each comment’s commit is the
+PR’s head commit. Neither result stops a merge: the jobs’ rules
+(<code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code> and
+<code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-uk-main-python-tests</span></code>) are advisory, and the
+Required checks job doesn’t wait for them.</p>
 <ul class="simple">
-<li><p><strong>No policyengine-us test breaks</strong>: the PR does not affect policyengine-us’s
-Python tests.</p></li>
-<li><p><strong>This Core breaks N policyengine-us tests</strong>: list those tests in your
-report. The check is neutral, not a failure, because the change may be
-intended. If it is, policyengine-us needs a fix right after this Core is
-released.</p></li>
-<li><p><strong>No comment for the head commit</strong>: a policyengine-us job failed before
-the comparison. Report the failed job; do not treat it as no effect.</p></li>
+<li><p><strong>No policyengine-us test breaks</strong> or <strong>No policyengine-uk test breaks</strong>:
+the PR does not affect the tests that package ran.</p></li>
+<li><p><strong>This Core breaks N tests</strong> of a package: list those tests in your report.
+The check is neutral, not a failure, because the change may be intended. If
+it is, the package needs a fix right after this Core is released. A test
+file this Core can no longer import is listed by its path. policyengine-uk’s
+release run keeps no record of its YAML tests, so each YAML test case that
+fails with this Core is listed, by its file and the case’s name.</p></li>
+<li><p><strong>No comment for the head commit</strong>: a job failed before the comparison,
+policyengine-uk’s YAML tests stopped before they all ran, or the
+comparison failed because a test that passed in the release run did not
+run or did not finish. Report the failed job; do not treat it as no
+effect. policyengine-uk’s release run keeps its test records for 7 days,
+so when policyengine-uk has released nothing for longer, its plan job
+fails with an error saying so, and no comparison runs until its next
+release.</p></li>
 </ul>
 </section>
 </section>
@@ -472,7 +505,7 @@ the comparison. Report the failed job; do not treat it as no effect.</p></li>
 <li><a class="reference internal" href="#releases">Releases</a></li>
 <li><a class="reference internal" href="#pr-title">PR title</a></li>
 <li><a class="reference internal" href="#pr-body">PR body</a></li>
-<li><a class="reference internal" href="#policyengine-us-compatibility">policyengine-us compatibility</a></li>
+<li><a class="reference internal" href="#country-package-compatibility">Country package compatibility</a></li>
 </ul>
 </li>
 </ul>

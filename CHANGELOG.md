@@ -1,3 +1,10 @@
+## [3.49.50] - 2026-12-24
+
+### Changed
+
+- Renamed private names and made private boolean parameters keyword-only, keeping every public name and signature.
+
+
 ## [3.49.49] - 2026-12-23
 
 ### Changed

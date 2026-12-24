@@ -1,3 +1,21 @@
+## [3.50.0] - 2026-12-24
+
+### Added
+
+- Add `make public-names`, which writes a snapshot of core's public names to `policyengine_core/_public_names/public_names.json`, and a test that fails when a pull request changes a public name without regenerating it.
+
+
+## [3.49.54] - 2026-12-24
+
+### Changed
+
+- Importing `policyengine_core` no longer loads h5py, huggingface_hub, psutil, pyvis or requests: each loads inside the function that needs it.
+
+### Fixed
+
+- `policyengine-core data <dataset> list` lists the dataset's file instead of failing.
+
+
 ## [3.49.53] - 2026-12-24
 
 ### Changed

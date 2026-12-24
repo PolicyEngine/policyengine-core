@@ -29,7 +29,6 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Dict, Optional, Tuple, Union
 
-import h5py
 import numpy as np
 
 from policyengine_core import periods
@@ -39,6 +38,8 @@ from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    import h5py
 
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
@@ -250,6 +251,8 @@ class CurrentLawValues:
         written beside ``path`` first and then moved into place, so a reader
         never sees a part-written file.
         """
+        import h5py
+
         path = Path(path)
         # A file of its own beside ``path``, so writers to one path do not
         # collide, and the move into place stays on one file system. Created
@@ -306,6 +309,8 @@ class CurrentLawValues:
         this format newer than this core's (``FORMAT_VERSION``). Groups and
         datasets the manifest does not list are ignored.
         """
+        import h5py
+
         with h5py.File(path, "r") as file:
             raw_manifest = file.attrs.get(MANIFEST_ATTRIBUTE)
             if raw_manifest is None:
@@ -360,6 +365,8 @@ class CurrentLawValues:
 
 def _write_array(file: h5py.File, dataset: str, array: np.ndarray, name: str) -> str:
     """Write ``array`` and return the dtype label the manifest records."""
+    import h5py
+
     kind = array.dtype.kind
     if kind in "biuf":
         file.create_dataset(dataset, data=array)

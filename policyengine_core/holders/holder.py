@@ -5,7 +5,6 @@ import warnings
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
 import numpy as np
-import psutil
 from numpy.typing import ArrayLike
 
 from policyengine_core import _text_helpers, commons, holders, periods
@@ -21,6 +20,7 @@ from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders._holder_inputs import _HolderInputs
+from policyengine_core.holders._holder_storage import _memory_used_percent
 from policyengine_core.holders._stored_value import StoredValue
 from policyengine_core.periods import Period
 from policyengine_core.simulations._frames import _note_input_change
@@ -660,7 +660,7 @@ class Holder(_HolderInputs):
             and self._memory_storage.get(period, branch_name) is None
             # If there is already a value in memory, replace it and don't put a new
             # value in the disk storage
-            and psutil.virtual_memory().percent
+            and _memory_used_percent()
             >= self.simulation.memory_config.max_memory_occupation_pc
         )
 

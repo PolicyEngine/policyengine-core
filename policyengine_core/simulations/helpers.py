@@ -10,6 +10,10 @@ from typing import TYPE_CHECKING, Any
 
 from numpy.typing import ArrayLike
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.periods import Period
 
@@ -29,6 +33,12 @@ def calculate_output_add(
     return simulation.calculate_add(variable_name, period)
 
 
+@deprecated(
+    "policyengine_core.model_api.calculate_output_divide is deprecated and will be "
+    "removed in a later release: use policyengine_core.Simulation.calculate_divide "
+    "instead.",
+    category=CoreDeprecationWarning,
+)
 def calculate_output_divide(
     simulation: "Simulation", variable_name: str, period: Period
 ) -> ArrayLike:

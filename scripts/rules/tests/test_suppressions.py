@@ -7,7 +7,7 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from scripts.rules.load import load_text
+from policyengine_core.tools._rules.load import load_text
 from scripts.rules.noqa_comments import comment_entries
 from scripts.rules.suppressions import (
     REASON,

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from scripts.rules.load import load_text
-from scripts.rules.model import (
+from policyengine_core.tools._rules.load import load_text
+from policyengine_core.tools._rules.model import (
     Category,
     CiRef,
     Discovery,
@@ -16,8 +16,8 @@ from scripts.rules.model import (
     Status,
     Tier,
 )
-from scripts.rules.render import render_agents_block, render_rules_md
-from scripts.rules.tests.support import REGISTRY
+from policyengine_core.tools._rules.render import render_agents_block, render_rules_md
+from tests.core.tools.rules.support import REGISTRY
 
 PR_WORKFLOW = ".github/workflows/pr.yml"
 

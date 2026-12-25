@@ -171,7 +171,7 @@ scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PTH100
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)
-scripts/rules/model.py: ANN401
+policyengine_core/tools/_rules/model.py: ANN401
 scripts/run_quality_guards.py: E402
 scripts/run_quality_guards.py: E402
 scripts/template_values.py: ANN401

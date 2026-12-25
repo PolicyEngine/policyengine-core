@@ -11,8 +11,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scripts.rules.model import Agents, Violation
-from scripts.rules.render import BEGIN
+from policyengine_core.tools._rules.model import Agents, Violation
+from policyengine_core.tools._rules.render import BEGIN
 
 _DOC_REFERENCE = re.compile(r"[\w./-]+\.md\b")
 
@@ -28,7 +28,7 @@ def check_adapters(agents: Agents, root: Path) -> list[Violation]:
         path = root / adapter
         if not path.is_file():
             continue
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
 
         def v(message: str, fix: str, adapter: str = adapter) -> None:
             violations.append(Violation(None, "adapters", f"{adapter} {message}", fix))

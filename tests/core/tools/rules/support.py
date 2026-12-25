@@ -8,10 +8,10 @@ from datetime import date
 from pathlib import Path
 from typing import Self
 
-from scripts.rules.guard import GuardResult, run_guard
-from scripts.rules.load import load_registry
-from scripts.rules.render import write_outputs
-from scripts.rules.resolve import clear_caches
+from policyengine_core.tools._rules.guard import GuardResult, run_guard
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.render import write_outputs
+from policyengine_core.tools._rules.resolve import clear_caches
 
 TODAY = date(2026, 6, 1)
 
@@ -220,11 +220,11 @@ class Repo:
     def write(self, path: str, text: str) -> None:
         target = self.root / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
+        target.write_text(text, encoding="utf-8")
         clear_caches()
 
     def read(self, path: str) -> str:
-        return (self.root / path).read_text()
+        return (self.root / path).read_text(encoding="utf-8")
 
     def edit(self, path: str, old: str, new: str) -> None:
         text = self.read(path)

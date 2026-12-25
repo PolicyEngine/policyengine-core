@@ -1,3 +1,17 @@
+## [3.53.1] - 2026-12-25
+
+### Changed
+
+- Deprecate the 37 names of `policyengine_core.model_api` that no country package uses, such as `switch`, `uprated` and `json`: a star import still hands them over until 4.0.0, the 15 formula helpers among them warn with `CoreDeprecationWarning` when called, and `APPROVED_NAMES` lists the 43 names that stay. A star import of `policyengine_core.commons.formulas` now hands over only the names that module defines, and 11 names of other libraries can no longer be imported from it (`where`, `not_`, `round_`, `numpy`, `List`, `Type`, `Dict`, `Union`, `json`, `logging` and `warn`): import the first six from `model_api`, and the others from their own library.
+
+
+## [3.53.0] - 2026-12-25
+
+### Added
+
+- Add `policyengine-core rules validate`, `render` and `guard`, which check a repository's `rules/registry.toml`, and an `[[include]]` table there for rules that core declares.
+
+
 ## [3.52.0] - 2026-12-25
 
 ### Added

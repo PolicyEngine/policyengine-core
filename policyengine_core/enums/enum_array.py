@@ -16,11 +16,15 @@ import operator
 import typing
 from enum import Enum as PythonEnum
 from functools import lru_cache
-from typing import NoReturn, Optional, Tuple, Type
+from typing import Any, NoReturn, Optional, Tuple, Type
 
 import numpy as np
 
 if typing.TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from numpy.typing import ArrayLike, NDArray
+
     from policyengine_core.enums import Enum
 
 
@@ -114,7 +118,7 @@ class EnumArray(np.ndarray):
     # https://docs.scipy.org/doc/numpy-1.13.0/user/basics.subclassing.html#slightly-more-realistic-example-attribute-added-to-existing-array.
     def __new__(
         cls,
-        input_array: np.int_,
+        input_array: ArrayLike,
         possible_values: type[Enum] | None = None,
     ) -> typing.Self:
         """Return ``input_array`` as an ``EnumArray`` of the enum ``possible_values``.
@@ -126,7 +130,7 @@ class EnumArray(np.ndarray):
         return obj
 
     # See previous comment
-    def __array_finalize__(self, obj: np.int_ | None) -> None:
+    def __array_finalize__(self, obj: NDArray[Any] | None) -> None:
         """Copy ``possible_values`` from ``obj``, the array this one is made from.
 
         ``possible_values`` is ``None`` when ``obj`` has none, as for the plain
@@ -259,16 +263,18 @@ class EnumArray(np.ndarray):
             self._forbidden_operation(other)
         return typing.cast("typing.Self", super().__isub__(other))
 
-    __add__ = _forbidden_operation
-    __mul__ = _forbidden_operation
-    __lt__ = _forbidden_operation
-    __le__ = _forbidden_operation
-    __gt__ = _forbidden_operation
-    __ge__ = _forbidden_operation
-    __and__ = _forbidden_operation
-    __or__ = _forbidden_operation
+    # NumPy declares each of these as a set of overloads, which one function
+    # that accepts any operand and always raises satisfies.
+    __add__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
+    __mul__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
+    __lt__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
+    __le__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
+    __gt__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
+    __ge__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
+    __and__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
+    __or__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
 
-    def decode(self) -> np.object_:
+    def decode(self) -> NDArray[np.object_]:
         """Return the array of enum items corresponding to self.
 
         For instance:
@@ -281,9 +287,13 @@ class EnumArray(np.ndarray):
 
         Decoded value: enum item
         """
+        # An array made by ``Enum.encode`` or a variable holds its enum; one
+        # unpickled where its enum can't be found has none, and raises here.
+        enum = typing.cast("type[Enum]", self.possible_values)
         return np.select(
-            [self == item.index for item in self.possible_values],
-            list(self.possible_values),
+            [self == item.index for item in enum],
+            # NumPy takes each enum item as a zero-dimensional object array.
+            typing.cast("list[ArrayLike]", list(enum)),
         )
 
     def decode_to_str(self) -> np.ndarray:
@@ -297,9 +307,11 @@ class EnumArray(np.ndarray):
         >>> enum_array.decode_to_str()[0]
         'free_lodger'  # String identifier
         """
+        # As in ``decode``: only an array whose enum can't be found has none.
+        enum = typing.cast("type[Enum]", self.possible_values)
         return np.select(
-            [self == item.index for item in self.possible_values],
-            [str(item.name) for item in self.possible_values],
+            [self == item.index for item in enum],
+            [str(item.name) for item in enum],
             default="unknown",
         )
 

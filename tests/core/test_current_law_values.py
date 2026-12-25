@@ -22,6 +22,7 @@ import logging
 import os
 import pickle
 import stat
+from typing import cast
 
 import h5py
 import numpy as np
@@ -560,7 +561,10 @@ def test_enum_values_are_supplied_by_member_name():
     exported = _exported()
 
     simulation = _simulation(band_class=ReorderedTaxBand, current_law_values=exported)
-    bands = simulation.persons.current_law("stored_tax_band", MONTH_PERIOD)
+    # An enum variable's values are an EnumArray.
+    bands = cast(
+        "EnumArray", simulation.persons.current_law("stored_tax_band", MONTH_PERIOD)
+    )
 
     assert bands.possible_values is ReorderedTaxBand
     assert _names(bands) == ["MEDIUM", "LOW"]

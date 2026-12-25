@@ -309,14 +309,14 @@ class _StoredValues(_SimulationState):
         variable. To read more about this, check the `documentation
         <https://openfisca.org/doc/coding-the-legislation/35_periods.html#automatically-process-variable-inputs-defined-for-periods-not-matching-the-definitionperiod>`_.
 
-        On a branch (see :meth:`get_branch`), the input also drops what the branch holds
-        that may have been calculated from the value it replaces, so what the branch
-        calculates next uses the input, as a simulation given the input before
-        calculating anything would. Every value is stored after everything it was
+        On both the original simulation and its branches, setting an input drops
+        values that may have been calculated from the value it replaces. Explicit
+        inputs stay. Every value is stored after everything it was
         calculated from, and each simulation records the first stores its values may
         have been calculated from (see
         :mod:`policyengine_core.data_storage.store_history`): its own, its parent's when
-        it was created, and those of simulations its formulas calculated in. The branch
+        it was created, and those of simulations its formulas calculated in, except
+        its current-law copy and branches of that copy. The simulation
         drops each value it holds, other than an input, stored at or after the earliest
         recorded store of ``variable_name`` for a period that shares a day with
         ``period``, or the earliest recorded value of ``variable_name`` uprated or
@@ -329,15 +329,15 @@ class _StoredValues(_SimulationState):
         variable; then only what came back from there, and what was calculated after, is
         dropped.
 
-        Once an input is set on it, the branch stops reading macro-cache
+        Once an input is set on a branch, it stops reading macro-cache
         files, which are keyed by branch name and period but not by inputs.
-        Each drop counts as an input change of the branch. A calculation
+        Each drop counts as an input change. A calculation
         that may have read a value from before the change, running in the
-        branch or in any simulation that got a value from it, is not kept;
+        simulation or in any simulation that got a value from it, is not kept;
         the outermost such calculation in each simulation runs again until it
         reads nothing changed since (at most ten times; after that its result
         is returned but not kept), and an input stored for the very period it
-        calculates after it began is its result. Setting an input to the
+        calculates after it began is its result. On a branch, setting an input to the
         value the branch already reads for that period, as an input, drops
         nothing unless it replaces an input that took precedence over an
         ADD or DIVIDE result during conversion.
@@ -352,11 +352,8 @@ class _StoredValues(_SimulationState):
         starts without copying its context; and branches a formula keeps
         between calls, which hold what their parent held when they were
         created. On any simulation, input helpers remove overlapping
-        calculated values of the variable they write. Dependency invalidation
-        runs only on branches; branches already created from the branch keep
-        their values; and a value another simulation calculated from the
-        branch and kept stays when the branch's input changes after that
-        calculation ended.
+        calculated values of the variable they write. Existing branches and
+        other simulations keep results they already calculated.
 
         Boolean inputs accept true, false, 1 and 0 as strings or bytes, ignoring
         case and surrounding whitespace. Other text raises ``ValueError``.
@@ -427,14 +424,22 @@ class _StoredValues(_SimulationState):
     def _drop_values_that_may_depend_on(
         self, variable_name: str, period: Period
     ) -> int:
-        """On a branch, drop what may depend on ``variable_name`` at ``period``.
+        """Drop what may depend on ``variable_name`` at ``period``.
 
         Called before an input for ``variable_name`` at ``period`` is stored;
         see :meth:`set_input`. Returns the number of arrays dropped.
         """
-        if getattr(self, "parent_branch", None) is None:
+        # Loading inputs needs no history scan. A restored simulation may
+        # already hold calculated values before its first calculation.
+        if (
+            not self._calculations_started
+            and getattr(self, "parent_branch", None) is None
+            and (
+                self._store_history is None
+                or self._store_history._unknown_sources_since is None
+            )
+        ):
             return 0
-        # (``Holder.set_input`` has already stopped macro-cache reads here.)
         since = self._get_store_history().earliest_dependency(
             variable_name, periods.period(period)
         )
@@ -444,6 +449,7 @@ class _StoredValues(_SimulationState):
             since = 0
         if since is None:
             return 0
+        self.macro_cache_read = False
         return self._drop_computed(since)
 
     def _drop_computed(self, since: int | None = None) -> int:

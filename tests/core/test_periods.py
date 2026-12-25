@@ -250,4 +250,5 @@ def test_numeric_period_sizes():
         period("year:2014:2"),
         period("year:2014:10"),
     ]
-    assert sorted(reversed(ordered), key=key_period_size) == ordered
+    mixed = [ordered[3], ordered[1], ordered[2], ordered[0]]
+    assert sorted(mixed, key=key_period_size) == ordered

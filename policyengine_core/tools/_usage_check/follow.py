@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from policyengine_core.tools._usage_check.source import (
-    LITERALS,
     Annotated,
     Binding,
     BoundIn,
@@ -25,7 +24,11 @@ from policyengine_core.tools._usage_check.source import (
     Module,
     Parameter,
     Scope,
+    Unknown,
     elements,
+    is_literal,
+    owner_of_pairs,
+    pairs,
     read_module,
 )
 
@@ -200,16 +203,26 @@ class Sources:
                 found = self._expression(value, scope)
             case ast.Lambda():
                 found = (FunctionObject(scope.module.name),)
-            case _ if isinstance(node, LITERALS):
+            case _ if is_literal(node):
                 found = OTHER
         return found
 
     def _name(self, name: str, scope: Scope) -> Meanings:
         found = scope.lookup(name)
-        if found is not None:
+        if found is not None and found[1] is not scope.module.scope:
             return self._union(*found)
-        imported = self._from_star_imports(name, scope.module)
-        return imported or (OTHER if hasattr(builtins, name) else UNKNOWN)
+        in_module = self._in_module(name, scope.module)
+        if found is not None or in_module:
+            return in_module
+        return OTHER if hasattr(builtins, name) else UNKNOWN
+
+    def _in_module(self, name: str, module: Module) -> Meanings:
+        """Return what a module's own code and its star imports give a name."""
+        found = self._union(module.scope.bindings.get(name, []), module.scope)
+        if found in {(), UNKNOWN}:
+            # ``except ImportError: Simulation = None`` can follow a star import.
+            return _united([self._from_star_imports(name, module), found])
+        return found
 
     def _member(self, module_name: str, name: str) -> Meanings:
         """Return what a module's name stands for, followed through re-exports."""
@@ -219,11 +232,11 @@ class Sources:
     def _find_member(self, module_name: str, name: str) -> Meanings:
         module = self.module(module_name)
         if module is not None and name in module.scope.bindings:
-            return self._union(module.scope.bindings[name], module.scope)
+            return self._in_module(name, module)
         if f"{module_name}.{name}" in self._packages:
             return (ModuleObject(f"{module_name}.{name}"),)
         if module is not None:
-            return self._from_star_imports(name, module) or UNKNOWN
+            return self._in_module(name, module) or UNKNOWN
         return UNKNOWN if module_name in self._packages else OTHER
 
     def _from_star_imports(self, name: str, module: Module) -> Meanings:
@@ -254,15 +267,15 @@ class Sources:
             case Annotated(annotation=annotation):
                 found = self._annotation(annotation, scope) or UNKNOWN
             case ElementOf():
-                found = _united(
-                    self._expression(*each) for each in self._looped(binding, scope)
-                )
+                looped = list(self._looped(binding, scope))
+                found = _united(self._expression(*each) for each in looped)
+                found = found if looped else UNKNOWN
             case BoundIn(function=function, binding=inner):
                 found = self._binding(inner, function)
         return found
 
     def _parameter(self, parameter: Parameter, function: Scope) -> Meanings:
-        """Tell a parameter from its method, its annotation or the module's calls."""
+        """Tell a parameter from its method, its annotation or what it is given."""
         outside = function.outer or function
         if parameter.receiver is not None:
             is_class = parameter.receiver == "cls"
@@ -271,14 +284,22 @@ class Sources:
             annotated = self._annotation(parameter.annotation, outside)
             if annotated:
                 return annotated
+        # Without a call in the module, only another file can tell.
+        found = [self._binding(*each) for each in self._passed(parameter, function)]
+        found = found or [UNKNOWN]
+        if parameter.default is not None:
+            found.append(self._expression(parameter.default, outside))
+        return _united(found)
+
+    def _passed(
+        self, parameter: Parameter, function: Scope
+    ) -> Iterator[tuple[Binding, Scope]]:
+        """Yield what the module's own calls give a parameter, with its names' scope."""
         name = function.name.rpartition(".")[2]
-        found: list[Meanings] = []
         for call, scope in function.module.calls.get(name, []):
             called = scope.lookup(name)
             if called is not None and function in called[0]:
-                argument = _argument(call, parameter)
-                found.append(self._expression(argument, scope) if argument else UNKNOWN)
-        return _united(found) or UNKNOWN
+                yield _argument(call, parameter) or Unknown(), scope
 
     def _annotation(self, node: ast.expr, scope: Scope) -> Meanings:
         """Return the objects that an annotation allows, where it names their class."""
@@ -293,16 +314,20 @@ class Sources:
             case ast.Subscript(value=generic, slice=inner):
                 name = _last_name(generic)
                 if name in {"type", "Type"}:
-                    return self._classes(inner, scope)
+                    return tuple(
+                        ClassObject(each.scope)
+                        for each in self._annotation(inner, scope)
+                        if isinstance(each, Instance)
+                    )
                 if name in {"Annotated", "ClassVar", "Final", "Optional", "Union"}:
                     parts = inner.elts if isinstance(inner, ast.Tuple) else [inner]
                     return _united(self._annotation(part, scope) for part in parts)
                 return ()
-        return tuple(Instance(each.scope) for each in self._classes(node, scope))
-
-    def _classes(self, node: ast.expr, scope: Scope) -> tuple[ClassObject, ...]:
-        meanings = self._expression(node, scope)
-        return tuple(each for each in meanings if isinstance(each, ClassObject))
+        return tuple(
+            Instance(each.scope)
+            for each in self._expression(node, scope)
+            if isinstance(each, ClassObject)
+        )
 
     def _attribute(self, holder: Meaning, name: str) -> Meanings:
         """Return what one attribute of an object stands for."""
@@ -354,17 +379,20 @@ class Sources:
         """Return the member that a use names, or each one that a loop gives it."""
         if isinstance(use.member, str):
             return {use.member}
-        given: list[tuple[Binding, Scope]] = [(use.member, scope)]
-        if isinstance(use.member, ast.Name):
-            given = self._bound_to(use.member.id, scope)
         values: list[Binding] = []
-        for binding, holder in given:
+        for binding, holder in self._written(use.member, scope):
             if isinstance(binding, ElementOf):
                 values.extend(value for value, _ in self._looped(binding, holder))
             else:
                 values.append(binding)
         constants = [each.value for each in values if isinstance(each, ast.Constant)]
         return {each for each in constants if isinstance(each, str)}
+
+    def _written(self, value: ast.expr, scope: Scope) -> list[tuple[Binding, Scope]]:
+        """Return a value, or what a name is bound to, with the scope of its names."""
+        if isinstance(value, ast.Name):
+            return self._bound_to(value.id, scope)
+        return [(value, scope)]
 
     def _bound_to(self, name: str, scope: Scope) -> list[tuple[Binding, Scope]]:
         """Return what a name is bound to, here or in the file that it is imported from.
@@ -377,6 +405,10 @@ class Sources:
             match binding:
                 case BoundIn(function=function, binding=inner):
                     found.append((inner, function))
+                case Parameter(default=default):
+                    found.extend(self._passed(binding, holder))
+                    if default is not None:
+                        found.append((default, holder.outer or holder))
                 case ImportedName(module=module_name, name=str() as imported):
                     module = self.module(module_name)
                     if module is not None:
@@ -400,6 +432,10 @@ class Sources:
         self, values: ast.expr, scope: Scope, inside: frozenset[str]
     ) -> Iterator[tuple[ast.expr, Scope]]:
         """Yield what a loop over a value goes through, with the scope of its names."""
+        dictionary = owner_of_pairs(values)
+        for binding, place in self._written(dictionary, scope) if dictionary else ():
+            if isinstance(binding, ast.Dict):
+                yield from ((pair, place) for pair in pairs(binding))
         if isinstance(values, ast.Name) and values.id not in inside:
             for binding, place in self._bound_to(values.id, scope):
                 if isinstance(binding, ast.expr):
@@ -434,10 +470,15 @@ class Sources:
     def _base(self, base: ast.expr, class_scope: Scope) -> Meanings:
         outside = class_scope.outer or class_scope
         name = class_scope.name.rpartition(".")[2]
+        if isinstance(base, ast.Subscript):
+            # ``dict[str, float]`` is ``dict`` for a class that is based on it.
+            base = base.value
         if not (isinstance(base, ast.Name) and base.id == name):
             return self._expression(base, outside)
         # ``class Simulation(Simulation)``: the base is what had the name before.
         before = self._union(class_scope.replaced, outside)
+        if not before and outside.outer is not None:
+            return self._expression(base, outside.outer)
         return before or self._from_star_imports(name, class_scope.module)
 
     def members(self, class_scope: Scope) -> ClassMembers:

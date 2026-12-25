@@ -162,11 +162,11 @@ def overrides(package: Package) -> Iterator[Finding]:
     for class_scope in package.scopes():
         if class_scope.kind is not Kind.CLASS:
             continue
-        core_classes = package.core_classes_after(class_scope)
-        if not core_classes:
+        orders = package.core_orders_after(class_scope)
+        if not any(orders):
             continue
         for name in package.sources.members(class_scope).methods:
-            replaced = _replaced_class(package, core_classes, name)
+            replaced = _replaced_class(package, orders, name)
             if replaced is not None:
                 yield Finding(
                     class_scope.module.path,
@@ -176,30 +176,37 @@ def overrides(package: Package) -> Iterator[Finding]:
 
 
 def _replaced_class(
-    package: Package, core_classes: list[Scope], name: str
+    package: Package, orders: list[list[Scope]], name: str
 ) -> str | None:
     """Return the core class whose method or private name a method replaces.
 
-    A class of core's that isn't public counts as the public class that has it as a
-    base.
+    Where that differs between the classes that a method is used in, it is the one
+    that the others are based on, so that a row doesn't depend on their order. A class
+    of core's that isn't public counts as the public class that has it as a base.
     """
-    if any(is_extension_point(each.name, name) for each in core_classes):
+    if any(is_extension_point(each.name, name) for order in orders for each in order):
         return None
     sources = package.sources
-    for replaced in core_classes:
-        members = sources.members(replaced)
-        if name in members.methods or (is_private(name) and name in members.names):
-            public = [
+    found: list[Scope] = []
+    for order in orders:
+        replaced = next((each for each in order if _has(package, each, name)), None)
+        if replaced is not None:
+            found.extend(
                 each
-                for each in core_classes
+                for each in order
                 if each in package.core.public_classes
                 and replaced in sources.lookup_order(each)
-            ]
-            # The one that the others are based on.
-            return min(
-                public or [replaced], key=lambda each: len(sources.lookup_order(each))
-            ).name
-    return None
+            )
+            found.append(replaced)
+    public = [each for each in found if each in package.core.public_classes]
+    names = [(len(sources.lookup_order(each)), each.name) for each in public or found]
+    return min(names)[1] if names else None
+
+
+def _has(package: Package, core_class: Scope, name: str) -> bool:
+    """Whether a core class defines a method, or a private name of any kind."""
+    members = package.sources.members(core_class)
+    return name in members.methods or (is_private(name) and name in members.names)
 
 
 # --- text -------------------------------------------------------------------

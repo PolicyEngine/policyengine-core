@@ -14,20 +14,25 @@ from policyengine_core.tools._usage_check.core_names import (
     in_core,
     is_core_class,
 )
-from policyengine_core.tools._usage_check.follow import OtherObject, UnknownObject
+from policyengine_core.tools._usage_check.follow import (
+    ClassObject,
+    Instance,
+    OtherObject,
+    UnknownObject,
+)
 from policyengine_core.tools._usage_check.source import (
     Kind,
     Module,
     Scope,
     SourceError,
-    is_private,
     module_name,
     outermost_package,
     python_files,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    import ast
+    from collections.abc import Iterable, Iterator
 
     from policyengine_core.tools._usage_check.follow import Sources
 
@@ -70,14 +75,17 @@ class Package:
         for file in python_files(package or folder):
             is_test = is_test_file(file.relative_to(package or folder))
             is_inside = file.is_relative_to(folder)
-            printed = path / file.relative_to(folder if is_inside else root)
-            entry = (module_name(file, root), file, printed.as_posix())
+            printed = (
+                path / file.relative_to(folder) if is_inside else file.relative_to(root)
+            )
+            name = module_name(file, root)
+            entry = (name, file, printed.as_posix())
             core.sources.add(*entry)
             if is_inside and (include_tests or not is_test):
                 checked.append(entry)
                 if is_test:
                     tests.append(entry)
-            elif not is_test:
+            elif not is_test and not in_core(name):
                 others.append(entry)
         if not checked:
             outside = "" if include_tests else " outside the tests"
@@ -135,19 +143,21 @@ class Package:
             return orders
         return [order for order in orders if order[0].module not in self.tests]
 
-    def core_classes_after(self, class_scope: Scope) -> list[Scope]:
+    def core_orders_after(self, class_scope: Scope) -> list[list[Scope]]:
         """Return core's classes in which Python looks after a package's class.
 
         They are its bases, and for a class that only adds methods to others (a
-        mixin), those that follow it in the classes that list it as a base.
+        mixin), those that follow it in each class that lists it as a base.
         """
-        found = {
-            each: None
+        orders = [
+            list(filter(is_core_class, order[order.index(class_scope) + 1 :]))
             for order in self._orders(class_scope)
-            for each in order[order.index(class_scope) + 1 :]
-            if is_core_class(each)
-        }
-        return list(found) or self._joined_when_run(class_scope)
+        ]
+        return list(filter(None, orders)) or [self._joined_when_run(class_scope)]
+
+    def core_classes_after(self, class_scope: Scope) -> set[Scope]:
+        """Return every class in ``core_orders_after``."""
+        return {each for order in self.core_orders_after(class_scope) for each in order}
 
     def _joined_when_run(self, class_scope: Scope) -> list[Scope]:
         """Return the core class that a class is joined to while the package runs.
@@ -190,10 +200,10 @@ class Package:
                 return True
         return False
 
-    def _methods(self, classes: list[Scope]) -> set[str]:
+    def _methods(self, classes: Iterable[Scope]) -> set[str]:
         return {name for each in classes for name in self.sources.members(each).methods}
 
-    def defines(self, classes: list[Scope], name: str) -> bool:
+    def defines(self, classes: Iterable[Scope], name: str) -> bool:
         """Whether one of the classes defines a member itself."""
         return any(name in self.sources.members(each).names for each in classes)
 
@@ -220,15 +230,36 @@ class Package:
 
     @cached_property
     def _owners(self) -> dict[str, set[Module]]:
-        """The modules whose classes define each private name of core's themselves."""
+        """The modules that give their own objects each private name of core's.
+
+        A class of the package defines it, or a function sets it on such an object.
+        """
         found: dict[str, set[Module]] = defaultdict(set)
         for class_scope in self._classes:
-            names = set(filter(is_private, self.sources.members(class_scope).names))
-            names &= self.core.private_members
-            after = self.core_classes_after(class_scope) if names else []
+            names = self.sources.members(class_scope).names & self.core.private_members
+            after = self.core_classes_after(class_scope) if names else set()
             for name in names:
                 if not self.defines(after, name) and not self.passes_on(
                     class_scope, name
                 ):
                     found[name].add(class_scope.module)
+        for module in (*self.checked, *self.others):
+            for scope in module.scope.walk():
+                for use in scope.uses:
+                    names = (
+                        self.sources.names_given(use, scope) if use.changes else set()
+                    )
+                    names &= self.core.private_members
+                    if names and self._is_own(use.holder, scope):
+                        for name in names:
+                            found[name].add(module)
         return found
+
+    def _is_own(self, holder: ast.expr, scope: Scope) -> bool:
+        """Whether the files tell that an object has nothing of core's."""
+        return all(
+            isinstance(meaning, (ClassObject, Instance))
+            and not is_core_class(meaning.scope)
+            and not self.core_classes_after(meaning.scope)
+            for meaning in self.sources.meanings(holder, scope)
+        )

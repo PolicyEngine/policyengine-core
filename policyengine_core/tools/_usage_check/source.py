@@ -45,6 +45,8 @@ LITERALS = (
 )
 
 
+# What the folder of a repository holds.
+REPOSITORY_FILES = (".git", "pyproject.toml", "setup.py")
 # The functions that make a collection of another's elements.
 COLLECTIONS = frozenset({"frozenset", "list", "set", "sorted", "tuple"})
 
@@ -76,6 +78,7 @@ class Parameter:
     name: str
     position: int | None
     annotation: ast.expr | None = None
+    default: ast.expr | None = None
     # What a method's first parameter is, whatever it is called: "self" for an
     # instance and "cls" for the class.
     receiver: str | None = None
@@ -320,9 +323,11 @@ def _read_lambda(node: ast.Lambda, scope: Scope) -> _Nodes:
 def _receiver(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
     """Say what a method's first parameter is: an instance, the class or neither.
 
-    A variable's formula is given a population, whatever its first parameter's name.
+    A variable's formula is given a population first, and doesn't call it ``self``.
     """
-    if node.name == "formula" or node.name.startswith("formula_"):
+    first = next(iter(node.args.posonlyargs + node.args.args), None)
+    is_formula = node.name == "formula" or node.name.startswith("formula_")
+    if is_formula and first is not None and first.arg != "self":
         return None
     decorators = {
         decorator.id
@@ -341,11 +346,14 @@ def _bind_parameters(
 ) -> list[ast.expr | None]:
     """Bind a function's parameters, and return its annotations and defaults."""
     by_position = arguments.posonlyargs + arguments.args
-    for position, each in enumerate(by_position):
+    required = len(by_position) - len(arguments.defaults)
+    defaults = [*[None] * required, *arguments.defaults]
+    for position, (each, default) in enumerate(zip(by_position, defaults, strict=True)):
         first = receiver if position == 0 else None
-        scope.bind(each.arg, Parameter(each.arg, position, each.annotation, first))
-    for each in arguments.kwonlyargs:
-        scope.bind(each.arg, Parameter(each.arg, None, each.annotation))
+        parameter = Parameter(each.arg, position, each.annotation, default, first)
+        scope.bind(each.arg, parameter)
+    for each, default in zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True):
+        scope.bind(each.arg, Parameter(each.arg, None, each.annotation, default))
     extra = [each for each in (arguments.vararg, arguments.kwarg) if each is not None]
     for each in extra:
         scope.bind(each.arg, Unknown())
@@ -394,10 +402,17 @@ def _read_global(node: ast.Global, scope: Scope) -> _Nodes:
 
 
 def _read_nonlocal(node: ast.Nonlocal, scope: Scope) -> _Nodes:
-    outside = scope.outer or scope
+    functions = []
+    outside = scope.outer
+    while outside is not None:
+        if outside.kind is Kind.FUNCTION:
+            functions.append(outside)
+        outside = outside.outer
     for name in node.names:
-        found = outside.lookup(name)
-        scope.handed_out[name] = outside if found is None else found[1]
+        # A function that binds the name only further down isn't known to do so yet.
+        binding = [each for each in functions if name in each.bindings]
+        if functions:
+            scope.handed_out[name] = (binding or functions)[0]
     return []
 
 
@@ -450,42 +465,64 @@ def _bound(value: ast.expr) -> Binding:
             return value
     if isinstance(value, FOLLOWED) or _holds_followed(value):
         return value
-    return Literal() if isinstance(value, LITERALS) else Unknown()
+    return Literal() if is_literal(value) else Unknown()
+
+
+def is_literal(value: ast.expr) -> bool:
+    """Whether a value is a literal other than ``None``.
+
+    A name that is given ``None`` stands for something else at another time.
+    """
+    is_none = isinstance(value, ast.Constant) and value.value is None
+    return isinstance(value, LITERALS) and not is_none
 
 
 def _elements_of(values: ast.expr) -> Binding:
-    keeps = isinstance(values, ast.Name) or _holds_followed(values)
+    keeps = (
+        isinstance(values, ast.Name)
+        or owner_of_pairs(values) is not None
+        or _holds_followed(values)
+    )
     return ElementOf(values) if keeps else Unknown()
 
 
 def _holds_followed(value: ast.expr) -> bool:
     """Whether a list or its like holds a private name's text, or a name to follow."""
-    parts = (
-        each.value if isinstance(each, ast.Starred) else each
-        for each in elements(value)
-    )
+    held = [*elements(value), *(value.values if isinstance(value, ast.Dict) else [])]
+    parts = (each.value if isinstance(each, ast.Starred) else each for each in held)
     return any(not isinstance(_bound(each), (Literal, Unknown)) for each in parts)
 
 
 def elements(value: ast.expr) -> list[ast.expr]:
     """Return what a loop over a list, tuple, set or dictionary goes through.
 
-    A dictionary's ``items()`` are pairs, and ``frozenset(names)`` is ``(*names,)``.
+    ``frozenset(names)`` is ``(*names,)``.
     """
     match value:
         case ast.Tuple(elts=parts) | ast.List(elts=parts) | ast.Set(elts=parts):
             return parts
         case ast.Dict(keys=keys):
             return [key for key in keys if key is not None]
-        case ast.Call(func=ast.Attribute(value=ast.Dict() as pairs, attr="items")):
-            return [
-                ast.Tuple([key, each], ast.Load())
-                for key, each in zip(pairs.keys, pairs.values, strict=True)
-                if key is not None
-            ]
         case ast.Call(func=ast.Name(id=name), args=[inner]) if name in COLLECTIONS:
             return [ast.Starred(inner, ast.Load())]
     return []
+
+
+def owner_of_pairs(value: ast.expr) -> ast.expr | None:
+    """Return the dictionary of ``dictionary.items()``."""
+    match value:
+        case ast.Call(func=ast.Attribute(value=dictionary, attr="items"), args=[]):
+            return dictionary
+    return None
+
+
+def pairs(dictionary: ast.Dict) -> list[ast.expr]:
+    """Return what a loop over a dictionary's ``items()`` goes through."""
+    return [
+        ast.Tuple([key, value], ast.Load())
+        for key, value in zip(dictionary.keys, dictionary.values, strict=True)
+        if key is not None
+    ]
 
 
 def _bind_target(
@@ -642,8 +679,13 @@ def python_files(folder: Path) -> list[Path]:
 
     Hidden files and folders are left out, and those of installed packages.
     """
+
+    def refuse(error: OSError) -> None:
+        message = f"can't read {error.filename}: {error.strerror}"
+        raise SourceError(message) from error
+
     found: list[Path] = []
-    for path, folders, files in os.walk(folder):
+    for path, folders, files in os.walk(folder, onerror=refuse):
         here = folder / path
         folders[:] = [
             name
@@ -661,12 +703,21 @@ def python_files(folder: Path) -> list[Path]:
 
 
 def outermost_package(folder: Path) -> Path | None:
-    """Return the outermost package that is or holds a folder."""
-    candidates = (folder, *folder.parents)
-    package = next((each for each in candidates if _is_package(each)), None)
-    while package is not None and _is_package(package.parent):
-        package = package.parent
-    return package
+    """Return the outermost package that is or holds a folder.
+
+    A folder inside a package can lack an ``__init__.py``, so the search goes on to the
+    folder of the repository, which isn't a package itself. Neither is a repository's
+    ``tests`` folder one that the packages inside it belong to.
+    """
+    packages = []
+    for each in (folder, *folder.parents):
+        if any((each / name).exists() for name in REPOSITORY_FILES):
+            break
+        if _is_package(each):
+            packages.append(each)
+    if not packages:
+        return None
+    return packages[0] if packages[-1].name == "tests" else packages[-1]
 
 
 def _is_package(folder: Path) -> bool:

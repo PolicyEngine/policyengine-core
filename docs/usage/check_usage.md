@@ -19,7 +19,8 @@ The command then lists what it would list for those files in the whole package.
 A `tests` folder, a file named `test_*.py` and a `conftest.py` are left out
 unless you add `--include-tests`. The option only adds rows: a class that a test
 defines, such as a stand-in for a simulation, changes nothing in what is listed
-for the package's other files.
+for the package's other files. Hidden files and folders, virtual environments and
+installed packages inside the folder are never read.
 
 ## What it prints
 
@@ -76,16 +77,22 @@ reported by `policyengine-core check-formulas`, and one fix clears both.
 
 Reading the files doesn't always tell what an object is. Where it doesn't, a
 private name counts as core's when core gives one of its objects that name and
-no class of the package defines a name of its own like it. So a package that
-gives one of its own attributes the name of a private one of core's can hide a
-use.
+the package gives none of its own objects a name like it. So a package that gives
+one of its own objects the name of a private one of core's can hide a use.
+
+A name that a function gives several values keeps all of them, wherever they are
+given. So a use can be listed because of a value that the name had before, such as
+an earlier loop's.
 
 These aren't found:
 
-- a private name that the package puts together while it runs, or passes to a
-  function that uses it. One that is written in full is found in the call
-  itself, and in a tuple, list, set or dictionary that a loop goes over;
-- an assignment onto a class, module or function of core's that a function
-  returns;
+- a private name that is given as text, unless it is written in full in the call
+  itself, in a call or default value that gives it to the function, or in a tuple,
+  list, set or dictionary that a loop goes over. The loop can name the collection
+  if the same file defines it, or imports it by name from the file that does;
+- an assignment onto a class, module or function of core's that comes from a
+  function's result, a call in another file, an object's attribute or a dictionary;
 - a method that replaces core's in a class based on another package's class, or
-  that is assigned onto the package's own class after its body.
+  that is assigned onto the package's own class after its body;
+- a private name used on an object that the package imports from another package
+  built on core, such as `policyengine_us.system.system`.

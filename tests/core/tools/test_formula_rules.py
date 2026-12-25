@@ -7,6 +7,7 @@ country package's formula code that the rule refuses, and the form to use instea
 from __future__ import annotations
 
 import importlib
+import pkgutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import NamedTuple
 
 import pytest
 
+from policyengine_core import model_api
 from policyengine_core.scripts import policyengine_command
 
 EXAMPLES = Path(__file__).parents[2] / "fixtures" / "formula_rules"
@@ -652,6 +654,13 @@ def test_a_file_that_does_not_parse_is_an_error(tmp_path, monkeypatch, capsys):
     assert "pkg/formulas.py doesn't parse" in errors
 
 
+def test_names_that_model_api_passes_on_are_what_the_check_takes_them_for():
+    modules = importlib.import_module("policyengine_core.tools._formula_rules.modules")
+
+    for name, source in modules.PASSED_ON_BY_MODEL_API.items():
+        assert getattr(model_api, name) is pkgutil.resolve_name(source)
+
+
 def test_shared_rules_name_the_rules_that_the_check_finds():
     formula_rules = importlib.import_module(
         "policyengine_core.tools._formula_rules.rules"
@@ -742,6 +751,9 @@ def test_formula_code_is_followed(case, tmp_path):
 
     assert [rule for rule, _ in found] == [CURRENT_LAW]
 
+
+# What a country package's own model_api passes on to its formula files.
+MODEL_API = "from policyengine_core.model_api import *\n"
 
 NOT_FORMULA_CODE = {
     "test-file": {
@@ -897,6 +909,46 @@ class Schedule:
             "return scale.rates[1] * parameters.weeks",
         ),
     },
+    "values-of-the-libraries-that-model-api-passes-on": {
+        "model_api.py": MODEL_API,
+        "formulas.py": "from pkg.model_api import *\n"
+        + formula(
+            "old_system = np.isin(person('year_moved', period), [2024, 2025])",
+            "new_system = clip(person('systems', period), 0, 1)",
+            "return where(old_system.astype(bool), new_system.astype(int), 0)",
+        ),
+    },
+    "annotations-that-only-a-type-checker-reads": {
+        "model_api.py": MODEL_API,
+        "settings.py": "class DrawSettings:\n    rate = 0.1\n",
+        "formulas.py": """
+from typing import TYPE_CHECKING
+from pkg.model_api import *
+
+if TYPE_CHECKING:
+    from other_package import OtherSettings
+    from pkg.settings import DrawSettings
+
+def draw(parameters: DrawSettings):
+    return parameters.rate * 2
+
+def other(parameters: Union[OtherSettings, None]):
+    return parameters.rate * 2
+
+DRAWS = [draw, other]
+"""
+        + formula("return DRAWS[0](person)"),
+    },
+    "copy-under-the-name-of-a-modules-list": {
+        "formulas.py": "SOURCES = ['wages']\n"
+        + formula(
+            "sources = SOURCES",
+            "if parameters(period).gov.counts_tips:",
+            "    sources = [*sources, 'tips']",
+            "    sources.append('bonus')",
+            "return add(person, period, sources)",
+        ),
+    },
     "argument-that-its-annotation-describes": {
         "formulas.py": "from other_package import RECORDS\n"
         "class DrawSettings:\n    rate = 0.1\n"
@@ -1019,6 +1071,54 @@ OTHER_FORMS = {
         ],
         ("growth", "now['CA'] / before['CA']"),
     ),
+    "growth-from-the-whole-tree-at-a-date": (
+        [
+            "p = parameters(period)",
+            "now = p.gov.index",
+            "before = parameters('2026').gov.index",
+            "return now / before",
+        ],
+        ("growth", "now / before"),
+    ),
+    "simulation-changed-through-getattr": (
+        [
+            "kept = getattr(person.simulation, '_kept_values', None)",
+            "if kept is None:",
+            "    kept = {}",
+            "kept[period] = 1",
+            "return 0",
+        ],
+        ("state-outside-values", "kept[period]"),
+    ),
+    "simulation-changed-through-one-of-two-values": (
+        [
+            "kept = person.simulation.kept_values or {}",
+            "kept[period] = 1",
+            "return 0",
+        ],
+        ("state-outside-values", "kept[period]"),
+    ),
+    "data-file-read-with-a-library-that-model-api-passes-on": (
+        ["return pd.read_csv('rents.csv').rent[0]"],
+        ("outside-data", "pd.read_csv('rents.csv')"),
+    ),
+    "simulation-under-the-name-of-a-text": (
+        [
+            "names = [each.strip() for each in 'wages, tips'.split(',')]",
+            "for each in (simulation, other_simulation):",
+            "    each.calculate('tax', period)",
+            "return names",
+        ],
+        ("population-calls", "each.calculate('tax', period)"),
+    ),
+    "parameters-annotated-as-something-to-call": (
+        [
+            "def rate(parameters: Callable):",
+            "    return parameters.baseline(period)",
+            "return rate(parameters)",
+        ],
+        ("current-law", "parameters.baseline(period)"),
+    ),
     "short-name-of-a-calculation": (
         ["return person.simulation.calc('wages', period)"],
         ("population-calls", "person.simulation.calc('wages', period)"),
@@ -1033,9 +1133,11 @@ OTHER_FORMS = {
 @pytest.mark.parametrize("case", OTHER_FORMS)
 def test_other_forms_that_a_rule_refuses(case, tmp_path):
     lines, (rule, expression) = OTHER_FORMS[case]
+    header = "from pkg.model_api import *\ncalls = 0\nSEEN = {}\n"
 
     found = found_in(
-        tmp_path, {"formulas.py": "calls = 0\nSEEN = {}\n" + formula(*lines)}
+        tmp_path,
+        {"model_api.py": MODEL_API, "formulas.py": header + formula(*lines)},
     )
 
     assert found == [(f"core.formulas.{rule}", expression)]
@@ -1056,6 +1158,22 @@ THAT_NAME_THEMSELVES = {
         "    def formula(person, period, parameters):\n        return 0\n",
         "formulas.py": "from pkg.tax import income_tax\n"
         "class income_tax(Variable):\n    formula = income_tax.formula\n",
+    },
+    "parameter-indexed-under-its-own-name": {
+        "formulas.py": formula(
+            "p = parameters(period).gov.tax",
+            "p = p[person('filing_status', period)]",
+            "return person('income', period) * p.rate",
+        ),
+    },
+    "parameters-under-two-names-that-take-turns": {
+        "formulas.py": formula(
+            "first = parameters(period).gov.tax",
+            "for part in PARTS:",
+            "    second = first[part]",
+            "    first = second.rate",
+            "return person('income', period) * first / second",
+        ),
     },
     "attribute-of-a-function": {
         "formulas.py": "def bands(period):\n"

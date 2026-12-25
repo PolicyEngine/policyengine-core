@@ -541,12 +541,12 @@ simulation's entity attributes. The file holds names only, not signatures. The
 test collects the names in a new Python process, which imports only the public
 modules, so a change another test makes to a core class can't reach them. The
 collector stops unless it runs from the root of its own checkout and has
-imported that checkout's core, so it can't describe another copy's code; it
-reads the record only when it collects, so it says so also for a copy of core
-older than the record. The
-file ships in the wheel, where core's own code reads it with
-`read_public_names()`, and `.github/check_distributions.py` refuses a wheel
-without it.
+imported that checkout's core, so it can't describe another copy's code. It
+imports the record of deprecated names only when it collects, after that
+check, so it also names a copy of core older than the record, rather than
+stopping with an ImportError. The file ships in the wheel, where core's own
+code reads it with `read_public_names()`, and
+`.github/check_distributions.py` refuses a wheel without it.
 
 The file lists what is public today, not what should be: a pull request can
 still add a public name by regenerating the file, and the reviewer sees it in

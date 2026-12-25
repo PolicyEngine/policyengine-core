@@ -2,9 +2,10 @@
 
 Its subcommands are ``test`` (run YAML tests), ``data`` (manage a country
 package's datasets), ``dependency-map`` (trace which variables read each
-parameter and which variables feed which) and ``compare-versions`` (compare a
+parameter and which variables feed which), ``compare-versions`` (compare a
 country package's parameters, variables and calculated values under two
-environments).
+environments) and ``check-usage`` (list where a package uses core in a way that core
+doesn't support).
 """
 
 import argparse
@@ -12,6 +13,7 @@ import sys
 import warnings
 
 from policyengine_core.scripts import add_tax_benefit_system_arguments
+from policyengine_core.tools._usage_check import command as check_usage
 
 """
     Define the `openfisca` command line interface.
@@ -174,6 +176,12 @@ def get_parser() -> argparse.ArgumentParser:
     )
     add_compare_versions_arguments(parser_compare_versions)
 
+    parser_check_usage = subparsers.add_parser(
+        "check-usage",
+        help="List where a package uses core in a way that core doesn't support",
+    )
+    check_usage.add_arguments(parser_check_usage)
+
     return parser
 
 
@@ -210,6 +218,9 @@ def main() -> None:
         )
 
         return sys.exit(main(parser))
+
+    if args.command == "check-usage":
+        sys.exit(check_usage.main(parser.parse_args()))
     return None
 
 

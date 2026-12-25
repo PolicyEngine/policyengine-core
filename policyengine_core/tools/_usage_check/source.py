@@ -1,0 +1,598 @@
+"""Read Python files into scopes, importing and running none of them.
+
+Each file is parsed with ``ast``. What is kept of it is what the check follows: the
+names that each module, class and function binds, its imports, and the expressions
+that use a member of an object. The rest of the syntax tree is let go, because a
+country package has thousands of files.
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+import warnings
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Iterator
+    from pathlib import Path
+
+PACKAGE_FILE = "__init__.py"
+# The expressions whose meaning ``Sources`` can follow.
+FOLLOWED = (
+    ast.Attribute,
+    ast.BoolOp,
+    ast.Call,
+    ast.IfExp,
+    ast.Lambda,
+    ast.Name,
+    ast.NamedExpr,
+)
+# The expressions that make a new object, never one of core's.
+LITERALS = (
+    ast.Constant,
+    ast.Dict,
+    ast.DictComp,
+    ast.GeneratorExp,
+    ast.JoinedStr,
+    ast.List,
+    ast.ListComp,
+    ast.Set,
+    ast.SetComp,
+    ast.Tuple,
+)
+
+
+class SourceError(Exception):
+    """A folder or a file can't be read as Python source."""
+
+
+def is_private(name: str) -> bool:
+    """Whether a name starts with an underscore and isn't a ``__special__`` one."""
+    return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
+
+
+# --- what a name is bound to ------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ImportedName:
+    """A name bound by an import: a module, or ``name`` from that module."""
+
+    module: str
+    name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Parameter:
+    """A name bound by a function's signature."""
+
+    name: str
+    position: int | None
+    annotation: ast.expr | None = None
+    # What a method's first parameter is, whatever it is called: "self" for an
+    # instance and "cls" for the class.
+    receiver: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ElementOf:
+    """A name bound to each of a value's elements in turn, such as a loop's."""
+
+    values: ast.expr
+
+
+@dataclass(frozen=True, slots=True)
+class Literal:
+    """A name bound to a new number, string, list or other literal."""
+
+
+@dataclass(frozen=True, slots=True)
+class Unknown:
+    """A name bound in a way that isn't followed."""
+
+
+@dataclass(frozen=True, slots=True)
+class MemberUse:
+    """An expression that reads, sets or deletes one member of an object."""
+
+    expression: ast.expr
+    holder: ast.expr
+    # The member's name, or the expression that gives it: getattr(holder, name).
+    member: str | ast.expr
+    changes: bool
+
+    @property
+    def is_on_super(self) -> bool:
+        """Whether the object is ``super()``."""
+        return _is_super(self.holder)
+
+
+class Kind(Enum):
+    """What a scope belongs to."""
+
+    MODULE = "module"
+    CLASS = "class"
+    FUNCTION = "function"
+    # A lambda or a comprehension.
+    EXPRESSION = "expression"
+
+
+@dataclass(eq=False, slots=True)
+class Scope:
+    """A module, class, function, lambda or comprehension, and the names it binds."""
+
+    module: Module
+    kind: Kind
+    # The dotted name of the class or function, such as ``Simulation.clone``. A
+    # lambda or a comprehension has the name of what holds it, and a module none.
+    name: str
+    outer: Scope | None = None
+    bases: list[ast.expr] = field(default_factory=list)
+    bindings: dict[str, list[Binding]] = field(default_factory=dict)
+    inner: list[Scope] = field(default_factory=list)
+    uses: list[MemberUse] = field(default_factory=list)
+    imports: list[ast.Import | ast.ImportFrom] = field(default_factory=list)
+    # The names that a class body annotates without giving them a value.
+    declared: list[str] = field(default_factory=list)
+    # The names that a ``global`` statement hands to the module.
+    module_names: list[str] = field(default_factory=list)
+
+    def bind(self, name: str, binding: Binding) -> None:
+        """Record one more thing that the scope binds a name to."""
+        scope = self.module.scope if name in self.module_names else self
+        scope.bindings.setdefault(name, []).append(binding)
+
+    def open(self, kind: Kind, name: str = "", bases: Iterable[ast.expr] = ()) -> Scope:
+        """Return a new scope inside this one."""
+        dotted_name = ".".join(filter(None, [self.name, name]))
+        inner = Scope(self.module, kind, dotted_name, self, list(bases))
+        self.inner.append(inner)
+        return inner
+
+    def walk(self) -> Iterator[Scope]:
+        """Yield the scope and every scope inside it."""
+        yield self
+        for scope in self.inner:
+            yield from scope.walk()
+
+    def lookup(self, name: str) -> tuple[list[Binding], Scope] | None:
+        """Return what a name used here is bound to, and the scope that binds it."""
+        searched: Scope | None = self
+        while searched is not None:
+            # A class's names aren't visible in its methods.
+            visible = searched is self or searched.kind is not Kind.CLASS
+            if visible and name in searched.bindings:
+                return searched.bindings[name], searched
+            searched = searched.outer
+        return None
+
+    @property
+    def class_around(self) -> Scope | None:
+        """The class whose method holds the scope."""
+        searched: Scope | None = self
+        while searched is not None:
+            if searched.outer is not None and searched.outer.kind is Kind.CLASS:
+                return searched.outer
+            searched = searched.outer
+        return None
+
+
+Binding = ast.expr | Scope | ImportedName | Parameter | ElementOf | Literal | Unknown
+
+
+@dataclass(eq=False, slots=True)
+class Module:
+    """One file, once it is read."""
+
+    # Its full name, as an import names it.
+    name: str
+    # Its path as the command prints it.
+    path: str
+    is_package: bool
+    star_imports: list[str] = field(default_factory=list)
+    # The calls of functions that the module defines, by the function's name, each
+    # with the scope that holds it.
+    calls: dict[str, list[tuple[ast.Call, Scope]]] = field(default_factory=dict)
+    scope: Scope = field(init=False)
+
+    def __post_init__(self) -> None:
+        """Give the module its own scope."""
+        self.scope = Scope(self, Kind.MODULE, "")
+
+    def absolute(self, module: str | None, level: int) -> str:
+        """Return the full name of the module that an import in this file names."""
+        if not level:
+            return module or ""
+        dropped = level - 1 if self.is_package else level
+        parts = self.name.split(".")
+        return ".".join([*parts[: len(parts) - dropped], *filter(None, [module])])
+
+
+# --- reading a file ---------------------------------------------------------
+
+
+def read_module(name: str, file: Path, printed_path: str) -> Module:
+    """Parse a file and return its scopes."""
+    try:
+        with warnings.catch_warnings():
+            # An invalid escape sequence in a string warns while the file is parsed.
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(file.read_bytes(), filename=printed_path)
+    except (OSError, SyntaxError, ValueError, RecursionError) as error:
+        message = f"can't read {printed_path}: {error}"
+        raise SourceError(message) from error
+    module = Module(name, printed_path, file.name == PACKAGE_FILE)
+    waiting: _Nodes = [(tree, module.scope)]
+    while waiting:
+        node, scope = waiting.pop()
+        read = _READERS.get(type(node), _children)
+        waiting.extend(reversed(read(node, scope)))
+    # Only calls of the module's own functions tell what a parameter is.
+    own_functions = {
+        scope.name.rpartition(".")[2]
+        for scope in module.scope.walk()
+        if scope.kind is Kind.FUNCTION
+    }
+    module.calls = {
+        name: calls for name, calls in module.calls.items() if name in own_functions
+    }
+    return module
+
+
+# Syntax nodes still to read, each with the scope that it is in.
+_Nodes = list[tuple[ast.AST, Scope]]
+
+
+def _in(scope: Scope, nodes: Iterable[ast.AST | None]) -> _Nodes:
+    return [(node, scope) for node in nodes if node is not None]
+
+
+def _children(node: ast.AST, scope: Scope) -> _Nodes:
+    return _in(scope, ast.iter_child_nodes(node))
+
+
+def _read_class(node: ast.ClassDef, scope: Scope) -> _Nodes:
+    inner = scope.open(Kind.CLASS, node.name, node.bases)
+    scope.bind(node.name, inner)
+    outside = [*node.decorator_list, *node.bases, *node.keywords]
+    return _in(scope, outside) + _in(inner, node.body)
+
+
+def _read_function(
+    node: ast.FunctionDef | ast.AsyncFunctionDef, scope: Scope
+) -> _Nodes:
+    inner = scope.open(Kind.FUNCTION, node.name)
+    scope.bind(node.name, inner)
+    receiver = _receiver(node) if scope.kind is Kind.CLASS else None
+    outside = [*node.decorator_list, *_bind_parameters(inner, node.args, receiver)]
+    return _in(scope, [*outside, node.returns]) + _in(inner, node.body)
+
+
+def _read_lambda(node: ast.Lambda, scope: Scope) -> _Nodes:
+    inner = scope.open(Kind.EXPRESSION)
+    outside = _bind_parameters(inner, node.args, None)
+    return _in(scope, outside) + _in(inner, [node.body])
+
+
+def _receiver(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
+    """Say what a method's first parameter is: an instance, the class or neither."""
+    decorators = {
+        decorator.id
+        for decorator in node.decorator_list
+        if isinstance(decorator, ast.Name)
+    }
+    if "staticmethod" in decorators:
+        return None
+    class_methods = {"__new__", "__init_subclass__", "__class_getitem__"}
+    is_class_method = "classmethod" in decorators or node.name in class_methods
+    return "cls" if is_class_method else "self"
+
+
+def _bind_parameters(
+    scope: Scope, arguments: ast.arguments, receiver: str | None
+) -> list[ast.expr | None]:
+    """Bind a function's parameters, and return its annotations and defaults."""
+    by_position = arguments.posonlyargs + arguments.args
+    for position, each in enumerate(by_position):
+        first = receiver if position == 0 else None
+        scope.bind(each.arg, Parameter(each.arg, position, each.annotation, first))
+    for each in arguments.kwonlyargs:
+        scope.bind(each.arg, Parameter(each.arg, None, each.annotation))
+    extra = [each for each in (arguments.vararg, arguments.kwarg) if each is not None]
+    for each in extra:
+        scope.bind(each.arg, Unknown())
+    annotated = [*by_position, *arguments.kwonlyargs, *extra]
+    return [
+        *(each.annotation for each in annotated),
+        *arguments.defaults,
+        *arguments.kw_defaults,
+    ]
+
+
+def _read_comprehension(
+    node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp, scope: Scope
+) -> _Nodes:
+    inner = scope.open(Kind.EXPRESSION)
+    for generator in node.generators:
+        _bind_target(inner, generator.target, _elements_of(generator.iter))
+    return _children(node, inner)
+
+
+def _read_import(node: ast.Import, scope: Scope) -> _Nodes:
+    scope.imports.append(node)
+    for alias in node.names:
+        top = alias.name.partition(".")[0]
+        module = alias.name if alias.asname else top
+        scope.bind(alias.asname or top, ImportedName(module))
+    return []
+
+
+def _read_import_from(node: ast.ImportFrom, scope: Scope) -> _Nodes:
+    scope.imports.append(node)
+    module = scope.module.absolute(node.module, node.level)
+    for alias in node.names:
+        if alias.name == "*":
+            scope.module.star_imports.append(module)
+        else:
+            name = alias.asname or alias.name
+            scope.bind(name, ImportedName(module, alias.name))
+    return []
+
+
+def _read_global(node: ast.Global, scope: Scope) -> _Nodes:
+    scope.module_names.extend(node.names)
+    return []
+
+
+def _read_assignment(node: ast.Assign, scope: Scope) -> _Nodes:
+    for target in node.targets:
+        _bind_target(scope, target, _bound(node.value), node.value)
+    return _children(node, scope)
+
+
+def _read_annotated(node: ast.AnnAssign, scope: Scope) -> _Nodes:
+    if node.value is not None:
+        _bind_target(scope, node.target, _bound(node.value))
+    elif isinstance(node.target, ast.Name):
+        scope.declared.append(node.target.id)
+    return _children(node, scope)
+
+
+def _read_walrus(node: ast.NamedExpr, scope: Scope) -> _Nodes:
+    holder = scope
+    while holder.kind is Kind.EXPRESSION and holder.outer is not None:
+        holder = holder.outer
+    _bind_target(holder, node.target, _bound(node.value))
+    return _children(node, scope)
+
+
+def _read_loop(node: ast.For | ast.AsyncFor, scope: Scope) -> _Nodes:
+    _bind_target(scope, node.target, _elements_of(node.iter))
+    return _children(node, scope)
+
+
+def _read_unfollowed(
+    node: ast.AugAssign | ast.withitem | ast.ExceptHandler | ast.MatchAs, scope: Scope
+) -> _Nodes:
+    """Bind a name to something that isn't followed."""
+    match node:
+        case ast.AugAssign(target=target) | ast.withitem(optional_vars=target):
+            _bind_target(scope, target, Unknown())
+        case ast.ExceptHandler(name=str() as name) | ast.MatchAs(name=str() as name):
+            scope.bind(name, Unknown())
+    return _children(node, scope)
+
+
+def _bound(value: ast.expr) -> Binding:
+    """Return what to keep of a value that a name is bound to."""
+    match value:
+        case ast.Constant(value=str() as text) if is_private(text):
+            return value
+        case ast.Tuple() | ast.List() if _holds_followed(value):
+            return value
+    if isinstance(value, FOLLOWED):
+        return value
+    return Literal() if isinstance(value, LITERALS) else Unknown()
+
+
+def _elements_of(values: ast.expr) -> Binding:
+    keeps = isinstance(values, ast.Name) or _holds_followed(values)
+    return ElementOf(values) if keeps else Unknown()
+
+
+def _holds_followed(value: ast.expr) -> bool:
+    """Whether a tuple or list holds a private name's text, or a name to follow."""
+    return isinstance(value, (ast.Tuple, ast.List)) and any(
+        not isinstance(_bound(element), (Literal, Unknown)) for element in value.elts
+    )
+
+
+def _bind_target(
+    scope: Scope,
+    target: ast.expr | None,
+    binding: Binding,
+    value: ast.expr | None = None,
+) -> None:
+    """Bind the names of an assignment's target."""
+    match target:
+        case ast.Name(id=name):
+            scope.bind(name, binding)
+        case ast.Starred(value=inner):
+            _bind_target(scope, inner, Unknown())
+        case ast.Tuple(elts=targets) | ast.List(elts=targets):
+            values = value.elts if isinstance(value, (ast.Tuple, ast.List)) else []
+            paired = len(values) == len(targets)
+            for position, each in enumerate(targets):
+                part = _bound(values[position]) if paired else Unknown()
+                _bind_target(scope, each, part)
+
+
+# --- uses of an object's members --------------------------------------------
+
+
+def _read_attribute(node: ast.Attribute, scope: Scope) -> _Nodes:
+    use = MemberUse(
+        node, node.value, node.attr, changes=not isinstance(node.ctx, ast.Load)
+    )
+    if is_private(node.attr) or use.changes or use.is_on_super:
+        scope.uses.append(use)
+    return _in(scope, [node.value])
+
+
+def _read_call(node: ast.Call, scope: Scope) -> _Nodes:
+    match node:
+        case ast.Call(
+            func=ast.Attribute(
+                value=mapping, attr="get" | "pop" | "setdefault" as method
+            ),
+            args=[member, *_],
+        ) if holder := _owner_of_dictionary(mapping):
+            use = MemberUse(node, holder, member, changes=method != "get")
+            scope.uses.append(use)
+        case ast.Call(func=function, args=[holder, member, *_]) if (
+            called := _function_on_member(function)
+        ):
+            changes = called not in {"getattr", "hasattr", "__getattribute__"}
+            scope.uses.append(MemberUse(node, holder, member, changes))
+        case ast.Call(func=ast.Name(id=name)):
+            scope.module.calls.setdefault(name, []).append((node, scope))
+    return _children(node, scope)
+
+
+def _function_on_member(function: ast.expr) -> str | None:
+    """Return the name of a function that takes an object and a member's name.
+
+    ``getattr`` and its like, ``object.__setattr__``, pytest's
+    ``monkeypatch.setattr`` and ``unittest.mock``'s ``patch.object``.
+    """
+    match function:
+        case ast.Name(id="getattr" | "hasattr" | "setattr" | "delattr" as name):
+            return name
+        case ast.Attribute(attr="setattr" | "delattr" as name):
+            return name
+        case ast.Attribute(
+            value=ast.Name(id="object"),
+            attr="__getattribute__" | "__setattr__" | "__delattr__" as name,
+        ):
+            return name
+        case ast.Attribute(
+            value=ast.Name(id="patch") | ast.Attribute(attr="patch"),
+            attr="object" as name,
+        ):
+            return name
+    return None
+
+
+def _read_subscript(node: ast.Subscript, scope: Scope) -> _Nodes:
+    if holder := _owner_of_dictionary(node.value):
+        changes = not isinstance(node.ctx, ast.Load)
+        scope.uses.append(MemberUse(node, holder, node.slice, changes))
+    return _children(node, scope)
+
+
+def _read_comparison(node: ast.Compare, scope: Scope) -> _Nodes:
+    match node:
+        case ast.Compare(ops=[ast.In() | ast.NotIn()], comparators=[mapping]) if (
+            holder := _owner_of_dictionary(mapping)
+        ):
+            scope.uses.append(MemberUse(node, holder, node.left, changes=False))
+    return _children(node, scope)
+
+
+def _owner_of_dictionary(node: ast.expr) -> ast.expr | None:
+    """Return the object of ``holder.__dict__`` or ``vars(holder)``."""
+    match node:
+        case ast.Attribute(value=holder, attr="__dict__"):
+            return holder
+        case ast.Call(func=ast.Name(id="vars"), args=[holder]):
+            return holder
+    return None
+
+
+def _is_super(node: ast.expr) -> bool:
+    return isinstance(node, ast.Call) and (
+        isinstance(node.func, ast.Name) and node.func.id == "super"
+    )
+
+
+_READERS: dict[type[ast.AST], Callable[..., _Nodes]] = {
+    ast.AnnAssign: _read_annotated,
+    ast.Assign: _read_assignment,
+    ast.AsyncFor: _read_loop,
+    ast.AsyncFunctionDef: _read_function,
+    ast.Attribute: _read_attribute,
+    ast.AugAssign: _read_unfollowed,
+    ast.Call: _read_call,
+    ast.ClassDef: _read_class,
+    ast.Compare: _read_comparison,
+    ast.DictComp: _read_comprehension,
+    ast.ExceptHandler: _read_unfollowed,
+    ast.For: _read_loop,
+    ast.FunctionDef: _read_function,
+    ast.GeneratorExp: _read_comprehension,
+    ast.Global: _read_global,
+    ast.Import: _read_import,
+    ast.ImportFrom: _read_import_from,
+    ast.Lambda: _read_lambda,
+    ast.ListComp: _read_comprehension,
+    ast.MatchAs: _read_unfollowed,
+    ast.NamedExpr: _read_walrus,
+    ast.SetComp: _read_comprehension,
+    ast.Subscript: _read_subscript,
+    ast.withitem: _read_unfollowed,
+}
+
+
+# --- finding a folder's files -----------------------------------------------
+
+
+def python_files(folder: Path) -> list[Path]:
+    """Return a folder's Python files, sorted, without those of installed packages."""
+    found: list[Path] = []
+    for path, folders, files in os.walk(folder):
+        here = folder / path
+        folders[:] = [
+            name
+            for name in folders
+            if not name.startswith(".")
+            and name not in {"__pycache__", "node_modules", "site-packages"}
+            and not (here / name / "pyvenv.cfg").is_file()
+        ]
+        found.extend(here / name for name in files if name.endswith(".py"))
+    return sorted(found)
+
+
+def import_root(folder: Path) -> Path:
+    """Return the folder that a checked folder's own imports start from.
+
+    It is the parent of the outermost package that holds the folder, or the folder
+    itself when it is in no package.
+    """
+    candidates = (folder, *folder.parents)
+    package = next((each for each in candidates if _is_package(each)), None)
+    if package is None:
+        return folder
+    while _is_package(package.parent):
+        package = package.parent
+    return package.parent
+
+
+def _is_package(folder: Path) -> bool:
+    return (folder / PACKAGE_FILE).is_file()
+
+
+def module_name(file: Path, root: Path) -> str:
+    """Return a file's full module name, as the code beside it imports it."""
+    parts = list(file.relative_to(root).with_suffix("").parts)
+    folder = root
+    for position, part in enumerate(parts[:-1]):
+        folder /= part
+        if _is_package(folder):
+            parts = parts[position:]
+            break
+    if parts[-1] == "__init__" and len(parts) > 1:
+        parts.pop()
+    return ".".join(parts)

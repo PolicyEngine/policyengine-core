@@ -252,6 +252,24 @@ SIMULATION_IMPORT = "from policyengine_core.simulations import Simulation\n"
             ["CountrySimulation.__init__ :: self._fast_cache"],
             id="attribute-that-a-subclass-sets",
         ),
+        pytest.param(
+            "from typing import Optional\n" + SIMULATION_IMPORT + "class Table:\n"
+            "    _fast_cache = {}\n"
+            "def saved(simulation: Optional['Simulation']):\n"
+            "    return simulation._fast_cache\n",
+            ["saved :: simulation._fast_cache"],
+            id="quoted-inside-an-annotation",
+        ),
+        pytest.param(
+            "class Table:\n"
+            "    def _calculate(self):\n"
+            "        return 1\n"
+            "class LongTable(Table):\n"
+            "    def _calculate(self):\n"
+            "        return super()._calculate()\n",
+            [],
+            id="method-of-the-packages-own-base",
+        ),
     ],
 )
 def test_private_names(entries, source, expected):
@@ -312,6 +330,22 @@ def test_core_class_is_followed_across_files(entries):
             "    install(Simulation, function)\n",
             ["install :: simulation_class.clone"],
             id="class-given-to-a-function",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "def install_all(function):\n"
+            "    def install(simulation_class):\n"
+            "        simulation_class.clone = function\n"
+            "    install(simulation_class=Simulation)\n",
+            ["install_all.install :: simulation_class.clone"],
+            id="class-given-to-an-inner-function",
+        ),
+        pytest.param(
+            "from policyengine_core import country_api\n"
+            "CLASSES = (country_api.Simulation, country_api.Microsimulation)\n"
+            "for simulation_class in CLASSES:\n"
+            "    simulation_class.trace = True\n",
+            ["<module> :: simulation_class.trace"],
+            id="classes-from-a-loop",
         ),
         pytest.param(
             SIMULATION_IMPORT + "class CountrySimulation(Simulation):\n"
@@ -380,6 +414,12 @@ SYSTEM_IMPORT = "from policyengine_core.taxbenefitsystems import TaxBenefitSyste
             "    clone = slower_clone\n",
             ["CountrySimulation.clone :: Simulation.clone"],
             id="method-defined-outside-the-class",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "class CountrySimulation(Simulation):\n"
+            "    clone = lambda self: self\n",
+            ["CountrySimulation.clone :: Simulation.clone"],
+            id="method-that-is-a-lambda",
         ),
         pytest.param(
             SYSTEM_IMPORT + "class CountryTaxBenefitSystem(TaxBenefitSystem):\n"
@@ -464,6 +504,12 @@ def test_file_ending_in_test_is_not_a_test(entries):
             "can't read country/module.py: ",
             id="a-file-that-is-not-python",
         ),
+        pytest.param(
+            {"module.py": "rows = table" + ".next()" * 500 + "._fast_cache\n"},
+            "country",
+            "maximum recursion depth exceeded",
+            id="an-expression-too-deep-to-follow",
+        ),
     ],
 )
 def test_usage_errors(tmp_path, check_usage, files, folder, message):
@@ -472,7 +518,8 @@ def test_usage_errors(tmp_path, check_usage, files, folder, message):
     exit_code, output = check_usage(tmp_path / folder)
 
     assert exit_code == USAGE_ERROR
-    assert output.err.startswith(f"policyengine-core check-usage: {message}")
+    assert output.err.startswith("policyengine-core check-usage: ")
+    assert message in output.err
     assert output.out == ""
 
 

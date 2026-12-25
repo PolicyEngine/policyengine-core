@@ -3,7 +3,9 @@
 What it reports is tested in ``test_check_usage.py``.
 """
 
+import errno
 import io
+import os
 import sys
 from pathlib import Path
 
@@ -11,6 +13,8 @@ import pytest
 
 import policyengine_core
 from policyengine_core.scripts import policyengine_command
+from policyengine_core.tools._usage_check.core_names import CoreNames
+from policyengine_core.tools._usage_check.package import Package
 from tests.fixtures.check_usage_command import (
     FINDINGS,
     NO_FINDING,
@@ -124,6 +128,75 @@ def test_folder_inside_a_package_gives_the_packages_entries(tmp_path):
         "overrides": ["variables/income.py :: income.__init__ :: Variable.__init__"],
     }
     assert whole.out == inside.out.replace("variables/", "country/variables/")
+
+
+PACKAGE_WITH_A_REFORM = {
+    "api.py": SIMULATION_IMPORT + "class Table:\n    _fast_cache = {}\n",
+    "reforms/rate/__init__.py": "",
+    "reforms/rate/rate.py": "from country.api import Simulation\n"
+    "Simulation.clone = 3\n"
+    "def saved(table):\n"
+    "    return table._fast_cache\n",
+}
+
+
+def test_package_is_found_above_a_folder_without_an_init_file(tmp_path):
+    folder = write_package(tmp_path / "country", PACKAGE_WITH_A_REFORM)
+
+    result = check_usage(folder / "reforms" / "rate")
+
+    assert result.entries == {
+        "private-names": [],
+        "assignments": ["rate/rate.py :: <module> :: Simulation.clone"],
+        "overrides": [],
+    }
+
+
+def test_repository_is_not_a_package(tmp_path):
+    repository = write_package(tmp_path / "repository", {"pyproject.toml": ""})
+    folder = write_package(repository / "country", PACKAGE_WITH_A_REFORM)
+
+    result = check_usage(folder)
+
+    assert result.entries["assignments"] == [
+        "country/reforms/rate/rate.py :: <module> :: Simulation.clone"
+    ]
+
+
+def test_cores_own_classes_hide_nothing_in_the_example_country():
+    package = Package.read(
+        CORE / "country_template", CoreNames.installed(), include_tests=False
+    )
+
+    assert not package.owns("_fast_cache", package.checked[0])
+
+
+def test_error_outside_the_folder_names_the_file(tmp_path):
+    folder = write_package(
+        tmp_path / "country", {"broken.py": "def broken(:\n", "variables/x.py": ""}
+    )
+
+    result = check_usage(folder / "variables")
+
+    assert result.exit_code == USAGE_ERROR
+    assert "can't read country/broken.py: " in result.err
+
+
+def test_folder_that_cannot_be_opened_is_a_usage_error(tmp_path, monkeypatch):
+    folder = write_package(tmp_path / "country", {"variables/income.py": READ})
+    scandir = os.scandir
+
+    def refuse(place="."):
+        if Path(place).name == "variables":
+            raise PermissionError(errno.EACCES, "Permission denied", str(place))
+        return scandir(place)
+
+    monkeypatch.setattr(os, "scandir", refuse)
+
+    result = check_usage(folder)
+
+    assert result.exit_code == USAGE_ERROR
+    assert "variables: Permission denied" in result.err
 
 
 def test_names_are_followed_in_a_folder_that_is_not_a_package(tmp_path):

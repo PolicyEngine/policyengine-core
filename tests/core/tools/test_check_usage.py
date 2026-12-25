@@ -313,12 +313,106 @@ SIMULATION_IMPORT = "from policyengine_core.simulations import Simulation\n"
             ["CountrySimulation.start :: cls._calculate"],
             id="class-method",
         ),
+        pytest.param(
+            "def last(simulations):\n"
+            "    simulation = None\n"
+            "    for simulation in simulations:\n"
+            "        simulation.calculate('income')\n"
+            "    return simulation._fast_cache\n"
+            "def values(simulation):\n"
+            "    return simulation._fast_cache\n"
+            "values(None)\n",
+            ["last :: simulation._fast_cache", "values :: simulation._fast_cache"],
+            id="name-that-is-also-none",
+        ),
+        pytest.param(
+            "EMPTY = {'_fast_cache': {}}\n"
+            "def drop(simulation, names=('_fast_cache',)):\n"
+            "    for name in names:\n"
+            "        delattr(simulation, name)\n"
+            "def read(simulation, name):\n"
+            "    return getattr(simulation, name)\n"
+            "def reset(simulation):\n"
+            "    read(simulation, '_fast_cache')\n"
+            "    for name, value in EMPTY.items():\n"
+            "        setattr(simulation, name, value)\n",
+            [
+                "drop :: delattr(simulation, name)",
+                "read :: getattr(simulation, name)",
+                "reset :: setattr(simulation, name, ...)",
+            ],
+            id="names-from-a-named-dictionary-a-default-and-a-call",
+        ),
+        pytest.param(
+            "class Rule:\n"
+            "    def formula(self):\n"
+            "        self._files = []\n"
+            "        return self._files\n"
+            "class Node:\n"
+            "    pass\n"
+            "def build():\n"
+            "    node = Node()\n"
+            "    node._children = []\n"
+            "    return node\n",
+            [],
+            id="attributes-of-the-packages-own-objects",
+        ),
+        pytest.param(
+            "simulation = 'income'\n"
+            "def cached(build):\n"
+            "    def load():\n"
+            "        nonlocal simulation\n"
+            "        simulation = build()\n"
+            "    simulation = 'tax'\n"
+            "    load()\n"
+            "    return simulation._fast_cache\n",
+            ["cached :: simulation._fast_cache"],
+            id="inner-function-before-the-name-that-it-sets",
+        ),
+        pytest.param(
+            "from unittest.mock import patch\n"
+            "def replace(monkeypatch, simulation):\n"
+            "    monkeypatch.setattr(simulation, '_fast_cache', {})\n"
+            "    object.__setattr__(simulation, '_fast_cache', {})\n"
+            "    patch.object(simulation, '_calculate')\n",
+            [
+                "replace :: monkeypatch.setattr(simulation, '_fast_cache', ...)",
+                "replace :: object.__setattr__(simulation, '_fast_cache', ...)",
+                "replace :: patch.object(simulation, '_calculate')",
+            ],
+            id="other-functions-that-take-a-name",
+        ),
+        pytest.param(
+            "from policyengine_core.simulations import simulation as core\n"
+            "def read():\n"
+            "    return core._latest_input_key, core._no_such_name\n",
+            ["read :: core._latest_input_key"],
+            id="name-that-cores-module-lacks",
+        ),
     ],
 )
 def test_private_names(tmp_path, source, expected):
     found = entries(tmp_path, "private-names", {"module.py": source})
 
     assert found == [f"country/module.py :: {entry}" for entry in expected]
+
+
+def test_name_that_another_file_sets(tmp_path):
+    found = entries(
+        tmp_path,
+        "private-names",
+        {
+            "state.py": "simulation = None\n",
+            "start.py": "from country import state\n"
+            "def start(build):\n"
+            "    state.simulation = build()\n",
+            "views.py": "from country import state\n"
+            "def show():\n"
+            "    return state.simulation._fast_cache\n",
+        },
+    )
+
+    assert found == ["country/views.py :: show :: state.simulation._fast_cache"]
 
 
 def test_core_class_is_followed_across_files(tmp_path):
@@ -438,6 +532,24 @@ def test_core_class_is_followed_across_files(tmp_path):
             id="class-with-the-name-of-cores",
         ),
         pytest.param(
+            SIMULATION_IMPORT + "def install(target: type['Simulation'], function):\n"
+            "    target.clone = function\n"
+            "def replace(function, target=Simulation):\n"
+            "    target.clone = function\n",
+            ["install :: target.clone", "replace :: target.clone"],
+            id="class-in-a-signature",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "def install(simulation: Simulation, function):\n"
+            "    type(simulation).clone = function\n"
+            "    simulation.__class__.trace = True\n",
+            [
+                "install :: simulation.__class__.trace",
+                "install :: type(simulation).clone",
+            ],
+            id="class-of-an-object",
+        ),
+        pytest.param(
             SIMULATION_IMPORT + "class CountrySimulation(Simulation):\n"
             "    pass\n"
             "def install(simulation, function):\n"
@@ -554,6 +666,34 @@ SYSTEM_IMPORT = "from policyengine_core.taxbenefitsystems import TaxBenefitSyste
             id="class-listed-before-another-librarys",
         ),
         pytest.param(
+            "class Rates(dict[str, float]):\n"
+            "    def update(self, *rates):\n"
+            "        super().update(*rates)\n"
+            "    def clone(self):\n"
+            "        return self\n",
+            [],
+            id="class-based-on-a-dictionary-of-a-type",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "class Outer:\n"
+            "    class Simulation(Simulation):\n"
+            "        def clone(self):\n"
+            "            return self\n",
+            ["Outer.Simulation.clone :: Simulation.clone"],
+            id="inner-class-with-the-name-of-cores",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "class CountryBase(Simulation):\n"
+            "    pass\n"
+            "class Rounds:\n"
+            "    def clone(self):\n"
+            "        return self\n"
+            "class CountrySimulation(CountryBase, Rounds):\n"
+            "    pass\n",
+            [],
+            id="class-listed-after-cores",
+        ),
+        pytest.param(
             SYSTEM_IMPORT + "class CountryTaxBenefitSystem(TaxBenefitSystem):\n"
             "    variables_dir = 'variables'\n"
             "    def preprocess_situation(self, situation):\n"
@@ -577,3 +717,24 @@ def test_overrides(tmp_path, source, expected):
     found = entries(tmp_path, "overrides", {"module.py": source})
 
     assert found == [f"country/module.py :: {entry}" for entry in expected]
+
+
+def test_an_override_is_the_same_in_every_order(tmp_path):
+    before = (
+        "from policyengine_core.simulations import Microsimulation, Simulation\n"
+        "class Rounds:\n"
+        "    def calculate(self, name):\n"
+        "        return super().calculate(name).round()\n"
+    )
+    classes = [
+        "class CountrySimulation(Rounds, Simulation):\n    pass\n",
+        "class CountryMicrosimulation(Rounds, Microsimulation):\n    pass\n",
+    ]
+
+    found = [
+        entries(tmp_path, "overrides", {"module.py": before + "".join(order)})
+        for order in (classes, classes[::-1])
+    ]
+
+    entry = "country/module.py :: Rounds.calculate :: Simulation.calculate"
+    assert found == [[entry], [entry]]

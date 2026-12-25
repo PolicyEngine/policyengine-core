@@ -1,0 +1,173 @@
+# Deprecations
+
+Read this before deprecating or removing a name that code outside core may use.
+
+Core never removes a public name without warning first. A deprecated name keeps
+working, with a warning, for at least 90 days after the first release that
+warns, and its removal is a breaking change. Two rules check this:
+
+- `core.compatibility.deprecated-names-recorded`: every deprecated name is in
+  one record, and every one whose use core can detect warns with
+  `CoreDeprecationWarning`.
+- `core.compatibility.removed-names-waited`: a pull request that removes a
+  public name fails unless 90 days have passed and it adds a `breaking`
+  changelog fragment, and only the release writes a version into the record.
+
+## The record
+
+`policyengine_core/_public_names/deprecated_names.toml` lists every deprecated
+name, one `[[deprecated_name]]` table each. A new entry looks like this (the
+names are examples):
+
+```toml
+[[deprecated_name]]
+name = "policyengine_core.Simulation.old_method"
+kind = "method"
+first_release = "next"
+replacement = "policyengine_core.Simulation.new_method"
+```
+
+| Key | Meaning |
+| --- | --- |
+| `name` | The name's full path. For a name of a public module, its path in that module (`policyengine_core.model_api.where`); for a member of a public class, the class's path in a public module and the member (`policyengine_core.Simulation.derivative`). The removal check matches these paths with the snapshot of public names as text, and `test_recorded_public_names_use_their_public_path` fails on an entry that names a public object by another path. |
+| `kind` | `function`, `class`, `method`, `property`, `attribute`, `constant`, `module`, `call` (a way of calling a method, such as an argument) or `parameter key` (a key in a parameter file). |
+| `first_release` | The first release that warns. Write `first_release = "next"` on a text line of its own: the release's version script (`.github/bump_version.py`) writes its version in, and `test_the_release_can_fill_every_unreleased_entry_of_the_record` fails on a `"next"` written in a form it can't rewrite. Leave the key out for a name whose use core can't detect, such as one that only a star import hands over: nothing warns about it, the tests ask for no decorator or `warn_deprecated` call, and the removal check refuses its removal. A pull request that adds an entry, or changes an entry's `first_release`, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. Renaming an entry, for example to follow a name's new public path, counts as adding one, so its `first_release` goes back to `"next"` and its 90 days start again. |
+| `replacement` | What to use instead, as it reads after "use": a full path, or a short phrase. |
+| `covered_by` | Optional: for a name without a warning of its own, of any kind, the name of the entry whose warning reaches its users, such as its deprecated class for a method. That entry can't have a `covered_by` itself: the record refuses entries that name each other or form a chain. Both entries need a `first_release`, since the removal check refuses the removal of a name whose entry has none. |
+
+The wheel ships the record (`.github/check_distributions.py` refuses a wheel
+without it): `warn_deprecated` reads each message from it. Each warning says:
+
+```text
+<name> is deprecated and will be removed in a later release: use <replacement> instead.
+```
+
+`deprecation_message` builds that text from the record. Print it for a new
+entry:
+
+```bash
+uv run --frozen --all-extras python -c "from policyengine_core._public_names.deprecation import deprecation_message as m; print(m('policyengine_core.taxscales.AbstractTaxScale'))"
+```
+
+## Deprecating a name
+
+Add the record entry with `first_release = "next"`, then make the name warn,
+then run `make public-names`: the snapshot's `deprecated` key lists the
+record's names that are still public, and
+`test_snapshot_lists_the_recorded_names_that_are_still_public` fails until
+it holds the new one.
+
+A name that several public modules export, such as `Variable`, which all
+three do, is removed from each of them, and the removal check asks for an
+entry for each module's path. Add one entry for each path: the one the
+warning names, and for each other path an entry whose `covered_by` names
+that one, all with `first_release = "next"`. A class's member needs one
+entry, `<module>.<Class>.<member>` under any public module that exports the
+class, since the snapshot lists a class's members once, under the class's
+name.
+
+Import the helper from `policyengine_core._public_names.deprecation`. It isn't
+public: country packages deprecate their own names with their own tools.
+`CoreDeprecationWarning` is public, from `policyengine_core` and
+`policyengine_core.country_api`, so that code using core can filter it.
+
+### A function, method, property or class
+
+Mark it with `deprecated`, which is `typing_extensions.deprecated`. Pass the
+message `deprecation_message` prints, written out as a literal string, since
+type checkers read only a literal, and `category=CoreDeprecationWarning`.
+Apply it as a decorator, or as `name = deprecated(...)(name)` in the module
+that defines the function, at module or class level: the test reads only
+these two forms there, and no alias such as `new = deprecated(...)(old)`.
+
+```python
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
+
+
+@deprecated(
+    "policyengine_core.taxscales.AbstractTaxScale is deprecated and will be "
+    "removed in a later release: use policyengine_core.taxscales.TaxScaleLike "
+    "instead.",
+    category=CoreDeprecationWarning,
+)
+class AbstractTaxScale(TaxScaleLike): ...
+```
+
+A function or method warns when it is called; a class when it is called and
+when a subclass is declared; a property, with `@property` above
+`@deprecated`, when it is read. Pyright and mypy report every use of a marked
+name. `test_record_and_decorators_agree` fails when a decorator and the record
+disagree: a decorator without an entry, or whose entry has no
+`first_release`, an entry of these kinds with a `first_release` but without a
+decorator or `covered_by`, a message other than the record's, a message that
+isn't a literal, or another category.
+
+For a class derived from `abc.ABC`, as both retired tax-scale classes are, the
+warning about a subclass is attributed to the `abc` module, which the error
+filter in `pytest.ini` doesn't match. So core may not subclass a deprecated
+class: `test_core_declares_no_subclass_of_a_deprecated_class` reads core's
+source for one.
+
+### Anything else
+
+A decorator can't mark a constant, a module attribute, a class attribute, a way
+of calling a method or a key in a parameter file. Call `warn_deprecated` with
+the entry's name where the old form is used:
+
+```python
+from policyengine_core._public_names.deprecation import warn_deprecated
+
+
+def calculate(self, variable_name, period=None, old_argument=None):
+    if old_argument is not None:
+        warn_deprecated("policyengine_core.Simulation.calculate.old_argument")
+    ...
+```
+
+(`old_argument` stands for an argument being retired, with an entry of kind
+`call`.)
+
+It warns with the record's message, attributed to the caller of the function
+that calls it; pass `stacklevel` to point further out. It raises `KeyError` for
+a name the record doesn't have. Pass the name as a literal string:
+`test_record_and_warn_deprecated_calls_agree` reads each call in core, and
+fails on a name the record doesn't have, or whose entry has no
+`first_release`, on a name that isn't a literal, and on an entry of these
+kinds, with a `first_release` and without `covered_by`, that no call names.
+
+Don't deprecate a key in a parameter file before deciding how its warning is
+attributed and tested. Core's parameter loader would call `warn_deprecated`, so
+the warning would be attributed to a module of core, whatever `stacklevel` it
+passes, and `pytest.ini` would turn it into an error wherever a country
+package's parameters still use the key, including core's tests of pinned
+country package releases.
+
+### Tests
+
+Test the warning with `pytest.warns(CoreDeprecationWarning)`. `pytest.ini`
+turns a `CoreDeprecationWarning` that core's own code causes into an error, so
+core itself stops using a name as soon as it is deprecated; a test that uses
+the name only warns.
+
+## Removing a name
+
+A public name is one that `policyengine_core/_public_names/public_names.json`
+lists. A pull request that removes one (a rename counts as a removal and an
+addition) passes `.github/check_removed_names.py`, in the `check-changelog`
+job, only when:
+
+1. the record at the merge base has the name's entry, with a `first_release`
+   that has been released (not `"next"`, not left out);
+2. that release's date in `CHANGELOG.md` is at least 90 days before the day
+   the check runs; the check names the date from which the name may go; and
+3. the pull request adds a `breaking` changelog fragment; one that the base
+   branch already holds, waiting for its release, doesn't count.
+
+The check compares the snapshot at the merge base with the pull request's. A
+class that leaves the snapshot counts as one removed name, the class's own;
+its members don't need entries of their own. In the pull request's
+description, name the release that first warned. Remove the record entry in
+the same pull request, and run `make public-names`.

@@ -3,10 +3,12 @@
 The package's top level exports the names an application imports, which
 ``__all__`` lists: the simulation and system classes, ``Dataset``, ``Reform``,
 ``Variable``, ``Enum``, ``Population``, ``ArrayLike``, the period and parameter
-names, the error classes, ``get_runtime_metadata``, the two download functions
-and the step-timing tools.
+names, the error classes, ``get_runtime_metadata``, the two download functions,
+the step-timing tools and ``CoreDeprecationWarning``, the warning category of
+core's deprecated names.
 """
 
+from policyengine_core._public_names.deprecation import CoreDeprecationWarning
 from policyengine_core._step_timings import (
     StepTiming,
     StepTimings,
@@ -78,6 +80,7 @@ __all__ = [
     "MONTH",
     "YEAR",
     "ArrayLike",
+    "CoreDeprecationWarning",
     "CurrentLawValuesMismatchError",
     "CycleError",
     "Dataset",

@@ -98,10 +98,13 @@ archive and then the wheel from it with `python -m build`, and then runs:
    `[tool.hatch.build.targets.sdist]`), plus the `.gitignore` and `PKG-INFO`
    hatchling adds (rule `core.distributions.archive-holds-only-the-package`),
    and the wheel to hold the data files core reads from an installed copy,
-   today `policyengine_core/_public_names/public_names.json` (rule
-   `core.quality.public-names-snapshot`) and
-   `policyengine_core/tools/_rules/shared_rules.toml` (the rules core declares
-   for other repositories), before the install check;
+   the snapshot of public names,
+   `policyengine_core/_public_names/public_names.json` (rule
+   `core.quality.public-names-snapshot`), the record of deprecated names,
+   `policyengine_core/_public_names/deprecated_names.toml` (rule
+   `core.compatibility.deprecated-names-recorded`), and the rules core declares
+   for other repositories, `policyengine_core/tools/_rules/shared_rules.toml`,
+   before the install check;
 3. an install check in the same script: it installs the wheel with
    `uv pip install`, resolving core's dependencies from PyPI as a user's
    install does, into a new virtual environment in a temporary folder outside

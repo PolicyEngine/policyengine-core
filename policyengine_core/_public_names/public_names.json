@@ -1,5 +1,6 @@
 {
   "classes": {
+    "CoreDeprecationWarning": [],
     "CurrentLawValuesMismatchError": [
       "entity",
       "variable"
@@ -690,9 +691,11 @@
       "variable_name"
     ]
   },
+  "deprecated": [],
   "modules": {
     "policyengine_core": [
       "ArrayLike",
+      "CoreDeprecationWarning",
       "CurrentLawValuesMismatchError",
       "CycleError",
       "DAY",
@@ -739,6 +742,7 @@
     ],
     "policyengine_core.country_api": [
       "ArrayLike",
+      "CoreDeprecationWarning",
       "CurrentLawValuesMismatchError",
       "CycleError",
       "DAY",

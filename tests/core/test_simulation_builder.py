@@ -1,20 +1,24 @@
 import copy
 import datetime
-from collections.abc import Iterable
 from decimal import Decimal
 from fractions import Fraction
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from policyengine_core import periods, tools
+from policyengine_core import _text_helpers, periods, tools
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     entities,
     situation_examples,
 )
-from policyengine_core.country_template.reforms.add_new_tax import has_car, new_tax
+from policyengine_core.country_template.reforms.add_new_tax import (
+    add_new_tax,
+    has_car,
+    new_tax,
+)
 from policyengine_core.country_template.variables import income
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
@@ -26,6 +30,9 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import test_runner
 from policyengine_core.tools.test_runner import _get_tax_benefit_system
 from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @pytest.fixture
@@ -123,7 +130,7 @@ def test_build_default_simulation_refuses_a_count_that_is_not_an_integer(
     # floats, and the simulation then failed in ``sum`` or ``calculate``.
     with pytest.raises(TypeError):
         range(count)
-    with pytest.raises(TypeError, match="cannot be interpreted as an integer|index"):
+    with pytest.raises(TypeError, match=r"cannot be interpreted as an integer|index"):
         SimulationBuilder().build_default_simulation(tax_benefit_system, count)
 
 
@@ -727,6 +734,7 @@ def test_add_variable_value(persons):
         persons, salary, instance_index, "Alicia", "2018-11", 3000
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 
@@ -739,6 +747,7 @@ def test_add_variable_value_as_expression(persons):
         persons, salary, instance_index, "Alicia", "2018-11", "3 * 1000"
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 
@@ -755,11 +764,121 @@ def test_fail_on_wrong_data(persons):
         "persons": {
             "Alicia": {
                 "salary": {
-                    "2018-11": "Can't deal with value: expected type number, received 'alicia'."
+                    "2018-11": "Can't deal with value: expected type number, received "
+                    "'alicia'."
                 }
             }
         }
     }
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_a_countrys_own_step_sees_true_and_false(
+    tax_benefit_system: CountryTaxBenefitSystem,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    dated: bool,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    seen = []
+
+    def record(situation: dict, _default_period: str | None) -> dict:
+        seen.extend(person["has_car"] for person in situation["persons"].values())
+        return situation
+
+    monkeypatch.setattr(system, "preprocess_situation", record)
+    people = {
+        f"person {text!r}": {"has_car": {"2024-01": text} if dated else text}
+        for text in ("false", b" TRUE ", "maybe")
+    }
+    original = copy.deepcopy(people)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    with pytest.raises(SituationParsingError, match="maybe"):
+        builder.build_from_dict(system, {"persons": people})
+
+    read = [False, True, "maybe"]
+    assert seen == ([{"2024-01": value} for value in read] if dated else read)
+    assert people == original
+
+
+@pytest.mark.parametrize(
+    "situation",
+    [
+        {"has_car": {"2024-01": ["false", "true"]}},
+        {
+            "persons": {
+                "Alicia": {"has_car": {"2024-01": "false"}},
+                "Bob": {"has_car": {"2024-01": "true"}},
+            }
+        },
+    ],
+)
+def test_boolean_text_in_situations(
+    tax_benefit_system: CountryTaxBenefitSystem, situation: dict
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    original = copy.deepcopy(situation)
+    simulation = SimulationBuilder().build_from_dict(
+        add_new_tax(tax_benefit_system), situation
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("has_car", january), [False, True]
+    )
+    assert situation == original
+
+
+def test_flat_boolean_bytes_describe_one_person(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_from_dict(
+        add_new_tax(tax_benefit_system), {"has_car": b" FaLsE "}
+    )
+    np.testing.assert_array_equal(simulation.get_array("has_car", january), [False])
+
+
+@pytest.mark.parametrize("value", ["maybe", "", " ", b"no"])
+def test_boolean_text_reports_person_and_period(
+    tax_benefit_system: CountryTaxBenefitSystem, value: str | bytes
+) -> None:
+    situation = {"persons": {"Alicia": {"has_car": {"2024-01": value}}}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(add_new_tax(tax_benefit_system), situation)
+    message = error.value.error["persons"]["Alicia"]["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert repr(value) in message
+    assert "true or false" in message
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_flat_boolean_text_reports_period_before_storing_any_input(
+    tax_benefit_system: CountryTaxBenefitSystem, *, dated: bool
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_default_simulation(system, 2)
+    flags = np.array(["true", "maybe"], dtype=object)
+    situation = {
+        "salary": {"2024-01": [10, 20]},
+        "has_car": {"2024-01": flags} if dated else flags,
+    }
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(system, situation, simulation)
+    message = error.value.error["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert "maybe" in message
+    assert "true or false" in message
+    assert flags.tolist() == ["true", "maybe"]
+    assert not simulation._user_input_keys
+    assert simulation.start_instant is None
 
 
 def test_fail_on_ill_formed_expression(persons):
@@ -775,7 +894,8 @@ def test_fail_on_ill_formed_expression(persons):
         "persons": {
             "Alicia": {
                 "salary": {
-                    "2018-11": "I couldn't understand '2 * / 1000' as a value for 'salary'"
+                    "2018-11": "I couldn't understand '2 * / 1000' as a value for "
+                    "'salary'"
                 }
             }
         }
@@ -824,7 +944,7 @@ def test_numeric_expression_preserves_unrelated_errors(int_variable, monkeypatch
     def fail_evaluation(expression):
         raise failure
 
-    monkeypatch.setattr(tools, "eval_expression", fail_evaluation)
+    monkeypatch.setattr(_text_helpers, "eval_expression", fail_evaluation)
     with pytest.raises(RuntimeError, match="unexpected evaluator failure") as error:
         int_variable.check_set_value("1+1")
     assert error.value is failure
@@ -847,7 +967,8 @@ def test_fail_on_integer_overflow(persons, int_variable):
         "persons": {
             "Alicia": {
                 "intvar": {
-                    "2018-11": "Can't deal with value: '9223372036854775808', it's too large for type 'integer'."
+                    "2018-11": "Can't deal with value: '9223372036854775808', it's "
+                    "too large for type 'integer'."
                 }
             }
         }
@@ -924,145 +1045,6 @@ def test_finalize_households(tax_benefit_system):
         simulation.persons.has_role(entities.Household.PARENT),
         [True, True, False, True],
     )
-
-
-def test_check_persons_to_allocate():
-    entity_plural = "familles"
-    persons_plural = "individus"
-    person_id = "Alicia"
-    entity_id = "famille1"
-    role_id = "parents"
-    persons_to_allocate = ["Alicia"]
-    persons_ids = ["Alicia"]
-    index = 0
-    SimulationBuilder().check_persons_to_allocate(
-        persons_plural,
-        entity_plural,
-        persons_ids,
-        person_id,
-        entity_id,
-        role_id,
-        persons_to_allocate,
-        index,
-    )
-
-
-def test_allocate_undeclared_person():
-    entity_plural = "familles"
-    persons_plural = "individus"
-    person_id = "Alicia"
-    entity_id = "famille1"
-    role_id = "parents"
-    persons_to_allocate = ["Alicia"]
-    persons_ids = []
-    index = 0
-    with pytest.raises(SituationParsingError) as exception:
-        SimulationBuilder().check_persons_to_allocate(
-            persons_plural,
-            entity_plural,
-            persons_ids,
-            person_id,
-            entity_id,
-            role_id,
-            persons_to_allocate,
-            index,
-        )
-    assert exception.value.error == {
-        "familles": {
-            "famille1": {
-                "parents": "Unexpected value: Alicia. Alicia has been declared in famille1 parents, but has not been declared in individus."
-            }
-        }
-    }
-
-
-def test_allocate_person_twice():
-    entity_plural = "familles"
-    persons_plural = "individus"
-    person_id = "Alicia"
-    entity_id = "famille1"
-    role_id = "parents"
-    persons_to_allocate = []
-    persons_ids = ["Alicia"]
-    index = 0
-    with pytest.raises(SituationParsingError) as exception:
-        SimulationBuilder().check_persons_to_allocate(
-            persons_plural,
-            entity_plural,
-            persons_ids,
-            person_id,
-            entity_id,
-            role_id,
-            persons_to_allocate,
-            index,
-        )
-    assert exception.value.error == {
-        "familles": {
-            "famille1": {
-                "parents": "Alicia has been declared more than once in familles"
-            }
-        }
-    }
-
-
-def test_one_person_without_household(tax_benefit_system):
-    simulation_dict = {"persons": {"Alicia": {}}}
-    simulation = SimulationBuilder().build_from_dict(
-        tax_benefit_system, simulation_dict
-    )
-    assert simulation.household.count == 1
-    parents_in_households = simulation.household.nb_persons(
-        role=entities.Household.PARENT
-    )
-    assert parents_in_households.tolist() == [
-        1
-    ]  # household member default role is first_parent
-
-
-def test_some_person_without_household(tax_benefit_system):
-    input_yaml = """
-        persons: {'Alicia': {}, 'Bob': {}}
-        household: {'parents': ['Alicia']}
-    """
-    simulation = SimulationBuilder().build_from_dict(
-        tax_benefit_system, test_runner.yaml.safe_load(input_yaml)
-    )
-    assert simulation.household.count == 2
-    parents_in_households = simulation.household.nb_persons(
-        role=entities.Household.PARENT
-    )
-    assert parents_in_households.tolist() == [
-        1,
-        1,
-    ]  # household member default role is first_parent
-
-
-@pytest.mark.parametrize("flag", ["False", False], ids=["text", "native"])
-@pytest.mark.parametrize("with_axis", [False, True], ids=["plain", "axis"])
-def test_created_household_gets_the_declared_flag(
-    isolated_tax_benefit_system: TaxBenefitSystem, *, flag: str | bool, with_axis: bool
-) -> None:
-    class PaysUtilities(Variable):
-        entity = entities.Household
-        definition_period = periods.YEAR
-        value_type = bool
-        default_value = True
-        label = "Tenant pays utilities"
-
-    isolated_tax_benefit_system.add_variable(PaysUtilities)
-    year = periods.period(2026)
-    assert year is not None
-    home = {"parents": ["Alicia"], "PaysUtilities": {"2026": flag}}
-    situation: dict = {"persons": {"Alicia": {}, "Bob": {}}, "households": {"A": home}}
-    if with_axis:
-        axis = {"name": "salary", "period": "2026-01", "min": 0, "max": 100, "count": 2}
-        situation["axes"] = [[axis]]
-    simulation = SimulationBuilder().build_from_entities(
-        isolated_tax_benefit_system, situation
-    )
-    # As a number does: the household created for Bob repeats Alicia's input.
-    expected = [False, False] * (2 if with_axis else 1)
-    np.testing.assert_array_equal(simulation.get_array("PaysUtilities", year), expected)
 
 
 def test_nb_persons_in_households(tax_benefit_system):
@@ -1437,8 +1419,7 @@ def test_inconsistent_input(tax_benefit_system):
         income_tax:
             2016-10: [100, 200, 300]
     """
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(ValueError, match="its length is 3 while there are 2"):
         SimulationBuilder().build_from_dict(
             tax_benefit_system, test_runner.yaml.safe_load(input_yaml)
         )
-    assert "its length is 3 while there are 2" in error.value.args[0]

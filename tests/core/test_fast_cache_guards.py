@@ -1,5 +1,7 @@
-"""Regression tests: cache-manipulation methods on ``Simulation`` must not
-crash when private cache attributes are missing.
+"""Regression tests for ``Simulation`` cache methods when cache attributes are missing.
+
+Cache-manipulation methods on ``Simulation`` must not crash when private cache
+attributes are missing.
 
 ``Simulation.__init__`` sets ``self._fast_cache = {}`` and
 ``self.invalidated_caches = set()`` as part of initialisation.
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import types
 
+from policyengine_core import periods
 from policyengine_core.simulations import Simulation
 
 
@@ -45,23 +48,38 @@ def test_set_input_without_fast_cache_attribute():
     sim.tax_benefit_system = types.SimpleNamespace(
         get_variable=lambda name, check_existence=True: types.SimpleNamespace(end=None)
     )
+    set_input_calls = []
     sim.get_holder = lambda name: types.SimpleNamespace(
-        set_input=lambda period, value, branch: None
+        set_input=lambda period, value, branch: set_input_calls.append(
+            (name, period, value, branch)
+        )
     )
 
-    # The actual assertion: this line previously raised
+    # This line previously raised
     # ``AttributeError: 'Simulation' object has no attribute '_fast_cache'``.
     sim.set_input("variable_name", "2024", [1, 2, 3])
+
+    assert set_input_calls == [
+        ("variable_name", periods.period("2024"), [1, 2, 3], "default")
+    ]
 
 
 def test_delete_arrays_without_fast_cache_attribute():
     sim = _bare_simulation()
+    delete_calls = []
     sim.get_holder = lambda name: types.SimpleNamespace(
-        delete_arrays=lambda period, branch_name: None
+        delete_arrays=lambda period, branch_name: delete_calls.append(
+            (name, period, branch_name)
+        )
     )
     # No _fast_cache attribute — must not crash
     sim.delete_arrays("variable", period=None)
     sim.delete_arrays("variable", period="2024")
+
+    assert delete_calls == [
+        ("variable", None, "default"),
+        ("variable", "2024", "default"),
+    ]
 
 
 def test_purge_cache_of_invalid_values_without_fast_cache_attribute():
@@ -80,11 +98,16 @@ def test_purge_cache_of_invalid_values_without_invalidated_caches_attribute():
     sim = _bare_simulation()
     sim.tracer = types.SimpleNamespace(stack=[])
     # No invalidated_caches, no _fast_cache — must not crash
+    delete_calls = []
     sim.get_holder = lambda name: types.SimpleNamespace(
-        delete_arrays=lambda period: None
+        delete_arrays=lambda period: delete_calls.append((name, period))
     )
 
     sim.purge_cache_of_invalid_values()
+
+    # With nothing recorded as invalid, nothing is deleted or created.
+    assert delete_calls == []
+    assert not hasattr(sim, "invalidated_caches")
 
 
 def test_invalidate_cache_entry_without_invalidated_caches_attribute():

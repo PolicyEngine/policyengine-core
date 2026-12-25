@@ -8,13 +8,5 @@ policyengine_core/populations/population.py: A002
 policyengine_core/simulations/helpers.py: A002
 policyengine_core/simulations/individual_sim.py: A002
 policyengine_core/simulations/individual_sim.py: A002
-policyengine_core/simulations/simulation_builder.py: A001
-policyengine_core/tools/test_runner.py: A001
-policyengine_core/tracers/variable_graph.py: A001
-policyengine_core/tracers/variable_graph.py: A002
 policyengine_core/tracers/variable_graph.py: A002
 policyengine_core/variables/defined_for.py: A002
-policyengine_core/variables/helpers.py: A002
-tests/core/test_opt_out_cache.py: A001
-tests/core/test_parameter_security.py: A006
-tests/core/test_parameter_security.py: A006

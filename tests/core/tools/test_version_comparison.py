@@ -5,11 +5,13 @@ import gc
 import gzip
 import importlib
 import json
+import shutil
 import subprocess
 import sys
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
@@ -28,6 +30,9 @@ from policyengine_core.tools._version_comparison import (
     recorder,
     reforms,
 )
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 TEMPLATE = "policyengine_core.country_template"
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "version_comparison"
@@ -132,7 +137,8 @@ def test_a_parameter_whose_values_cannot_be_read_is_recorded_with_its_error():
     class RemovedParameter(Parameter):
         @property
         def values_list(self):
-            raise ValueError("this parameter has been removed")
+            msg = "this parameter has been removed"
+            raise ValueError(msg)
 
         @values_list.setter
         def values_list(self, values):
@@ -325,7 +331,8 @@ def test_one_household_run_calculates_every_compared_year(tmp_path):
     run = read_gzip_json(tmp_path / f"{job_id}.json.gz")["runs"][
         "single_earner_renting"
     ]
-    assert run["error"] is None and run["errors"] == {}
+    assert run["error"] is None
+    assert run["errors"] == {}
     assert {
         "root|income_tax|default|2022-01",
         "root|income_tax|default|2023-01",
@@ -394,7 +401,7 @@ def test_population_sample_loads_when_the_export_has_no_person_ids(
     monkeypatch.setattr(
         Microsimulation, "to_input_dataframe", export_without_person_ids
     )
-    monkeypatch.setattr(recorder, "_population_samples", {})
+    monkeypatch.setattr(recorder._population, "_population_samples", {})
     job_id = "population--current-law"
     plan = template_plan(
         [{"id": job_id, "kind": "population", "reform": None}], population_size=1
@@ -549,9 +556,37 @@ def test_test_case_run_records_each_checked_output(tmp_path):
     assert results["tax.yaml#1"]["outputs"]["income_tax|2022-01"]["values"] == [600.0]
 
 
+def test_test_case_run_records_a_missing_file_or_case(tmp_path):
+    tests_root = tmp_path / "tests"
+    tests_root.mkdir()
+    (tests_root / "tax.yaml").write_text(
+        "- name: tax on salary\n"
+        "  period: 2022-01\n"
+        "  input:\n"
+        "    salary: 3000\n"
+        "  output:\n"
+        "    income_tax: 450\n"
+    )
+    results = recorder.run_test_cases(
+        importlib.import_module(TEMPLATE),
+        tests_root,
+        [{"file": "missing.yaml", "index": 0}, {"file": "tax.yaml", "index": 1}],
+    )
+    missing_file = results["missing.yaml#0"]
+    assert missing_file["error"]["type"] == "FileNotFoundError"
+    assert missing_file["error"]["message"] == (
+        f"{tests_root / 'missing.yaml'} does not exist"
+    )
+    assert missing_file["outputs"] == {}
+    missing_case = results["tax.yaml#1"]
+    assert missing_case["error"]["type"] == "LookupError"
+    assert missing_case["error"]["message"] == "tax.yaml has no case 1"
+    assert missing_case["outputs"] == {}
+
+
 @pytest.fixture
 def inline_override_yaml(tmp_path, monkeypatch):
-    monkeypatch.setattr(recorder, "_test_case_systems", {})
+    monkeypatch.setattr(recorder._test_cases, "_test_case_systems", {})
     path = tmp_path / "inline_override.yaml"
     path.write_text(
         """\
@@ -681,9 +716,11 @@ def test_install_builds_a_fresh_environment_with_uv(tmp_path):
         return subprocess.CompletedProcess(arguments, 0, "", "")
 
     python = environments.resolve_python(
-        "baseline",
-        python=None,
-        install=["policyengine-core==3.43.0", "policyengine-us==2.178.0"],
+        environments.SideEnvironment(
+            "baseline",
+            python=None,
+            install=["policyengine-core==3.43.0", "policyengine-us==2.178.0"],
+        ),
         workdir=tmp_path,
         python_version="3.13",
         run=record_command,
@@ -713,9 +750,9 @@ def test_install_builds_a_fresh_environment_with_uv(tmp_path):
 def test_install_without_uv_says_uv_is_needed(tmp_path):
     with pytest.raises(environments.SideError, match="uv"):
         environments.resolve_python(
-            "candidate",
-            python=None,
-            install=["policyengine-core"],
+            environments.SideEnvironment(
+                "candidate", python=None, install=["policyengine-core"]
+            ),
             workdir=tmp_path,
             python_version="3.13",
             which=lambda name: None,
@@ -725,9 +762,9 @@ def test_install_without_uv_says_uv_is_needed(tmp_path):
 def test_an_existing_python_is_used_as_given(tmp_path):
     assert (
         environments.resolve_python(
-            "baseline",
-            python=sys.executable,
-            install=None,
+            environments.SideEnvironment(
+                "baseline", python=sys.executable, install=None
+            ),
             workdir=tmp_path,
             python_version="3.13",
         )
@@ -792,6 +829,39 @@ def test_the_population_sample_gets_a_worker_of_its_own():
     ]
 
 
+def test_recorder_runs_as_a_program_with_its_parts_from_its_folder(tmp_path):
+    # The command runs recorder.py with each side's Python and -I, which puts
+    # no folder on sys.path, under a core that may have no parts or other
+    # versions of them; so the parts must come from the file's own folder.
+    folder = Path(recorder.__file__).resolve().parent
+    copied_folder = tmp_path / "recorder"
+    copied_folder.mkdir()
+    shutil.copy(folder / "recorder.py", copied_folder)
+    parts = sorted(folder.glob("_recorder_*.py"))
+    assert parts, f"{folder} holds no _recorder_*.py part to copy"
+    for part in parts:
+        shutil.copy(part, copied_folder)
+
+    def run_copy():
+        return subprocess.run(
+            [sys.executable, "-I", str(copied_folder / "recorder.py"), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    loaded = run_copy()
+    assert loaded.returncode == 0, loaded.stdout + loaded.stderr
+    marker = "the recorder loaded this part from the copy's folder"
+    (copied_folder / "_recorder_values.py").write_text(
+        f"raise RuntimeError({marker!r})\n"
+    )
+    marked = run_copy()
+    assert marked.returncode != 0
+    assert marker in marked.stderr
+
+
 def test_compare_versions_finds_no_difference_between_an_environment_and_itself(
     tmp_path,
 ):
@@ -819,6 +889,7 @@ def test_compare_versions_finds_no_difference_between_an_environment_and_itself(
         ],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads((output / "report.json").read_text())
@@ -836,15 +907,15 @@ def test_compare_versions_exits_with_1_and_names_a_changed_parameter(
         original_init(self, *args, **kwargs)
         self.parameters.taxes.income_tax_rate.update(period="year:2015:20", value=0.2)
 
-    def run_side(side, python, plan_path, record_directory, workers, log_directory):
-        plan = json.loads(Path(plan_path).read_text())
+    def run_side(side_run):
+        plan = json.loads(Path(side_run.plan_path).read_text())
         job_ids = [job["id"] for job in plan["jobs"]]
         with monkeypatch.context() as patch:
-            if side == "candidate":
+            if side_run.side == "candidate":
                 patch.setattr(
                     CountryTaxBenefitSystem, "__init__", init_with_a_higher_rate
                 )
-            recorder.run_jobs(plan, job_ids, record_directory)
+            recorder.run_jobs(plan, job_ids, side_run.record_directory)
 
     parser, subcommands = compare_versions_parser()
     assert "compare-versions" in subcommands.choices
@@ -898,11 +969,11 @@ def comparison_arguments(tmp_path, *extra):
     )
 
 
-def run_side_in_this_process(
-    side, python, plan_path, record_directory, workers, log_directory
-):
-    plan = json.loads(Path(plan_path).read_text())
-    recorder.run_jobs(plan, [job["id"] for job in plan["jobs"]], record_directory)
+def run_side_in_this_process(side_run):
+    plan = json.loads(Path(side_run.plan_path).read_text())
+    recorder.run_jobs(
+        plan, [job["id"] for job in plan["jobs"]], side_run.record_directory
+    )
 
 
 def households_record(run):
@@ -1004,7 +1075,7 @@ def test_reformed_systems_are_recorded_one_at_a_time(monkeypatch):
         built.append(weakref.ref(system))
         return system
 
-    monkeypatch.setattr(recorder, "_system_under", build_system)
+    monkeypatch.setattr(recorder._systems, "_system_under", build_system)
     plan = template_plan(
         [],
         reforms_by_name={
@@ -1048,7 +1119,7 @@ def test_parameter_paths_are_looked_up_among_a_nodes_children():
     )
     assert recorder._parameter_at_path(root, "tax[0].rate")("2021-01-01") == 0.1
     assert recorder._boolean_leaves(
-        SimpleNamespace(parameters=root), "medicaid.parent"
+        cast("TaxBenefitSystem", SimpleNamespace(parameters=root)), "medicaid.parent"
     ) == ["medicaid.parent.in_effect"]
     assert recorder.reform_changes(
         {"scale": {"medicaid.parent.income_limit": 2}}, root, [2025]
@@ -1087,7 +1158,8 @@ def test_a_folder_given_as_the_interpreter_exits_with_3(tmp_path):
 
 def test_an_unexpected_error_exits_with_4(tmp_path, monkeypatch):
     def fail(*arguments):
-        raise RuntimeError("a fault in the comparison")
+        msg = "a fault in the comparison"
+        raise RuntimeError(msg)
 
     monkeypatch.setattr(compare, "compare_records", fail)
     arguments = comparison_arguments(tmp_path, "--parts", "systems")
@@ -1215,7 +1287,10 @@ def test_an_interpreter_named_in_the_current_folder_is_given_by_its_full_path(
     (tmp_path / "python-here").symlink_to(sys.executable)
     monkeypatch.chdir(tmp_path)
     python = environments.resolve_python(
-        "baseline", "python-here", None, tmp_path, "3.13", which=lambda name: None
+        environments.SideEnvironment("baseline", "python-here", None),
+        tmp_path,
+        "3.13",
+        which=lambda name: None,
     )
     assert python == str(Path.cwd() / "python-here")
 

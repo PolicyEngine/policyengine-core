@@ -62,7 +62,10 @@ from tests.fixtures.uprating_order import (
     simulation,
 )
 
-SYSTEMS = {True: build_system(True), False: build_system(False)}
+SYSTEMS = {
+    True: build_system(auto_carry_over=True),
+    False: build_system(auto_carry_over=False),
+}
 
 
 @pytest.fixture(params=[True, False], ids=["carry_over", "no_carry_over"])
@@ -155,7 +158,9 @@ def test_input_in_another_unit_is_not_uprated_through_a_calculated_year(system):
 
 
 def test_reform_formula_result_is_not_uprated_past_the_formula_end(system):
-    """Core rejects a variable declaring both a formula and ``uprating``, but
+    """Check that a reform's formula result is not uprated past the formula's end.
+
+    Core rejects a variable declaring both a formula and ``uprating``, but
     a reform can give an uprated variable a formula, which keeps the
     inherited ``uprating``. Past the formula's ``end`` the variable is uprated
     again, from its input, not from a formula result.
@@ -212,7 +217,9 @@ def test_branch_forked_after_intermediate_years_uprates_the_input(system, nested
 
 
 def test_parent_calculation_does_not_hide_a_branch_input():
-    """An input stored only under a branch keeps its provenance when the
+    """Check that a parent's calculation does not hide an input stored on a branch.
+
+    An input stored only under a branch keeps its provenance when the
     parent calculates a value for the same period.
     """
     system = SYSTEMS[True]
@@ -230,7 +237,9 @@ def test_parent_calculation_does_not_hide_a_branch_input():
 
 
 def test_period_stored_only_under_an_unreadable_branch_is_not_uprated(system):
-    """A holder can store a period under a branch this simulation cannot
+    """Check that a period stored only under an unreadable branch is not uprated.
+
+    A holder can store a period under a branch this simulation cannot
     read (here through ``Holder.set_input`` with another branch name). It is
     not an input this simulation can uprate from.
     """
@@ -319,7 +328,9 @@ def _in_order(values, longer_first):
 def test_inputs_starting_together_uprate_the_one_ending_last(
     system, variable, longer_first
 ):
-    """``uprated`` has a ``set_input`` helper and ``uprated_any_unit`` none:
+    """Check that, of inputs starting together, the one ending last is uprated.
+
+    ``uprated`` has a ``set_input`` helper and ``uprated_any_unit`` none:
     both store ``year:2012:2`` as given.
     """
     inputs = {variable: _in_order(TIED, longer_first)}
@@ -335,7 +346,9 @@ def test_inputs_starting_together_uprate_the_one_ending_last(
 def test_inputs_starting_together_uprate_the_longest_not_the_first_by_name(
     system, reverse
 ):
-    """``year:2012:10`` ends last; as a string it sorts between ``2012`` and
+    """Check that inputs starting together uprate the longest, not the first by name.
+
+    ``year:2012:10`` ends last; as a string it sorts between ``2012`` and
     ``year:2012:2``.
     """
     values = {"2012": [5.0, 6.0], "year:2012:10": [1.0, 2.0], "year:2012:2": [3, 4]}
@@ -383,7 +396,9 @@ def test_monthly_inputs_starting_together_uprate_the_one_ending_last(
 def test_inputs_starting_together_uprate_the_same_one_from_memory_or_disk(
     system, longer_on_disk
 ):
-    """``get_known_periods`` lists the periods in memory before those on
+    """Check that inputs starting together uprate the same one from memory or disk.
+
+    ``get_known_periods`` lists the periods in memory before those on
     disk, whatever order they were stored in.
     """
     built = simulation(system, {})
@@ -422,7 +437,9 @@ def test_branch_input_starting_with_a_parent_input_is_uprated_by_the_same_rule(
 
 @pytest.mark.parametrize("longer_first", [True, False], ids=["longer", "shorter"])
 def test_flat_uprating_reads_the_input_auto_carry_over_reads(longer_first):
-    """Uprating by an index that never moves returns what auto-carry-over
+    """Check that flat uprating reads the input that auto-carry-over reads.
+
+    Uprating by an index that never moves returns what auto-carry-over
     returns for the same inputs, ties included, as long as no input in the
     variable's own unit starts on the period's first day (see the next
     test).
@@ -441,7 +458,9 @@ def test_flat_uprating_reads_the_input_auto_carry_over_reads(longer_first):
 
 
 def test_longer_input_starting_on_the_period_is_not_an_uprating_source(system):
-    """The rule this change keeps: only inputs that start before the period
+    """Check that a longer input starting on the period is not an uprating source.
+
+    The rule this change keeps: only inputs that start before the period
     are uprated from, so ``year:2012:2`` is not a source for 2012 itself.
     2012 gets 2011's input uprated; auto-carry-over would carry
     ``year:2012:2``. Without an earlier input, 2012 gets what auto-carry-over
@@ -461,12 +480,16 @@ def test_longer_input_starting_on_the_period_is_not_an_uprating_source(system):
 
 
 @pytest.mark.parametrize(
-    "stored,asked",
+    ("stored", "asked"),
     [("day:9999-12-30:3", "9999-12-31"), ("day:2012-01-01:4000000", "2013-01-01")],
 )
 def test_an_input_ending_after_the_last_date_is_uprated(system, stored, asked):
-    """A period that ends after 9999-12-31 has no ``stop`` (it raises
-    ``OverflowError``); it is still an uprating source.
+    """Check that an input ending after 9999-12-31 is uprated.
+
+    For a day period that ends after 9999-12-31, as here, ``stop`` raises
+    ``OverflowError``. For a month or a year period, ``stop`` returns an instant
+    past year 9999, which ``str()`` and ``datetime.date`` reject with
+    ``ValueError``. The input is still an uprating source.
     """
     inputs = {"uprated_daily_flat": {stored: [10.0, 20.0]}}
     np.testing.assert_array_equal(
@@ -479,7 +502,7 @@ def test_an_input_ending_after_the_last_date_is_uprated(system, stored, asked):
 
 
 @pytest.mark.parametrize(
-    "values,asked",
+    ("values", "asked"),
     [
         (
             {"day:2012-01-01:4000000": [10.0, 20.0], "day:2012-01-01:2": [1.0, 2.0]},
@@ -507,7 +530,9 @@ def test_an_input_ending_after_the_last_date_ends_last(
 def test_inputs_ending_after_the_last_date_carry_the_one_ending_last(
     system, longer_first
 ):
-    """``stop`` raises ``OverflowError`` for days that end after 9999-12-31,
+    """Check that, of inputs ending after 9999-12-31, the one ending last is carried.
+
+    ``stop`` raises ``OverflowError`` for days that end after 9999-12-31,
     but not for months: ``month:9999-01:13`` ends on 10000-01-31, after
     ``day:9999-01-01:370`` (10000-01-05), so it is the one carried.
     """
@@ -572,7 +597,9 @@ def test_helper_input_replaces_months_calculated_before_it(
 
 @pytest.mark.parametrize("variable", list(HELPER_INPUTS), ids=["dispatch", "divide"])
 def test_helper_input_is_uprated_from_its_last_month(system, variable):
-    """The month after the year is uprated from December's input, not from an
+    """Check that an input set through a helper is uprated from its last month.
+
+    The month after the year is uprated from December's input, not from an
     earlier month the helper filled while December held a calculated value.
     """
     if variable == "uprated_monthly_stock":
@@ -589,7 +616,7 @@ def test_helper_input_is_uprated_from_its_last_month(system, variable):
 
 
 @pytest.mark.parametrize(
-    "variable, expected",
+    ("variable", "expected"),
     [
         # Dispatch copies an input it meets into the months after it.
         ("uprated_monthly_stock", {"2012-02": [7, 9], "2012-06": [1, 2]}),
@@ -604,7 +631,9 @@ def test_helper_input_is_uprated_from_its_last_month(system, variable):
 def test_helper_input_keeps_an_input_already_set_in_its_year(
     system, variable, expected
 ):
-    """Guard against over-correction: an input for a month of the year is
+    """Check that an input set through a helper keeps an input already set in its year.
+
+    Guard against over-correction: an input for a month of the year is
     still kept, whether or not other months were calculated.
     """
     yearly, _ = HELPER_INPUTS[variable]
@@ -631,7 +660,9 @@ class _no_change(Reform):
 def test_an_input_set_on_a_clone_is_not_replayed_by_its_source(
     system, variable, on_disk
 ):
-    """``apply_reform`` keeps a simulation's inputs and drops what it
+    """Check that an input set on a clone is not recorded as an input of its source.
+
+    ``apply_reform`` keeps a simulation's inputs and drops what it
     calculated. A clone recorded its inputs in its source's record, so once
     a helper input on the clone replaced a month the source had calculated,
     the source's reform kept its calculated month as an input, and uprated

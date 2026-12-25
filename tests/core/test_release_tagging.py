@@ -343,9 +343,9 @@ def test_publish_workflow_publishes_only_after_tests_pass():
 WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
 MAKEFILE = ROOT / "Makefile"
-# The Makefile's build recipe and the recipe line that writes the coverage
-# report, which the tests of the Makefile checks edit.
-BUILD_RECIPE = "build:\n\tuv run --frozen --all-extras python -m build\n"
+# The first text lines of the Makefile's build recipe and the recipe line that
+# writes the coverage report, which the tests of the Makefile checks edit.
+BUILD_RECIPE = "build:\n\trm -rf dist\n"
 COVERAGE_REPORT_LINE = "\tuv run --frozen --all-extras coverage xml -i"
 PYPI_UPLOAD_COMMAND = re.compile(
     r"\b(twine\s+upload|(uv|poetry|flit|hatch|pdm|maturin)\s+publish)\b"
@@ -797,7 +797,10 @@ def assert_make_test_fails_when_tests_fail(makefile: Path) -> None:
         if target in checked:
             continue
         checked.append(target)
-        assert target in rules and target not in misread, (
+        assert target in rules, (
+            f"make {target} needs exactly one single-colon rule line"
+        )
+        assert target not in misread, (
             f"make {target} needs exactly one single-colon rule line"
         )
         prerequisites, recipe = rules[target]

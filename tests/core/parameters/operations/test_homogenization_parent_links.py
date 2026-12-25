@@ -44,7 +44,7 @@ def test_homogenized_replacements_link_to_their_holder():
             assert leaf.parent is replacement
 
 
-def test_update_under_homogenized_node_marks_every_ancestor_and_refreshes_cached_value():
+def test_update_under_homogenized_node_marks_each_ancestor_and_refreshes_cached_value():
     root = build_two_level_tree(["A", "B"])
     homogenize_parameter_structures(root, variables={})
 

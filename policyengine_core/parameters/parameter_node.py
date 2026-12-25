@@ -1,11 +1,14 @@
+"""The ``ParameterNode`` class: a node of the parameter tree, with named children."""
+
 import copy
 import functools
 import os
 import typing
 from collections.abc import Iterable
-from typing import List, Type, Union
+from pathlib import Path
+from typing import List, SupportsIndex, Type, TypeVar, Union
 
-from policyengine_core import _calculation_counts, commons, parameters, tools
+from policyengine_core import _calculation_counts, _text_helpers, commons, parameters
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
@@ -63,18 +66,16 @@ def _can_expose_child_as_attribute(node: "ParameterNode", child_name: str) -> bo
     return child_name not in _names_blocked_as_child_attributes(type(node))
 
 
-def _check_child_type(child) -> None:
-    if not (
-        isinstance(child, ParameterNode)
-        or isinstance(child, Parameter)
-        or isinstance(child, parameters.ParameterScale)
-    ):
-        raise TypeError(
-            f"child must be of type ParameterNode, Parameter, or Scale. Instead got {type(child)}"
+def _check_child_type(child: object) -> None:
+    if not (isinstance(child, (ParameterNode, Parameter, parameters.ParameterScale))):
+        msg = (
+            "child must be of type ParameterNode, Parameter, or Scale. "
+            f"Instead got {type(child)}"
         )
+        raise TypeError(msg)
 
 
-def _clear_at_instant_caches_upward(node) -> None:
+def _clear_at_instant_caches_upward(node: object) -> None:
     """Clear the nodes at instant cached by ``node`` and every node above it.
 
     ``add_child`` uses this instead of ``clear_parent_cache`` so that it keeps
@@ -93,9 +94,8 @@ def _clear_at_instant_caches_upward(node) -> None:
         node = getattr(node, "parent", None)
 
 
-def change_counting_nodes(parameters) -> tuple:
-    """The nodes whose ``_change_count`` count the changes made in the tree
-    under ``parameters``.
+def change_counting_nodes(parameters: object) -> tuple:
+    """Return the nodes whose ``_change_count`` counts the changes under ``parameters``.
 
     ``mark_as_modified`` adds one to the count of every node it passes on its
     way up the ``parent`` links, so the node at the top of those links counts
@@ -137,7 +137,7 @@ class _AtInstantCache(dict):
 
     __slots__ = ()
 
-    def __reduce_ex__(self, protocol):
+    def __reduce_ex__(self, protocol: SupportsIndex) -> tuple[type[dict], tuple[dict]]:
         return (dict, (dict.copy(self),))
 
     def __deepcopy__(self, memo: dict) -> "_AtInstantCache":
@@ -146,6 +146,50 @@ class _AtInstantCache(dict):
         for instant, node_at_instant in dict.copy(self).items():
             copied[copy.deepcopy(instant, memo)] = copy.deepcopy(node_at_instant, memo)
         return copied
+
+
+_Tree = TypeVar("_Tree", bound="ParameterNode | None")
+
+
+def deepcopy_without_reads(tree: _Tree) -> _Tree:
+    """Deep copy a parameter tree without the nodes at instant it has cached.
+
+    ``copy.deepcopy`` also copies every cached node at instant, so its time and
+    memory grow with the number of dates read from the tree. A caller that
+    changes the copy has no use for them: the copy resolves the parameters it
+    holds when they are next read. ``tree`` keeps its own caches.
+
+    :param tree: The top node of the tree to copy. A system without parameters
+        has none.
+    """
+    memo: dict = {}
+    # ``memo`` knows a cache only by its id, so hold each one until the copy is
+    # made: a read in another thread can replace a node's cache.
+    caches = []
+    pending: list = [tree]
+    seen = set()
+    while pending:
+        node = pending.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, parameters.ParameterScale):
+            # Each bracket is a parameter node with a cache of its own.
+            pending.extend(node.brackets)
+        elif isinstance(node, ParameterNode):
+            cache = node.__dict__.get("_at_instant_cache")
+            # A country package can set a cache of its own kind, which holds
+            # more than these nodes (policyengine-us has one that empties
+            # itself after an update), so that one is copied as it is.
+            if type(cache) in (dict, _AtInstantCache):
+                caches.append(cache)
+                # A deep copy looks an object up in ``memo`` before copying it.
+                memo[id(cache)] = _AtInstantCache()
+            pending.extend(node.children.values())
+            # A shallow copy of a top node shares children whose parent is the
+            # original, so a deep copy reaches the original, and its cache, too.
+            pending.append(node.parent)
+    return copy.deepcopy(tree, memo)
 
 
 def _is_parameter_directory(directory_name: str) -> bool:
@@ -182,15 +226,19 @@ class ParameterNode(AtInstantLike):
     def __init__(
         self,
         name: str = "",
-        directory_path: str = None,
-        data: dict = None,
-        file_path: str = None,
-    ):
-        """Instantiate a ParameterNode either from a dict, (using `data`), or from a directory containing YAML files (using `directory_path`).
+        directory_path: str | None = None,
+        data: dict | None = None,
+        file_path: str | None = None,
+    ) -> None:
+        """Instantiate a ParameterNode either from a dict or from a directory.
+
+        From a dict, using `data`, or from a directory containing YAML files, using
+        `directory_path`.
 
         :param str name: Name of the node, eg "taxes.some_tax".
         :param str directory_path: Directory containing YAML files describing the node.
-        :param dict data: Object representing the parameter node. It usually has been extracted from a YAML file.
+        :param dict data: Object representing the parameter node. It usually has been
+            extracted from a YAML file.
         :param str file_path: YAML file from which the `data` has been extracted from.
 
 
@@ -213,7 +261,10 @@ class ParameterNode(AtInstantLike):
 
         Instantiate a ParameterNode from a directory containing YAML parameter files:
 
-        >>> node = ParameterNode('benefits', directory_path = '/path/to/country_package/parameters/benefits')
+        >>> node = ParameterNode(
+        ...     'benefits',
+        ...     directory_path='/path/to/country_package/parameters/benefits',
+        ... )
         """
         self.name: str = name
         self.children: dict[
@@ -222,7 +273,7 @@ class ParameterNode(AtInstantLike):
         ] = {}
         self.description: str = None
         self.documentation: str = None
-        self.file_path: str = None
+        self.file_path: str | None = None
         self.metadata: dict = {}
         self.trace: bool = False
         self.tracer = None
@@ -233,90 +284,122 @@ class ParameterNode(AtInstantLike):
         self.parent = None
 
         if directory_path:
-            self.file_path = directory_path
-            for child_name in sorted(os.listdir(directory_path)):
-                child_path = os.path.join(directory_path, child_name)
-                if os.path.isfile(child_path):
-                    child_name, ext = os.path.splitext(child_name)
-
-                    # We ignore non-YAML files
-                    if child_name.upper() == "README":
-                        data = {}
-                        metadata = {}
-
-                        with open(child_path) as f:
-                            # Get the header as the label (making sure to remove the leading hash), and the rest as the description
-                            lines = f.readlines()
-                            metadata["label"] = lines[0].replace("# ", "").strip()
-                            metadata["description"] = "".join(lines[1:]).strip()
-
-                        self.metadata.update(metadata)
-
-                    if ext not in FILE_EXTENSIONS:
-                        continue
-
-                    if child_name == "index":
-                        data = _load_yaml_file(child_path) or {}
-                        _validate_parameter(self, data, allowed_keys=COMMON_KEYS)
-                        self.description = data.get("description")
-                        self.documentation = data.get("documentation")
-                        self.metadata.update(data.get("metadata", {}))
-                    elif child_name not in EXCLUDED_PARAMETER_CHILD_NAMES:
-                        child_name_expanded = _compose_name(name, child_name)
-                        child = load_parameter_file(child_path, child_name_expanded)
-                        self.add_child(child_name, child)
-
-                elif os.path.isdir(child_path):
-                    child_name = os.path.basename(child_path)
-                    if not _is_parameter_directory(child_name):
-                        continue
-                    child_name_expanded = _compose_name(name, child_name)
-                    child = ParameterNode(
-                        child_name_expanded, directory_path=child_path
-                    )
-                    self.add_child(child_name, child)
-
+            self._load_directory(name, directory_path)
         else:
-            self.file_path = file_path
-            _validate_parameter(
-                self, data, data_type=dict, allowed_keys=self._allowed_keys
-            )
-            self.description = data.get("description")
-            self.documentation = data.get("documentation")
-            self.metadata.update(data.get("metadata", {}))
-            for child_name, child in data.items():
-                if (
-                    child_name in COMMON_KEYS
-                    or child_name in EXCLUDED_PARAMETER_CHILD_NAMES
-                ):
-                    continue  # do not treat reserved keys as subparameters.
-
-                child_name = str(child_name)
-                child_name_expanded = _compose_name(name, child_name)
-                child = _parse_child(child_name_expanded, child, file_path)
-                self.add_child(child_name, child)
+            self._load_data(name, data, file_path)
 
         self.modified: bool = False
 
-    def merge(self, other: "ParameterNode") -> None:
-        """Merges another ParameterNode into the current node.
+    def _load_directory(self, name: str, directory_path: str) -> None:
+        """Read the node from a directory: its files, then its subdirectories."""
+        self.file_path = directory_path
+        for entry_name in sorted(
+            entry.name for entry in Path(directory_path).iterdir()
+        ):
+            child_path = os.path.join(directory_path, entry_name)  # noqa: PTH118  # stored as each child's file_path
+            child_file = Path(child_path)
+            if child_file.is_file():
+                self._load_directory_file(name, entry_name, child_path)
+            elif child_file.is_dir():
+                self._load_subdirectory(name, child_path)
 
-        In case of child name conflict, the other node child will replace the current node child.
+    def _load_directory_file(self, name: str, file_name: str, file_path: str) -> None:
+        """Read one file of the node's directory.
+
+        A README sets the label and description, an index file the node's
+        own description, documentation and metadata, and any other YAML
+        file a child. Other files are skipped.
+        """
+        child_name, ext = os.path.splitext(file_name)  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
+
+        # We ignore non-YAML files
+        if child_name.upper() == "README":
+            self._read_readme(file_path)
+
+        if ext not in FILE_EXTENSIONS:
+            return
+
+        if child_name == "index":
+            self._read_index(file_path)
+        elif child_name not in EXCLUDED_PARAMETER_CHILD_NAMES:
+            child_name_expanded = _compose_name(name, child_name)
+            child = load_parameter_file(file_path, child_name_expanded)
+            self.add_child(child_name, child)
+
+    def _read_readme(self, readme_path: str) -> None:
+        """Set the label and description in the metadata from a README."""
+        metadata = {}
+
+        with Path(readme_path).open() as readme_file:
+            # Get the header as the label (making sure to remove the
+            # leading hash), and the rest as the description
+            lines = readme_file.readlines()
+            metadata["label"] = lines[0].replace("# ", "").strip()
+            metadata["description"] = "".join(lines[1:]).strip()
+
+        self.metadata.update(metadata)
+
+    def _read_index(self, index_path: str) -> None:
+        """Set the description, documentation and metadata from an index file."""
+        index_data = _load_yaml_file(index_path) or {}
+        _validate_parameter(self, index_data, allowed_keys=COMMON_KEYS)
+        self.description = index_data.get("description")
+        self.documentation = index_data.get("documentation")
+        self.metadata.update(index_data.get("metadata", {}))
+
+    def _load_subdirectory(self, name: str, subdirectory_path: str) -> None:
+        """Add a subdirectory that can hold parameters as a child node."""
+        child_name = Path(subdirectory_path).name
+        if not _is_parameter_directory(child_name):
+            return
+        child_name_expanded = _compose_name(name, child_name)
+        child = ParameterNode(child_name_expanded, directory_path=subdirectory_path)
+        self.add_child(child_name, child)
+
+    def _load_data(self, name: str, data: dict | None, file_path: str | None) -> None:
+        """Read the node from a dictionary, such as one loaded from a YAML file."""
+        self.file_path = file_path
+        _validate_parameter(self, data, data_type=dict, allowed_keys=self._allowed_keys)
+        self.description = data.get("description")
+        self.documentation = data.get("documentation")
+        self.metadata.update(data.get("metadata", {}))
+        for key, child_data in data.items():
+            if key in COMMON_KEYS or key in EXCLUDED_PARAMETER_CHILD_NAMES:
+                continue  # do not treat reserved keys as subparameters.
+
+            child_name = str(key)
+            child_name_expanded = _compose_name(name, child_name)
+            child = _parse_child(child_name_expanded, child_data, file_path)
+            self.add_child(child_name, child)
+
+    def merge(self, other: "ParameterNode") -> None:
+        """Merge another ParameterNode into the current node.
+
+        Each child of ``other`` is added with ``add_child``, which raises
+        ``ValueError`` for a name the current node already has a child with; the
+        children added before it stay.
         """
         for child_name, child in other.children.items():
             self.add_child(child_name, child)
 
-    def add_child(self, name: str, child: Union["ParameterNode", Parameter]):
+    def add_child(self, name: str, child: Union["ParameterNode", Parameter]) -> None:
         """Add a new child to the node.
 
-        :param name: Name of the child that must be used to access that child. Should not contain anything that could interfere with the operator `.` (dot). The child is also set as an attribute of the node, unless the name matches one of the node's own attributes (such as ``parent`` or ``children``) or a method or class attribute of its class; it then stays reachable through ``children`` and at-instant lookups.
-        :param child: The new child, an instance of :class:`.ParameterScale` or :class:`.Parameter` or :class:`.ParameterNode`.
+        :param name: Name of the child that must be used to access that child. Should
+            not contain anything that could interfere with the operator `.` (dot). The
+            child is also set as an attribute of the node, unless the name matches one
+            of the node's own attributes (such as ``parent`` or ``children``) or a
+            method or class attribute of its class; it then stays reachable through
+            ``children`` and at-instant lookups.
+        :param child: The new child, an instance of :class:`.ParameterScale` or
+            :class:`.Parameter` or :class:`.ParameterNode`.
 
         Nodes at instant cached by this node and by every node above it were
         built without the new child, so they are cleared.
         """
         if name in self.children:
-            raise ValueError(f"{self.name} has already a child named {name}")
+            msg = f"{self.name} has already a child named {name}"
+            raise ValueError(msg)
         _check_child_type(child)
         # Nodes at instant cached here and above were built without the child.
         _clear_at_instant_caches_upward(self)
@@ -337,22 +420,28 @@ class ParameterNode(AtInstantLike):
         is left unchanged when an argument is rejected.
 
         :param name: Name of the existing child.
-        :param child: The replacement, an instance of :class:`.ParameterScale`, :class:`.Parameter` or :class:`.ParameterNode`. It must not be this node or one of its ancestors.
+        :param child: The replacement, an instance of :class:`.ParameterScale`,
+            :class:`.Parameter` or :class:`.ParameterNode`. It must not be this node or
+            one of its ancestors.
         """
         # Check every argument before changing anything, so a rejected call
         # leaves the tree as it was.
         if name not in self.children:
-            raise KeyError(f"{self.name} has no child named {name} to replace")
+            msg = f"{self.name} has no child named {name} to replace"
+            raise KeyError(msg)
         if not isinstance(name, str):
-            raise TypeError(f"Child names must be strings. {self.name} got {name!r}")
+            msg = f"Child names must be strings. {self.name} got {name!r}"
+            raise TypeError(msg)
         _check_child_type(child)
         node_or_ancestor = self
         while node_or_ancestor is not None:
             if node_or_ancestor is child:
-                raise ValueError(
-                    f"{self.name} cannot hold itself or one of its ancestors ({child.name}) as a "
+                msg = (
+                    f"{self.name} cannot hold itself or one of its "
+                    f"ancestors ({child.name}) as a "
                     "child"
                 )
+                raise ValueError(msg)
             node_or_ancestor = getattr(node_or_ancestor, "parent", None)
 
         self._link_child(name, child)
@@ -370,16 +459,24 @@ class ParameterNode(AtInstantLike):
         child.parent = self
 
     def __repr__(self) -> str:
-        result = os.linesep.join(
+        """Return each child's name, followed by its indented representation.
+
+        The children come in order of name.
+        """
+        return os.linesep.join(
             [
-                os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
+                os.linesep.join(["{}:", "{}"]).format(
+                    name, _text_helpers.indent(repr(value))
+                )
                 for name, value in sorted(self.children.items())
             ]
         )
-        return result
 
     def get_descendants(self) -> Iterable[Union["ParameterNode", Parameter]]:
-        """Return a generator containing all the parameters and nodes recursively contained in this `ParameterNode`"""
+        """Return a generator of every parameter and node under this `ParameterNode`.
+
+        Each child comes before its own descendants, recursively.
+        """
         for child in self.children.values():
             yield child
             yield from child.get_descendants()
@@ -411,14 +508,14 @@ class ParameterNode(AtInstantLike):
     def _get_at_instant(self, instant: Instant) -> ParameterNodeAtInstant:
         cache = self._at_instant_cache
         if instant in cache:
-            if _calculation_counts.open_blocks:
+            if _calculation_counts.calculation_count_state.open_blocks:
                 _calculation_counts.count_parameter_cache(
-                    _calculation_counts.PARAMETER_NODE_AT_DATE, True
+                    _calculation_counts.PARAMETER_NODE_AT_DATE, hit=True
                 )
             return cache[instant]
-        if _calculation_counts.open_blocks:
+        if _calculation_counts.calculation_count_state.open_blocks:
             _calculation_counts.count_parameter_cache(
-                _calculation_counts.PARAMETER_NODE_AT_DATE, False
+                _calculation_counts.PARAMETER_NODE_AT_DATE, hit=False
             )
         node_at_instant = ParameterNodeAtInstant(self.name, self, instant)
         if self.trace:
@@ -439,23 +536,41 @@ class ParameterNode(AtInstantLike):
         cache[instant] = at_instant
         return at_instant
 
-    def attach_to_parent(self, parent: "ParameterNode"):
+    def attach_to_parent(self, parent: "ParameterNode") -> None:
+        """Set ``parent`` as this node's parent, without adding it to its children."""
         self.parent = parent
 
-    def clear_parent_cache(self):
+    def clear_parent_cache(self) -> None:
+        """Clear the cached nodes at instant of this node and of each node above it."""
         self._at_instant_cache.clear()
         if self.parent is not None:
             self.parent.clear_parent_cache()
 
-    def mark_as_modified(self):
+    def mark_as_modified(self) -> None:
+        """Record a change: set ``modified`` on this node and on each node above it.
+
+        Each ``ParameterNode`` among them, brackets included, also adds one to
+        its ``_change_count``; a ``ParameterScale`` in the chain has no count.
+        """
         self.modified = True
         self._change_count += 1
         if self.parent is not None:
             self.parent.mark_as_modified()
 
     def get_child(self, path: str) -> "ParameterNode":
+        """Return the descendant at ``path``, such as ``tax.brackets[3].rate``.
+
+        Raises ``ValueError`` when no descendant has that path, or when a bracket
+        index is malformed.
+        """
         node = self
-        for name in path.split("."):
+        for path_part in path.split("."):
+            # The error below names the part without its index once that has
+            # been split off.
+            name = path_part
+            if "[" in name and not name.endswith("]"):
+                message = f"Missing closing bracket in parameter path '{path}'."
+                raise ValueError(message)
             try:
                 if "[" not in name:
                     node = node.children[name]
@@ -464,12 +579,13 @@ class ParameterNode(AtInstantLike):
                         name, index = name.split("[")
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
-                    except:
-                        raise ValueError(
-                            "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
+                    except Exception as error:
+                        msg = (
+                            "Invalid bracket syntax (should be e.g. "
+                            "tax.brackets[3].rate"
                         )
-            except:
-                raise ValueError(
-                    f"Could not find the parameter {path} (failed at {name})."
-                )
+                        raise ValueError(msg) from error
+            except Exception as error:
+                msg = f"Could not find the parameter {path} (failed at {name})."
+                raise ValueError(msg) from error
         return node

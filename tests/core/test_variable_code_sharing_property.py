@@ -1,4 +1,7 @@
-"""Property test for the shared variable code cache (see test_variable_code_sharing.py)."""
+"""Property test for the shared variable code cache.
+
+See test_variable_code_sharing.py.
+"""
 
 import hashlib
 import tempfile
@@ -11,7 +14,7 @@ pytest.importorskip("hypothesis")
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from policyengine_core.taxbenefitsystems import tax_benefit_system as tbs_module
+from policyengine_core.taxbenefitsystems import _variable_loading as tbs_module
 from tests.core.test_variable_code_sharing import VARIABLE_FILE
 
 
@@ -47,6 +50,7 @@ def test_any_writes_and_loads_give_the_current_code(steps):
                     assert code is previous
                 previous = code
                 digest, cached = tbs_module._variable_file_code[str(path)]
-                assert digest == hashlib.sha256(source).digest() and cached is code
+                assert digest == hashlib.sha256(source).digest()
+                assert cached is code
         finally:
             tbs_module._variable_file_code.pop(str(path), None)

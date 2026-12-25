@@ -1,18 +1,39 @@
-import logging
-from typing import List
+"""Store a variable's input set for a period other than one of its own periods.
 
+``set_input_dispatch_by_period`` copies the value to each of the variable's own
+periods in the period set, and ``set_input_divide_by_period`` divides it between
+them. The other functions find the inputs already stored, store the new ones,
+and drop the values the simulation calculated from the values replaced.
+"""
+
+import logging
+from collections.abc import Callable, Iterable
+
+import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
+from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
+from policyengine_core.holders.holder import (
+    Holder,
+    _selected_input_period,
+    parse_boolean_input,
+)
 from policyengine_core.periods import Period
+from policyengine_core.simulations._input_periods import _end_order
 
 log = logging.getLogger(__name__)
 
 
 def get_input_branch(holder: Holder) -> str:
+    """Return the branch the running ``set_input`` call stores inputs under.
+
+    ``Holder.set_input`` appends its ``branch_name`` to the simulation's
+    ``_user_input_contexts`` while it runs. Return the last name appended, or
+    ``"default"`` when the holder has no simulation or no call is running.
+    """
     simulation = getattr(holder, "simulation", None)
     user_input_contexts = getattr(simulation, "_user_input_contexts", None)
     if user_input_contexts:
@@ -21,15 +42,23 @@ def get_input_branch(holder: Holder) -> str:
 
 
 def get_stored_array(holder: Holder, period: Period, branch_name: str) -> ArrayLike:
+    """Return the value stored for ``period`` under ``branch_name`` itself.
+
+    Read memory storage, then disk storage, and return ``None`` if neither
+    holds a value. Unlike ``Holder.get_array``, no other branch is read.
+    """
     return holder._get_array_from_storage(period, branch_name)
 
 
 def _is_input(
     holder: Holder, period: Period, branch_name: str, storage_name: str
 ) -> bool:
-    """Whether the value stored for ``period`` under ``branch_name`` was set
-    as an input, rather than calculated by the simulation (a formula result,
-    or a default, carried-over or uprated value).
+    """Return whether the value stored for ``period`` was set as an input.
+
+    The value is the one stored under ``branch_name`` in the ``storage_name``
+    tier (``"memory"`` or ``"disk"``). An input is set rather than calculated
+    by the simulation (a formula result, or a default, carried-over or
+    uprated value).
 
     Use the same supplied-input tier record as reform replay. A cache write
     can leave a registry entry behind or hide an input in another tier, and
@@ -48,11 +77,15 @@ def _is_input(
     return holder._stores_user_input(period, branch_name, storage_name)
 
 
-def get_stored_input(holder: Holder, period: Period, branch_name: str) -> ArrayLike:
-    """The supplied input under this exact branch, preferring memory to disk.
+def get_stored_input(
+    holder: Holder, period: Period, branch_name: str
+) -> ArrayLike | None:
+    """Return the supplied input under this exact branch, preferring memory to disk.
 
-    A surviving disk input is still known when a non-input memory cache
-    hides it; overlap cleanup removes that cache after the helper succeeds.
+    Return ``None`` when neither tier holds an input for ``period`` under
+    ``branch_name``. A surviving disk input is still known when a non-input
+    memory cache hides it; overlap cleanup removes that cache after the helper
+    succeeds.
     """
     # Checked before reading, so that a calculated value a branch still
     # shares with its parent is not copied only to be replaced.
@@ -70,9 +103,9 @@ def get_stored_input(holder: Holder, period: Period, branch_name: str) -> ArrayL
 def _store_input(
     holder: Holder, period: Period, array: ArrayLike, branch_name: str
 ) -> None:
-    """Store ``array`` as the input for ``period``, replacing any value the
-    simulation calculated for it.
+    """Store ``array`` as the input for ``period`` under ``branch_name``.
 
+    The input replaces any value the simulation calculated for the period.
     The value is added to the simulation's record of inputs even when the
     helper is called directly instead of through ``Holder.set_input``, and
     ``calculate``'s fast cache drops the value it held for the period.
@@ -87,12 +120,15 @@ def _store_input(
     holder._set(period, array, branch_name, is_input=input_keys is not None)
 
 
-def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None:
-    """Drop ``calculate``'s fast-cache entries for the variable's
-    ``changed_periods``, if the simulation reads ``branch_name``.
+def _evict_fast_cache(
+    holder: Holder, changed_periods: Iterable[Period], branch_name: str
+) -> None:
+    """Drop ``calculate``'s fast-cache entries for ``changed_periods``.
 
-    The fast cache holds what this simulation's ``calculate`` returned; a
-    value stored under a branch it does not read changes none of that.
+    Only the variable's entries are dropped, and only if the simulation reads
+    ``branch_name``. The fast cache holds what this simulation's ``calculate``
+    returned; a value stored under a branch it does not read changes none of
+    that.
     """
     simulation = getattr(holder, "simulation", None)
     fast_cache = getattr(simulation, "_fast_cache", None)
@@ -109,8 +145,14 @@ def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None
 
 
 def _branches_read_with(holder: Holder, branch_name: str) -> list[str]:
-    """``branch_name`` and the branches whose values the holder's simulation
-    reads when ``branch_name`` stores none: its ancestors, then ``default``.
+    """Return ``branch_name`` and the branches read when it stores no value.
+
+    When the holder's simulation reads ``branch_name``, return every branch the
+    simulation reads, in its order: its own branch, its ancestors, then
+    ``default``. So when ``branch_name`` is an ancestor or ``default``, the
+    result also holds the branches below it, down to the simulation's own.
+    Return only ``branch_name`` when the simulation does not read it, or has no
+    ``_get_visible_branch_names`` method to list the branches it reads.
     """
     simulation = getattr(holder, "simulation", None)
     get_visible_branch_names = getattr(simulation, "_get_visible_branch_names", None)
@@ -124,9 +166,9 @@ def _branches_read_with(holder: Holder, branch_name: str) -> list[str]:
 def _drop_calculated_overlapping(
     holder: Holder, period: Period, branch_name: str
 ) -> None:
-    """Drop what the simulation calculated for the variable over ``period``,
-    once a helper has set inputs for its sub-periods.
+    """Drop what the simulation calculated for the variable over ``period``.
 
+    Called once a helper has set inputs for the sub-periods of ``period``.
     Besides the sub-periods the helper replaced, the simulation may hold
     values it calculated from them: ``calculate_add`` caches the sum of a
     variable over a longer period (a monthly variable's ``2013``), and
@@ -173,16 +215,15 @@ def _drop_calculated_overlapping(
 def _drop_calculated_over_own_period(
     holder: Holder, period: Period, branch_name: str
 ) -> None:
-    """Drop what the simulation calculated for the variable over periods
-    that overlap ``period``, once an input is set for ``period``, one of the
-    variable's own periods (policyengine-core#579).
+    """Drop what the simulation calculated over periods overlapping an input.
+
+    The values dropped are the variable's, for periods that overlap the
+    variable's own periods covered by the input (``period``).
 
     ``calculate`` adds up a monthly flow over a year, or divides a yearly
     flow into a month, and caches the result at that period. The value the
     input replaced went into it, so it is out of date, and ``calculate``
-    would return it instead of adding up or dividing the input. The rule is
-    the one the ``set_input`` helpers follow (``_drop_calculated_overlapping``),
-    applied to an input that needs no helper. Inputs are kept.
+    would return it instead of adding up or dividing the input. Inputs are kept.
 
     ``calculate``'s fast cache also drops what it holds for the variable at
     periods that overlap ``period``, ``period`` included, so an input set
@@ -213,8 +254,6 @@ def _periods_overlap(first: Period, second: Period) -> bool:
     try:
         return not (first.start > second.stop or first.stop < second.start)
     except OverflowError:
-        from policyengine_core.simulations.simulation import _end_order
-
         return first.start.date.toordinal() < _end_order(
             second
         ) and second.start.date.toordinal() < _end_order(first)
@@ -242,10 +281,30 @@ def _is_calculated_overlapping(
     return not _is_input(holder, stored_period, stored_branch_name, storage_name)
 
 
-def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLike):
-    """This function can be declared as a ``set_input`` attribute of a variable.
+def _check_one_value_each(holder: Holder, value: np.ndarray) -> None:
+    """Refuse shapes that would spread one entity's amount over the others."""
+    population = holder.population
+    if value.shape != (population.count,):
+        message = (
+            f"{holder.variable.name} needs one value per {population.entity.key}, "
+            f"got shape {value.shape}."
+        )
+        raise ValueError(message)
 
-    In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be applied to all its subperiods.
+
+def set_input_dispatch_by_period(
+    holder: Holder,
+    period: Period,
+    array: ArrayLike,
+    *,
+    before_store: Callable[[], None] = lambda: None,
+) -> None:
+    """Copy an input set for ``period`` to each of the variable's own periods in it.
+
+    This function can be declared as a ``set_input`` attribute of a variable.
+
+    Copy across whole periods. A date or a span of months can select the period
+    that starts there.
 
     Only inputs count as already known. A sub-period whose value the
     simulation calculated (a formula result, or a default, carried-over or
@@ -265,26 +324,17 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
+    array = parse_boolean_input(holder.variable, period, array)
     array = holder._to_array(array, validate_nan=True)
 
-    period_size = period.size
-    period_unit = period.unit
-
-    if holder.variable.definition_period == periods.MONTH:
-        cached_period_unit = periods.MONTH
-    elif holder.variable.definition_period == periods.YEAR:
-        cached_period_unit = periods.YEAR
-    else:
-        raise ValueError(
-            "set_input_dispatch_by_period can be used only for yearly or monthly variables."
-        )
-
-    after_instant = period.start.offset(period_size, period_unit)
+    selected = _selected_input_period(holder.variable, period)
+    stop = selected.stop
+    before_store()
 
     # Store the input data, skipping the sub-periods that already have an input
     branch_name = get_input_branch(holder)
-    sub_period = period.start.period(cached_period_unit)
-    while sub_period.start < after_instant:
+    sub_period = period.start.period(holder.variable.definition_period)
+    while sub_period.start <= stop:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is None:
             _store_input(holder, sub_period, array, branch_name)
@@ -293,13 +343,37 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
             # ones (see the docstring).
             array = existing_input
         sub_period = sub_period.offset(1)
-    _drop_calculated_overlapping(holder, period, branch_name)
+    _drop_calculated_over_own_period(holder, selected, branch_name)
 
 
-def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike):
-    """This function can be declared as a ``set_input`` attribute of a variable.
+def _matches_float_total(
+    total: np.ndarray,
+    known: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+) -> np.ndarray:
+    """Allow storage rounding and replay of Core's own float32 sum."""
+    matches = (lower <= total) & (total <= upper)
+    if total.dtype == np.float32:
+        matches |= total == known.astype(np.float32)
+    return matches & np.isfinite(total)
 
-    In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be divided between its subperiods.
+
+def set_input_divide_by_period(
+    holder: Holder,
+    period: Period,
+    array: ArrayLike,
+    *,
+    before_store: Callable[[], None] = lambda: None,
+) -> None:
+    """Divide an input set for ``period`` between the variable's own periods in it.
+
+    This function can be declared as a ``set_input`` attribute of a variable.
+
+    Divide over whole periods. A date or a span of months can select the period
+    that starts there.
+    Integers need exact shares. Booleans count as zero or one after
+    conversion. Use dispatch to repeat a flag.
 
     Sub-periods that already have an input keep it, and what is left of the
     value is divided between the others. Only inputs count as already known.
@@ -312,41 +386,67 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
-    array = holder._to_array(array, validate_nan=True)
-    period_size = period.size
-    period_unit = period.unit
-
-    if holder.variable.definition_period == periods.MONTH:
-        cached_period_unit = periods.MONTH
-    elif holder.variable.definition_period == periods.YEAR:
-        cached_period_unit = periods.YEAR
-    else:
-        raise ValueError(
-            "set_input_divide_by_period can be used only for yearly or monthly variables."
-        )
-
-    after_instant = period.start.offset(period_size, period_unit)
-
-    # Find the elementary periods to change, and the difference with the inputs already known.
+    array = parse_boolean_input(holder.variable, period, array)
+    variable = holder.variable
+    selected = _selected_input_period(variable, period)
+    stop = selected.stop
+    total = holder._to_array(array, validate_nan=True, divide=True)
+    _check_one_value_each(holder, total)
     branch_name = get_input_branch(holder)
-    remaining_array = array.copy()
-    sub_period = period.start.period(cached_period_unit)
+    known = np.zeros_like(total, dtype=np.float64)
+    lower = upper = known
+    sub_period = period.start.period(variable.definition_period)
     sub_periods_to_set = []
-    while sub_period.start < after_instant:
+    while sub_period.start <= stop:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is not None:
-            remaining_array -= existing_input
+            value = np.asanyarray(existing_input, dtype=np.float64)
+            _check_one_value_each(holder, value)
+            known = known + value
+            if variable.value_type is float:
+                # At powers of two the two float32 neighbours are unequally
+                # spaced. Take each midpoint in float64, including at zero.
+                below = np.nextafter(value, -np.inf, dtype=np.float32)
+                above = np.nextafter(value, np.inf, dtype=np.float32)
+                lower = lower + (value + below) / 2
+                upper = upper + (value + above) / 2
         else:
             sub_periods_to_set.append(sub_period)
         sub_period = sub_period.offset(1)
 
-    # Store the input data
-    if sub_periods_to_set:
-        divided_array = remaining_array / len(sub_periods_to_set)
-        for sub_period in sub_periods_to_set:
-            _store_input(holder, sub_period, divided_array, branch_name)
-    elif not (remaining_array == 0).all():
-        raise ValueError(
-            f"Inconsistent input: variable {holder.variable.name} has already been set for all months contained in period {period}, and value {array} provided for {period} doesn't match the total ({array - remaining_array}). This error may also be thrown if you try to call set_input twice for the same variable and period."
+    remaining = total - known
+    count = len(sub_periods_to_set)
+    name, unit = variable.name, variable.definition_period
+    share = remaining
+    if count:
+        # Cast once. A whole, representable share must recover the balance.
+        with np.errstate(invalid="ignore"):
+            share = (remaining / count).astype(variable.dtype)
+        if variable.value_type in (int, bool):
+            recovered = share.astype(np.float64) * count + known
+            invalid = recovered != total
+            if invalid.any():
+                message = f"Cannot split {name} at {period} equally for {array}."
+                raise PeriodMismatchError(
+                    name, period, unit, message, input_index=int(invalid.argmax())
+                )
+        if isinstance(share, np.ma.MaskedArray):
+            share = np.ma.masked_invalid(share)
+    else:
+        invalid = (
+            ~_matches_float_total(total, known, lower, upper)
+            if variable.value_type is float
+            else remaining != 0
         )
-    _drop_calculated_overlapping(holder, period, branch_name)
+        if invalid.any():
+            message = f"Inconsistent input for {name} at {period}: {array} != {known}."
+            raise PeriodMismatchError(
+                name, period, unit, message, input_index=int(invalid.argmax())
+            )
+    before_store()
+    for sub_period in sub_periods_to_set:
+        _store_input(holder, sub_period, share, branch_name)
+    _drop_calculated_over_own_period(holder, selected, branch_name)
+
+
+PERIOD_HANDLERS = (set_input_dispatch_by_period, set_input_divide_by_period)

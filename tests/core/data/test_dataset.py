@@ -7,10 +7,16 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import ModuleType
 
+import huggingface_hub
+import numpy as np
+import pandas as pd
 import pytest
+import requests
 
 from policyengine_core import country_template
 from policyengine_core.country_template.data import CountryTemplateDataset
+from policyengine_core.data import Dataset
+from policyengine_core.data import dataset as dataset_module
 from policyengine_core.scripts import policyengine_command
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 
@@ -69,6 +75,80 @@ def test_template_dataset_storage_tracks_generation(
     assert country_template.Microsimulation.default_dataset is CountryTemplateDataset
 
 
+def test_data_lists_one_dataset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+    monkeypatch.setattr(pkgutil, "iter_modules", list)
+
+    run_data(monkeypatch, "country_template_dataset", "list")
+    assert capsys.readouterr().out == "No saved datasets.\n"
+    run_data(monkeypatch, "country_template_dataset", "generate")
+    capsys.readouterr()
+    run_data(monkeypatch, "country_template_dataset", "list")
+    assert capsys.readouterr().out == (
+        f"Saved datasets:\n  * template.h5  | {path.absolute()}\n"
+    )
+
+
+def test_upload_to_huggingface_sends_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    uploads: list[dict[str, object]] = []
+
+    class RecordingHfApi:
+        def upload_file(self, **arguments: object) -> None:
+            uploads.append(arguments)
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", RecordingHfApi)
+    monkeypatch.setattr(
+        dataset_module, "get_or_prompt_hf_token", lambda: "made-up-token"
+    )
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+
+    CountryTemplateDataset().upload_to_huggingface("owner", "model", "data.h5")
+
+    assert uploads == [
+        {
+            "path_or_fileobj": path,
+            "path_in_repo": "data.h5",
+            "repo_id": "owner/model",
+            "repo_type": "model",
+            "token": "made-up-token",
+        }
+    ]
+
+
+def test_download_writes_the_response(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    requested: list[tuple[str, dict[str, object]]] = []
+
+    class Response:
+        status_code = 200
+        content = b"dataset bytes"
+
+    def get(url: str, **arguments: object) -> Response:
+        requested.append((url, arguments))
+        return Response()
+
+    monkeypatch.setattr(requests, "get", get)
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+
+    CountryTemplateDataset().download("https://example.com/data.h5")
+
+    assert path.read_bytes() == b"dataset bytes"
+    assert requested == [
+        (
+            "https://example.com/data.h5",
+            {"headers": {"Accept": "application/octet-stream"}, "timeout": 300},
+        )
+    ]
+
+
 def test_dataset_class():
     from policyengine_core.data.dataset import Dataset
     from policyengine_core.periods import period
@@ -102,13 +182,13 @@ def test_atomic_write():
             file.write("Hello, world\n")
             file.flush()
             # Open the file before overwriting
-            with open(file.name) as file_original:
+            with Path(file.name).open() as file_original:
                 atomic_write(Path(file.name), b"NOPE\n")
 
                 # Open file descriptor still points to the old node
                 assert file_original.readline() == "Hello, world\n"
                 # But if I open it again it has the new content
-                with open(file.name) as file_updated:
+                with Path(file.name).open() as file_updated:
                     assert file_updated.readline() == "NOPE\n"
 
 
@@ -154,3 +234,59 @@ def file_task(manager, contents, check_results):
         actual_content = manager.read().decode()
         expected_content = content.decode()
         check_results.append((expected_content, actual_content))
+
+
+#: For each format, a small dataset whose names are in alphabetical order,
+#: the order h5py and PyTables list a file's names in, whatever order they
+#: were written in. ``Dataset.TABLES`` names start with ``/``, as
+#: ``pd.HDFStore.keys()`` gives them.
+WRITTEN_DATASETS = {
+    Dataset.ARRAYS: {
+        "age": np.array([30, 40, 50]),
+        "income": np.array([1_000.0, 2_500.0, 0.0]),
+    },
+    Dataset.TIME_PERIOD_ARRAYS: {
+        "age": {"2023": np.array([30, 40]), "2024": np.array([31, 41])},
+        "income": {"2023": np.array([1_000.0, 0.0]), "2024": np.array([1_100.0, 5.0])},
+    },
+    Dataset.TABLES: {
+        "/household": pd.DataFrame({"household_id": [1, 2], "rent": [500.0, 0.0]}),
+        "/person": pd.DataFrame({"person_id": [1, 2, 3], "age": [30, 40, 50]}),
+    },
+}
+
+
+def assert_same_names_and_values(loaded: dict, written: dict) -> None:
+    """Check that ``loaded`` has ``written``'s names, in its order, and values."""
+    assert list(loaded) == list(written)
+    for name, value in written.items():
+        if isinstance(value, dict):
+            assert_same_names_and_values(loaded[name], value)
+        elif isinstance(value, pd.DataFrame):
+            pd.testing.assert_frame_equal(loaded[name], value)
+        else:
+            np.testing.assert_array_equal(loaded[name], value)
+
+
+@pytest.mark.parametrize(
+    "data_format",
+    list(WRITTEN_DATASETS),
+    ids=list(WRITTEN_DATASETS),
+)
+def test_load_dataset_reads_each_format_in_written_order(
+    tmp_path: Path, data_format: str
+) -> None:
+    if data_format == Dataset.TABLES:
+        # pd.HDFStore needs PyTables, which core doesn't depend on.
+        pytest.importorskip("tables")
+
+    class WrittenDataset(Dataset):
+        name = f"written_{data_format}"
+        label = f"Written {data_format}"
+        file_path = tmp_path / f"{data_format}.h5"
+
+    WrittenDataset.data_format = data_format
+    dataset = WrittenDataset()
+    dataset.save_dataset(WRITTEN_DATASETS[data_format])
+
+    assert_same_names_and_values(dataset.load_dataset(), WRITTEN_DATASETS[data_format])

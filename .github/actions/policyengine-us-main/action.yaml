@@ -34,28 +34,18 @@ runs:
     # As policyengine-us's setup-system-ca action does before its tests.
     - name: Update system certificate authorities
       shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install --only-upgrade --yes ca-certificates
+      run: bash core/.github/update-certificate-authorities.sh
     # update_itemization.sh turns off default branching, as policyengine-us's
     # CI does before its tests.
     - name: Install policyengine-us
       shell: bash
       working-directory: policyengine-us
-      run: |
-        uv sync --frozen --extra dev
-        bash ./update_itemization.sh
+      run: bash ../core/.github/install-policyengine-us.sh
     # The checkout replaces the locked Core even at the same version number,
-    # the step checks that it was installed from the checkout, and the
-    # dependency set must still resolve. policyengine-us can hold Core below the
-    # version under test: --no-config skips its [tool.uv] settings, and
-    # check-install allows the upper limit in its dependencies. uv run --frozen
-    # neither checks nor updates policyengine-us's uv.lock, and --no-sync keeps
-    # this Core in place.
+    # the script checks that it was installed from the checkout, and the
+    # dependency set must still resolve, apart from policyengine-us's own upper
+    # limit on Core.
     - name: Install this Core
       shell: bash
       working-directory: policyengine-us
-      run: |
-        uv pip install --no-config --python .venv/bin/python --reinstall-package policyengine-core ../core
-        uv run --frozen --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
-        python ../core/.github/country_main_tests.py check-install
+      run: bash ../core/.github/install-core-into-policyengine-us.sh

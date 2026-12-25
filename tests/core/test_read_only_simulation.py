@@ -71,7 +71,7 @@ OUTPUTS = ["income_tax", "disposable_income", "total_taxes", "household_income"]
 
 @pytest.fixture(scope="module")
 def shared_system():
-    """A system the tests in this module read but never change."""
+    """Return a system the tests in this module read but never change."""
     return CountryTaxBenefitSystem()
 
 
@@ -80,7 +80,10 @@ def build_simulation(tax_benefit_system) -> Simulation:
 
 
 def stored_values(simulation) -> dict:
-    """Copies of every array the simulation's holders store, memory and disk."""
+    """Return a copy of every array the simulation's holders store, memory and disk.
+
+    The copies are keyed by (variable name, branch name, period).
+    """
     values = {}
     for population in simulation.populations.values():
         for variable_name, holder in population._holders.items():
@@ -93,7 +96,7 @@ def stored_values(simulation) -> dict:
 
 
 def stored_arrays(simulation) -> dict:
-    """The array objects the simulation's in-memory storages hold."""
+    """Return the array objects the simulation's in-memory storages hold."""
     return {
         (variable_name, key): array
         for population in simulation.populations.values()
@@ -134,6 +137,13 @@ def test_a_clone_of_a_read_only_simulation_is_not_read_only(shared_system):
 
 
 # ----- Refused operations ----- #
+
+
+def _finalize_builder_persons_into(simulation) -> None:
+    builder = SimulationBuilder()
+    builder.add_person_entity(simulation.persons.entity, {"x": {}, "y": {}, "z": {}})
+    builder.finalize_variables_init(simulation.persons)
+
 
 REFUSED_OPERATIONS = [
     pytest.param(
@@ -236,16 +246,10 @@ REFUSED_OPERATIONS = [
         id="set_input_dispatch_by_period",
     ),
     pytest.param(
-        lambda simulation: _finalize_builder_persons_into(simulation),
+        _finalize_builder_persons_into,
         id="builder-finalize_variables_init",
     ),
 ]
-
-
-def _finalize_builder_persons_into(simulation) -> None:
-    builder = SimulationBuilder()
-    builder.add_person_entity(simulation.persons.entity, {"x": {}, "y": {}, "z": {}})
-    builder.finalize_variables_init(simulation.persons)
 
 
 def population_structure(simulation) -> dict:
@@ -668,7 +672,13 @@ def test_a_parameter_change_before_make_read_only_is_accepted(change_parameters)
 
     simulation.make_read_only()
 
-    simulation.calculate("disposable_income", PERIOD)
+    # It calculates with the changed parameters, as a new simulation does.
+    month = periods.period(PERIOD)
+    assert month is not None
+    np.testing.assert_array_equal(
+        simulation.calculate("disposable_income", month),
+        build_simulation(system).calculate("disposable_income", month),
+    )
 
 
 def test_a_parameter_change_on_a_branch_with_its_own_system_is_accepted(
@@ -685,10 +695,11 @@ def test_a_parameter_change_on_a_branch_with_its_own_system_is_accepted(
 
 
 def _give_the_system_a_shallow_copy_of_its_top_node(system):
-    """Replace the system's parameter tree's top node with a shallow copy, as
-    policyengine-us does for each traced simulation (``isolate_parameter_tracing``).
-    The copy shares the original's children, whose ``parent`` is still the
-    original top node.
+    """Replace the system's parameter tree's top node with a shallow copy.
+
+    policyengine-us does the same for each traced simulation
+    (``isolate_parameter_tracing``). The copy shares the original's children,
+    whose ``parent`` is still the original top node.
     """
     private_top_node = copy.copy(system.parameters)
     private_top_node._at_instant_cache = {}
@@ -954,7 +965,7 @@ def test_a_pickled_read_only_simulation_stays_read_only(shared_system):
     expected = simulation.calculate("disposable_income", PERIOD).copy()
     simulation.make_read_only()
 
-    restored = pickle.loads(pickle.dumps(simulation))
+    restored = pickle.loads(pickle.dumps(simulation))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert restored.read_only is True
     for key, array in stored_arrays(restored).items():

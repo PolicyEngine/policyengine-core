@@ -1,17 +1,19 @@
+import pytest
+
 from policyengine_core.entities import Entity
-from policyengine_core.model_api import *
+from policyengine_core.model_api import ETERNITY, Variable
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
 def test_bad_subtracts_raises_error():
     """A basic test of an ill-defined subtracts attribute in a variable."""
-    Person = Entity("person", "people", "Person", "A person")
-    system = TaxBenefitSystem([Person])
+    person_entity = Entity("person", "people", "Person", "A person")
+    system = TaxBenefitSystem([person_entity])
 
     class some_income(Variable):
         value_type = float
-        entity = Person
+        entity = person_entity
         definition_period = ETERNITY
         label = "Income"
         subtracts = ["income_not_defined"]
@@ -27,8 +29,5 @@ def test_bad_subtracts_raises_error():
         },
     )
 
-    try:
+    with pytest.raises(ValueError, match="income_not_defined"):
         simulation.calculate("some_income")
-        raise Exception("Should have raised an error.")
-    except ValueError:
-        pass

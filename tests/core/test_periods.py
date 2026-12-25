@@ -1,6 +1,8 @@
+from typing import Any, cast
+
 import pytest
 
-from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, period
+from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, instant, period
 
 first_jan = Instant((2014, 1, 1))
 first_march = Instant((2014, 3, 1))
@@ -77,7 +79,7 @@ def test_parsing_several_years():
 
 
 def test_wrong_syntax_several_years():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2014:2")
 
 
@@ -93,7 +95,7 @@ def test_parsing_several_months():
 
 
 def test_wrong_syntax_several_months():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2014-3:3")
 
 
@@ -109,7 +111,7 @@ def test_parsing_several_days():
 
 
 def test_wrong_syntax_several_days():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2014-2-3:2")
 
 
@@ -152,13 +154,19 @@ def test_2_years_size_in_days():
 # Misc
 
 
+@pytest.mark.parametrize("key", ["2020\n", "2020-01\n", "2020-01-01\n"])
+def test_instant_rejects_trailing_newline(key: str) -> None:
+    with pytest.raises(ValueError, match="not a valid instant"):
+        instant(key)
+
+
 def test_wrong_date():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("2006-31-03")
 
 
 def test_ambiguous_period():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("month:2014")
 
 
@@ -168,22 +176,22 @@ def test_deprecated_signature():
 
 
 def test_wrong_argument():
-    with pytest.raises(ValueError):
-        period({})
+    with pytest.raises(ValueError, match="Expected a period"):
+        period(cast("Any", {}))
 
 
 def test_wrong_argument_1():
-    with pytest.raises(ValueError):
-        period([])
+    with pytest.raises(ValueError, match="Expected a period"):
+        period(cast("Any", []))
 
 
 def test_none():
-    with pytest.raises(ValueError):
-        period(None)
+    with pytest.raises(ValueError, match="Expected a period"):
+        period(cast("Any", None))
 
 
 def test_empty_string():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Expected a period"):
         period("")
 
 
@@ -230,4 +238,4 @@ def test_subperiods(test):
         assert subperiods[0] == first
         assert subperiods[-1] == last
 
-        check_subperiods(*test)
+    check_subperiods(*test)

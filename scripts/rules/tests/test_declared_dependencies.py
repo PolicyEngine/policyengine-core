@@ -27,6 +27,7 @@ from scripts.rules.declared_dependencies import (
     unparsed_file_violations,
     unscanned_file_violations,
 )
+from scripts.rules.locked_installs import executed_text
 from scripts.rules.model import RuleException
 from scripts.rules.resolve import workflow_jobs
 
@@ -708,16 +709,18 @@ class TestScannedFiles(unittest.TestCase):
 
 
 class TestWorkflows(unittest.TestCase):
-    """Every CI job that runs the guards can run deptry in the uv.lock environment."""
+    """The CI job that runs the guards runs deptry as a local run does."""
 
-    def test_every_job_running_the_guards_has_uv_on_python_3_13(self) -> None:
+    def test_only_the_quality_job_runs_the_guards_on_the_pinned_python(self) -> None:
         guard_jobs = []
         for workflow in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yaml")):
             workflow_text = workflow.read_text()
             for job in workflow_jobs(workflow)[0].values():
+                # make quality-check runs the guards, so follow make targets.
+                executed = executed_text(REPO_ROOT, job.run_text, [".github"])
                 commands = [
                     line
-                    for line in job.run_text.splitlines()
+                    for line in executed.splitlines()
                     if "run_quality_guards.py" in line
                 ]
                 if not commands:
@@ -731,8 +734,11 @@ class TestWorkflows(unittest.TestCase):
                         )
                     )
                     # setup-uv's python-version sets UV_PYTHON for the job.
-                    self.assertIn(
-                        'python-version: "3.13"', _job_text(workflow_text, job.id)
+                    # With neither, uv uses .python-version's Python, as a
+                    # local make quality does.
+                    self.assertNotRegex(
+                        _job_text(workflow_text, job.id),
+                        r"(?m)^\s+(?:python-version|UV_PYTHON):",
                     )
                     self.assertTrue(
                         all(
@@ -740,7 +746,7 @@ class TestWorkflows(unittest.TestCase):
                             for command in commands
                         )
                     )
-        self.assertEqual(guard_jobs, ["pr.yaml:rules"])
+        self.assertEqual(guard_jobs, ["pr.yaml:quality"])
 
 
 class TestDeptryUnavailable(unittest.TestCase):

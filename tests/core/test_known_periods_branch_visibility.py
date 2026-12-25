@@ -35,7 +35,9 @@ import math
 import os
 import tempfile
 import warnings
+from pathlib import Path
 from types import SimpleNamespace
+from typing import NamedTuple
 from unittest.mock import Mock
 
 import numpy as np
@@ -63,7 +65,7 @@ def growth(from_year: int, to_year: int) -> float:
     return 1.1 ** (to_year - from_year)
 
 
-def build_system(auto_carry_over: bool = False) -> CountryTaxBenefitSystem:
+def build_system(*, auto_carry_over: bool = False) -> CountryTaxBenefitSystem:
     system = CountryTaxBenefitSystem()
     system.auto_carry_over_input_variables = auto_carry_over
     system.parameters.add_child(
@@ -104,9 +106,10 @@ def new_simulation(system):
 
 
 def store(simulation, variable, year, value, branch_name):
-    """Store ``value`` for ``year`` under ``branch_name`` in the holder of
-    ``simulation``, the way ``Holder.set_input`` does when a caller names a
-    branch other than the simulation's own.
+    """Store ``value`` for ``year`` under ``branch_name`` in ``simulation``'s holder.
+
+    It calls ``Holder.set_input`` on the holder of ``variable``, as a caller
+    does when it names a branch other than the simulation's own.
     """
     simulation.get_holder(variable).set_input(
         periods.period(year), np.array([value]), branch_name
@@ -207,19 +210,29 @@ def test_root_default_before_unreadable_future_input_does_not_hide_later_input(
 
 
 @pytest.mark.parametrize(
-    "variable, auto_carry_over",
+    ("variable", "auto_carry_over"),
     [("carried_income", True), ("uprated_income", False)],
 )
 def test_root_fallback_default_is_not_kept_in_any_cache(
     variable, auto_carry_over, monkeypatch, tmp_path
 ):
-    import policyengine_core.simulations.simulation as simulation_module
+    from policyengine_core.simulations import (
+        _simulation_cached_calculation as cached_calculation_module,
+    )
+    from policyengine_core.simulations import (
+        _simulation_calculation as calculation_module,
+    )
 
-    simulation = new_simulation(build_system(auto_carry_over))
+    simulation = new_simulation(build_system(auto_carry_over=auto_carry_over))
     simulation.dataset = SimpleNamespace(file_path=tmp_path / "dataset.h5", name="test")
     cache = Mock()
     cache.get_cache_path.return_value = tmp_path / "missing-cache.h5"
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", lambda system: cache)
+    monkeypatch.setattr(
+        calculation_module, "SimulationMacroCache", lambda system: cache
+    )
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", lambda system: cache
+    )
     monkeypatch.setattr(simulation, "check_macro_cache", lambda *args: True)
 
     assert only(simulation.calculate(variable, 2020)) == 0
@@ -270,7 +283,7 @@ REQUESTED_YEARS = (2017, 2018, 2019, 2020)
 
 
 def _calculate_with(system, variable, readable, unreadable, requested):
-    """The branch's result, and the (period, derived) pairs it then reads."""
+    """Return the branch's result, and the (period, derived) pairs it then reads."""
     simulation = new_simulation(system)
     branch = simulation.get_branch("reform")
     for year in readable:
@@ -286,29 +299,57 @@ def _calculate_with(system, variable, readable, unreadable, requested):
     return result, read
 
 
-@pytest.mark.parametrize("requested", REQUESTED_YEARS)
-@pytest.mark.parametrize("unreadable", UNREADABLE_YEAR_SETS)
-@pytest.mark.parametrize("readable", READABLE_YEAR_SETS)
-@pytest.mark.parametrize(
-    "variable, auto_carry_over",
-    [("uprated_income", False), ("carried_income", True)],
-)
+class _VisibilityCase(NamedTuple):
+    """A variable, the years a branch can and cannot read, and the year requested."""
+
+    variable: str
+    auto_carry_over: bool
+    readable: tuple[int, ...]
+    unreadable: tuple[int, ...]
+    requested: int
+
+
+# Every combination, with the order and test IDs of the four parametrize marks
+# this list replaced.
+_VISIBILITY_CASES = [
+    pytest.param(
+        _VisibilityCase(variable, auto_carry_over, readable, unreadable, requested),
+        id=(
+            f"{variable}-{auto_carry_over}-readable{readable_index}"
+            f"-unreadable{unreadable_index}-{requested}"
+        ),
+    )
+    for variable, auto_carry_over in (
+        ("uprated_income", False),
+        ("carried_income", True),
+    )
+    for readable_index, readable in enumerate(READABLE_YEAR_SETS)
+    for unreadable_index, unreadable in enumerate(UNREADABLE_YEAR_SETS)
+    for requested in REQUESTED_YEARS
+]
+
+
+@pytest.mark.parametrize("visibility_case", _VISIBILITY_CASES)
 def test_unreadable_branch_periods_do_not_change_results(
-    system,
-    carry_over_system,
-    variable,
-    auto_carry_over,
-    readable,
-    unreadable,
-    requested,
+    system, carry_over_system, visibility_case
 ):
-    tax_benefit_system = carry_over_system if auto_carry_over else system
+    tax_benefit_system = (
+        carry_over_system if visibility_case.auto_carry_over else system
+    )
 
     with_unreadable = _calculate_with(
-        tax_benefit_system, variable, readable, unreadable, requested
+        tax_benefit_system,
+        visibility_case.variable,
+        visibility_case.readable,
+        visibility_case.unreadable,
+        visibility_case.requested,
     )
     without_unreadable = _calculate_with(
-        tax_benefit_system, variable, readable, (), requested
+        tax_benefit_system,
+        visibility_case.variable,
+        visibility_case.readable,
+        (),
+        visibility_case.requested,
     )
 
     assert math.isfinite(with_unreadable[0])
@@ -346,7 +387,9 @@ def _lineage(system):
 def test_known_periods_for_branch_are_exactly_the_readable_ones(
     system, tmp_path, stored, on_disk
 ):
-    """For every reader, ``get_known_periods(branch_name)`` lists a period if
+    """Check that the known periods for a branch are exactly the readable ones.
+
+    For every reader, ``get_known_periods(branch_name)`` lists a period if
     and only if ``get_array(period, branch_name)`` returns a value.
     """
     for reader_name, reader in _lineage(system).items():
@@ -378,7 +421,9 @@ def test_known_periods_for_branch_are_exactly_the_readable_ones(
 
 @pytest.mark.parametrize("on_disk", [False, True])
 def test_known_periods_for_branch_list_each_period_once(system, tmp_path, on_disk):
-    """A period stored under several branches a reader reads, or both in
+    """Check that the known periods for a branch list each period once.
+
+    A period stored under several branches a reader reads, or both in
     memory and on disk, is listed once.
     """
     period = periods.period(2016)
@@ -479,8 +524,12 @@ def test_on_disk_delete_branch_leaves_branches_sharing_its_prefix(disk_storage):
 
 @pytest.mark.parametrize("branch_name", ["no_salt", "y_2019"])
 def test_disk_backed_branch_with_underscore_uprates(branch_name):
-    """Only public API: a variable added after ``memory_config`` is set gets
-    disk storage, and the branch's input is uprated from its disk key.
+    """Check that a disk-backed branch with an underscore in its name uprates.
+
+    A variable added after ``memory_config`` is set gets disk storage, and
+    the branch's input is uprated from its disk key. The test sets this up
+    through the public API, but reads the holder's private
+    ``_disk_storage._files`` to check the disk key.
     """
     tax_benefit_system = build_system()
     simulation = new_simulation(tax_benefit_system)
@@ -517,7 +566,7 @@ def test_dump_branch_saves_the_values_the_branch_reads(system):
     branch.set_input("uprated_income", 2017, [3_000.0])
     branch.set_input("uprated_income", 2018, [5_000.0])
 
-    directory = os.path.join(tempfile.mkdtemp(), "dump")
+    directory = str(Path(tempfile.mkdtemp()) / "dump")
     simulation_dumper.dump_simulation(branch, directory)
     restored = simulation_dumper.restore_simulation(directory, system)
 
@@ -533,7 +582,9 @@ def test_dump_branch_saves_the_values_the_branch_reads(system):
 
 
 def test_restored_branch_dump_calculates_what_the_branch_calculates(system):
-    """The dump keeps the derived mark of each value the branch reads, so the
+    """Check that a restored dump of a branch calculates what the branch calculates.
+
+    The dump keeps the derived mark of each value the branch reads, so the
     restored simulation uprates from the same inputs as the branch.
     """
     simulation = new_simulation(system)
@@ -545,7 +596,7 @@ def test_restored_branch_dump_calculates_what_the_branch_calculates(system):
     # Calculated on the branch only.
     branch.calculate("uprated_income", 2017)
 
-    directory = os.path.join(tempfile.mkdtemp(), "dump")
+    directory = str(Path(tempfile.mkdtemp()) / "dump")
     simulation_dumper.dump_simulation(branch, directory)
     restored = simulation_dumper.restore_simulation(directory, system)
 
@@ -568,7 +619,7 @@ def test_restore_simulation_leaves_out_files_that_are_not_values(system, tmp_pat
     simulation.set_input("uprated_income", 2016, [1_000.0])
     directory = str(tmp_path / "dump")
     simulation_dumper.dump_simulation(simulation, directory)
-    np.save(os.path.join(directory, "uprated_income", "stray.npy"), np.array([9.0]))
+    np.save(str(Path(directory) / "uprated_income" / "stray.npy"), np.array([9.0]))
 
     with pytest.warns(UserWarning, match="stray.npy"):
         restored = simulation_dumper.restore_simulation(directory, system)

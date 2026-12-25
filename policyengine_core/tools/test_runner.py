@@ -1,16 +1,29 @@
+"""Run YAML tests of a tax-benefit system with pytest.
+
+A YAML test file holds one test or a list of tests: a situation (``input``),
+the values expected (``output``), and optionally a period, reforms,
+extensions and error margins. ``run_tests`` runs pytest with a plugin that
+collects ``.yaml`` and ``.yml`` files and runs each test as a pytest item.
+"""
+
 import gc
 import logging
 import os
 import sys
 import textwrap
 import traceback
+import weakref
+from collections import OrderedDict
+from collections.abc import ItemsView, Iterator, Sequence
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Dict, List, cast
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, List, cast
 
+import numpy as np
 import pytest
+import yaml as _yaml
 
 from policyengine_core.entities import Entity
-from policyengine_core.enums import EnumArray
 from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
@@ -19,35 +32,44 @@ from policyengine_core.populations import ADD, DIVIDE
 from policyengine_core.reforms import Reform, set_parameter
 from policyengine_core.scripts import build_tax_benefit_system
 from policyengine_core.simulations import SimulationBuilder
-from policyengine_core.tools import (
-    assert_datetime_equals,
-    assert_enum_equals,
-    eval_expression,
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.tools._test_runner_assertions import (
+    _assert_nonempty_result,
+    assert_near,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import ModuleType
+
+    from _pytest._code.code import TerminalRepr
+    from yaml import CSafeLoader, SafeLoader
 
     from policyengine_core.parameters import ParameterNode
+    from policyengine_core.simulations import Simulation
 
 log = logging.getLogger(__name__)
 
 
-def import_yaml():
-    import yaml
+def import_yaml() -> "tuple[ModuleType, type[CSafeLoader | SafeLoader]]":
+    """Return the ``yaml`` module and the safe loader to read tests with.
 
-    try:
-        from yaml import CSafeLoader as Loader
-    except ImportError:
+    The C loader (``CSafeLoader``) is used when libyaml is installed;
+    otherwise a warning is logged and the slower ``SafeLoader`` is used.
+    """
+    # PyYAML has CSafeLoader only when it was built with libyaml.
+    loader = getattr(_yaml, "CSafeLoader", None)
+    if loader is None:
         log.warning(
             " "
             "libyaml is not installed in your environment, this can make your "
             "test suite slower to run. Once you have installed libyaml, run `pip "
-            "uninstall pyyaml && pip install pyyaml --no-cache-dir` so that it is used in your "
+            "uninstall pyyaml && pip install pyyaml --no-cache-dir` so "
+            "that it is used in your "
             "Python environment."
         )
-        from yaml import SafeLoader as Loader
-    return yaml, Loader
+        loader = _yaml.SafeLoader
+    return _yaml, loader
 
 
 TEST_KEYWORDS = {
@@ -70,9 +92,10 @@ yaml, Loader = import_yaml()
 # it. Previously the cache was keyed on ``id(baseline)``, which Python
 # reuses after GC — a collected baseline could produce the same id as a
 # completely unrelated new baseline and hit a stale cache entry (bug H9).
-import weakref
 
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_REFORM_CACHE_SIZE = 3
+_REFORM_FREE_KEY = ((), None, frozenset())
 
 
 def _inline_parameter_modifiers(
@@ -88,28 +111,34 @@ def _inline_parameter_modifiers(
     ]
 
 
-def run_tests(tax_benefit_system, paths, options=None):
-    """Runs all the YAML tests contained in a file or a directory.
+def run_tests(
+    tax_benefit_system: TaxBenefitSystem,
+    paths: str | Sequence[str],
+    options: dict[str, Any] | None = None,
+) -> int | pytest.ExitCode:
+    """Run all the YAML tests contained in a file or a directory.
 
     If `path` is a directory, subdirectories will be recursively explored.
 
-    :param TaxBenefitSystem tax_benefit_system: the tax-benefit system to use to run the tests
-    :param (str/list) paths: A path, or a list of paths, towards the files or directories containing the tests to run. If a path is a directory, subdirectories will be recursively explored.
+    :param TaxBenefitSystem tax_benefit_system: the tax-benefit system to use to run the
+        tests
+    :param (str/list) paths: A path, or a list of paths, towards the files or
+        directories containing the tests to run. If a path is a directory,
+        subdirectories will be recursively explored.
     :param dict options: See more details below.
 
-    :raises AssertionError: if a test does not pass
-
-    :return: the number of sucessful tests excecuted
+    :return: pytest's exit code (a ``pytest.ExitCode``), 0 when every test
+        passed. A test that does not pass is reported by pytest, not raised.
 
     **Testing options**:
 
-    +-------------------------------+-----------+-------------------------------------------+
-    | Key                           | Type      | Role                                      |
-    +===============================+===========+===========================================+
-    | verbose                       | ``bool``  |                                           |
-    +-------------------------------+-----------+ See :any:`openfisca_test` options doc +
-    | name_filter                   | ``str``   |                                           |
-    +-------------------------------+-----------+-------------------------------------------+
+    +-------------------------+-----------+-------------------------------------------+
+    | Key                     | Type      | Role                                      |
+    +=========================+===========+===========================================+
+    | verbose                 | ``bool``  |                                           |
+    +-------------------------+-----------+ See :any:`openfisca_test` options doc +
+    | name_filter             | ``str``   |                                           |
+    +-------------------------+-----------+-------------------------------------------+
 
     """
     # Add PyTest config arguments here. We use the tb (traceback) option of "no"
@@ -133,32 +162,54 @@ def run_tests(tax_benefit_system, paths, options=None):
 
 
 class YamlFile(pytest.File):
-    def __init__(self, *, tax_benefit_system, options, **kwargs):
+    """A YAML file of tests, which pytest collects as one ``YamlItem`` per test."""
+
+    def __init__(
+        self,
+        *,
+        tax_benefit_system: TaxBenefitSystem,
+        options: dict[str, Any],
+        **kwargs: Any,  # noqa: ANN401  # passed on unchanged to pytest.File
+    ) -> None:
+        """Create the collector for one file, passing ``**kwargs`` to ``pytest.File``.
+
+        Its tests run with ``options`` (see ``run_tests``) on clones of
+        ``tax_benefit_system``, as ``YamlItem`` describes.
+        """
         super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
-    def collect(self):
+    def collect(self) -> "Iterator[YamlItem]":
+        """Read the file and yield a ``YamlItem`` for each test not ignored.
+
+        The file holds one test (a mapping) or a list of them. Raises
+        ``ValueError`` if it is not valid YAML or a test is not a mapping.
+        """
         try:
             tests = yaml.load(self.path.open(), Loader=Loader)
-        except (yaml.YAMLError, TypeError):
+        except (yaml.YAMLError, TypeError) as error:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
-                    f"'{self.path}' is not a valid YAML file. Check the stack trace above for more details.",
+                    (
+                        f"'{self.path}' is not a valid YAML file. Check the "
+                        "stack trace above for more details."
+                    ),
                 ]
             )
-            raise ValueError(message)
+            raise ValueError(message) from error
 
         if not isinstance(tests, list):
             tests: list[dict] = [tests]
 
         for test in tests:
             if not isinstance(test, dict):
-                raise ValueError(
+                msg = (
                     f"'{self.path}' is not a valid YAML test file. "
                     "Expected a mapping or a list of mappings."
                 )
+                raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
             if not self.should_ignore(test):
                 yield YamlItem.from_parent(
                     self,
@@ -168,22 +219,37 @@ class YamlFile(pytest.File):
                     options=self.options,
                 )
 
-    def should_ignore(self, test):
+    def should_ignore(self, test: dict[str, Any]) -> bool:
+        """Return whether the ``name_filter`` option leaves ``test`` out.
+
+        With a ``name_filter``, a test is kept only if the filter's text is in the
+        file's name (without its extension) or in the test's ``name``, or is one of its
+        ``keywords``. A ``keywords`` entry of ``null`` counts as an empty list; any
+        other value that is not a list raises ``ValueError``.
+        """
         name_filter = self.options.get("name_filter")
         keywords = test.get("keywords", [])
         if keywords is None:
             keywords = []
         if not isinstance(keywords, list):
-            raise ValueError(
+            msg = (
                 f"'{self.path}' is not a valid YAML test file. "
                 "'keywords' must be a list."
             )
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return (
             name_filter is not None
-            and name_filter not in os.path.splitext(self.fspath.basename)[0]
+            and name_filter not in os.path.splitext(self.fspath.basename)[0]  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
             and name_filter not in test.get("name", "")
             and name_filter not in keywords
         )
+
+
+def _output_items(value: object, context: str) -> ItemsView:
+    if not isinstance(value, dict) or not value:
+        message = f"{context} must be a non-empty mapping"
+        raise ValueError(message)
+    return value.items()
 
 
 class _VariableOwnershipError(ValueError):
@@ -193,7 +259,14 @@ class _VariableOwnershipError(ValueError):
 class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
-    def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
+    def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs) -> None:
+        """Create the item for one YAML ``test`` of ``baseline_tax_benefit_system``.
+
+        ``**kwargs`` are passed to ``pytest.Item``. The test runs on a cached clone of
+        the baseline system with the test's reforms, extensions and dotted input keys
+        applied, a clone even when the test has none of them. That system and the
+        simulation are made when the test runs (see ``_get_tax_benefit_system``).
+        """
         super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
         self.options = options
@@ -201,39 +274,68 @@ class YamlItem(pytest.Item):
         self.simulation = None
         self.tax_benefit_system = None
 
-    def runtest(self):
+    def runtest(self) -> None:
+        """Build the test's system and simulation, and check its expected output.
+
+        Raises ``ValueError`` if the test has no ``output`` or has a key not in
+        ``TEST_KEYWORDS``. An input key that contains a dot is a parameter path, set to
+        its value at every period by an inline reform; the test's ``reforms`` and
+        ``extensions`` are applied too (see ``_get_tax_benefit_system``). An error
+        building the simulation other than ``VariableNotFoundError`` or
+        ``SituationParsingError`` is raised again as a ``ValueError`` that names the
+        file. With the ``verbose``, ``performance_graph``, ``performance_tables`` or
+        ``visualize`` option, the simulation is traced, and the computation log is
+        printed or the graph or tables written afterwards, even if a check fails.
+        """
         self.name = self.test.get("name", "")
+        self._check_test_keys()
+        builder = SimulationBuilder()
+        inputs, parametric_reform_items = self._inputs_and_parameter_changes()
+        self.tax_benefit_system = _get_tax_benefit_system(
+            self.baseline_tax_benefit_system,
+            self._reforms(parametric_reform_items),
+            self.test.get("extensions", []),
+            reform_key="=".join(
+                [f"{key}:{value}" for key, value in parametric_reform_items]
+            ),
+        )
+        simulation = self._build_simulation(builder, self.tax_benefit_system, inputs)
+        self._check_output_and_write_traces(simulation)
+
+    def _check_test_keys(self) -> None:
         if not self.test.get("output"):
-            raise ValueError(
-                f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
-            )
+            msg = f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
+            raise ValueError(msg)
 
         if not TEST_KEYWORDS.issuperset(self.test.keys()):
             unexpected_keys = set(self.test.keys()).difference(TEST_KEYWORDS)
-            raise ValueError(
-                f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
+            msg = (
+                f"Unexpected keys {unexpected_keys} in test '{self.name}' "
+                f"in file '{self.fspath}'"
             )
+            raise ValueError(msg)
 
-        builder = SimulationBuilder()
+    def _inputs_and_parameter_changes(self) -> tuple[dict, list]:
         unsafe_input = self.test.get("input", {})
         if unsafe_input is None:
             unsafe_input = {}
-        period = self.test.get("period")
-        input = {}
+        inputs = {}
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
                 parametric_reform_items.append((key, value))
             else:
-                input[key] = value
+                inputs[key] = value
+        return inputs, parametric_reform_items
 
+    def _reforms(self, parametric_reform_items: list) -> list:
         inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
             inline_reform = []
         else:
 
             class inline_reform_class(Reform):
-                def apply(self):
+                def apply(self) -> None:
                     for modifier in inline_reforms:
                         self.parameters = modifier(self.parameters)
 
@@ -246,22 +348,17 @@ class YamlItem(pytest.Item):
         if not inline_reforms:
             inline_reform = []
 
-        self.tax_benefit_system = _get_tax_benefit_system(
-            self.baseline_tax_benefit_system,
-            reforms + inline_reform,
-            self.test.get("extensions", []),
-            reform_key="=".join(
-                [f"{key}:{value}" for key, value in parametric_reform_items]
-            ),
-        )
-        verbose = self.options.get("verbose")
-        performance_graph = self.options.get("performance_graph")
-        performance_tables = self.options.get("performance_tables")
-        visualize = self.options.get("visualize")
+        return reforms + inline_reform
 
+    def _build_simulation(
+        self,
+        builder: SimulationBuilder,
+        system: "TaxBenefitSystem",
+        inputs: dict,
+    ) -> "Simulation":
         try:
-            builder.set_default_period(period)
-            self.simulation = builder.build_from_dict(self.tax_benefit_system, input)
+            builder.set_default_period(self.test.get("period"))
+            self.simulation = builder.build_from_dict(system, inputs)
             self.simulation.default_calculation_period = builder.default_period
         except (VariableNotFoundError, SituationParsingError):
             raise
@@ -276,14 +373,20 @@ class YamlItem(pytest.Item):
             raise ValueError(error_message).with_traceback(
                 sys.exc_info()[2]
             ) from e  # Keep the stack trace from the root error
+        return self.simulation
 
+    def _check_output_and_write_traces(self, simulation: "Simulation") -> None:
+        verbose = self.options.get("verbose")
+        performance_graph = self.options.get("performance_graph")
+        performance_tables = self.options.get("performance_tables")
+        visualize = self.options.get("visualize")
         try:
-            self.simulation.trace = (
+            simulation.trace = (
                 verbose or performance_graph or performance_tables or visualize
             )
             self.check_output()
         finally:
-            tracer = self.simulation.tracer
+            tracer = simulation.tracer
             if verbose:
                 self.print_computation_log(tracer)
             if performance_graph:
@@ -293,23 +396,38 @@ class YamlItem(pytest.Item):
             if visualize:
                 self.generate_variable_graph(tracer)
 
-    def print_computation_log(self, tracer):
-        print("Computation log:")  # noqa T001
+    def teardown(self) -> None:
+        """Release the case even while pytest retains the collected item."""
+        if self.tax_benefit_system is not None:
+            # The builder registers the simulation even if input validation fails.
+            self.tax_benefit_system.simulation = None
+        self.simulation = None
+        self.tax_benefit_system = None
+
+    def print_computation_log(self, tracer) -> None:
+        """Print ``tracer``'s computation log, after a heading."""
+        print("Computation log:")  # noqa: T201  # the YAML test runner prints the log it was asked for
         tracer.print_computation_log()
 
-    def generate_performance_graph(self, tracer):
+    def generate_performance_graph(self, tracer) -> None:
+        """Write ``tracer``'s performance graph to the current folder."""
         tracer.generate_performance_graph(".")
 
-    def generate_performance_tables(self, tracer):
+    def generate_performance_tables(self, tracer) -> None:
+        """Write ``tracer``'s performance tables to the current folder."""
         tracer.generate_performance_tables(".")
 
-    def generate_variable_graph(self, tracer):
+    def generate_variable_graph(self, tracer) -> None:
+        """Write an HTML graph of the calculations behind the test's outputs.
+
+        ``tracer`` writes it, named after the test, to ``_variable_graphs``.
+        """
         tracer.generate_variable_graph(self.test.get("name"), self._all_output_vars())
 
-    def _all_output_vars(self):
+    def _all_output_vars(self) -> list[object]:
         return self._get_leaf_keys(self.test["output"])
 
-    def _get_leaf_keys(self, dictionary: dict):
+    def _get_leaf_keys(self, dictionary: dict) -> list[object]:
         keys = []
         for key, value in dictionary.items():
             if type(value) is dict:
@@ -319,16 +437,23 @@ class YamlItem(pytest.Item):
 
         return keys
 
-    def check_output(self):
+    def check_output(self) -> None:
+        """Check each value in the test's ``output`` against the simulation.
+
+        A key of ``output`` is a variable, checked for the whole population; an entity's
+        key, mapping its variables to values checked for the whole population; or an
+        entity's plural, mapping instance IDs to variables and values checked for that
+        instance. Any other key raises ``VariableNotFoundError``.
+        """
         output = self.test.get("output")
 
         if output is None:
             return
-        for key, expected_value in output.items():
+        for key, expected_value in _output_items(output, "output"):
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
             elif (population := self.simulation.populations.get(key)) is not None:
-                for variable_name, value in expected_value.items():
+                for variable_name, value in _output_items(expected_value, key):
                     self.check_variable(
                         variable_name,
                         value,
@@ -338,8 +463,12 @@ class YamlItem(pytest.Item):
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
-                    for instance_id, instance_values in expected_value.items():
-                        for variable_name, value in instance_values.items():
+                    for instance_id, instance_values in _output_items(
+                        expected_value, key
+                    ):
+                        for variable_name, value in _output_items(
+                            instance_values, instance_id
+                        ):
                             entity_index = population.get_index(instance_id)
                             assertion_path = f"output.{key}.{instance_id}"
                             self.check_variable(
@@ -361,6 +490,16 @@ class YamlItem(pytest.Item):
         *,
         scope: tuple[Entity, str] | None = None,
     ):
+        """Assert that ``variable_name`` at ``period`` has the ``expected_value``.
+
+        A mapping ``expected_value`` holds expected values by period, each checked in
+        turn. With ``entity_index``, only that instance's value is compared. ``scope``
+        is the entity and assertion path of a check written under an entity: a variable
+        defined for another entity raises ``_VariableOwnershipError``. A variable the
+        ``only_variables`` or ``ignore_variables`` options leave out is not checked.
+        Raises ``AssertionError`` if the result is empty or has the wrong shape for its
+        population, or if it is outside the test's error margins (see ``assert_near``).
+        """
         if self.should_ignore_variable(variable_name):
             return None
         if scope is not None:
@@ -374,7 +513,7 @@ class YamlItem(pytest.Item):
             for (
                 requested_period,
                 expected_value_at_period,
-            ) in expected_value.items():
+            ) in _output_items(expected_value, variable_name):
                 self.check_variable(
                     variable_name,
                     expected_value_at_period,
@@ -383,7 +522,24 @@ class YamlItem(pytest.Item):
                 )
             return None
 
-        actual_value = self.simulation.calculate(variable_name, period)
+        message = f"{variable_name}@{period}: "
+        simulation = self.simulation
+        if simulation is None:
+            detail = f"{message}cannot check a result before building the simulation"
+            raise RuntimeError(detail)
+        actual_value = np.atleast_1d(simulation.calculate(variable_name, period))
+        _assert_nonempty_result(actual_value, message)
+        population = simulation.get_variable_population(variable_name)
+        variable = population.get_holder(variable_name).variable
+        # A per-member dimension can itself depend on the population size.
+        member_shape = variable.default_array(population.count).shape[1:]
+        expected_shape = (population.count, *member_shape)
+        if actual_value.shape != expected_shape:
+            detail = (
+                f"{message}expected result shape {expected_shape} for the "
+                f"{population.entity.key} population, got {actual_value.shape}"
+            )
+            raise AssertionError(detail)
 
         if entity_index is not None:
             actual_value = actual_value[entity_index]
@@ -391,11 +547,16 @@ class YamlItem(pytest.Item):
             actual_value,
             expected_value,
             absolute_error_margin=self.test.get("absolute_error_margin"),
-            message=f"{variable_name}@{period}: ",
+            message=message,
             relative_error_margin=self.test.get("relative_error_margin"),
         )
 
-    def should_ignore_variable(self, variable_name):
+    def should_ignore_variable(self, variable_name: str) -> bool:
+        """Return whether the options leave ``variable_name`` out of the checks.
+
+        It is left out if ``ignore_variables`` lists it, or if
+        ``only_variables`` is given and does not list it.
+        """
         only_variables = self.options.get("only_variables")
         ignore_variables = self.options.get("ignore_variables")
         variable_ignored = (
@@ -407,7 +568,15 @@ class YamlItem(pytest.Item):
 
         return variable_ignored or variable_not_tested
 
-    def repr_failure(self, excinfo):
+    def repr_failure(
+        self, excinfo: pytest.ExceptionInfo[BaseException]
+    ) -> "str | TerminalRepr":
+        """Return the report pytest shows when this test fails.
+
+        For an assertion, a variable not found, a situation that cannot be parsed or a
+        variable checked under the wrong entity, the report is the file, the test's name
+        and the error message, indented. Any other exception gets pytest's own report.
+        """
         if not isinstance(
             excinfo.value,
             (
@@ -433,12 +602,23 @@ class YamlItem(pytest.Item):
 
 
 class OpenFiscaPlugin:
-    def __init__(self, tax_benefit_system, options):
+    """A pytest plugin that collects YAML test files for one tax-benefit system."""
+
+    def __init__(
+        self, tax_benefit_system: TaxBenefitSystem, options: dict[str, Any]
+    ) -> None:
+        """Collect tests for ``tax_benefit_system``, run as ``YamlItem`` describes."""
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
-    def pytest_collect_file(self, parent, file_path):
-        """Called by pytest for all plugins.
+    def pytest_collect_file(
+        self, parent: pytest.Collector, file_path: Path
+    ) -> YamlFile | None:
+        """Return a ``YamlFile`` collector for a ``.yaml`` or ``.yml`` file.
+
+        Called by pytest for all plugins, for each file it finds; any other
+        file returns ``None``.
+
         :return: The collector for test methods.
         """
         if file_path.suffix in [".yaml", ".yml"]:
@@ -448,6 +628,7 @@ class OpenFiscaPlugin:
                 tax_benefit_system=self.tax_benefit_system,
                 options=self.options,
             )
+        return None
 
 
 # A cache miss forces a full collection only while the cache holds fewer than
@@ -461,26 +642,23 @@ _FULL_COLLECTION_CACHE_LIMIT = 3
 
 
 @contextmanager
-def _automatic_gc_paused(collect=True):
+def _automatic_gc_paused(*, collect: bool = True) -> Iterator[None]:
     """Pause automatic garbage collection for a build, then maybe collect once.
 
-    Building a reform system copies the whole baseline. On policyengine-us
-    the copy's allocations set off six or seven full collections per build,
-    each walking every object in the process and freeing almost nothing.
-    Pausing collection skips them. When collection resumes, the copy's
-    objects pass through a young and a middle collection, and through a full
-    one only when CPython's growth rule allows it: an automatic full
-    collection waits until the objects moved into the oldest generation since
-    the last full collection number at least a quarter of those that survived
-    it.
+    Building a reform system copies the whole baseline. On policyengine-us the copy's
+    allocations set off six or seven full collections per build, each walking every
+    object in the process and freeing almost nothing. Pausing collection skips them.
+    When collection resumes, the copy's objects pass through a young and a middle
+    collection, and through a full one only when CPython's growth rule allows it: an
+    automatic full collection waits until the objects moved into the oldest generation
+    since the last full collection number at least a quarter of those that survived it.
 
-    With ``collect``, a build that returns ends with one ``gc.collect()``. That
-    full collection bypasses the growth rule and moves the copy straight into
-    the oldest generation, so its objects skip the young and middle
-    collections. It pays only while the copy is a large share of the heap, so
-    ``_get_tax_benefit_system`` asks for it only while the cache holds fewer
-    than ``_FULL_COLLECTION_CACHE_LIMIT`` systems and otherwise leaves the copy
-    to the automatic collector.
+    With ``collect``, a build that returns ends with one ``gc.collect()``. That full
+    collection bypasses the growth rule and moves the copy straight into the oldest
+    generation, so its objects skip the young and middle collections. It pays only while
+    the copy is a large share of the heap, so ``_get_tax_benefit_system`` asks for it
+    only while the cache holds fewer than ``_FULL_COLLECTION_CACHE_LIMIT`` systems and
+    otherwise leaves the copy to the automatic collector.
 
     The caller's setting is restored when the build returns or raises. A
     caller that had disabled collection gets no collection and keeps it
@@ -508,23 +686,24 @@ def _get_tax_benefit_system(
     if not isinstance(extensions, list):
         extensions = [extensions]
 
-    # Inner key is (reforms in order, reform_key, extensions as a frozenset).
-    # The outer cache is keyed on the baseline *object* so its entries are
-    # tied to the baseline's lifetime (see bug H9 above).
+    # Each case creates a fresh inline reform class. Its parameter values in
+    # reform_key identify it, and its slot distinguishes it from no reform.
     inner_key = (
-        ":".join([reform if isinstance(reform, str) else "" for reform in reforms]),
-        reform_key,
+        tuple(reform if isinstance(reform, str) else "" for reform in reforms),
+        reform_key or None,
         frozenset(extensions),
     )
-    baseline_entry = _tax_benefit_system_cache.get(baseline)
-    if baseline_entry is not None:
-        cached = baseline_entry.get(inner_key)
-        if cached is not None:
-            return cached
+    baseline_entry = _tax_benefit_system_cache.setdefault(baseline, OrderedDict())
+    if inner_key in baseline_entry:
+        baseline_entry.move_to_end(inner_key)
+        return baseline_entry[inner_key]
 
-    # Only a cache miss builds a system, so only a miss touches collection.
-    # The count covers every baseline's entries.
+    # Count before eviction so a full cache doesn't force a collection on every miss.
     cached_systems = sum(len(entry) for entry in _tax_benefit_system_cache.values())
+    reform_keys = [key for key in baseline_entry if key != _REFORM_FREE_KEY]
+    if inner_key != _REFORM_FREE_KEY and len(reform_keys) >= _REFORM_CACHE_SIZE:
+        del baseline_entry[reform_keys[0]]
+
     with _automatic_gc_paused(collect=cached_systems < _FULL_COLLECTION_CACHE_LIMIT):
         current_tax_benefit_system = baseline.clone()
 
@@ -541,77 +720,6 @@ def _get_tax_benefit_system(
             current_tax_benefit_system = current_tax_benefit_system.clone()
             current_tax_benefit_system.load_extension(extension)
 
-    if baseline_entry is None:
-        baseline_entry = {}
-        _tax_benefit_system_cache[baseline] = baseline_entry
     baseline_entry[inner_key] = current_tax_benefit_system
 
     return current_tax_benefit_system
-
-
-def assert_near(
-    value,
-    target_value,
-    absolute_error_margin=None,
-    message="",
-    relative_error_margin=None,
-):
-    """:param value: Value returned by the test
-    :param target_value: Value that the test should return to pass
-    :param absolute_error_margin: Absolute error margin authorized
-    :param message: Error message to be displayed if the test fails
-    :param relative_error_margin: Relative error margin authorized
-
-    Limit : This function cannot be used to assert near periods.
-
-    """
-    import numpy as np
-
-    if absolute_error_margin is None and relative_error_margin is None:
-        absolute_error_margin = 1e-3
-    if not isinstance(value, np.ndarray):
-        value = np.array(value)
-    if isinstance(value, EnumArray):
-        return assert_enum_equals(value, target_value, message)
-    if np.issubdtype(value.dtype, np.datetime64):
-        target_value = np.array(target_value, dtype=value.dtype)
-        assert_datetime_equals(value, target_value, message)
-    if isinstance(target_value, str):
-        target_value = eval_expression(target_value)
-
-    try:
-        # Choose comparison dtype:
-        # - Default to float64 so we don't silently lose precision on
-        #   values above ~16M (float32 only carries ~7 decimal digits).
-        #   Under float32, ``25_000_001`` and ``25_000_000`` round to the
-        #   same number and a test expecting one would pass on the other
-        #   (bug H6).
-        # - But if ``value`` is already float32 (because it came out of a
-        #   float-typed Variable, which PolicyEngine stores as float32),
-        #   promoting to float64 would surface the float32 rounding that's
-        #   baked into storage — e.g. ``8.91`` stored as float32 compares
-        #   unequal to the Python-literal ``8.91``. That rounding is not a
-        #   regression; it's a property of the storage dtype. Compare at
-        #   float32 in that case so we keep the H6 fix for real precision
-        #   bugs (float64/int operands) without surfacing pre-existing
-        #   float32 storage artefacts.
-        _value_array = np.asarray(value)
-        _compare_dtype = np.float32 if _value_array.dtype == np.float32 else np.float64
-        target_value = np.array(target_value).astype(_compare_dtype)
-        value = _value_array.astype(_compare_dtype)
-    except ValueError:
-        # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), (
-            f"{message}{value} differs from {target_value}"
-        )
-        return None
-
-    diff = abs(target_value - value)
-    if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
-            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
-        )
-    if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
-        )

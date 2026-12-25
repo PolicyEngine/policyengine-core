@@ -5,8 +5,10 @@ pinned Pyright version, and when the Pyright check fails.
 
 ## Rules
 
-Pyright type-checks core on every pull request, in the `pyright` job of
-`.github/workflows/pr.yaml`:
+Pyright type-checks core on every pull request, through `make quality-check`
+in the Quality checks job (`quality`) of `.github/workflows/pr.yaml`, and
+before each commit, through the pre-commit hook's `make quality` (see
+[make quality](rules-registry.md#make-quality)):
 
 - `core.quality.pyright`: `policyengine_core` and `tests` have no Pyright
   errors other than those `rules/baselines/pyright-policyengine-core.txt`
@@ -17,8 +19,8 @@ Pyright type-checks core on every pull request, in the `pyright` job of
 - `core.quality.every-package-type-checked`: a Pyright rule lists every
   package that `[repository].packages` in `rules/registry.toml` names. Today
   that is only policyengine-core, at the repository root (`.`). The
-  `pyright-coverage` check, which `scripts/run_quality_guards.py` runs in the
-  `rules` job, checks it.
+  `pyright-coverage` check, which `scripts/run_quality_guards.py` runs in
+  `make quality-check`, checks it.
 
 ## Running the check
 
@@ -30,13 +32,12 @@ uv run --frozen --all-extras python -m scripts.rules pyright
 python -m scripts.rules pyright --list-packages
 ```
 
-The pr.yaml `pyright` job runs the second command.
 `uv run --frozen --all-extras` first syncs `.venv` from `uv.lock`, creating
 it if needed and installing or updating every locked package, but leaves in
 place a package `uv.lock` doesn't list (a country package installed into
 `.venv` by hand, for example). To remove those too, pass `--sync`, which runs
-`uv sync --frozen --all-extras` first. Without `uv run`,
-`python -m scripts.rules pyright` checks `.venv` as it is.
+`uv sync --frozen --all-extras` first; `make quality-check` passes it. Without
+`uv run`, `python -m scripts.rules pyright` checks `.venv` as it is.
 
 The check:
 
@@ -64,7 +65,7 @@ error reads as new: run it again with `LC_ALL=C.UTF-8` and without
 Pyright checks for the Python version of `.venv`, which uv takes from
 `.python-version` unless `UV_PYTHON`, or the `python-version` input of
 `astral-sh/setup-uv` in a CI job, names another. Another Python version can
-report different errors, so the `pyright` job names none.
+report different errors, so the Quality checks job names none.
 
 Other settings can weaken the check without failing anything:
 
@@ -116,10 +117,12 @@ After fixing errors, or when the check reports entries that no longer occur:
 2. set `count` under the rule's `[rule.baseline]` in `rules/registry.toml` to
    the number of entries left;
 3. run `python -m scripts.rules render`. `docs/generated/rules.md` shows the
-   count, and the `rules` job fails when that page is out of date.
+   count, and `make quality-check` fails when that page is out of date.
 
-What stops the baseline growing is the rules guard (`rules` job), which
-compares the registry with the base branch. It fails when:
+What stops the baseline growing is the rules guard (run by
+`make quality-check`), which compares the registry with the base branch when
+`GITHUB_BASE_REF` names it, as it does in the Quality checks job. It fails
+when:
 
 - the rule's baseline count doesn't match its file, or is higher than on the
   base branch (to compare with `master` locally, run
@@ -146,7 +149,7 @@ rule in the registry's diff.
 
 Neither check looks at which entries changed. A pull request that fixes one
 listed error, adds a new one and swaps the two entries in the list keeps the
-count and passes both the `pyright` job and the rules guard. Only a review of
+count and passes both the Pyright check and the rules guard. Only a review of
 the list's diff catches it: a pull request should only remove entries, apart
 from the rewrite below.
 
@@ -184,6 +187,14 @@ count and render as above, check that the count is no higher than on `master`
 (`python -m scripts.rules guard --base-ref origin/master`), and read the list's
 diff: each added entry should replace a removed entry for the same error.
 
+On 2026-12-16 Anthony Volk approved that the agents preparing the pull requests
+that split core's long files (#793) and fix its listed Ruff findings (#732) run
+these commands themselves when the list's total doesn't rise and each added
+entry pairs with a removed one for the same Pyright rule and message (for a
+rewritten type, the same rule in the same function). Each such pull request's
+description gives a table of the changed entries, which its reviewer checks
+against the list's diff.
+
 ### When you can't fix Pyright errors
 
 Weakening the Pyright rule is a decision for a person, not an agent. If Pyright
@@ -213,8 +224,9 @@ section still names it fails the guard on every pull request.
   list is: the comment hides the error without fixing it. Two registry rules
   cover it. `core.quality.inline-suppressions-only-shrink` counts every
   `type: ignore` and `pyright: ignore` comment with the repository's other
-  suppressions, and the total may not grow, so a new one is allowed only in
-  place of one removed. `core.quality.suppressions-explained` requires each to
-  name the rule in brackets and give a reason after it:
+  suppressions, and the total may not grow, except up to the `max_count` a
+  person recorded for the rule on the base branch; beyond it a new one is
+  allowed only in place of one removed. `core.quality.suppressions-explained`
+  requires each to name the rule in brackets and give a reason after it:
   `# pyright: ignore[reportAttributeAccessIssue]  # <reason>`. If suppressing
   is the only way, stop and report it, as above.

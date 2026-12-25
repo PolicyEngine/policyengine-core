@@ -1,11 +1,12 @@
 import csv
 import itertools
 import json
-import os
 import time
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
-from pytest import approx, fixture, mark, raises
+import pytest
 
 from policyengine_core.country_template.variables.housing import (
     HousingOccupancyStatus,
@@ -51,12 +52,12 @@ class MockTracer:
         self.calculation_end_recorded = True
 
 
-@fixture
+@pytest.fixture
 def tracer():
     return FullTracer()
 
 
-@mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
+@pytest.mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
 def test_stack_one_level(tracer):
     tracer.record_calculation_start("a", 2017)
     assert len(tracer.stack) == 1
@@ -66,7 +67,7 @@ def test_stack_one_level(tracer):
     assert tracer.stack == []
 
 
-@mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
+@pytest.mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
 def test_stack_two_levels(tracer):
     tracer.record_calculation_start("a", 2017)
     tracer.record_calculation_start("b", 2017)
@@ -81,7 +82,7 @@ def test_stack_two_levels(tracer):
     assert tracer.stack == [{"name": "a", "period": 2017, "branch_name": "default"}]
 
 
-@mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
+@pytest.mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
 def test_tracer_contract(tracer):
     simulation = StubSimulation()
     simulation.tracer = MockTracer()
@@ -97,14 +98,14 @@ def test_exception_robustness():
     simulation.tracer = MockTracer()
     simulation.exception = Exception(":-o")
 
-    with raises(Exception):
+    with pytest.raises(Exception, match=":-o"):
         simulation.calculate("a", 2017)
 
     assert simulation.tracer.calculation_start_recorded
     assert simulation.tracer.calculation_end_recorded
 
 
-@mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
+@pytest.mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
 def test_cycle_error(tracer):
     simulation = StubSimulation()
     simulation.tracer = tracer
@@ -112,11 +113,11 @@ def test_cycle_error(tracer):
     simulation._check_for_cycle("a", 2017)
 
     tracer.record_calculation_start("a", 2017)
-    with raises(CycleError):
+    with pytest.raises(CycleError):
         simulation._check_for_cycle("a", 2017)
 
 
-@mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
+@pytest.mark.parametrize("tracer", [SimpleTracer(), FullTracer()])
 def test_spiral_error(tracer):
     simulation = StubSimulation()
     simulation.tracer = tracer
@@ -124,7 +125,7 @@ def test_spiral_error(tracer):
     tracer.record_calculation_start("a", 2016)
     tracer.record_calculation_start("a", 2015)
 
-    with raises(SpiralError):
+    with pytest.raises(SpiralError):
         simulation._check_for_cycle("a", 2015)
 
 
@@ -289,7 +290,7 @@ def test_calculation_time_ignores_the_calendar_clock_being_set_back(monkeypatch)
     assert 0 <= tracer.trees[0].calculation_time(round_=False) < 1
 
 
-@fixture
+@pytest.fixture
 def tracer_calc_time():
     tracer = FullTracer()
 
@@ -347,10 +348,12 @@ def test_flat_trace_calc_time(tracer_calc_time):
 
 
 def test_generate_performance_tables(tracer_calc_time, tmpdir):
-    _record_calculation(tracer_calc_time, "a", 2019, 0, 30, "higher_earnings")
+    _record_calculation(
+        tracer_calc_time, _CalculationKey("a", 2019, "higher_earnings"), 0, 30
+    )
     tracer_calc_time.generate_performance_tables(str(tmpdir))
 
-    with open(os.path.join(tmpdir, "performance_table.csv")) as csv_file:
+    with (Path(tmpdir) / "performance_table.csv").open() as csv_file:
         per_calculation_reader = csv.DictReader(csv_file)
         per_calculation_rows = list(per_calculation_reader)
     assert per_calculation_reader.fieldnames == [
@@ -369,7 +372,7 @@ def test_generate_performance_tables(tracer_calc_time, tmpdir):
     assert float(a_2019_row["calculation_time"]) == 1000
     assert float(a_2019_row["formula_time"]) == 190
 
-    with open(os.path.join(tmpdir, "aggregated_performance_table.csv")) as csv_file:
+    with (Path(tmpdir) / "aggregated_performance_table.csv").open() as csv_file:
         aggregated_reader = csv.DictReader(csv_file)
         aggregated_rows = list(aggregated_reader)
     assert aggregated_reader.fieldnames == [
@@ -434,8 +437,19 @@ def test_aggregate_calculation_times_adds_up_each_variable(tracer_calc_time):
     assert aggregated_times[("c", "default")]["calculation_time"] == 100
 
 
-def _record_calculation(tracer, variable_name, period, start, end, branch_name):
-    tracer._enter_calculation(variable_name, period, branch_name)
+@dataclass(frozen=True)
+class _CalculationKey:
+    """The variable, period and branch that name a calculation in a trace."""
+
+    variable_name: str
+    period: int
+    branch_name: str
+
+
+def _record_calculation(tracer, calculation, start, end):
+    tracer._enter_calculation(
+        calculation.variable_name, calculation.period, calculation.branch_name
+    )
     tracer._record_start_time(start)
     tracer._record_end_time(end)
     tracer._exit_calculation()
@@ -445,7 +459,7 @@ def test_aggregate_calculation_times_keeps_branches_apart():
     tracer = FullTracer()
     tracer._enter_calculation("a", 2019, "default")
     tracer._record_start_time(0)
-    _record_calculation(tracer, "a", 2019, 10, 40, "higher_earnings")
+    _record_calculation(tracer, _CalculationKey("a", 2019, "higher_earnings"), 10, 40)
     tracer._record_end_time(100)
     tracer._exit_calculation()
 
@@ -475,7 +489,7 @@ def test_aggregate_calculation_times_keeps_branches_apart():
     }
 
 
-@fixture
+@pytest.fixture
 def tracer_with_calculations_of_a_inside_each_other():
     tracer = FullTracer()
 
@@ -486,7 +500,7 @@ def tracer_with_calculations_of_a_inside_each_other():
     tracer._record_start_time(10)
     tracer._enter_calculation("b", 2019)
     tracer._record_start_time(20)
-    _record_calculation(tracer, "a", 2018, 30, 40, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2018, "default"), 30, 40)
     tracer._record_end_time(50)
     tracer._exit_calculation()
     tracer._record_end_time(60)
@@ -495,10 +509,10 @@ def tracer_with_calculations_of_a_inside_each_other():
     tracer._exit_calculation()
 
     # a<2016> is calculated on its own; a<2017> later reads it from the cache.
-    _record_calculation(tracer, "a", 2016, 200, 220, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2016, "default"), 200, 220)
     tracer._enter_calculation("a", 2017)
     tracer._record_start_time(300)
-    _record_calculation(tracer, "a", 2016, 310, 311, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2016, "default"), 310, 311)
     tracer._record_end_time(400)
     tracer._exit_calculation()
 
@@ -540,10 +554,10 @@ def test_aggregate_calculation_times_counts_a_calculation_inside_a_dropped_repea
     # deleted, it is calculated again, and this second calculation reads
     # a<2019> for the first time. The flat trace keeps the first a<2020>, so
     # a<2019> is not inside a calculation the flat trace keeps.
-    _record_calculation(tracer, "a", 2020, 0, 10, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2020, "default"), 0, 10)
     tracer._enter_calculation("a", 2020)
     tracer._record_start_time(100)
-    _record_calculation(tracer, "a", 2019, 110, 140, "default")
+    _record_calculation(tracer, _CalculationKey("a", 2019, "default"), 110, 140)
     tracer._record_end_time(150)
     tracer._exit_calculation()
 
@@ -581,9 +595,9 @@ def test_aggregate_calculation_times_refuses_another_tracers_flat_trace(
     tracer_calc_time,
 ):
     other_tracer = FullTracer()
-    _record_calculation(other_tracer, "d", 2019, 0, 10, "default")
+    _record_calculation(other_tracer, _CalculationKey("d", 2019, "default"), 0, 10)
 
-    with raises(ValueError, match="d<2019, \\(default\\)>"):
+    with pytest.raises(ValueError, match="d<2019, \\(default\\)>"):
         tracer_calc_time.performance_log.aggregate_calculation_times(
             other_tracer.get_flat_trace()
         )
@@ -652,7 +666,8 @@ def test_log_aggregate(tracer):
     lines = tracer.computation_log.lines(aggregate=True)
     assert (
         lines[0].strip()
-        == "A<2017, (default)> = {'avg': np.float64(1.0), 'max': np.int64(1), 'min': np.int64(1)}"
+        == "A<2017, (default)> = {'avg': np.float64(1.0), 'max': np.int64(1), "
+        "'min': np.int64(1)}"
     )
 
 
@@ -665,8 +680,10 @@ def test_log_aggregate_with_enum(tracer):
 
     lines = tracer.computation_log.lines(aggregate=True)
     assert (
-        lines[0]
-        == "  A<2017, (default)> = {'avg': EnumArray(HousingOccupancyStatus.tenant), 'max': EnumArray(HousingOccupancyStatus.tenant), 'min': EnumArray(HousingOccupancyStatus.tenant)}"
+        lines[0] == "  A<2017, (default)> = {'avg': "
+        "EnumArray(HousingOccupancyStatus.tenant), 'max': "
+        "EnumArray(HousingOccupancyStatus.tenant), 'min': "
+        "EnumArray(HousingOccupancyStatus.tenant)}"
     )
 
 
@@ -730,39 +747,47 @@ family_status = np.asarray(["single", "couple", "single", "couple"])
 def check_tracing_params(accessor, param_key):
     tracer = FullTracer()
     tracer._enter_calculation("A", "2015-01")
-    tracingParams = TracingParameterNodeAtInstant(
+    tracing_params = TracingParameterNodeAtInstant(
         parameters("2015-01-01"), tracer, None
     )
-    param = accessor(tracingParams)
+    param = accessor(tracing_params)
     assert tracer.trees[0].parameters[0].name == param_key
-    assert tracer.trees[0].parameters[0].value == approx(param)
+    assert tracer.trees[0].parameters[0].value == pytest.approx(param)
 
 
-@mark.parametrize(
+@pytest.mark.parametrize(
     "test",
     [
         (
-            lambda P: P.rate.single.owner.z1,
+            lambda parameters_at_instant: parameters_at_instant.rate.single.owner.z1,
             "rate.single.owner.z1",
         ),  # basic case
         (
-            lambda P: P.rate.single.owner[zone],
+            lambda parameters_at_instant: parameters_at_instant.rate.single.owner[zone],
             "rate.single.owner",
         ),  # fancy indexing on leaf
         (
-            lambda P: P.rate.single[housing_occupancy_status].z1,
+            lambda parameters_at_instant: (
+                parameters_at_instant.rate.single[housing_occupancy_status].z1
+            ),
             "rate.single",
         ),  # on a node
         (
-            lambda P: P.rate.single[housing_occupancy_status][zone],
+            lambda parameters_at_instant: parameters_at_instant.rate.single[
+                housing_occupancy_status
+            ][zone],
             "rate.single",
         ),  # double fancy indexing
         (
-            lambda P: P.rate[family_status][housing_occupancy_status].z2,
+            lambda parameters_at_instant: (
+                parameters_at_instant.rate[family_status][housing_occupancy_status].z2
+            ),
             "rate",
         ),  # double + node
         (
-            lambda P: P.rate[family_status][housing_occupancy_status][zone],
+            lambda parameters_at_instant: parameters_at_instant.rate[family_status][
+                housing_occupancy_status
+            ][zone],
             "rate",
         ),  # triple
     ],
@@ -787,3 +812,15 @@ def test_browse_trace():
 
     browsed_nodes = [node.name for node in tracer.browse_trace()]
     assert browsed_nodes == ["B", "C", "D", "E", "F"]
+
+
+def test_variable_graph_draws_with_a_pyvis_network():
+    from pyvis.network import Network
+
+    from policyengine_core.tracers.variable_graph import VariableGraph
+
+    network = VariableGraph(FullTracer())._network()
+
+    assert isinstance(network, Network)
+    assert network.directed
+    assert network.height == "100vh"

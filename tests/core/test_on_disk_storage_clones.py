@@ -23,9 +23,8 @@ files, as before.
 from __future__ import annotations
 
 import copy
-import glob
-import os
 import pickle
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -35,7 +34,10 @@ from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.experimental import MemoryConfig
 from tests.fixtures.uprating_order import build_system, simulation
 
-SYSTEMS = {True: build_system(True), False: build_system(False)}
+SYSTEMS = {
+    True: build_system(auto_carry_over=True),
+    False: build_system(auto_carry_over=False),
+}
 HELPER_INPUTS = {
     "uprated_monthly_stock": [7.0, 9.0],
     "uprated_monthly": [84.0, 108.0],
@@ -56,7 +58,7 @@ def _on_disk(built, variable):
 
 
 def _stored(holder, period):
-    """The stored value, read past the simulation's fast cache."""
+    """Return the stored value, read past the simulation's fast cache."""
     return holder.get_array(periods.period(period))
 
 
@@ -116,9 +118,7 @@ def storage(tmp_path):
 
 
 def _npy_files(storage):
-    return sorted(
-        glob.glob(os.path.join(storage.storage_dir, "**", "*.npy"), recursive=True)
-    )
+    return sorted(str(path) for path in Path(storage.storage_dir).glob("**/*.npy"))
 
 
 def test_storages_cloned_from_one_another_keep_their_own_values(storage):
@@ -154,7 +154,9 @@ def test_a_clone_of_a_clone_keeps_its_own_values(storage):
 
 
 def test_a_storage_writes_over_its_own_files(storage):
-    """No file per write: a value the storage alone reads is replaced in
+    """Check that a storage writes over its own files instead of adding files.
+
+    No file per write: a value the storage alone reads is replaced in
     place, including one it moved to a new file of its own.
     """
     storage.put(np.array([1.0]), "2012")
@@ -174,7 +176,9 @@ def test_a_storage_writes_over_its_own_files(storage):
 def test_storages_not_cloned_from_one_another_write_over_each_others_files(
     storage,
 ):
-    """Two storages made for one directory, as ``restore`` and a separate
+    """Check that storages not cloned from one another write over each other's files.
+
+    Two storages made for one directory, as ``restore`` and a separate
     writer are, still name the same file for a key.
     """
     storage.put(np.array([1.0]), "2012")
@@ -215,7 +219,7 @@ def test_a_restored_storage_and_its_clone_keep_their_own_values(storage):
 
 COPIERS = pytest.mark.parametrize(
     "copier",
-    [copy.copy, copy.deepcopy, lambda s: pickle.loads(pickle.dumps(s))],
+    [copy.copy, copy.deepcopy, lambda s: pickle.loads(pickle.dumps(s))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["copy", "deepcopy", "pickle"],
 )
 
@@ -259,7 +263,9 @@ def test_a_copied_storage_and_its_source_drop_by_their_own_store_order(
 def test_a_copied_storage_and_its_source_keep_their_own_values_for_a_new_key(
     storage, copier, copy_first
 ):
-    """A key neither stored when copied names the same file for both; each
+    """Check that a copied storage and its source keep their own values for a new key.
+
+    A key neither stored when copied names the same file for both; each
     keeps its own value, whichever stores it first.
     """
     storage.put(np.array([1.0]), "2012")
@@ -279,7 +285,9 @@ def test_a_copied_storage_and_its_source_keep_their_own_values_for_a_new_key(
 
 @COPIERS
 def test_a_restored_storage_and_its_copy_keep_their_own_values(tmp_path, copier):
-    """A file the storage read back (``restore``) rather than wrote is
+    """Check that a restored storage and its copy keep their own values.
+
+    A file the storage read back (``restore``) rather than wrote is
     shared with its copy all the same.
     """
     np.save(tmp_path / "default_2012.npy", np.array([1.0, 2.0]))
@@ -294,11 +302,13 @@ def test_a_restored_storage_and_its_copy_keep_their_own_values(tmp_path, copier)
 
 
 def test_a_storage_unpickled_from_before_writes_over_none_of_its_files(storage):
-    """A storage pickled before storages recorded the files they wrote may
+    """Check that a storage from an older pickle writes over none of its files.
+
+    A storage pickled before storages recorded the files they wrote may
     share them with another, so it writes a new file for each.
     """
     storage.put(np.array([1.0]), "2012")
-    state = pickle.loads(pickle.dumps(storage.__dict__))
+    state = pickle.loads(pickle.dumps(storage.__dict__))  # noqa: S301  # reads a pickle this test wrote itself
     del state["_own_paths"], state["_family_files"]
     old = OnDiskStorage.__new__(OnDiskStorage)
     old.__setstate__(state)
@@ -310,7 +320,9 @@ def test_a_storage_unpickled_from_before_writes_over_none_of_its_files(storage):
 
 
 def test_a_storage_restored_then_written_still_writes_its_own_file(storage):
-    """``restore`` shares nothing, so a storage that was never cloned keeps
+    """Check that a storage restored, then written to, still writes over its own file.
+
+    ``restore`` shares nothing, so a storage that was never cloned keeps
     writing over the files it wrote, which another storage reads.
     """
     storage.put(np.array([5.0]), "2013")

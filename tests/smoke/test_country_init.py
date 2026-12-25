@@ -1,5 +1,7 @@
-"""Preflight: instantiating the country tax-benefit systems must not
-raise under the current `policyengine-core` under test.
+"""Preflight tests that the country tax-benefit systems instantiate without raising.
+
+Instantiating them must not raise under the current `policyengine-core`
+under test.
 
 This catches a class of cross-repo regressions that full microsim
 smoke tests don't: breakdown-validator errors at parameter load,

@@ -14,7 +14,7 @@ from policyengine_core.country_template.entities import Person
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.parameters.operations.get_parameter import get_parameter
 from policyengine_core.periods import ETERNITY, MONTH, YEAR
-from policyengine_core.simulations import Simulation
+from policyengine_core.simulations._simulation_formula_runs import _FormulaRuns
 from policyengine_core.tracers import SimpleTracer
 from policyengine_core.variables import Variable
 from tests.fixtures.tracing import assert_untraced
@@ -30,18 +30,22 @@ SOCIAL_SECURITY_DESCRIPTION = {
 
 
 def trace_node(simulation, variable_name):
-    """The first node calculating ``variable_name``, anywhere in the trace."""
+    """Return the first node calculating ``variable_name``, anywhere in the trace.
+
+    Raise ``AssertionError`` when no node in the trace calculates it.
+    """
     pending_nodes = list(simulation.tracer.trees)
     while pending_nodes:
         node = pending_nodes.pop(0)
         if node.name == variable_name:
             return node
         pending_nodes.extend(node.children)
-    raise AssertionError(f"{variable_name} is not in the trace")
+    msg = f"{variable_name} is not in the trace"
+    raise AssertionError(msg)
 
 
 def recorded_reads(simulation, variable_name):
-    """The reads on the variable's node, as (name, period, branch, value)."""
+    """Return the reads on the variable's node, as (name, period, branch, value)."""
     return [
         (read.name, read.period, read.branch_name, read.value)
         for read in trace_node(simulation, variable_name).parameters
@@ -163,7 +167,7 @@ def test_listing_a_nodes_children_records_the_node_with_their_names(
 @pytest.mark.parametrize(
     "read_children",
     [
-        lambda children: len(children),
+        len,
         lambda children: "income_tax_rate" in children,
         lambda children: "no_such_child" in children,
         lambda children: list(children.keys()),
@@ -498,7 +502,7 @@ def root_node(parameters_at_instant):
 
 
 @pytest.mark.parametrize(
-    "select_node, missing_path",
+    ("select_node", "missing_path"),
     [(taxes_node, "taxes.no_such_rate"), (root_node, "no_such_rate")],
     ids=["below-a-node", "below-the-root"],
 )
@@ -531,7 +535,8 @@ class ChildThatFailsToBuild:
 
     def _get_at_instant(self, instant):
         self.build_attempts += 1
-        raise RuntimeError("this child has no valid value")
+        msg = "this child has no valid value"
+        raise RuntimeError(msg)
 
 
 @pytest.mark.parametrize(
@@ -542,9 +547,11 @@ class ChildThatFailsToBuild:
 def test_attribute_look_up_that_finds_no_child_builds_no_other_child(
     system, make_simulation, read_absent
 ):
-    """A node at an instant builds each child when it is first read, so a
-    child that fails to build stops only the formulas that read it. Looking
-    for an absent child must not build the others when traced either.
+    """Check that looking for an absent child builds no other child when traced.
+
+    A node at an instant builds each child when it is first read, so a child
+    that fails to build stops only the formulas that read it. Looking for an
+    absent child must not build the others when traced either.
     """
     fragile = ParameterNode("fragile", data={"rate": {"values": {"2015-01-01": 1}}})
     failing_child = ChildThatFailsToBuild()
@@ -571,7 +578,7 @@ def test_attribute_look_up_that_finds_no_child_builds_no_other_child(
 
 
 @pytest.mark.parametrize(
-    "select_node, missing_path",
+    ("select_node", "missing_path"),
     [(taxes_node, "taxes.no_such_rate"), (root_node, "no_such_rate")],
     ids=["below-a-node", "below-the-root"],
 )
@@ -595,7 +602,9 @@ def test_key_look_up_that_finds_no_child_records_the_missing_path(
 def test_key_look_up_before_a_parameter_starts_records_that_parameter(
     system, traced_simulation
 ):
-    """A value given to the parameter at the instant read would change the
+    """Check that a key look-up before a parameter starts records that parameter.
+
+    A value given to the parameter at the instant read would change the
     result, so a reform of it must find this formula among its readers.
     """
     future_rate = Parameter(
@@ -617,21 +626,27 @@ def test_key_look_up_before_a_parameter_starts_records_that_parameter(
     ]
 
 
-class Zone(str, enum.Enum):
-    NORTH = "north"
+# The same str and Enum class as `class Zone(str, enum.Enum)`, built with the
+# functional form, which Ruff's UP042 doesn't report: as a StrEnum, str() of a
+# member would be its value, and the test needs one where it isn't.
+Zone = enum.Enum("Zone", {"NORTH": "north"}, type=str)
 
 
 def test_key_look_up_by_a_string_enum_member_records_the_member_as_a_path(
     system, traced_simulation
 ):
-    """``str()`` of such a member is ``Zone.NORTH`` from Python 3.12, but the
-    look-up uses its string value, so that is the path a value would go to.
+    """Check that a key look-up by a string enum member records the member's value.
+
+    ``str()`` of such a member is ``Zone.NORTH`` (and so is ``format()`` from
+    Python 3.11), but the look-up uses its string value, so that is the path a
+    value would go to.
     """
 
     def formula(person, period, parameters):
         taxes = parameters(period).taxes
         return person.filled_array(read_rate_by_key_with_default(taxes, Zone.NORTH))
 
+    assert str(Zone.NORTH) != Zone.NORTH.value
     define_variable(system, "rate_by_zone", formula)
     simulation = traced_simulation()
 
@@ -660,7 +675,9 @@ def look_up_with_hasattr(node, name):
     ids=["getattr-default", "hasattr", "key"],
 )
 def test_look_up_by_a_dotted_name_records_nothing(system, traced_simulation, look_up):
-    """A look-up does not descend into a dotted name, and no child's name has
+    """Check that a look-up by a dotted name records nothing.
+
+    A look-up does not descend into a dotted name, and no child's name has
     a dot, so the look-up finds nothing whatever the parameters hold. Recorded
     at the dotted path, it would also replace the value read there in the flat
     trace.
@@ -697,9 +714,12 @@ ABOLITION_TREES = {
 def test_abolition_check_on_a_tracing_root_records_nothing(
     system, traced_simulation, gov_data
 ):
-    """A country package can switch tracing on in its own parameter root, so
-    core's abolition check, a look-up per variable, would reach the trace.
-    Core reads the untraced tree instead: the check is not the formula's.
+    """Check that core's ``gov.abolitions`` look-up on a tracing root records nothing.
+
+    A country package can turn tracing on in its own parameter root, so
+    core's abolition check, a look-up of ``gov.abolitions`` per variable,
+    would reach the trace. Core reads the untraced tree instead: the check is
+    not the formula's.
     """
     if gov_data is not None:
         system.parameters.add_child("gov", ParameterNode("gov", data=gov_data))
@@ -890,16 +910,18 @@ def uprating_an_earlier_input(system):
 def test_untraced_simulation_does_not_call_the_read_recorder(
     system, make_simulation, monkeypatch, define_case
 ):
-    """A country package's tests can build a stand-in simulation that copies
+    """Check that an untraced simulation does not call the method that records reads.
+
+    A country package's tests can build a stand-in simulation that copies
     only some of core's methods, as policyengine-us's Social Security state
-    tests do, so an untraced calculation must not call the method that
-    records reads.
+    tests do, so an untraced calculation must not call that method.
     """
     expected, earlier_inputs = define_case(system)
     simulation = make_simulation(system, {"salary": 2000}, JANUARY)
     for input_period, input_values in earlier_inputs.items():
         simulation.set_input("core_read_case", input_period, input_values)
-    monkeypatch.delattr(Simulation, "_record_parameter_read")
+    # Deleted from the part of Simulation that defines it.
+    monkeypatch.delattr(_FormulaRuns, "_record_parameter_read")
 
     assert simulation.calculate("core_read_case", JANUARY)[0] == pytest.approx(expected)
 

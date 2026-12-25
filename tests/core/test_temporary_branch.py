@@ -38,13 +38,13 @@ SITUATION = {
 }
 
 
-class FailureInsideTheBlock(Exception):
+class FailureInsideTheBlockError(Exception):
     """Raised by a test inside a temporary branch's block."""
 
 
 @pytest.fixture(scope="module")
 def shared_system():
-    """A system the tests in this module read but never change."""
+    """Return a system the tests in this module read but never change."""
     return CountryTaxBenefitSystem()
 
 
@@ -78,12 +78,17 @@ def test_a_temporary_branch_calculates_from_its_own_inputs(simulation):
     np.testing.assert_array_equal(simulation.calculate("salary", PERIOD), SALARY)
 
 
+def _raise_inside_a_temporary_branch(simulation):
+    """Set the raised salary in a temporary branch, then fail inside its block."""
+    with simulation.temporary_branch("temporary") as branch:
+        branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
+        raise FailureInsideTheBlockError
+
+
 def test_a_temporary_branch_is_removed_when_its_block_raises(simulation):
     registered_before = dict(simulation.branches)
-    with pytest.raises(FailureInsideTheBlock):
-        with simulation.temporary_branch("temporary") as branch:
-            branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
-            raise FailureInsideTheBlock
+    with pytest.raises(FailureInsideTheBlockError):
+        _raise_inside_a_temporary_branch(simulation)
     assert simulation.branches == registered_before
     # A later block with the same name starts from the simulation again,
     # not from the raised salary the failed block set.
@@ -149,9 +154,11 @@ def test_a_temporary_branch_refuses_a_name_the_simulation_holds(simulation, read
     if read_only:
         simulation.make_read_only()
     block_ran = False
-    with pytest.raises(ValueError, match="taken"):
-        with simulation.temporary_branch("taken"):
-            block_ran = True
+    with (
+        pytest.raises(ValueError, match="taken"),
+        simulation.temporary_branch("taken"),
+    ):
+        block_ran = True
     assert not block_ran
     assert simulation.branches["taken"] is held
     np.testing.assert_array_equal(held.calculate("salary", PERIOD), RAISED_SALARY)
@@ -160,9 +167,11 @@ def test_a_temporary_branch_refuses_a_name_the_simulation_holds(simulation, read
 def test_a_temporary_branch_refuses_the_simulations_own_name(simulation):
     branch = simulation.get_branch("own_name")
     block_ran = False
-    with pytest.raises(ValueError, match="own_name"):
-        with branch.temporary_branch("own_name"):
-            block_ran = True
+    with (
+        pytest.raises(ValueError, match="own_name"),
+        branch.temporary_branch("own_name"),
+    ):
+        block_ran = True
     assert not block_ran
     assert simulation.branches["own_name"] is branch
     np.testing.assert_array_equal(branch.calculate("salary", PERIOD), SALARY)
@@ -198,7 +207,7 @@ class income_tax_after_a_salary_rise(Variable):
 
 @pytest.fixture(scope="module")
 def system_with_a_branching_formula():
-    """A system the tests in this module read but never change."""
+    """Return a system the tests in this module read but never change."""
     system = CountryTaxBenefitSystem()
     system.add_variable(income_tax_after_a_salary_rise)
     return system
@@ -211,7 +220,9 @@ def test_a_formula_calculates_in_a_temporary_branch_and_keeps_its_result(
     raised_situation = {
         "persons": {
             name: {**person, "salary": {PERIOD: salary + SALARY_RISE}}
-            for (name, person), salary in zip(SITUATION["persons"].items(), SALARY)
+            for (name, person), salary in zip(
+                SITUATION["persons"].items(), SALARY, strict=False
+            )
         },
         "households": SITUATION["households"],
     }
@@ -255,7 +266,7 @@ def test_a_temporary_branch_is_made_by_the_simulations_own_get_branch(
     assert "temporary" not in simulation.branches
 
 
-class FailureAfterTheBranchIsRegistered(Exception):
+class FailureAfterTheBranchIsRegisteredError(Exception):
     """Raised by a ``get_branch`` override after core registered the branch."""
 
 
@@ -264,7 +275,7 @@ class SimulationWhoseBranchOverrideFails(Simulation):
 
     def get_branch(self, name="branch", clone_system=False):
         super().get_branch(name, clone_system)
-        raise FailureAfterTheBranchIsRegistered
+        raise FailureAfterTheBranchIsRegisteredError
 
 
 def test_a_branch_whose_creation_fails_after_registering_is_removed(shared_system):
@@ -273,9 +284,11 @@ def test_a_branch_whose_creation_fails_after_registering_is_removed(shared_syste
     )
     registered_before = dict(simulation.branches)
     block_ran = False
-    with pytest.raises(FailureAfterTheBranchIsRegistered):
-        with simulation.temporary_branch("temporary"):
-            block_ran = True
+    with (
+        pytest.raises(FailureAfterTheBranchIsRegisteredError),
+        simulation.temporary_branch("temporary"),
+    ):
+        block_ran = True
     assert not block_ran
     assert simulation.branches == registered_before
 
@@ -283,10 +296,8 @@ def test_a_branch_whose_creation_fails_after_registering_is_removed(shared_syste
 def test_a_read_only_simulation_keeps_nothing_when_a_block_raises(simulation):
     simulation.make_read_only()
     registered_before = dict(simulation.branches)
-    with pytest.raises(FailureInsideTheBlock):
-        with simulation.temporary_branch("temporary") as branch:
-            branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
-            raise FailureInsideTheBlock
+    with pytest.raises(FailureInsideTheBlockError):
+        _raise_inside_a_temporary_branch(simulation)
     assert simulation.branches == registered_before
     with simulation.temporary_branch("temporary") as branch:
         np.testing.assert_array_equal(branch.calculate("salary", PERIOD), SALARY)

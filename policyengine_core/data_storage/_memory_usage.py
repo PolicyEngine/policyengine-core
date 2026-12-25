@@ -27,21 +27,21 @@ import sys
 from collections.abc import Collection, Iterable
 from typing import Any, Dict, List, Optional, Set
 
-import numpy
+import numpy as np
 
 
 class _Figures:
-    """The bytes one holder's (or storage's) values refer to, as counted by
-    one ``_ByteCounter``.
+    """Byte counts for one holder's or storage's values, from one ``_ByteCounter``.
 
-    ``nb_bytes`` is memory counted here first; ``shared_nb_bytes`` is memory
-    counted in another ``_Figures`` before. A block these values refer to
-    several times (one array stored for several periods, say) is added once.
+    These are the bytes the values refer to. ``nb_bytes`` is memory counted
+    here first; ``shared_nb_bytes`` is memory counted in another ``_Figures``
+    before. A block these values refer to several times (one array stored for
+    several periods, say) is added once.
     """
 
     __slots__ = ("_blocks", "nb_bytes", "reports_shared", "shared_nb_bytes")
 
-    def __init__(self, reports_shared: bool = True) -> None:
+    def __init__(self, *, reports_shared: bool = True) -> None:
         self.nb_bytes = 0
         self.shared_nb_bytes = 0
         # Whether ``shared_nb_bytes`` is wanted. Without it, the objects an
@@ -66,30 +66,31 @@ class _ByteCounter:
         # any other object from taking the same ``id`` during the call.
         self._counted: dict[int, Any] = {}
 
-    def count(self, value: Any, figures: _Figures) -> None:
+    def count(self, value: object, figures: _Figures) -> None:
         """Add the memory ``value`` keeps in use to ``figures``."""
-        if isinstance(value, numpy.ma.MaskedArray):
-            self._count_array(numpy.ma.getdata(value), figures)
-            mask = numpy.ma.getmask(value)
-            if isinstance(mask, numpy.ndarray):
+        if isinstance(value, np.ma.MaskedArray):
+            self._count_array(np.ma.getdata(value), figures)
+            mask = np.ma.getmask(value)
+            if isinstance(mask, np.ndarray):
                 self._count_array(mask, figures)
-        elif isinstance(value, numpy.ndarray):
+        elif isinstance(value, np.ndarray):
             self._count_array(value, figures)
         else:
             self._count_block(value, sys.getsizeof(value), figures)
 
     def count_new(self, values: Iterable[Any]) -> int:
-        """Count ``values``, and return the bytes no block counted before
-        holds. Blocks counted before add nothing.
+        """Count ``values``, and return the bytes no block counted before holds.
+
+        Blocks counted before add nothing.
         """
         figures = _Figures(reports_shared=False)
         for value in values:
             self.count(value, figures)
         return figures.nb_bytes
 
-    def _count_array(self, array: numpy.ndarray, figures: _Figures) -> None:
+    def _count_array(self, array: np.ndarray, figures: _Figures) -> None:
         owner = array
-        while isinstance(owner.base, numpy.ndarray):
+        while isinstance(owner.base, np.ndarray):
             owner = owner.base
         block: Any = owner
         nb_bytes = owner.nbytes
@@ -112,7 +113,9 @@ class _ByteCounter:
         for element in owner.ravel().tolist():
             self._count_block(element, sys.getsizeof(element), figures)
 
-    def _count_block(self, block: Any, nb_bytes: int, figures: _Figures) -> str | None:
+    def _count_block(
+        self, block: object, nb_bytes: int, figures: _Figures
+    ) -> str | None:
         """Add ``block`` to ``figures`` unless they have it already.
 
         Returns ``None`` if they had it, ``_NEW`` if it is counted for the
@@ -132,10 +135,13 @@ class _ByteCounter:
 
 
 def _fast_cache_arrays(
-    simulation: Any, variable_names: Collection[str] | None = None
+    simulation: object, variable_names: Collection[str] | None = None
 ) -> dict[str, list[Any]]:
-    """The arrays ``simulation``'s fast cache holds, by variable name: for
-    the names in ``variable_names``, or for every variable.
+    """Return the arrays in ``simulation._fast_cache``, by variable name.
+
+    ``_fast_cache`` is the simulation's dictionary of calculated arrays, keyed
+    by variable name and period. Only the variables named in
+    ``variable_names`` are included, or every variable if it is ``None``.
     """
     by_variable: dict[str, list[Any]] = {}
     fast_cache = getattr(simulation, "_fast_cache", None) or {}
@@ -149,11 +155,16 @@ def _fast_cache_arrays(
 def _add_fast_cache_bytes(
     usage: dict, counter: _ByteCounter, arrays: Iterable[Any]
 ) -> None:
-    """Add to a holder's ``usage`` the memory that only its variable's
-    fast-cache ``arrays`` hold: memory no block counted before holds.
+    """Add to a holder's ``usage`` the memory only its cached ``arrays`` hold.
 
-    The fast cache normally holds the stored arrays themselves, which add
-    nothing; a spiral's default value is kept there without being stored.
+    ``arrays`` are the variable's arrays in the simulation's ``_fast_cache``;
+    the memory counted is memory no block counted before holds, and it is
+    added to both ``fast_cache_nb_bytes`` and ``total_nb_bytes``. The fast
+    cache normally holds the stored arrays themselves, which add nothing. The
+    default value a variable gets when a calculation of it starts while
+    ``max_spiral_loops`` or more calculations of it for other periods, earlier
+    or later, are still running in the same branch (a ``SpiralError``) is kept
+    there without being stored.
     """
     nb_bytes = counter.count_new(arrays)
     usage["fast_cache_nb_bytes"] += nb_bytes

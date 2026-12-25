@@ -1,21 +1,28 @@
+"""The ``Enum`` class, whose items have an index and encode into ``EnumArray``."""
+
 from __future__ import annotations
 
 import enum
 import logging
 from functools import cache, lru_cache
-from typing import Tuple, Union
+from typing import TYPE_CHECKING, Tuple, Union, cast
 
 import numpy as np
 
 from .config import ENUM_ARRAY_DTYPE
 from .enum_array import EnumArray
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 log = logging.getLogger(__name__)
 
 
 class Enum(enum.Enum):
-    """Enum based on `enum34 <https://pypi.python.org/pypi/enum34/>`_, whose items
-    have an index.
+    """Enum whose items have an index.
+
+    Based on `enum34 <https://pypi.python.org/pypi/enum34/>`_. Each item's index is
+    its position in the order the items are defined.
     """
 
     def __init__(self, name: str) -> None:
@@ -41,7 +48,7 @@ class Enum(enum.Enum):
         return sorted_names_arr, sorted_indices
 
     @classmethod
-    def encode(cls, array: EnumArray | np.ndarray) -> EnumArray:
+    def encode(cls, array: EnumArray | np.ndarray | pd.Series) -> EnumArray:
         """Encode an array of enum items or string identifiers into an EnumArray.
 
         Args:
@@ -71,7 +78,10 @@ class Enum(enum.Enum):
         # (pandas 3.0 uses StringDtype by default, causing array[0] to do
         # label-based lookup instead of positional access)
         if len(array) > 0:
-            first_elem = array.iloc[0] if hasattr(array, "iloc") else array[0]
+            first_elem = (
+                # Of the types accepted, only a Series has ``iloc``.
+                cast("pd.Series", array).iloc[0] if hasattr(array, "iloc") else array[0]
+            )
         else:
             first_elem = None
         if first_elem is not None and isinstance(first_elem, Enum):
@@ -91,7 +101,8 @@ class Enum(enum.Enum):
             positions = np.searchsorted(sorted_names, array)
             # Clip positions to valid range to avoid IndexError
             positions = np.clip(positions, 0, len(sorted_names) - 1)
-            # For non-matches, return 0 (first enum value) to match old np.select behaviour
+            # For non-matches, return 0 (first enum value) to match old np.select
+            # behaviour
             matches = sorted_names[positions] == array
             indices = np.where(matches, sorted_indices[positions], 0)
             # Raise error for invalid values to prevent silent data corruption
@@ -99,14 +110,16 @@ class Enum(enum.Enum):
             if np.any(invalid_mask):
                 invalid_values = np.unique(array[invalid_mask])
                 valid_names = [item.name for item in cls]
-                raise ValueError(
+                msg = (
                     f"Invalid value(s) {invalid_values.tolist()} for enum "
                     f"{cls.__name__}. Valid values are: {valid_names}"
                 )
+                raise ValueError(msg)
         elif array.dtype.kind in {"i", "u"}:
             # Integer array - already indices
             indices = array
         else:
-            raise ValueError(f"Unsupported array dtype: {array.dtype}")
+            msg = f"Unsupported array dtype: {array.dtype}"
+            raise ValueError(msg)
 
         return EnumArray(indices.astype(ENUM_ARRAY_DTYPE), cls)

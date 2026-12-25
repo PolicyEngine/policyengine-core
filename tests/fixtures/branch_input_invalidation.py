@@ -1,6 +1,7 @@
 """A synthetic system for derived values and branches inside formulas."""
 
 import atexit
+import functools
 import shutil
 import tempfile
 import weakref
@@ -40,7 +41,11 @@ def _inner_branch_formula(person, period):
 
 
 def _imported_uprating_formula(person, period):
-    """An uprated value, calculated in a branch that exists only while this runs."""
+    """Return an uprated value calculated in a temporary branch.
+
+    The value is ``p_up`` doubled, calculated in a branch that exists only
+    while this runs.
+    """
     simulation = person.simulation
     temporary = simulation.get_branch("temporary_uprating")
     try:
@@ -143,26 +148,23 @@ PEOPLE = 3
 YEARS = ["2012", "2013", "2014", "2015"]
 
 
-_RUN_DIRECTORY = None
-
-
+@functools.cache
 def _run_directory():
-    """A directory for this process's simulation directories, removed at exit.
+    """Return a directory for this process's simulation directories, removed at exit.
 
     A run killed before it can remove them leaves this one directory behind,
-    not one for each simulation still alive.
+    not one for each simulation still alive. The cache makes the directory
+    once per process.
     """
-    global _RUN_DIRECTORY
-    if _RUN_DIRECTORY is None:
-        _RUN_DIRECTORY = tempfile.mkdtemp(prefix="policyengine-branch-tests-")
-        atexit.register(shutil.rmtree, _RUN_DIRECTORY, ignore_errors=True)
-    return _RUN_DIRECTORY
+    directory = tempfile.mkdtemp(prefix="policyengine-branch-tests-")
+    atexit.register(shutil.rmtree, directory, ignore_errors=True)
+    return directory
 
 
 def synthetic_simulation(
-    inputs, memory_config=None, system=SYNTHETIC_SYSTEM, opt_out_cache=False
+    inputs, memory_config=None, system=SYNTHETIC_SYSTEM, *, opt_out_cache=False
 ):
-    """A simulation of ``PEOPLE`` people given ``inputs`` before anything else."""
+    """Build a simulation of ``PEOPLE`` people given ``inputs`` before anything else."""
     simulation = SimulationBuilder().build_default_simulation(system, count=PEOPLE)
     simulation.opt_out_cache = opt_out_cache
     if memory_config is not None:
@@ -289,3 +291,62 @@ def branching_simulation(earn=(10.0, 20.0, 30.0), period="2020"):
     )
     simulation.set_input("earn", period, np.asarray(earn))
     return simulation
+
+
+# ----- Simulations of the country template, for the examples ----- #
+
+
+JANUARY = periods.period("2017-01")
+
+SITUATION = {
+    "persons": {
+        "a": {"birth": {"ETERNITY": "1980-01-01"}, "salary": {"2017-01": 4000}},
+        "b": {"birth": {"ETERNITY": "1985-01-01"}, "salary": {"2017-01": 1000}},
+    },
+    "households": {
+        "h": {
+            "parents": ["a", "b"],
+            "accommodation_size": {"2017-01": 80},
+            "housing_occupancy_status": {"2017-01": "tenant"},
+            "rent": {"2017-01": 900},
+        }
+    },
+}
+
+
+def _build(tax_benefit_system, situation=SITUATION):
+    return SimulationBuilder().build_from_entities(tax_benefit_system, situation)
+
+
+def _with_salary(tax_benefit_system, salary, period=JANUARY):
+    """Build a new simulation given ``salary`` before calculating anything."""
+    simulation = _build(tax_benefit_system)
+    simulation.set_input("salary", period, np.asarray(salary, dtype=float))
+    return simulation
+
+
+def _stored_keys(simulation, variable):
+    return set(simulation.get_holder(variable)._memory_storage._arrays)
+
+
+def _one_person_system(*variables):
+    from policyengine_core.country_template import CountryTaxBenefitSystem
+
+    system = CountryTaxBenefitSystem()
+    system.add_variables(*variables)
+    return system
+
+
+def _yearly_variable(name, formula=None):
+    from policyengine_core.country_template import entities
+    from policyengine_core.variables import Variable
+
+    namespace = {
+        "value_type": float,
+        "entity": entities.Person,
+        "definition_period": periods.YEAR,
+        "label": name,
+    }
+    if formula is not None:
+        namespace["formula"] = formula
+    return type(name, (Variable,), namespace)

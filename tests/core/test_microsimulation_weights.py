@@ -9,7 +9,7 @@ from policyengine_core.simulations import Microsimulation as CoreMicrosimulation
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
-def _weighted_dataset(include_person_weight: bool = True) -> Dataset:
+def _weighted_dataset(*, include_person_weight: bool = True) -> Dataset:
     data = {
         "person_id__2022": [0, 1, 2],
         "person_household_id__2022": [0, 0, 1],
@@ -66,7 +66,7 @@ def test__given_dataframe_mapped_to_household__then_weights_are_household_weight
     np.testing.assert_array_equal(dataframe.weights, np.array([10.0, 20.0]))
 
 
-def test__given_calculate_add_mapped_to_household__then_values_and_weights_match_households():
+def test__given_calculate_add_to_household__then_values_and_weights_match_households():
     # Given
     simulation = Microsimulation(dataset=_weighted_dataset())
 
@@ -82,7 +82,7 @@ def test__given_calculate_add_mapped_to_household__then_values_and_weights_match
     np.testing.assert_array_equal(result.weights, np.array([10.0, 20.0]))
 
 
-def test__given_calculate_divide_mapped_to_person__then_values_and_weights_match_persons():
+def test__given_calculate_divide_to_person__then_values_and_weights_match_persons():
     # Given
     simulation = Microsimulation(dataset=_weighted_dataset())
 

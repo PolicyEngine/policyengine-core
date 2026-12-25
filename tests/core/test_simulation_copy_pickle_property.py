@@ -9,14 +9,11 @@ does, and writing to the copy leaves the original unchanged.
 from __future__ import annotations
 
 import copy
+import itertools
 import pickle
 
 import numpy as np
 import pytest
-
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.enums import EnumArray
@@ -29,6 +26,11 @@ from tests.fixtures.simulation_copy import (
     CopyEnum,
     build_simulation,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 YEAR = "2025"
 VARIABLES = (
@@ -49,7 +51,7 @@ def situations(draw):
     order = draw(st.permutations(range(count)))
     cuts = sorted(draw(st.sets(st.integers(1, count - 1)))) if count > 1 else []
     bounds = [0, *cuts, count]
-    households = [list(order[a:b]) for a, b in zip(bounds, bounds[1:])]
+    households = [list(order[a:b]) for a, b in itertools.pairwise(bounds)]
     occupancy = draw(
         st.lists(
             st.sampled_from([None, "owner", "tenant", "free_lodger", "homeless"]),
@@ -71,9 +73,11 @@ def situations(draw):
 def test_copy_calculates_like_a_fresh_simulation_and_stays_independent(
     situation, copier_name
 ):
-    """For any situation and warm cache, a copy matches a freshly built
-    simulation on every variable, and writing to the copy leaves the original
-    unchanged.
+    """Check that a copy calculates like a fresh simulation and stays independent.
+
+    For any situation and warm cache (values calculated before copying), a
+    copy matches a freshly built simulation on every variable, and writing to
+    the copy leaves the original unchanged.
     """
     salaries, households, occupancy, warmed, branch_salary = situation
     tax_benefit_system = CountryTaxBenefitSystem()
@@ -129,7 +133,7 @@ def test_enum_array_copy_and_pickle_preserve_numpy_values(
     for restored in (
         copy.copy(original),
         copy.deepcopy(original),
-        pickle.loads(pickle.dumps(original, protocol=protocol)),
+        pickle.loads(pickle.dumps(original, protocol=protocol)),  # noqa: S301  # reads a pickle this test wrote itself
     ):
         assert type(restored) is array_class
         assert restored.possible_values is CopyEnum

@@ -1,3 +1,12 @@
+"""The ``policyengine-core`` command-line program.
+
+Its subcommands are ``test`` (run YAML tests), ``data`` (manage a country
+package's datasets), ``dependency-map`` (trace which variables read each
+parameter and which variables feed which) and ``compare-versions`` (compare a
+country package's parameters, variables and calculated values under two
+environments).
+"""
+
 import argparse
 import sys
 import warnings
@@ -9,7 +18,8 @@ from policyengine_core.scripts import add_tax_benefit_system_arguments
 """
 
 
-def get_parser():
+def get_parser() -> argparse.ArgumentParser:
+    """Build the command's argument parser, with a subparser for each subcommand."""
     parser = argparse.ArgumentParser()
 
     subparsers = parser.add_subparsers(help="Available commands", dest="command")
@@ -17,7 +27,7 @@ def get_parser():
         True  # Can be added as an argument of add_subparsers in Python 3
     )
 
-    def build_test_parser(parser):
+    def build_test_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         parser.add_argument(
             "path",
             help="paths (files or directories) of tests to execute",
@@ -28,7 +38,8 @@ def get_parser():
             "-n",
             "--name_filter",
             default=None,
-            help="partial name of tests to execute. Only tests with the given name_filter in their name, file name, or keywords will be run.",
+            help="partial name of tests to execute. Only tests with the given "
+            "name_filter in their name, file name, or keywords will be run.",
         )
         parser.add_argument(
             "-p",
@@ -55,7 +66,8 @@ def get_parser():
             "--verbose",
             action="store_true",
             default=False,
-            help="increase output verbosity. If specified, output the entire calculation trace.",
+            help="increase output verbosity. If specified, output the entire "
+            "calculation trace.",
         )
         parser.add_argument(
             "--visualize",
@@ -68,14 +80,18 @@ def get_parser():
             "--aggregate",
             action="store_true",
             default=False,
-            help="increase output verbosity to aggregate. If specified, output the avg, max, and min values of the calculation trace. This flag has no effect without --verbose.",
+            help="increase output verbosity to aggregate. If specified, output "
+            "the avg, max, and min values of the calculation trace. This "
+            "flag has no effect without --verbose.",
         )
         parser.add_argument(
             "-d",
             "--max-depth",
             type=int,
             default=None,
-            help="set maximal verbosity depth. If specified, output the calculation trace up to the provided depth. This flag has no effect without --verbose.",
+            help="set maximal verbosity depth. If specified, output the "
+            "calculation trace up to the provided depth. This flag has no "
+            "effect without --verbose.",
         )
         parser.add_argument(
             "-o",
@@ -94,24 +110,28 @@ def get_parser():
 
         return parser
 
-    def build_data_parser(parser):
+    def build_data_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         parser.add_argument("dataset", help="The dataset to focus on.")
         parser = add_tax_benefit_system_arguments(parser, country_only=True)
         parser.add_argument(
             "action",
             choices=["generate", "download", "upload", "remove", "list"],
-            help="The action to perform. Pass any additional options as keyword arguments.",
+            help="The action to perform. Pass any additional options as keyword "
+            "arguments.",
         )
 
         return parser
 
-    def build_dependency_map_parser(parser):
+    def build_dependency_map_parser(
+        parser: argparse.ArgumentParser,
+    ) -> argparse.ArgumentParser:
         parser = add_tax_benefit_system_arguments(parser, country_only=True)
         parser.add_argument(
             "--population",
             choices=["tests", "microdata", "both"],
             default="tests",
-            help="what to trace: the package's YAML tests (default), a microdata subsample, or both",
+            help="what to trace: the package's YAML tests (default), a "
+            "microdata subsample, or both",
         )
         parser.add_argument(
             "--tests-root",
@@ -121,7 +141,8 @@ def get_parser():
         parser.add_argument(
             "--every-test",
             action="store_true",
-            help="trace every test, including tests whose output formulas have already run earlier in their file",
+            help="trace every test, including tests whose output formulas have "
+            "already run earlier in their file",
         )
         parser.add_argument(
             "--households", type=int, default=2000, help="microdata subsample size"
@@ -142,43 +163,54 @@ def get_parser():
     )
     parser_dependency_map = build_dependency_map_parser(parser_dependency_map)
 
-    from policyengine_core.tools._version_comparison.command import (
+    from policyengine_core.tools._version_comparison.command import (  # noqa: PLC0415  # not loaded by import policyengine_core
         add_arguments as add_compare_versions_arguments,
     )
 
     parser_compare_versions = subparsers.add_parser(
         "compare-versions",
-        help="Compare a country package's parameters, variables and calculated values under two environments",
+        help="Compare a country package's parameters, variables and calculated "
+        "values under two environments",
     )
     add_compare_versions_arguments(parser_compare_versions)
 
     return parser
 
 
-def main():
+def main() -> None:
+    """Run the subcommand named in the command's arguments, and exit with its result."""
     parser = get_parser()
 
     args, _ = parser.parse_known_args()
 
     if args.command == "test":
-        from policyengine_core.scripts.run_test import main
+        from policyengine_core.scripts.run_test import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "data":
-        from policyengine_core.scripts.run_data import main
+        from policyengine_core.scripts.run_data import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "dependency-map":
-        from policyengine_core.tools.dependency_map import main
+        from policyengine_core.tools.dependency_map import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
 
     if args.command == "compare-versions":
-        from policyengine_core.tools._version_comparison.command import main
+        from policyengine_core.tools._version_comparison.command import (  # noqa: PLC0415  # not loaded by import policyengine_core
+            main,
+        )
 
         return sys.exit(main(parser))
+    return None
 
 
 if __name__ == "__main__":

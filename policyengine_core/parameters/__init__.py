@@ -21,6 +21,9 @@ from .operations import (
     propagate_parameter_metadata,
     uprate_parameters,
 )
+from .operations import (
+    validate_parameter_metadata as validate_parameter_metadata,
+)
 from .parameter import Parameter
 from .parameter_at_instant import ParameterAtInstant
 from .parameter_node import ParameterNode

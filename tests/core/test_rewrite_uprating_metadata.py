@@ -4,6 +4,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from typing import cast
 
 import pytest
 import yaml
@@ -280,8 +281,8 @@ def test_block_left_as_it_is_is_listed(script, tmp_path, capsys, block, reason):
     assert reason in printed.err
 
 
-#: Files with a block that the structure can't state for these values: the text, and
-#: what the script says about it.
+#: Files with a block that the script can't write in the structure: the text, and what
+#: the script says about the block.
 UNSTATED = {
     "self beside interpolation": (
         """\
@@ -329,6 +330,64 @@ metadata:
 """,
         "no value at its `start_instant`",
     ),
+    "a value written as a block of text": (
+        """\
+values: {2024-01-01: 1}
+metadata:
+  uprating:
+    parameter: >-
+      index
+  unit: year
+""",
+        "a setting is written as a block of text",
+    ),
+    "a scale's growth between a threshold's law values": (
+        """\
+brackets:
+  - threshold: {2020-01-01: 3, 2025-01-01: 7}
+    amount: {2020-01-01: 100}
+metadata:
+  uprate_thresholds: true
+  uprating: {parameter: index, start_instant: 2022-01-01}
+""",
+        "between the parameter's own values",
+    ),
+    "a scale's base amount for its thresholds": (
+        """\
+brackets:
+  - threshold: {2020-01-01: 3}
+    amount: {2020-01-01: 100}
+metadata:
+  uprate_thresholds: true
+  uprating: {parameter: index, base: {period: 2022}}
+""",
+        "its parameters have different amounts at the base period",
+    ),
+    "a bracket's override with its component's own rate": (
+        """\
+brackets:
+  - threshold: {2020-01-01: 3}
+    amount: {2020-01-01: 100, 2021-01-01: 110}
+    metadata: {amount: {uprating: self}}
+""",
+        "which only a parameter itself has",
+    ),
+    "a block that a folder's metadata replaces": (
+        """\
+metadata: {propagate_metadata_to_children: true, uprating: index}
+amount:
+  values: {2020-01-01: 100, 2021-01-01: 110}
+  metadata: {uprating: self}
+""",
+        "another block takes its place",
+    ),
+    "a file that core can't read": (
+        """\
+brackets: 5
+metadata: {uprating: {parameter: index}}
+""",
+        "core can't read the file",
+    ),
 }
 
 
@@ -339,6 +398,85 @@ def test_form_that_the_structure_lacks_is_listed(script, text, reason):
     assert new_text == text
     assert len(unchanged) == 1
     assert reason in unchanged[0][1]
+
+
+def test_override_of_one_component_is_rewritten(script):
+    text = """\
+brackets:
+  - threshold: {2020-01-01: 3}
+    amount: {2020-01-01: 100}
+    metadata:
+      threshold:
+        uprating:
+          parameter: index
+          rounding: 5.0
+      amount: {uprating: {parameter: index}}
+"""
+    new_text, unchanged = script.rewritten(text)
+
+    assert unchanged == []
+    assert (
+        new_text
+        == """\
+brackets:
+  - threshold: {2020-01-01: 3}
+    amount: {2020-01-01: 100}
+    metadata:
+      threshold:
+        uprating:
+          index:
+            parameter: index
+          rounding:
+            type: nearest
+            interval: 5.0
+            halves: even
+      amount: {uprating: index}
+"""
+    )
+
+
+def test_component_that_grows_at_its_own_rate_keeps_its_values(script, tmp_path):
+    file = tmp_path / "scale.yaml"
+    file.write_text(
+        """\
+brackets:
+  - threshold: {2020-01-01: 0}
+    amount:
+      values: {2020-01-01: 100, 2021-01-01: 110}
+      metadata: {uprating: self}
+metadata: {uprating: {parameter: index}}
+"""
+    )
+
+    def amounts() -> list:
+        root = ParameterNode(data={"index": {"values": FORMS["index"]}})
+        # A tree holds scales too, though add_child's annotation leaves them out.
+        scale = cast("ParameterNode", load_parameter_file(str(file), "scale"))
+        root.add_child("scale", scale)
+        uprate_parameters(root)
+        return [
+            (entry.instant_str, entry.value)
+            for parameter in root.get_descendants()
+            if isinstance(parameter, Parameter) and parameter.name == "scale[0].amount"
+            for entry in parameter.values_list
+        ]
+
+    before = amounts()
+    script.main([tmp_path])
+
+    assert "grow_at_own_rate" in file.read_text()
+    assert len(before) > 2
+    assert amounts() == before
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["Unix", "Windows"])
+def test_rewriting_keeps_the_files_newlines(script, tmp_path, newline):
+    file = tmp_path / "amount.yaml"
+    file.write_bytes(COMMENTED.replace("\n", newline).encode())
+
+    script.main([tmp_path])
+
+    assert file.read_bytes() == REWRITTEN.replace("\n", newline).encode()
 
 
 #: Folders whose blocks share text through an anchor, and the text lines listed.

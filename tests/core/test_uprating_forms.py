@@ -27,6 +27,8 @@ FORMS = json.loads(
 
 TO_ONES = {"type": "nearest", "interval": 1}
 
+GROW_AT_OWN_RATE = "policyengine_core.parameters.calculations:grow_at_own_rate"
+
 
 def grown_values(metadata, values, index_values):
     """Return the values that growth adds to a parameter, by date."""
@@ -71,10 +73,17 @@ def test_parameter_that_ended_needs_no_later_index_value(uprating):
     assert grown == {}
 
 
-def test_zero_index_is_refused_with_the_parameters_name():
+@pytest.mark.parametrize(
+    "uprating",
+    ["index", {"parameter": "index"}, {"parameter": "index", "rounding": TO_ONES}],
+    ids=["a plain path", "an older form", "an older form with rounding"],
+)
+def test_zero_index_is_refused_with_the_parameters_name(uprating):
     with pytest.raises(ValueError, match="from a zero index") as refusal:
         grown_values(
-            {"uprating": "index"}, {"2024-01-01": 5}, {"2024-01-01": 0, "2025-01-01": 1}
+            {"uprating": uprating},
+            {"2024-01-01": 5},
+            {"2024-01-01": 0, "2025-01-01": 1},
         )
 
     assert "Failed to uprate amount" in str(refusal.value)
@@ -515,8 +524,75 @@ def test_normalized_structure_is_todays_mapping(rule, todays):
     )
 
 
-def test_structure_that_todays_forms_cannot_state_is_refused():
-    structure = {"index": {"parameter": "index"}, "rounding": TO_TENS}
+def yearly_on(month: int, day: int) -> dict:
+    """Return a rule that reads its index on this day for a value from 1 January."""
+    read = {"month": month, "day": day, "years_before": 1}
+    return {
+        "index": {
+            "parameter": "index",
+            "read": read,
+            "values_start": {"month": 1, "day": 1},
+        },
+        "grow_from": "previous_rounded_value",
+    }
 
-    with pytest.raises(ValueError, match="rounded to the nearest with a half up"):
+
+#: Rules that no mapping with today's keys gives, and what the error says about each.
+NOT_IN_TODAYS_KEYS = {
+    "a half that goes up": (
+        {"index": {"parameter": "index"}, "rounding": TO_TENS},
+        "rounded to the nearest with a half up",
+    ),
+    "a reading day at the end of February": (
+        yearly_on(2, 28),
+        "months between its dates have different lengths",
+    ),
+    "a reading day at the end of a short month": (
+        yearly_on(9, 30),
+        "months between its dates have different lengths",
+    ),
+    "a minimum of an amount below 0": (
+        {
+            "index": {"parameter": "index"},
+            "grow_from": {"base": {"period": 2024, "value": -5}},
+            "limits": {"minimum": "base"},
+        },
+        "a minimum of a base amount below 0",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("structure", "message"), NOT_IN_TODAYS_KEYS.values(), ids=NOT_IN_TODAYS_KEYS.keys()
+)
+def test_structure_that_todays_forms_cannot_state_is_refused(structure, message):
+    with pytest.raises(ValueError, match=message):
         normalize_uprating_metadata(structure)
+
+
+@pytest.mark.parametrize(
+    ("metadata", "message"),
+    [
+        ({"uprating": "folder"}, "folder is not a parameter"),
+        ({"uprating": {"parameter": "folder"}}, "folder is not a parameter"),
+        ({"uprating": {"index": {"parameter": "scale"}}}, "scale is not a parameter"),
+        (
+            {"calculated": {"function": GROW_AT_OWN_RATE, "inputs": ["folder"]}},
+            "folder is not a parameter",
+        ),
+    ],
+    ids=["a plain path", "an older form", "the four parts", "a function's input"],
+)
+def test_index_that_is_not_a_parameter_is_refused(metadata, message):
+    root = ParameterNode(
+        data={
+            "folder": {"index": {"values": RISING}},
+            "scale": {"brackets": [{"threshold": RISING, "amount": RISING}]},
+            "amount": {"values": {"2024-01-01": 5}, "metadata": metadata},
+        }
+    )
+
+    with pytest.raises(ValueError, match=message) as refusal:
+        uprate_parameters(root)
+
+    assert "amount" in str(refusal.value)

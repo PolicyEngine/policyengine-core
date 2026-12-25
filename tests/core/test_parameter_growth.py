@@ -293,17 +293,126 @@ def test_calculation_run_again_still_reads_its_own_removal():
     assert values_of(copied, "doubled") == expected
 
 
-@pytest.mark.parametrize("holder", ["the scale", "a bracket"])
+def test_law_none_counts_as_no_value_where_the_function_has_none_either():
+    root = tree(
+        source={"values": {"2024-01-01": 1, "2026-01-01": 3}},
+        doubled={
+            # The first date is before any value; the function gives none in 2027.
+            "values": {"2020-01-01": None, "2025-01-01": 7, "2027-01-01": None},
+            "metadata": {
+                "calculated": {
+                    "function": f"{FUNCTIONS}:double",
+                    "inputs": ["source"],
+                    "arguments": {"of": "source"},
+                }
+            },
+        },
+    )
+
+    uprate_parameters(root)
+
+    doubled = root.children["doubled"]
+    assert isinstance(doubled, Parameter)
+    values = [doubled(f"{year}-01-01") for year in (2020, 2024, 2025, 2026, 2027, 2030)]
+    assert values == [None, 2, 7, 6, 6, 6]
+
+
+#: Arguments of ``grow_at_own_rate`` for a parameter with a value in 2024 and in 2025,
+#: and what the error says about each.
+RATE_REFUSED = {
+    "no value a year before": (
+        {"from": "2019-01-01"},
+        "has no value on 2019-01-01, from which its own rate is measured",
+    ),
+    "a rounding without an interval": (
+        {"rounding": {"type": "nearest"}},
+        "its rounding interval None isn't a positive number",
+    ),
+    "a rounding setting that it lacks": (
+        {"rounding": {"type": "nearest", "interval": 1, "halves": "up"}},
+        "it doesn't take `halves`",
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"), RATE_REFUSED.values(), ids=RATE_REFUSED.keys()
+)
+def test_growth_at_its_own_rate_is_refused(arguments, message):
+    root = tree(
+        amount={
+            "values": {"2024-01-01": 100, "2025-01-01": 110},
+            "metadata": {
+                "calculated": {
+                    "function": (
+                        "policyengine_core.parameters.calculations:grow_at_own_rate"
+                    ),
+                    "arguments": arguments,
+                }
+            },
+        }
+    )
+
+    with pytest.raises(ValueError, match=re.escape(message)) as refusal:
+        uprate_parameters(root)
+
+    assert "Failed to calculate amount" in str(refusal.value)
+
+
+def test_component_with_its_own_function_takes_no_growth_from_its_scale():
+    """The scale's rule is a default, which a component's own metadata replaces."""
+    levels = {"2020-01-01": 1, "2021-01-01": 2, "2022-01-01": 3}
+    scale = {
+        "brackets": [
+            {
+                "threshold": {"2020-01-01": 10},
+                "amount": {
+                    "values": {"2020-01-01": 100, "2021-01-01": 110},
+                    "metadata": {
+                        "calculated": {
+                            "function": (
+                                "policyengine_core.parameters.calculations:"
+                                "grow_at_own_rate"
+                            ),
+                            "arguments": {"number": 1},
+                        }
+                    },
+                },
+            }
+        ],
+        "metadata": {"uprating": "index", "uprate_thresholds": True},
+    }
+    root = ParameterNode(data={"index": {"values": levels}, "scale": scale})
+
+    uprate_parameters(root)
+
+    parameters = {
+        parameter.name: parameter
+        for parameter in root.get_descendants()
+        if isinstance(parameter, Parameter)
+    }
+    threshold = parameters["scale[0].threshold"]
+    assert [threshold(date) for date in levels] == [10, 20, 30]
+    assert parameters["scale[0].amount"]("2022-01-01") == pytest.approx(121)
+
+
+@pytest.mark.parametrize("holder", ["the scale", "a bracket", "a bracket's override"])
 def test_calculated_block_on_a_scale_is_refused(holder):
-    calculated = {"metadata": {"calculated": {"function": f"{FUNCTIONS}:double"}}}
-    bracket = {
-        "threshold": {"2025-01-01": 0},
-        "amount": {"2025-01-01": 5},
-        **(calculated if holder == "a bracket" else {}),
+    calculated = {"calculated": {"function": f"{FUNCTIONS}:double"}}
+    bracket_metadata = {
+        "the scale": {},
+        "a bracket": calculated,
+        "a bracket's override": {"amount": calculated},
     }
     data = {
-        "brackets": [bracket],
-        **(calculated if holder == "the scale" else {}),
+        "brackets": [
+            {
+                "threshold": {"2025-01-01": 0},
+                "amount": {"2025-01-01": 5},
+                "metadata": bracket_metadata[holder],
+            }
+        ],
+        "metadata": calculated if holder == "the scale" else {},
     }
 
     with pytest.raises(ParameterParsingError, match="`calculated`") as refusal:

@@ -81,3 +81,32 @@ def test_with_partial_annualize(monthly_variable):
 
     assert monthly_variable.calculation_count == 11
     assert yearly_sum == 100 * 12 * 2
+
+
+@pytest.mark.parametrize("limit", [None, periods.period(2017)])
+def test_system_annualize(limit):
+    from policyengine_core.country_template import CountryTaxBenefitSystem
+    from policyengine_core.errors import VariableNotFoundError
+    from policyengine_core.simulations import SimulationBuilder
+
+    class month_number(Variable):
+        label = "Month number"
+        value_type = int
+        entity = Person
+        definition_period = MONTH
+
+        def formula(person, period):
+            return person.filled_array(period.start.month)
+
+    system = CountryTaxBenefitSystem()
+    system.add_variable(month_number)
+    system.annualize_variable("month_number", limit)
+    simulation = SimulationBuilder().build_default_simulation(system)
+    for year in (2017, 2018):
+        for month in periods.period(year).get_subperiods(MONTH):
+            expected = 1 if limit is None or year == 2017 else month.start.month
+            np.testing.assert_array_equal(
+                simulation.calculate("month_number", month), [expected]
+            )
+    with pytest.raises(VariableNotFoundError):
+        system.annualize_variable("unknown_variable", limit)

@@ -489,13 +489,13 @@ class TaxBenefitSystem(_VariableLoading):
 
         The clone's formulas return the January value for a period that
         starts in any other month (see ``get_annualized_variable``).
-        ``period`` is passed to :meth:`get_variable` as ``check_existence``,
-        not as the annualization period, so the clone is annualized for every
-        period, and a missing variable raises ``VariableNotFoundError`` only
-        when ``period`` is given.
+        If ``period`` is given, only months within it are annualized.
+        Otherwise all years are annualized. A missing variable raises
+        ``VariableNotFoundError``.
         """
         self.variables[variable_name] = variables.get_annualized_variable(
-            self.get_variable(variable_name, period)
+            self.get_variable(variable_name, check_existence=True),
+            annualization_period=period,
         )
 
     @_timed_step(counted_tree=_system_tree)

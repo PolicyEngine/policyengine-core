@@ -34,6 +34,23 @@ class PreservedUserInput:
     disk_enum: object = None
 
 
+def _reform_inputs(
+    populations: dict[str, Population],
+    visible: list[str],
+    keys: set[tuple[str, str, Period]],
+    before: int,
+) -> set[str]:
+    """Find visible inputs the reform stored, including replacements."""
+    return {
+        name
+        for population in populations.values()
+        for name, branch, period in population.stored_after(before)
+        if branch in visible
+        and (name, branch, period) in keys
+        and population.get_holder(name)._stores_user_input(period, branch)
+    }
+
+
 class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
@@ -55,7 +72,36 @@ class _ReformApplication(_CurrentLawReads):
         else:
             if isinstance(reform, dict):
                 reform = Reform.from_dict(reform)
-            reform.apply(self.tax_benefit_system)
+            # Check stores before cache invalidation replays every old input
+            # with a fresh sequence number. A reform can also raise after
+            # storing some of its inputs.
+            # Nested reforms share a starting point until the next replay.
+            # A clone copies instance attributes but starts its own reform.
+            start = getattr(self, "_reform_input_start", None)
+            nested = start is not None and start[0] == id(self)
+            if not nested:
+                self._reform_input_start = (
+                    id(self),
+                    self._inputs_set,
+                    next_sequence_number(),
+                )
+            try:
+                reform.apply(self.tax_benefit_system)
+            finally:
+                _, inputs_set, before = self._reform_input_start
+                if not nested:
+                    del self._reform_input_start
+                if self._inputs_set != inputs_set:
+                    stored = _reform_inputs(
+                        self.populations,
+                        self._get_visible_branch_names(),
+                        self._user_input_keys,
+                        before,
+                    )
+                    added = stored.difference(self.input_variables)
+                    if added:
+                        # A clone or branch may share its parent's list.
+                        self.input_variables = [*self.input_variables, *sorted(added)]
         # Refresh holders before input replay looks them up in the new system.
         self._bind_to_tax_benefit_system()
         # Invalidate every cached value so the simulation recomputes under
@@ -64,6 +110,12 @@ class _ReformApplication(_CurrentLawReads):
         # storage populated with pre-reform values, so the next
         # ``calculate`` call returned stale values (bug H3).
         self._invalidate_all_caches()
+        if hasattr(self, "_reform_input_start"):
+            self._reform_input_start = (
+                id(self),
+                self._inputs_set,
+                next_sequence_number(),
+            )
 
     def _invalidate_all_caches(self) -> None:
         """Purge cached formula output, preserving user-provided inputs.
@@ -123,10 +175,10 @@ class _ReformApplication(_CurrentLawReads):
             holder = self.get_holder(variable_name)
             holder._seed_input_storage(period, branch_name)
             locations = holder._user_input_storage[(branch_name, str(period))][1]
+            memory = holder._memory_storage
             stored_value = (
-                holder._memory_storage.get(period, branch_name)
-                if "memory" in locations
-                and not holder._memory_storage.is_derived(period, branch_name)
+                memory.get(period, branch_name)
+                if "memory" in locations and not memory.is_derived(period, branch_name)
                 else None
             )
             if stored_value is not None:

@@ -470,6 +470,20 @@ def base_files(root: Path, base_ref: str, package: str) -> Iterator[Path]:
         yield folder
 
 
+def changed_files(root: Path, base_ref: str, *patterns: str) -> list[str]:
+    """Return the files that differ from the base branch's, among git's ``patterns``.
+
+    The base is the commit that ``base_files`` reads, and a file that git doesn't
+    track yet counts as changed.
+    """
+    commit = _merge_base(root, base_ref)
+    changed = _git(
+        root, "diff", "--name-only", "--relative", "-z", commit, "--", *patterns
+    )
+    untracked = ["ls-files", "--others", "--exclude-standard", "-z", "--", *patterns]
+    return [path for path in (changed + _git(root, *untracked)).split("\0") if path]
+
+
 def _merge_base(root: Path, base_ref: str) -> str:
     try:
         return _git(root, "merge-base", "HEAD", base_ref).strip()

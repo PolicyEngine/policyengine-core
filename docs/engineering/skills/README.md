@@ -17,6 +17,8 @@ Current skills:
   removed.
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
+- `formula-rules.md`: what a formula may read and change, the 14 shared rules
+  that `policyengine-core check-formulas` checks, and how to accept a finding.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head
   verification, title conventions, and the policyengine-us and
   policyengine-uk compatibility comments to wait for.

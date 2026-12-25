@@ -68,12 +68,15 @@ quality:
 # run with GH_TOKEN and GITHUB_TOKEN empty, so they only note each downgraded
 # rule's tracking issue instead of looking it up on GitHub, one call per rule,
 # which would slow every commit and stop one made offline; CI looks them up.
+# check-formulas compares the country template's formulas with the base branch
+# when GITHUB_BASE_REF names it, and otherwise with the last commit.
 quality-check:
 	uv lock --check
 	uv run --frozen --all-extras ruff check .
 	uv run --frozen --all-extras ruff format --check .
 	uv run --frozen --all-extras python -m scripts.rules pyright --sync
 	$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) uv run --frozen --all-extras python scripts/run_quality_guards.py
+	uv run --frozen --all-extras policyengine-core check-formulas --base-ref $(if $(GITHUB_BASE_REF),origin/$(GITHUB_BASE_REF),HEAD)
 
 # Compare the country template's calculated values between a base version of
 # core (BASE, by default where this branch left origin/master) and this working

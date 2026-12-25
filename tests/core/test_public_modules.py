@@ -380,8 +380,8 @@ def test_model_api_binds_the_objects_commons_formulas_binds():
         if getattr(model_api, name) is not getattr(formulas, name)
     )
 
-    # The 44 names model_api imports from formulas, and the 8 both modules bind.
-    assert len(names_both_bind) == 52
+    # The 25 names in formulas' own __all__, and the 16 both modules import.
+    assert len(names_both_bind) == 41
     assert different_objects == []
 
 

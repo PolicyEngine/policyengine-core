@@ -2,7 +2,17 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
 
-from policyengine_core import commons
+from policyengine_core import CoreDeprecationWarning, commons
+
+
+@pytest.fixture(autouse=True)
+def expect_deprecation_warning():
+    """Each test calls a helper that is deprecated and still works."""
+    with pytest.warns(
+        CoreDeprecationWarning,
+        match=r"model_api\.(apply_thresholds|concat|switch) is deprecated",
+    ):
+        yield
 
 
 def test_apply_thresholds_when_several_inputs():

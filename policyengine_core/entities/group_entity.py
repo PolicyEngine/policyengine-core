@@ -38,7 +38,7 @@ class GroupEntity(Entity):
         label: str,
         doc: str,
         roles: Sequence[Mapping[str, Any]],
-        containing_entities: list[str] = (),
+        containing_entities: Sequence[str] = (),
     ) -> None:
         """Build the group entity's roles from their descriptions.
 

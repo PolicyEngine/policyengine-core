@@ -413,18 +413,15 @@ def set_parameter(
     removed it. An old path that the country declares changes the parameter's
     current one.
     """
-    if stop is not None:
-        stop = instant_(stop)
-
-    if start is not None:
-        start = instant_(start)
+    stop_instant = None if stop is None else instant_(stop)
+    start_instant = None if start is None else instant_(start)
 
     if isinstance(path, Parameter):
         path = path.name
 
     def modifier(parameters: ParameterNode) -> ParameterNode:
         node, _ = find_descendant(parameters, path)
-        node.update(period=period, value=value, start=start, stop=stop)
+        node.update(period=period, value=value, start=start_instant, stop=stop_instant)
         return parameters
 
     if return_modifier:

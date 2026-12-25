@@ -2,6 +2,7 @@
 
 import calendar
 import datetime
+from typing import Literal
 
 from policyengine_core import periods
 from policyengine_core.periods import config
@@ -188,7 +189,9 @@ class Instant(tuple):
             raise AssertionError(msg)
         return periods.Period((unit, self, size))
 
-    def offset(self, offset: int, unit: str) -> "Instant":
+    def offset(
+        self, offset: int | Literal["first-of", "last-of"], unit: str
+    ) -> "Instant":
         """Increment (or decrement) the given instant with offset units.
 
         >>> instant(2014).offset(1, 'day')

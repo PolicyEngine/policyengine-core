@@ -70,14 +70,12 @@ def main(parser: ArgumentParser) -> None:
     elif args.action == "remove":
         dataset.remove(*extra_args)
     elif args.action == "list":
-        years = dataset.years
-        if len(years) == 0:
+        if not dataset.exists:
             print("No saved datasets.")  # noqa: T201  # the data command's output, which users read
         else:
+            file_path = dataset.file_path.absolute()
             print("Saved datasets:")  # noqa: T201  # the data command's output, which users read
-            for year in years:
-                filepath = dataset.file(year).absolute()
-                print("  * " + filepath.name + "  | " + str(filepath.absolute()))  # noqa: T201  # the data command's output, which users read
+            print("  * " + file_path.name + "  | " + str(file_path))  # noqa: T201  # the data command's output, which users read
     else:
         msg = f"Action {args.action} not recognised."
         raise ValueError(msg)

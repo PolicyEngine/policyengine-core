@@ -7,17 +7,6 @@ from functools import partial
 from getpass import getpass
 from pathlib import Path
 
-from huggingface_hub import (
-    constants,
-    get_token,
-    hf_hub_download,
-    repo_info,
-)
-from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
-
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")
-
 # An hf:// URL names an owner, a repository and a file path in it.
 _HF_URL_PARTS = 3
 
@@ -54,6 +43,8 @@ def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
 
 
 def _access_denied(error: Exception) -> bool:
+    from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
+
     # RepositoryNotFoundError also covers GatedRepoError and hidden private repos.
     return isinstance(error, RepositoryNotFoundError) or (
         isinstance(error, HfHubHTTPError)
@@ -95,6 +86,9 @@ def download_huggingface_dataset(
             Core nor the Hub can supply a token. Core still tries the download.
 
     """
+    from huggingface_hub import constants, get_token, hf_hub_download, repo_info
+    from huggingface_hub.errors import HfHubHTTPError
+
     # Public repositories can still require approval to download files.
     try:
         info = repo_info(repo, repo_type=repo_type)

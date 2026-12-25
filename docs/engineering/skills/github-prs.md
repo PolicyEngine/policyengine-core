@@ -96,7 +96,10 @@ archive and then the wheel from it with `python -m build`, and then runs:
    archive to hold only `policyengine_core/`, `pyproject.toml`, `README.md`,
    `LICENSE` and `CHANGELOG.md` (the `only-include` list in `pyproject.toml`'s
    `[tool.hatch.build.targets.sdist]`), plus the `.gitignore` and `PKG-INFO`
-   hatchling adds (rule `core.distributions.archive-holds-only-the-package`);
+   hatchling adds (rule `core.distributions.archive-holds-only-the-package`),
+   and the wheel to hold the data files core reads from an installed copy,
+   today `policyengine_core/_public_names/public_names.json` (rule
+   `core.quality.public-names-snapshot`), before the install check;
 3. an install check in the same script: it installs the wheel with
    `uv pip install`, resolving core's dependencies from PyPI as a user's
    install does, into a new virtual environment in a temporary folder outside

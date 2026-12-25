@@ -1,3 +1,39 @@
+## [3.50.2] - 2026-12-25
+
+### Changed
+
+- The policyengine-us households file that `policyengine-core compare-versions` uses by default now gives Social Security as `social_security_retirement_reported` and `social_security_disability_reported`. A comparison that runs policyengine-us older than 2.72 on either side needs its own file, given with `--households`.
+
+
+## [3.50.1] - 2026-12-25
+
+### Changed
+
+- Corrected the type annotations of commons, enums, periods, entities, populations and projectors.
+
+### Fixed
+
+- A group population given its members as a list keeps them as an array, so `sum` with a role no longer fails, and a group population called with an unknown variable raises `VariableNotFoundError` naming it instead of `AttributeError`.
+
+
+## [3.50.0] - 2026-12-24
+
+### Added
+
+- Add `make public-names`, which writes a snapshot of core's public names to `policyengine_core/_public_names/public_names.json`, and a test that fails when a pull request changes a public name without regenerating it.
+
+
+## [3.49.54] - 2026-12-24
+
+### Changed
+
+- Importing `policyengine_core` no longer loads h5py, huggingface_hub, psutil, pyvis or requests: each loads inside the function that needs it.
+
+### Fixed
+
+- `policyengine-core data <dataset> list` lists the dataset's file instead of failing.
+
+
 ## [3.49.53] - 2026-12-24
 
 ### Changed

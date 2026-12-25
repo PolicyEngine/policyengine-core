@@ -56,6 +56,16 @@ then run `make public-names`: the snapshot's `deprecated` key lists the
 record's names that are still public, and
 `test_snapshot_lists_the_recorded_names_that_are_still_public` fails until
 it holds the new one.
+
+A name that several public modules export, such as `Variable`, which all
+three do, is removed from each of them, and the removal check asks for an
+entry for each module's path. Add one entry for each path: the one the
+warning names, and for each other path an entry whose `covered_by` names
+that one, all with `first_release = "next"`. A class's member needs one
+entry, `<module>.<Class>.<member>` under any public module that exports the
+class, since the snapshot lists a class's members once, under the class's
+name.
+
 Import the helper from `policyengine_core._public_names.deprecation`. It isn't
 public: country packages deprecate their own names with their own tools.
 `CoreDeprecationWarning` is public, from `policyengine_core` and

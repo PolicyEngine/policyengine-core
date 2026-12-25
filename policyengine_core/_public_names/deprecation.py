@@ -3,7 +3,8 @@
 - ``CoreDeprecationWarning``: the warning of every deprecated name of core.
   It extends DeprecationWarning, so pytest shows it in other packages' tests
   and Python hides it from people who only run a model. It is public, from
-  ``policyengine_core``, so that code using core can filter it.
+  ``policyengine_core`` and ``policyengine_core.country_api``, so that code
+  using core can filter it.
 - ``deprecated``: ``typing_extensions.deprecated``, for a function, method,
   property or class. Pass ``category=CoreDeprecationWarning`` and the message
   ``deprecation_message`` gives, written out, since type checkers read only a

@@ -29,8 +29,8 @@ Core's other modules, such as `policyengine_core.periods` or
 to core. Core may deprecate any import path outside the three modules,
 including another path to a name they export, such as
 `from policyengine_core.simulations import Simulation`. A deprecated path keeps
-working, with a `CoreDeprecationWarning`, for at least 90 days. After that, a name that none of
-the three modules exports may change or go without notice.
+working, with a `CoreDeprecationWarning`, for at least 90 days. After that, a
+name that none of the three modules exports may change or go without notice.
 
 ## Proposing a new public name
 

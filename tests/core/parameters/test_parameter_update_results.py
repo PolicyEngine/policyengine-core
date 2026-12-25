@@ -5,6 +5,7 @@ leaves, in reverse chronological order, what it returns or raises, and what it
 changes on the parameter and on the node holding it.
 """
 
+import warnings
 from typing import Any
 
 import pytest
@@ -156,7 +157,10 @@ def _history(parameter):
 )
 def test_update_values(arguments, expected):
     parameter = _rate()
-    assert parameter.update(**arguments) is parameter
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", UserWarning)
+        assert parameter.update(**arguments) is parameter
+    assert not caught
     assert _history(parameter) == expected
     assert [value.name for value in parameter.values_list] == [
         f"tax.rate[{instant_str}]" for instant_str, _ in expected
@@ -183,6 +187,31 @@ def test_update_refuses_a_period_with_a_start_or_a_stop(arguments):
         ("2015-01-01", 1),
     ]
     assert parameter.modified is False
+
+
+@pytest.mark.parametrize(
+    ("arguments", "first_day"),
+    [
+        ({"start": period("2026")}, "2026-01-01"),
+        ({"start": period("2026-03")}, "2026-03-01"),
+    ],
+)
+def test_period_start_warns_and_uses_first_day(arguments, first_day):
+    parameter = _rate()
+    with pytest.warns(UserWarning, match=r"start.*period=.*period\.start"):
+        parameter.update(**arguments, value=5)
+    assert _history(parameter) == _history(_rate().update(start=first_day, value=5))
+    assert parameter(first_day) == 5
+    assert parameter("2027-01-01") == 5
+
+
+def test_period_stop_warns_and_includes_last_day():
+    parameter = _rate()
+    with pytest.warns(UserWarning, match=r"stop.*period=.*period\.stop"):
+        parameter.update(start="2026-01-01", stop=period("2026-03"), value=5)
+    assert parameter("2026-03-31") == 5
+    assert parameter("2026-04-01") == 3
+    assert _history(parameter)[0] == ("2026-04-01", 3)
 
 
 def test_update_refuses_an_invalid_period():

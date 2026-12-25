@@ -107,7 +107,9 @@ def test_subset_person_count_by_role():
     simulation = SimulationBuilder().build_default_simulation(
         CountryTaxBenefitSystem(), 2
     )
-    subset = PopulationSubset(simulation.household, np.array([False, True]))
+    subset = PopulationSubset(
+        simulation.populations["household"], np.array([False, True])
+    )
     role = Household.PARENT
     np.testing.assert_array_equal(subset.nb_persons(role=role), [1.0])
     np.testing.assert_array_equal(subset.nb_persons(role), [1.0])

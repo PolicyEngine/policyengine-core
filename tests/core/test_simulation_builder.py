@@ -1425,15 +1425,15 @@ def test_inconsistent_input(tax_benefit_system):
         )
 
 
-def test_index_default_simulation(tax_benefit_system):
+def test_index_default_simulation(tax_benefit_system, monkeypatch):
     persons = (
         SimulationBuilder().build_default_simulation(tax_benefit_system, 3).persons
     )
-    assert persons.get_index(2) == 2
+    assert persons.get_index(persons.ids[2]) == 2
     with pytest.raises(ValueError):
-        persons.get_index(3)
+        persons.get_index(persons.ids[-1] + 1)
     for ids in (["b", "a", "a"], np.array(["b", "a", "a"])):
-        persons.ids = ids
+        monkeypatch.setattr(persons, "ids", ids)
         assert persons.get_index("a") == 1
         with pytest.raises(ValueError):
             persons.get_index("missing")

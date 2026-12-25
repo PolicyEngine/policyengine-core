@@ -7,7 +7,7 @@ entities, and fills the other entities with a default value.
 take arrays of the subset.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sized
 from typing import Any, cast
 
 import numpy as np
@@ -55,7 +55,7 @@ class CallableSubset:
         # but they use primary/foreign key maps for the entire population. So,
         # for a subset of the population, we need to go back to the full population
         # (filling in with zeroes), use OpenFisca's mapping, then re-filter.
-        if len(array) == self.population.members.count:
+        if len(cast("Sized", array)) == self.population.members.count:
             return self.callable(array, *args, **kwargs)[self.mask]
         decompressed_size = self.population.members.count
         if len(self.mask) != decompressed_size:

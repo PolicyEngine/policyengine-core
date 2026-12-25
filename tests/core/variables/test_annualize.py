@@ -96,7 +96,7 @@ def test_system_annualize(limit):
         definition_period = MONTH
 
         def formula(person, period):
-            return person.filled_array(period.start.month)
+            return np.array([period.start.month])
 
     system = CountryTaxBenefitSystem()
     system.add_variable(month_number)

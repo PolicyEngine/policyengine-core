@@ -289,7 +289,9 @@ def test_load_dataset_reads_each_format_in_written_order(
     dataset = WrittenDataset()
     dataset.save_dataset(WRITTEN_DATASETS[data_format])
 
-    assert_same_names_and_values(dataset.load_dataset(), WRITTEN_DATASETS[data_format])
+    loaded = dataset.load_dataset()
+    assert isinstance(loaded, dict)
+    assert_same_names_and_values(loaded, WRITTEN_DATASETS[data_format])
 
 
 def test_load_flat_csv(tmp_path: Path):

@@ -520,7 +520,8 @@ def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory(monkey
     assert _input_periods(simulation, "rent") == _held(
         simulation, "rent", {("default", JANUARY)}
     )
-    assert holder._disk_storage.get(JANUARY) is not None
+    assert holder._disk_storage is not None
+    assert holder._disk_storage.get(periods.period(JANUARY)) is not None
     assert _input_periods(simulation, "rent") == {("default", JANUARY)}
     exported = simulation.to_input_dataframe()
     assert exported["rent__2025-01"].tolist() == [500.0]

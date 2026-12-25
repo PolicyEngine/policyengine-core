@@ -279,7 +279,11 @@ def test_a_new_branch_made_in_a_calculation_is_noted_in_each_frame(
 
     for frame in frames:
         assert frame.attempt_cache == {}
-        assert frame.created_branches == {branch: (simulation, "child")}
+        created = {
+            child.simulation(): (parent.simulation(), name)
+            for child, (parent, name) in frame.created_branches.items()
+        }
+        assert created == {branch: (simulation, "child")}
     assert not unobserved_activity_probe.unobserved_activity
 
 

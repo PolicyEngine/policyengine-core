@@ -19,6 +19,7 @@ from policyengine_core.simulations._frames import (
     _note_unobserved_activity,
     _restricted_frames,
     _restricted_frames_lock,
+    _track,
 )
 
 SITUATION = {"persons": {"a": {}}, "households": {"h": {"parents": ["a"]}}}
@@ -64,7 +65,7 @@ def remembering_frame():
     """
     frame = _Frame(cast("Simulation", StandInSimulation()), stale_parent=True)
     frame.restart()
-    frame.reads[StandInSimulation()] = 0
+    frame.reads[_track(cast("Simulation", StandInSimulation()))] = 0
     frame.remember("tax", YEAR_2022, REMEMBERED)
     return frame
 

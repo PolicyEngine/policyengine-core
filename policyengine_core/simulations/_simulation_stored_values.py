@@ -17,6 +17,8 @@ from policyengine_core.simulations._frames import (
     _calculation_frames,
     _formula_simulation,
     _taint_waiting_frames,
+    _track,
+    _tracks,
 )
 from policyengine_core.simulations._simulation_state import _SimulationState
 
@@ -448,10 +450,14 @@ class _StoredValues(_SimulationState):
         # the outermost one in each simulation runs again (``calculate``).
         self._input_epoch = self._input_epoch + 1
         frames = _calculation_frames.get()
+        simulation = cast("Simulation", self)
+        track = _track(simulation) if frames else _tracks.get(simulation)
+        if track is not None:
+            track.epoch = self._input_epoch
         if not frames:
-            _taint_waiting_frames(cast("Simulation", self))
+            _taint_waiting_frames(simulation)
         for frame in frames:
-            frame.drop_epochs.setdefault(self, set()).add(self._input_epoch)
+            frame.drop_epochs.setdefault(track, set()).add(self._input_epoch)
         if self._calculations_in_flight:
             # A formula running here may still hold values calculated from
             # what the records describe: keep the records.

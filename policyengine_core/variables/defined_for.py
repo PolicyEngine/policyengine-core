@@ -13,7 +13,7 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from policyengine_core.entities import Entity
+from policyengine_core.entities import Entity, Role
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.projectors import EntityToPersonProjector, Projector
 from policyengine_core.variables import Variable
@@ -43,13 +43,13 @@ class CallableSubset:
         with one value per member of the population is passed as it is.
         A shorter ``array``, with one value per selected member, is first
         spread over all members, with zeros for the others; a mask of
-        another size is projected onto the members to place it. A first
-        positional argument is always taken as ``array``, so an argument that
-        is not an array must be passed by keyword: ``subset.nb_persons(role)``
-        raises ``TypeError``, while ``subset.nb_persons(role=role)`` works.
+        another size is projected onto the members to place it. For
+        ``nb_persons``, a positional role is passed through unchanged.
         """
         if array is None:
             return self.callable(*args, **kwargs)[self.mask]
+        if isinstance(array, Role):
+            return self.callable(array, *args, **kwargs)[self.mask]
         # Here, we're in e.g. household.sum(...).
         # The OpenFisca Population objects can map from e.g. people to households,
         # but they use primary/foreign key maps for the entire population. So,

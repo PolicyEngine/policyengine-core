@@ -97,3 +97,19 @@ def test_defined_for_with_deps():
 
 
 test_defined_for_with_deps()
+
+
+def test_subset_person_count_by_role():
+    from policyengine_core.country_template import CountryTaxBenefitSystem
+    from policyengine_core.country_template.entities import Household
+    from policyengine_core.variables.defined_for import PopulationSubset
+
+    simulation = SimulationBuilder().build_default_simulation(
+        CountryTaxBenefitSystem(), 2
+    )
+    subset = PopulationSubset(simulation.household, np.array([False, True]))
+    role = Household.PARENT
+    np.testing.assert_array_equal(subset.nb_persons(role=role), [1.0])
+    np.testing.assert_array_equal(subset.nb_persons(role), [1.0])
+    np.testing.assert_array_equal(subset.nb_persons(), [1])
+    np.testing.assert_array_equal(subset.sum(np.array([4.0])), [4.0])

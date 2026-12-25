@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -25,6 +26,7 @@ from policyengine_core.tools._usage_check.source import (
     Parameter,
     Scope,
     Unknown,
+    alternatives,
     elements,
     is_literal,
     owner_of_pairs,
@@ -77,12 +79,23 @@ class FunctionObject:
 
 @dataclass(frozen=True, slots=True)
 class OtherObject:
-    """A literal, or what a module of another library holds."""
+    """A literal or a builtin, or what a module of another library holds."""
+
+    # The library, or nothing for a literal or a builtin.
+    library: str = ""
+
+    @property
+    def is_standard(self) -> bool:
+        """Whether it comes with Python, so that it can't be based on core."""
+        return not self.library or self.library in sys.stdlib_module_names
 
 
 @dataclass(frozen=True, slots=True)
 class UnknownObject:
     """Something that the files don't tell."""
+
+    # Whether it is the class of an object that they don't tell: ``type(simulation)``.
+    is_class_of_an_object: bool = False
 
 
 Meaning = (
@@ -214,6 +227,9 @@ class Sources:
         in_module = self._in_module(name, scope.module)
         if found is not None or in_module:
             return in_module
+        if name in self._packages:
+            # A dotted name that is given as text starts with its package.
+            return (ModuleObject(name),)
         return OTHER if hasattr(builtins, name) else UNKNOWN
 
     def _in_module(self, name: str, module: Module) -> Meanings:
@@ -237,7 +253,9 @@ class Sources:
             return (ModuleObject(f"{module_name}.{name}"),)
         if module is not None:
             return self._in_module(name, module) or UNKNOWN
-        return UNKNOWN if module_name in self._packages else OTHER
+        if module_name in self._packages:
+            return UNKNOWN
+        return (OtherObject(module_name.partition(".")[0]),)
 
     def _from_star_imports(self, name: str, module: Module) -> Meanings:
         """Return what star imports give a name, or nothing when none of them has it."""
@@ -334,8 +352,10 @@ class Sources:
         match holder:
             case ModuleObject(name=module_name):
                 return self._member(module_name, name)
-            case FunctionObject() | OtherObject():
+            case FunctionObject():
                 return OTHER
+            case OtherObject():
+                return (holder,)
             case Instance(scope=class_scope) if name == "__class__":
                 return (ClassObject(class_scope),)
             case ClassObject(scope=class_scope):
@@ -365,7 +385,7 @@ class Sources:
                 return tuple(
                     ClassObject(each.scope)
                     if isinstance(each, Instance)
-                    else UnknownObject()
+                    else UnknownObject(is_class_of_an_object=True)
                     for each in self._expression(instance, scope)
                 )
         return tuple(
@@ -389,10 +409,13 @@ class Sources:
         return {each for each in constants if isinstance(each, str)}
 
     def _written(self, value: ast.expr, scope: Scope) -> list[tuple[Binding, Scope]]:
-        """Return a value, or what a name is bound to, with the scope of its names."""
-        if isinstance(value, ast.Name):
-            return self._bound_to(value.id, scope)
-        return [(value, scope)]
+        """Return what a value can be, or what a name is bound to.
+
+        Each comes with the scope of its names.
+        """
+        is_name = isinstance(value, ast.Name)
+        found = self._bound_to(value.id, scope) if is_name else [(value, scope)]
+        return [(each, place) for whole, place in found for each in alternatives(whole)]
 
     def _bound_to(self, name: str, scope: Scope) -> list[tuple[Binding, Scope]]:
         """Return what a name is bound to, here or in the file that it is imported from.

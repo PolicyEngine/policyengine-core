@@ -19,8 +19,8 @@ The command then lists what it would list for those files in the whole package.
 A `tests` folder, a file named `test_*.py` and a `conftest.py` are left out
 unless you add `--include-tests`. The option only adds rows: a class that a test
 defines, such as a stand-in for a simulation, changes nothing in what is listed
-for the package's other files. Hidden files and folders, virtual environments and
-installed packages inside the folder are never read.
+for the package's other files. Hidden files and folders, virtual environments,
+installed packages and links to folders inside the folder are never read.
 
 ## What it prints
 
@@ -62,6 +62,11 @@ around it moves.
   Setting a class attribute, or a table that a class declares, is how a package
   configures core, and is never listed.
 
+  A class can also be joined to core's while the package runs, as
+  `type(name, (Mixin, type(system)), {})` does. So a class that has no base, or
+  is based on `type(system)`, counts as based on core's when only one of core's
+  classes has all the methods that it calls on `super()`.
+
   Two methods are listed although core's docstrings say that a country package
   may define them: `TaxBenefitSystem.structural_reform_report`, which core
   plans to replace, and `Simulation._build_current_law_simulation`, which is
@@ -86,12 +91,14 @@ an earlier loop's.
 
 These aren't found:
 
-- a private name that is given as text, unless it is written in full in the call
-  itself, in a call or default value that gives it to the function, or in a tuple,
-  list, set or dictionary that a loop goes over. The loop can name the collection
-  if the same file defines it, or imports it by name from the file that does;
+- a private name that is given as text, unless it is written in full in one of
+  these places: the call that uses it; a default value; a call, by name, of a
+  function of the same file; a tuple, list, set or dictionary that a loop goes
+  over. The loop can name the collection if the same file defines it, or imports
+  it by name from the file that does;
 - an assignment onto a class, module or function of core's that comes from a
-  function's result, a call in another file, an object's attribute or a dictionary;
+  function's result, a call of a method or of another file's function, an object's
+  attribute or a dictionary;
 - a method that replaces core's in a class based on another package's class, or
   that is assigned onto the package's own class after its body;
 - a private name used on an object that the package imports from another package

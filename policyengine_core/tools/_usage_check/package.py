@@ -14,24 +14,22 @@ from policyengine_core.tools._usage_check.core_names import (
     in_core,
     is_core_class,
 )
-from policyengine_core.tools._usage_check.follow import (
-    ClassObject,
-    Instance,
-    OtherObject,
-    UnknownObject,
-)
-from policyengine_core.tools._usage_check.source import (
-    Kind,
-    Module,
-    Scope,
+from policyengine_core.tools._usage_check.files import (
     SourceError,
     module_name,
     outermost_package,
     python_files,
 )
+from policyengine_core.tools._usage_check.follow import (
+    ClassObject,
+    Instance,
+    Meaning,
+    OtherObject,
+    UnknownObject,
+)
+from policyengine_core.tools._usage_check.source import Kind, Module, Scope
 
 if TYPE_CHECKING:
-    import ast
     from collections.abc import Iterable, Iterator
 
     from policyengine_core.tools._usage_check.follow import Sources
@@ -138,7 +136,9 @@ class Package:
 
         What a test's class is based on tells nothing about the package's own classes.
         """
-        orders = self._all_orders[class_scope]
+        # A class of the tests is followed also where the tests aren't checked.
+        own_order = self.sources.lookup_order(class_scope)
+        orders = self._all_orders.get(class_scope, [own_order])
         if class_scope.module in self.tests:
             return orders
         return [order for order in orders if order[0].module not in self.tests]
@@ -185,20 +185,55 @@ class Package:
         return lowest[0] if len(lowest) == 1 else []
 
     def _may_be_joined(self, class_scope: Scope) -> bool:
-        """Whether the files leave open what comes after a class in a lookup order.
+        """Whether a class can be joined to one of core's while the package runs.
 
-        They don't where every class that lists it also has another library's base.
+        It can where it has no base, or is based on the class of some object. A class
+        that is listed beside another library's, or beside one that a function returns,
+        is taken for a class of that kind.
         """
-        for order in self._orders(class_scope):
-            is_a_base = len(self._orders(order[0])) > 1
-            bases = [base for each in order for base in self.sources.bases(each)]
-            if any(isinstance(base, UnknownObject) for base in bases):
-                return True
-            if not is_a_base and not any(
-                isinstance(base, OtherObject) for base in bases
-            ):
-                return True
-        return False
+        if self.is_based_on_an_objects_class(class_scope):
+            return True
+        return any(
+            not self._bases_outside(order)
+            for order in self._orders(class_scope)
+            if len(self._orders(order[0])) == 1
+        )
+
+    def is_based_on_an_objects_class(self, class_scope: Scope) -> bool:
+        """Whether a base is ``type(simulation)``, for an object that isn't known."""
+        return any(
+            isinstance(base, UnknownObject) and base.is_class_of_an_object
+            for base in self.bases_outside(class_scope)
+        )
+
+    def bases_outside(self, class_scope: Scope) -> list[Meaning]:
+        """Return the bases that no file that is read defines.
+
+        They are those of the class, of its own bases and of the classes listing it.
+        """
+        orders = self._orders(class_scope)
+        return [base for order in orders for base in self._bases_outside(order)]
+
+    def _bases_outside(self, order: list[Scope]) -> list[Meaning]:
+        bases = [base for each in order for base in self.sources.bases(each)]
+        return [base for base in bases if not isinstance(base, ClassObject)]
+
+    def has_nothing_of_cores(self, class_scope: Scope) -> bool:
+        """Whether the files tell that a class's objects have nothing of core's.
+
+        They don't where a base is unknown, or is from another library, which can be
+        built on core itself.
+        """
+        return not self.core_classes_after(class_scope) and all(
+            isinstance(base, OtherObject) and base.is_standard
+            for base in self.bases_outside(class_scope)
+        )
+
+    def gets_from_core(self, class_scope: Scope, name: str) -> bool:
+        """Whether a class gets a private name from core's classes, or core sets it."""
+        after = self.core_classes_after(class_scope)
+        is_set = bool(after) and name in self.core.set_from_outside
+        return is_set or self.defines(after, name)
 
     def _methods(self, classes: Iterable[Scope]) -> set[str]:
         return {name for each in classes for name in self.sources.members(each).methods}
@@ -235,31 +270,34 @@ class Package:
         A class of the package defines it, or a function sets it on such an object.
         """
         found: dict[str, set[Module]] = defaultdict(set)
-        for class_scope in self._classes:
-            names = self.sources.members(class_scope).names & self.core.private_members
-            after = self.core_classes_after(class_scope) if names else set()
-            for name in names:
-                if not self.defines(after, name) and not self.passes_on(
-                    class_scope, name
-                ):
-                    found[name].add(class_scope.module)
         for module in (*self.checked, *self.others):
             for scope in module.scope.walk():
-                for use in scope.uses:
-                    names = (
-                        self.sources.names_given(use, scope) if use.changes else set()
-                    )
-                    names &= self.core.private_members
-                    if names and self._is_own(use.holder, scope):
-                        for name in names:
-                            found[name].add(module)
+                for name in self._names_given_to_own_objects(scope):
+                    found[name].add(module)
         return found
 
-    def _is_own(self, holder: ast.expr, scope: Scope) -> bool:
-        """Whether the files tell that an object has nothing of core's."""
-        return all(
-            isinstance(meaning, (ClassObject, Instance))
-            and not is_core_class(meaning.scope)
-            and not self.core_classes_after(meaning.scope)
-            for meaning in self.sources.meanings(holder, scope)
+    def _names_given_to_own_objects(self, scope: Scope) -> Iterator[str]:
+        """Yield core's private names that a class or a function gives own objects."""
+        if scope.kind is Kind.CLASS:
+            for name in self.sources.members(scope).names & self.core.private_members:
+                if self._is_own(scope, name):
+                    yield name
+        for use in scope.uses:
+            names = self.sources.names_given(use, scope) if use.changes else set()
+            names &= self.core.private_members
+            meanings = self.sources.meanings(use.holder, scope) if names else ()
+            if names and all(
+                isinstance(each, (ClassObject, Instance))
+                and not is_core_class(each.scope)
+                and self.has_nothing_of_cores(each.scope)
+                for each in meanings
+            ):
+                yield from names
+
+    def _is_own(self, class_scope: Scope, name: str) -> bool:
+        """Whether a private name that a class defines isn't core's."""
+        if self.core_classes_after(class_scope):
+            return not self.gets_from_core(class_scope, name)
+        return self.has_nothing_of_cores(class_scope) and not self.passes_on(
+            class_scope, name
         )

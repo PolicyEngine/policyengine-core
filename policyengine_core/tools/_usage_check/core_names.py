@@ -7,16 +7,15 @@ from pathlib import Path
 
 import policyengine_core
 from policyengine_core._public_names import read_public_names
+from policyengine_core.tools._usage_check.files import module_name, python_files
 from policyengine_core.tools._usage_check.follow import ClassObject, Sources
 from policyengine_core.tools._usage_check.source import (
+    CORE_PACKAGE,
     Kind,
     Scope,
     is_private,
-    module_name,
-    python_files,
 )
 
-CORE_PACKAGE = "policyengine_core"
 # The code of core's commands, such as this one. A package is never given its objects.
 COMMANDS = f"{CORE_PACKAGE}.tools._"
 # Core's example country and its extension use core as any country package does.
@@ -52,6 +51,9 @@ class CoreNames:
     public_classes: tuple[Scope, ...]
     # The names starting with an underscore that its objects have.
     private_members: frozenset[str]
+    # Those of them that none of its classes defines: functions set them on an object
+    # that they are given.
+    set_from_outside: frozenset[str]
 
     @classmethod
     def installed(cls) -> CoreNames:
@@ -64,10 +66,12 @@ class CoreNames:
             sources.add(name, file, file.relative_to(folder.parent).as_posix())
             if in_core(name) and not name.startswith(COMMANDS):
                 modules.append(name)
+        defined, set_on_objects = _private_members(sources, modules)
         return cls(
             sources,
             tuple(_public_classes(sources)),
-            frozenset(_private_members(sources, modules)),
+            private_members=frozenset(defined | set_on_objects),
+            set_from_outside=frozenset(set_on_objects - defined),
         )
 
 
@@ -82,18 +86,16 @@ def _public_classes(sources: Sources) -> list[Scope]:
     return sorted(found, key=lambda scope: (scope.name, scope.module.name))
 
 
-def _private_members(sources: Sources, modules: list[str]) -> set[str]:
-    """Return the names that core's classes define, and those set on any object.
-
-    Core sets some of a simulation's attributes in functions that are given it.
-    """
-    names: set[str] = set()
+def _private_members(sources: Sources, modules: list[str]) -> tuple[set[str], set[str]]:
+    """Return the private names that core's classes define, and those set on objects."""
+    defined: set[str] = set()
+    set_on_objects: set[str] = set()
     for name in modules:
         module = sources.module(name)
         for scope in module.scope.walk() if module else ():
             if scope.kind is Kind.CLASS:
-                names |= sources.members(scope).names
+                defined |= sources.members(scope).names
             for use in scope.uses:
                 if use.changes:
-                    names |= sources.names_given(use, scope)
-    return set(filter(is_private, names))
+                    set_on_objects |= sources.names_given(use, scope)
+    return set(filter(is_private, defined)), set(filter(is_private, set_on_objects))

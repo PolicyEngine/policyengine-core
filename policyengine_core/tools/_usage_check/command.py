@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from policyengine_core.tools._usage_check.core_names import CoreNames
+from policyengine_core.tools._usage_check.files import SourceError
 from policyengine_core.tools._usage_check.package import Package
 from policyengine_core.tools._usage_check.scan import (
     assignments,
@@ -21,7 +22,6 @@ from policyengine_core.tools._usage_check.scan import (
     overrides,
     private_names,
 )
-from policyengine_core.tools._usage_check.source import SourceError
 
 if TYPE_CHECKING:
     import argparse

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from policyengine_core.tools._usage_check.core_names import in_core, is_core_class
 from policyengine_core.tools._usage_check.extension_points import is_extension_point
+from policyengine_core.tools._usage_check.files import SourceError
 from policyengine_core.tools._usage_check.follow import (
     ClassObject,
     FunctionObject,
@@ -21,7 +22,6 @@ from policyengine_core.tools._usage_check.source import (
     Kind,
     MemberUse,
     Scope,
-    SourceError,
     is_private,
 )
 
@@ -120,16 +120,23 @@ def _is_on_core(package: Package, holder: Meaning, name: str) -> bool | None:
 def _is_from_core(
     package: Package, holder: ClassObject | Instance | SuperOf, name: str
 ) -> bool | None:
-    """Whether a class gets a private name from core, or None when no class has it."""
+    """Whether a class gets a private name from core, or None when that isn't told."""
     order = package.sources.lookup_order(holder.scope)
     if is_core_class(holder.scope):
         return True if package.defines(order, name) else None
-    if package.defines(package.core_classes_after(holder.scope), name):
+    if package.gets_from_core(holder.scope, name):
         return True
     own = order[1:] if isinstance(holder, SuperOf) else order
     defining = [each for each in own if package.defines([each], name)]
-    # The last one can still pass it on to a class that the files don't name.
-    return package.passes_on(defining[-1], name) if defining else None
+    if defining and package.passes_on(defining[-1], name):
+        # The files don't name the class that the last one passes it on to.
+        return True
+    if defining:
+        return None if package.is_based_on_an_objects_class(holder.scope) else False
+    # A class without a base can be joined to core's while the package runs.
+    has_other_bases = bool(package.bases_outside(holder.scope))
+    is_told = has_other_bases and package.has_nothing_of_cores(holder.scope)
+    return False if is_told else None
 
 
 # --- assignments ------------------------------------------------------------
@@ -217,4 +224,9 @@ def _shown(use: MemberUse) -> ast.AST:
     match use.expression:
         case ast.Call(func=function, args=[holder, member, _, *_]) if use.changes:
             return ast.Call(function, [holder, member, ast.Constant(...)], [])
+        case ast.Call(
+            func=ast.Attribute(attr="setattr" | "__setattr__") as function,
+            args=[member, _],
+        ):
+            return ast.Call(function, [member, ast.Constant(...)], [])
     return use.expression

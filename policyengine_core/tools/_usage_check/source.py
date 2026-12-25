@@ -9,17 +9,18 @@ country package has thousands of files.
 from __future__ import annotations
 
 import ast
-import os
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from policyengine_core.tools._usage_check.files import PACKAGE_FILE, SourceError
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
 
-PACKAGE_FILE = "__init__.py"
+CORE_PACKAGE = "policyengine_core"
 # The expressions whose meaning ``Sources`` can follow.
 FOLLOWED = (
     ast.Attribute,
@@ -45,14 +46,8 @@ LITERALS = (
 )
 
 
-# What the folder of a repository holds.
-REPOSITORY_FILES = (".git", "pyproject.toml", "setup.py")
 # The functions that make a collection of another's elements.
 COLLECTIONS = frozenset({"frozenset", "list", "set", "sorted", "tuple"})
-
-
-class SourceError(Exception):
-    """A folder or a file can't be read as Python source."""
 
 
 def is_private(name: str) -> bool:
@@ -165,14 +160,19 @@ class Scope:
     # What the name of a class based on another of the same name stood for before it,
     # as in ``class Simulation(Simulation)``.
     replaced: list[Binding] = field(default_factory=list)
-    # The names that a ``global`` or ``nonlocal`` statement hands to an outer scope.
-    handed_out: dict[str, Scope] = field(default_factory=dict)
+    # The names that a ``global`` or ``nonlocal`` statement hands to an outer scope:
+    # the module's, or None for a function's that is known once the file is read.
+    handed_out: dict[str, Scope | None] = field(default_factory=dict)
 
     def bind(self, name: str, binding: Binding) -> None:
         """Record one more thing that the scope binds a name to."""
         scope = self
         if name in self.handed_out:
-            scope, binding = self.handed_out[name], BoundIn(self, binding)
+            outside, binding = self.handed_out[name], BoundIn(self, binding)
+            if outside is None:
+                self.module.nonlocals.append((name, binding))
+                return
+            scope = outside
         scope.bindings.setdefault(name, []).append(binding)
 
     def open(self, kind: Kind, name: str = "", bases: Iterable[ast.expr] = ()) -> Scope:
@@ -192,7 +192,7 @@ class Scope:
         """Return what a name used here is bound to, and the scope that binds it."""
         searched: Scope | None = self
         while searched is not None:
-            searched = searched.handed_out.get(name, searched)
+            searched = searched.handed_out.get(name) or searched
             # A class's names aren't visible in its methods.
             visible = searched is self or searched.kind is not Kind.CLASS
             if visible and name in searched.bindings:
@@ -234,6 +234,8 @@ class Module:
     path: str
     is_package: bool
     star_imports: list[str] = field(default_factory=list)
+    # What ``nonlocal`` names are bound to, until the file is read.
+    nonlocals: list[tuple[str, BoundIn]] = field(default_factory=list)
     # The calls of functions that the module defines, by the function's name, each
     # with the scope that holds it.
     calls: dict[str, list[tuple[ast.Call, Scope]]] = field(default_factory=dict)
@@ -271,6 +273,8 @@ def read_module(name: str, file: Path, printed_path: str) -> Module:
         node, scope = waiting.pop()
         read = _READERS.get(type(node), _children)
         waiting.extend(reversed(read(node, scope)))
+    for outer_name, binding in module.nonlocals:
+        _bind_outside(outer_name, binding)
     # Only calls of the module's own functions tell what a parameter is.
     own_functions = {
         scope.name.rpartition(".")[2]
@@ -402,18 +406,18 @@ def _read_global(node: ast.Global, scope: Scope) -> _Nodes:
 
 
 def _read_nonlocal(node: ast.Nonlocal, scope: Scope) -> _Nodes:
-    functions = []
-    outside = scope.outer
-    while outside is not None:
-        if outside.kind is Kind.FUNCTION:
-            functions.append(outside)
-        outside = outside.outer
-    for name in node.names:
-        # A function that binds the name only further down isn't known to do so yet.
-        binding = [each for each in functions if name in each.bindings]
-        if functions:
-            scope.handed_out[name] = (binding or functions)[0]
+    scope.handed_out.update(dict.fromkeys(node.names))
     return []
+
+
+def _bind_outside(name: str, binding: BoundIn) -> None:
+    """Bind a ``nonlocal`` name in the nearest outer function that binds it too."""
+    scope = binding.function.outer
+    while scope is not None:
+        if scope.kind is Kind.FUNCTION and name in scope.bindings:
+            scope.bindings[name].append(binding)
+            return
+        scope = scope.outer
 
 
 def _read_assignment(node: ast.Assign, scope: Scope) -> _Nodes:
@@ -496,7 +500,7 @@ def _holds_followed(value: ast.expr) -> bool:
 def elements(value: ast.expr) -> list[ast.expr]:
     """Return what a loop over a list, tuple, set or dictionary goes through.
 
-    ``frozenset(names)`` is ``(*names,)``.
+    ``frozenset(names)`` and ``names.keys()`` are ``(*names,)``.
     """
     match value:
         case ast.Tuple(elts=parts) | ast.List(elts=parts) | ast.Set(elts=parts):
@@ -505,7 +509,24 @@ def elements(value: ast.expr) -> list[ast.expr]:
             return [key for key in keys if key is not None]
         case ast.Call(func=ast.Name(id=name), args=[inner]) if name in COLLECTIONS:
             return [ast.Starred(inner, ast.Load())]
+        case ast.Call(func=ast.Attribute(value=inner, attr="keys"), args=[]):
+            return [ast.Starred(inner, ast.Load())]
     return []
+
+
+def alternatives(value: Binding) -> list[Binding]:
+    """Return each value that ``one if condition else other`` or ``one or other`` gives.
+
+    Any other value is its only one.
+    """
+    match value:
+        case ast.IfExp(body=first, orelse=second):
+            parts = [first, second]
+        case ast.BoolOp(values=parts):
+            pass
+        case _:
+            return [value]
+    return [each for part in parts for each in alternatives(part)]
 
 
 def owner_of_pairs(value: ast.expr) -> ast.expr | None:
@@ -568,6 +589,20 @@ def _read_attribute(node: ast.Attribute, scope: Scope) -> _Nodes:
 
 def _read_call(node: ast.Call, scope: Scope) -> _Nodes:
     match node:
+        case ast.Call(args=[ast.Constant(value=str() as text), *_]) if text.startswith(
+            f"{CORE_PACKAGE}."
+        ) and _is_patch(node.func):
+            owner, _, member = text.rpartition(".")
+            scope.uses.append(MemberUse(node, _dotted(owner), member, changes=True))
+        case ast.Call(
+            func=ast.Attribute(
+                value=holder,
+                attr="__setattr__" | "__delattr__" | "__getattribute__" as method,
+            ),
+            args=[member] | [member, _],
+        ) if not (isinstance(holder, ast.Name) and holder.id == "object"):
+            changes = method != "__getattribute__"
+            scope.uses.append(MemberUse(node, holder, member, changes))
         case ast.Call(
             func=ast.Attribute(
                 value=mapping, attr="get" | "pop" | "setdefault" as method
@@ -608,6 +643,23 @@ def _function_on_member(function: ast.expr) -> str | None:
         ):
             return name
     return None
+
+
+def _dotted(text: str) -> ast.expr:
+    """Return the expression that a dotted name as text stands for."""
+    first, *names = text.split(".")
+    expression: ast.expr = ast.Name(first, ast.Load())
+    for name in names:
+        expression = ast.Attribute(expression, name, ast.Load())
+    return expression
+
+
+def _is_patch(function: ast.expr) -> bool:
+    """Whether a function replaces what a dotted name as text stands for."""
+    match function:
+        case ast.Name(id="patch") | ast.Attribute(attr="patch" | "setattr" | "delattr"):
+            return True
+    return False
 
 
 def _read_subscript(node: ast.Subscript, scope: Scope) -> _Nodes:
@@ -669,70 +721,3 @@ _READERS: dict[type[ast.AST], Callable[..., _Nodes]] = {
     ast.Subscript: _read_subscript,
     ast.withitem: _read_unfollowed,
 }
-
-
-# --- finding a folder's files -----------------------------------------------
-
-
-def python_files(folder: Path) -> list[Path]:
-    """Return a folder's Python files, sorted.
-
-    Hidden files and folders are left out, and those of installed packages.
-    """
-
-    def refuse(error: OSError) -> None:
-        message = f"can't read {error.filename}: {error.strerror}"
-        raise SourceError(message) from error
-
-    found: list[Path] = []
-    for path, folders, files in os.walk(folder, onerror=refuse):
-        here = folder / path
-        folders[:] = [
-            name
-            for name in folders
-            if not name.startswith(".")
-            and name not in {"__pycache__", "node_modules", "site-packages"}
-            and not (here / name / "pyvenv.cfg").is_file()
-        ]
-        found.extend(
-            here / name
-            for name in files
-            if name.endswith(".py") and not name.startswith(".")
-        )
-    return sorted(found)
-
-
-def outermost_package(folder: Path) -> Path | None:
-    """Return the outermost package that is or holds a folder.
-
-    A folder inside a package can lack an ``__init__.py``, so the search goes on to the
-    folder of the repository, which isn't a package itself. Neither is a repository's
-    ``tests`` folder one that the packages inside it belong to.
-    """
-    packages = []
-    for each in (folder, *folder.parents):
-        if any((each / name).exists() for name in REPOSITORY_FILES):
-            break
-        if _is_package(each):
-            packages.append(each)
-    if not packages:
-        return None
-    return packages[0] if packages[-1].name == "tests" else packages[-1]
-
-
-def _is_package(folder: Path) -> bool:
-    return (folder / PACKAGE_FILE).is_file()
-
-
-def module_name(file: Path, root: Path) -> str:
-    """Return a file's full module name, as the code beside it imports it."""
-    parts = list(file.relative_to(root).with_suffix("").parts)
-    folder = root
-    for position, part in enumerate(parts[:-1]):
-        folder /= part
-        if _is_package(folder):
-            parts = parts[position:]
-            break
-    if parts[-1] == "__init__" and len(parts) > 1:
-        parts.pop()
-    return ".".join(parts)

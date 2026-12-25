@@ -14,6 +14,7 @@ from policyengine_core.parameters import Parameter, ParameterAtInstant, ValueSou
 from policyengine_core.periods import instant
 from policyengine_core.reforms import Reform
 from tests.fixtures.small_parameter_system import (
+    INTERPOLATED_FILE,
     parameters_of,
     small_system_class,
     yearly_values,
@@ -22,15 +23,6 @@ from tests.fixtures.small_parameter_system import (
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-INTERPOLATED_FILE = """
-metadata:
-  interpolation:
-    interval: year
-values:
-  2020-01-01: 0
-  2024-01-01: 40
-"""
 
 
 def reform_that(change: Callable[[Any], None]) -> Any:

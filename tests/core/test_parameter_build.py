@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from policyengine_core import CoreDeprecationWarning
-from policyengine_core.country_template import entities
 from policyengine_core.country_template.variables.taxes import income_tax
 from policyengine_core.parameters import (
     Parameter,
@@ -32,67 +31,22 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
     PARAMETER_BUILD_STEPS,
     apply_parameter_changes,
 )
+from tests.fixtures.small_parameter_system import (
+    INTERPOLATED_FILE,
+    ONE_PERSON,
+    parameters_of,
+    small_system_class,
+    yearly_values,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-# The index doubles every year, so a grown value shows which year it is for.
-INDEX_FILE = """
-description: An index that doubles every year.
-values:
-  2020-01-01: 1
-  2021-01-01: 2
-  2022-01-01: 4
-  2023-01-01: 8
-  2024-01-01: 16
-"""
-AMOUNT_FILE = """
-description: An amount that grows with the index.
-metadata:
-  uprating: price_index
-values:
-  2020-01-01: 100
-"""
-FLAT_FILE = """
-description: An amount that doesn't grow.
-values:
-  2020-01-01: 10
-"""
-
-ONE_PERSON = {
-    "persons": {"person": {}},
-    "households": {"household": {"parents": ["person"]}},
-}
 
 
 @pytest.fixture
 def system_class(tmp_path: Path) -> type[TaxBenefitSystem]:
     """Return a system class that loads an index and two amounts."""
-    folder = tmp_path / "parameters"
-    folder.mkdir()
-    (folder / "price_index.yaml").write_text(INDEX_FILE)
-    (folder / "amount.yaml").write_text(AMOUNT_FILE)
-    (folder / "flat.yaml").write_text(FLAT_FILE)
-
-    class SmallSystem(TaxBenefitSystem):
-        parameters_dir = str(folder)
-
-        def __init__(self, reform: Any = None) -> None:
-            super().__init__(entities.entities, reform=reform)
-
-    return SmallSystem
-
-
-def parameters_of(system: TaxBenefitSystem) -> Any:
-    """Return a system's parameter tree, typed so that its children can be read."""
-    assert system.parameters is not None
-    return system.parameters
-
-
-def yearly_values(system: TaxBenefitSystem, name: str) -> dict[int, float]:
-    """Return the parameter's value on 1 January of each year of the index."""
-    parameter = parameters_of(system).get_child(name)
-    return {year: parameter(f"{year}-01-01") for year in range(2020, 2026)}
+    return small_system_class(tmp_path)
 
 
 def test_future_reform_value_leaves_earlier_years_growing(system_class):
@@ -114,6 +68,35 @@ def test_future_reform_value_leaves_earlier_years_growing(system_class):
         2023: 800,
         2024: 5,
         2025: 5,
+    }
+
+
+def test_reform_value_with_no_end_date_holds_on_every_later_day(system_class):
+    """It doesn't grow with the index, which doubles every year."""
+    reformed = system_class(reform={"amount": {"2022-01-01": 5}})
+
+    assert yearly_values(reformed, "amount") == {
+        2020: 100,
+        2021: 200,
+        2022: 5,
+        2023: 5,
+        2024: 5,
+        2025: 5,
+    }
+
+
+def test_interpolated_years_before_a_reform_value_stay_at_the_laws(tmp_path):
+    """Current law's values between 2020 and 2024 don't rise towards the reform's."""
+    system_class = small_system_class(tmp_path, {"ramp": INTERPOLATED_FILE})
+    reformed = system_class(reform={"ramp": {"2024-01-01": 400}})
+
+    assert yearly_values(reformed, "ramp") == {
+        2020: 0,
+        2021: 10,
+        2022: 20,
+        2023: 30,
+        2024: 400,
+        2025: 400,
     }
 
 

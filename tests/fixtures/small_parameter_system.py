@@ -32,6 +32,15 @@ description: An amount that doesn't grow.
 values:
   2020-01-01: 10
 """
+INTERPOLATED_FILE = """
+description: An amount that rises by 10 a year between two dates.
+metadata:
+  interpolation:
+    interval: year
+values:
+  2020-01-01: 0
+  2024-01-01: 40
+"""
 
 ONE_PERSON = {
     "persons": {"person": {}},

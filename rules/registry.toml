@@ -64,15 +64,15 @@ title = "Country package compatibility"
 workflows = [".github/workflows/pr.yaml", ".github/workflows/pr-description.yaml"]
 # These files hold structure tests, each named by a pytest rule:
 # test_dependabot.py the Dependabot and lock-only release rules' and one of the
-# version-from-fragments rule's,
-# test_no_network.py those of rule core.quality.tests-stay-off-the-network,
-# test_workflow_scripts.py the composite-action and Python-script rules',
-# test_release_tagging.py the release order, PyPI credential and Test job
-# rules', test_check_distributions.py the source archive and install check
-# rules', test_changelog_fragments.py the rest of the version-from-fragments
-# rule's, and test_make_quality.py, test_pre_commit_hook.py and
-# test_required_checks.py those of make quality, the pre-commit hook and
-# Required checks.
+# version-from-fragments rule's, test_no_network.py those of rule
+# core.quality.tests-stay-off-the-network, test_workflow_scripts.py the
+# composite-action and Python-script rules', test_release_tagging.py the
+# release order, PyPI credential and Test job rules',
+# test_check_distributions.py the source archive and install check rules' and
+# one of the public-names snapshot rule's, test_changelog_fragments.py the rest
+# of the version-from-fragments rule's, and test_make_quality.py,
+# test_pre_commit_hook.py and test_required_checks.py those of make quality,
+# the pre-commit hook and Required checks.
 # The other structure tests in tests/core (test_docs_deployment.py and
 # test_country_main_tests.py) run under the tests rule.
 guard_test_globs = [
@@ -374,7 +374,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/C90.txt"
-count = 6
+count = 5
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its mccabe rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -470,7 +470,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 386
+count = 385
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -843,7 +843,7 @@ invocation = "make quality-check"
 [[rule]]
 id = "core.quality.tests-pass"
 category = "quality"
-statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; of the smoke tests under tests/smoke, those that need a country package or PyTables skip there, because the job installs neither, and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
 rationale = "docs/engineering/skills/testing.md#commands"
 scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
 tier = "mechanical"
@@ -968,6 +968,36 @@ workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
 
+# The snapshot of core's public names. make public-names writes it; the test
+# compares it with the code in a fresh interpreter.
+[[rule]]
+id = "core.quality.public-names-snapshot"
+category = "quality"
+statement = "policyengine_core/_public_names/public_names.json lists the names of core's public modules, policyengine_core and policyengine_core.model_api, and the public members of each core class among those names, as make public-names (scripts/public_names.py) writes them from the code: a pull request that adds, removes or renames a public name runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it."
+rationale = "docs/engineering/skills/rules-registry.md#public-names"
+scope = [
+  "policyengine_core/_public_names/**",
+  "scripts/public_names.py",
+  "tests/core/test_public_names.py",
+  ".github/check_distributions.py",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_public_names.py::test_public_names_file_matches_the_code",
+  "tests/core/test_public_names.py::test_the_check_collects_the_checkouts_names",
+  "tests/core/test_public_names.py::test_the_collector_refuses_another_copy_of_core",
+  "tests/core/test_public_names.py::test_the_collector_refuses_to_run_outside_its_checkout",
+  "tests/core/test_check_distributions.py::test_a_wheel_without_the_public_names_file_is_refused",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
 # --- Type checking ------------------------------------------------------------
 
 [[rule]]
@@ -1022,7 +1052,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 6176
+count = 5719
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1616,7 +1646,7 @@ kind = "none"
 [[rule]]
 id = "core.distributions.package-builds"
 category = "distributions"
-statement = "Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI."
+statement = "Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and that the wheel holds the data files core reads from an installed copy, and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI."
 rationale = "docs/engineering/skills/github-prs.md#releases"
 scope = ["pyproject.toml", "Makefile", ".github/check_distributions.py"]
 tier = "mechanical"
@@ -1802,7 +1832,7 @@ invocation = "make documentation"
 [[rule]]
 id = "core.compatibility.country-smoke-tests"
 category = "compatibility"
-statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
+statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, check that importing core loads none of the libraries it loads only when used, and check that h5py reads a file PyTables has written, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
 rationale = "tests/smoke/test_country_init.py"
 scope = ["tests/smoke/*.py", ".github/requirements/legacy-country-smoke.txt"]
 tier = "mechanical"
@@ -1916,7 +1946,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 277
+count = 274
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699

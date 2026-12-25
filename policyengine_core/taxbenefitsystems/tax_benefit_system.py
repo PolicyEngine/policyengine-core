@@ -20,6 +20,7 @@ from typing import (
     Optional,
     Type,
     Union,
+    cast,
 )
 
 import yaml
@@ -35,6 +36,7 @@ from policyengine_core.parameters import (
 )
 from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.parameters._tree_state import raise_every_version
+from policyengine_core.parameters.parameter_node import holds_instant
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
@@ -48,7 +50,7 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from policyengine_core.entities import Entity
+    from policyengine_core.entities import Entity, GroupEntity
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
@@ -306,7 +308,8 @@ class TaxBenefitSystem(_VariableLoading):
         entities: dict[Entity.key, Entity] = {person.key: members}
 
         for entity in self.group_entities:
-            entities[entity.key] = GroupPopulation(entity, members)
+            # Every entity that isn't the person entity is a GroupEntity.
+            entities[entity.key] = GroupPopulation(cast("GroupEntity", entity), members)
 
         return entities
 
@@ -544,7 +547,7 @@ class TaxBenefitSystem(_VariableLoading):
             _calculation_counts.count_parameter_cache(
                 _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
                 hit=parameters_at_instant is not None
-                or (parameters is not None and parameters.holds_instant(instant)),
+                or (parameters is not None and holds_instant(parameters, instant)),
             )
         if parameters_at_instant is None and parameters is not None:
             parameters_at_instant = parameters.get_at_instant(instant)

@@ -197,6 +197,12 @@ def _is_parameter_directory(directory_name: str) -> bool:
     return directory_name != "__pycache__" and not directory_name.startswith(".")
 
 
+def holds_instant(parameter_node: "ParameterNode", instant: Instant) -> bool:
+    """Whether reading ``parameter_node`` at a date gives a node it already holds."""
+    held = vars(parameter_node)["_at_instant_cache"].get(str(instant))
+    return _is_current(held, tree_state(parameter_node))
+
+
 class ParameterNode(AtInstantLike):
     """A node in the legislation `parameter tree <https://openfisca.org/doc/coding-the-legislation/legislation_parameters.html>`_."""
 
@@ -572,10 +578,6 @@ class ParameterNode(AtInstantLike):
             return self._recording(node_at_instant)
         cache[instant] = at_instant = self._recording(node_at_instant)
         return at_instant
-
-    def holds_instant(self, instant: Instant) -> bool:
-        """Whether reading the node at a date gives a node it already holds."""
-        return _is_current(self._at_instant_cache.get(str(instant)), tree_state(self))
 
     def _recording(
         self, node_at_instant: ParameterNodeAtInstant

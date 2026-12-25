@@ -1,9 +1,11 @@
 """Building instants and periods from strings, numbers, dates and tuples."""
 
+from __future__ import annotations
+
 import datetime
 import os
 from functools import lru_cache
-from typing import TYPE_CHECKING, Never
+from typing import TYPE_CHECKING, Never, overload
 
 from policyengine_core import periods
 from policyengine_core.periods import config
@@ -27,7 +29,7 @@ _UNIT_START_AND_SIZE_COMPONENTS = 3
 
 
 @lru_cache(maxsize=10000)
-def _instant_from_string(instant_str: str) -> "periods.Instant":
+def _instant_from_string(instant_str: str) -> periods.Instant:
     """Parse an instant string, caching the result.
 
     Reads ``YYYY``, ``YYYY-MM`` and ``YYYY-MM-DD``, with a missing month or day
@@ -67,7 +69,7 @@ def _instant_cache_key(instant: object) -> tuple | None:
     return None
 
 
-def _instant_from_other_value(instant: object) -> "periods.Instant":
+def _instant_from_other_value(instant: object) -> periods.Instant:
     """Build the instant of a value that has no cache key.
 
     Each value that reaches it fails one of its checks, which raise
@@ -84,9 +86,25 @@ def _instant_from_other_value(instant: object) -> "periods.Instant":
     return periods.Instant(instant)
 
 
+@overload
+def instant(instant: None) -> None: ...
+
+
+@overload
 def instant(
-    instant: "Instant | Period | datetime.date | str | int | tuple | list | None",
-) -> "Instant | None":
+    instant: str
+    | int
+    | datetime.date
+    | tuple[int, ...]
+    | list[int]
+    | periods.Period
+    | periods.Instant,
+) -> periods.Instant: ...
+
+
+def instant(
+    instant: Instant | Period | datetime.date | str | int | tuple | list | None,
+) -> Instant | None:
     """Return a new instant, aka a triple of integers (year, month, day).
 
     >>> instant(2014)
@@ -125,7 +143,7 @@ def instant(
     return cached
 
 
-def instant_date(instant: "Instant | None") -> datetime.date | None:
+def instant_date(instant: Instant | None) -> datetime.date | None:
     """Return the ``datetime.date`` of ``instant``, or ``None`` for ``None``.
 
     The dates are cached in ``config.date_by_instant_cache``, keyed by instant.
@@ -139,7 +157,7 @@ def instant_date(instant: "Instant | None") -> datetime.date | None:
 
 
 @lru_cache(maxsize=1024)
-def _parse_simple_period(value: str) -> "Period | None":
+def _parse_simple_period(value: str) -> Period | None:
     """Parse a simple period respecting the ISO format, caching the result.
 
     ``YYYY`` gives a year, ``YYYY-MM`` a month and ``YYYY-MM-DD`` a day, each of
@@ -198,7 +216,7 @@ def _raise_period_error(value: object) -> Never:
 
 
 @lru_cache(maxsize=1024)
-def _period_from_string(value: str) -> "periods.Period":
+def _period_from_string(value: str) -> periods.Period:
     """Parse a period string, caching the result.
 
     Reads a simple period (see ``_parse_simple_period``), ``<unit>:<start>`` or
@@ -247,7 +265,7 @@ def _period_from_string(value: str) -> "periods.Period":
     return periods.Period((unit, base_period.start, size))
 
 
-def period(value: "Period | Instant | str | int") -> "Period":
+def period(value: Period | Instant | str | int) -> Period:
     """Return a new period, aka a triple (unit, start_instant, size).
 
     >>> period('2014')
@@ -285,7 +303,7 @@ def period(value: "Period | Instant | str | int") -> "Period":
     return None
 
 
-def key_period_size(period: "Period") -> str:
+def key_period_size(period: Period) -> str:
     """Return a key that sorts periods by unit, then by size compared as text.
 
     The key is the string ``"<unit weight>_<size>"`` (see ``unit_weights``).

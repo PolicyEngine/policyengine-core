@@ -14,6 +14,13 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+def _memory_used_percent() -> float:
+    """Return the share of the machine's memory in use, in percent."""
+    import psutil
+
+    return psutil.virtual_memory().percent
+
+
 class _HolderState:
     """Declare the attributes of ``Holder`` that its parts use."""
 

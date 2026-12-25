@@ -10,8 +10,9 @@ core.distributions.package-builds). It fails unless:
 - the source archive holds only ARCHIVE_CONTENTS, the package and the files
   it is built with (rule core.distributions.archive-holds-only-the-package);
 - the wheel holds WHEEL_FILES, the data files core reads from an installed
-  copy: the snapshot of its public names (rule
-  core.quality.public-names-snapshot);
+  copy: the record of deprecated names (rule
+  core.compatibility.deprecated-names-recorded) and the snapshot of its
+  public names (rule core.quality.public-names-snapshot);
 - the wheel installs into a new virtual environment in a temporary folder
   outside the checkout, where ``import policyengine_core`` and
   ``policyengine-core --help`` run (rule
@@ -53,11 +54,15 @@ ARCHIVE_CONTENTS = (
     "PKG-INFO",
 )
 # Data files the wheel must hold, because core reads them from an installed
-# copy: policyengine_core._public_names.read_public_names() reads the snapshot
-# of public names. hatchling includes every file under policyengine_core/ that
-# git doesn't ignore, so a missing one means an ignore pattern or a build
-# setting left it out.
-WHEEL_FILES = ("policyengine_core/_public_names/public_names.json",)
+# copy: warn_deprecated takes each warning's message from the record of
+# deprecated names, and policyengine_core._public_names.read_public_names()
+# reads the snapshot of public names. hatchling includes every file under
+# policyengine_core/ that git doesn't ignore, so a missing one means an ignore
+# pattern or a build setting left it out.
+WHEEL_FILES = (
+    "policyengine_core/_public_names/deprecated_names.toml",
+    "policyengine_core/_public_names/public_names.json",
+)
 # The only variables the install check's commands get from the caller.
 PASSED_VARIABLES = ("PATH", "HOME")
 PASSED_PREFIX = "UV_"

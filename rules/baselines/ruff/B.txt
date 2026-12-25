@@ -6,6 +6,4 @@
 policyengine_core/charts/bar.py: B006
 policyengine_core/charts/bar.py: B905
 policyengine_core/experimental/memory_config.py: B028
-policyengine_core/taxscales/abstract_rate_tax_scale.py: B028
-policyengine_core/taxscales/abstract_tax_scale.py: B028
 policyengine_core/taxscales/linear_average_rate_tax_scale.py: B905

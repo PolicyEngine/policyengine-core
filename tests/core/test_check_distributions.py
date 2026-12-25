@@ -4,8 +4,9 @@ make build builds the source archive and the wheel into dist/, runs twine check
 --strict on them, then this script, which refuses a dist/ folder that doesn't
 hold exactly one archive and one wheel at pyproject.toml's version, an archive
 holding anything but the package and its build files, a wheel without the
-files core reads once installed, such as the snapshot of its public names,
-and a wheel that doesn't install and run outside the checkout.
+files core reads once installed, the record of deprecated names and the
+snapshot of its public names, and a wheel that doesn't install and run
+outside the checkout.
 """
 
 import importlib.util
@@ -37,10 +38,13 @@ PACKAGE_ONLY = [
     f"{FOLDER}/policyengine_core/scripts/policyengine_command.py",
     f"{FOLDER}/pyproject.toml",
 ]
+DEPRECATED_NAMES_FILE = "policyengine_core/_public_names/deprecated_names.toml"
 PUBLIC_NAMES_FILE = "policyengine_core/_public_names/public_names.json"
+# The files core reads once installed, which the wheel must hold.
+DATA_FILES = [DEPRECATED_NAMES_FILE, PUBLIC_NAMES_FILE]
 # What the wheel holds in these tests: a module, and the files core reads once
 # installed.
-WHEEL_ENTRIES = ["policyengine_core/__init__.py", PUBLIC_NAMES_FILE]
+WHEEL_ENTRIES = ["policyengine_core/__init__.py", *DATA_FILES]
 
 
 def load_script():
@@ -267,18 +271,26 @@ def test_the_check_installs_only_a_package_only_archive_and_fails_on_errors(
     assert len(errors) == exit_status
 
 
-def test_a_wheel_without_the_public_names_file_is_refused(
-    tmp_path, monkeypatch, capsys
+@pytest.mark.parametrize(
+    "missing_file", DATA_FILES, ids=["deprecated-names", "public-names"]
+)
+def test_a_wheel_without_a_file_core_reads_once_installed_is_refused(
+    missing_file, tmp_path, monkeypatch, capsys
 ):
-    """The wheel holds the snapshot of public names, which core reads once installed.
+    """The wheel holds each file core reads once installed.
 
-    The check refuses a wheel without it, before the install.
+    warn_deprecated takes each warning's message from the record of deprecated
+    names, and read_public_names() reads the snapshot of public names. The
+    check refuses a wheel without one of them, naming only that file, before
+    the install, and refuses a wheel that isn't a zip file.
     """
     distributions = load_script()
     dist = tmp_path / "dist"
     dist.mkdir()
     write_archive(dist / ARCHIVE_NAME, PACKAGE_ONLY)
-    write_wheel(dist / WHEEL_NAME, ["policyengine_core/__init__.py"])
+    write_wheel(
+        dist / WHEEL_NAME, [name for name in WHEEL_ENTRIES if name != missing_file]
+    )
     installs = []
     monkeypatch.setattr(distributions, "project_version", lambda: VERSION)
     monkeypatch.setattr(distributions, "check_clean_install", installs.append)
@@ -287,7 +299,9 @@ def test_a_wheel_without_the_public_names_file_is_refused(
 
     assert exit_status == 1
     assert installs == []
-    assert PUBLIC_NAMES_FILE in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert missing_file in output
+    assert [name for name in DATA_FILES if name in output] == [missing_file]
 
     write_wheel(dist / WHEEL_NAME, WHEEL_ENTRIES)
     assert distributions.main(dist) == 0

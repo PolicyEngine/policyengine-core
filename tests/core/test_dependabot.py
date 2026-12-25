@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GITHUB_DIRECTORY = ROOT / ".github"
 PR_WORKFLOW = GITHUB_DIRECTORY / "workflows" / "pr.yaml"
 PUSH_WORKFLOW = GITHUB_DIRECTORY / "workflows" / "push.yaml"
+PUBLIC_NAMES = Path("policyengine_core") / "_public_names"
 DEPENDABOT = "dependabot[bot]"
 BASE_BRANCH = "master"
 VERSION = "1.2.3"
@@ -79,13 +80,20 @@ def repository(tmp_path: Path) -> Path:
     """Make a repository like core's, committed on master and fetched as origin/master.
 
     It holds a pyproject.toml at version 1.2.3 with core's changelog fragment
-    types, a uv.lock, an empty changelog.d and copies of core's .github scripts
-    and .gitignore, which leaves out the __pycache__ that running them creates.
+    types, a uv.lock, an empty changelog.d and copies of core's .github scripts,
+    of the record of deprecated names and its reader, which bump_version.py
+    loads, and of .gitignore, which leaves out the __pycache__ that running
+    them creates.
     """
     path = tmp_path / "repository"
     (path / ".github").mkdir(parents=True)
     for script in [*GITHUB_DIRECTORY.glob("*.py"), *GITHUB_DIRECTORY.glob("*.sh")]:
         shutil.copy(script, path / ".github" / script.name)
+    (path / PUBLIC_NAMES).mkdir(parents=True)
+    for record_file in ("deprecated_names.py", "deprecated_names.toml"):
+        shutil.copy(
+            ROOT / PUBLIC_NAMES / record_file, path / PUBLIC_NAMES / record_file
+        )
     shutil.copy(ROOT / ".gitignore", path / ".gitignore")
     (path / "changelog.d").mkdir()
     (path / "changelog.d" / ".gitkeep").touch()
@@ -254,7 +262,10 @@ def test_other_pull_requests_need_a_fragment(repository, author, changed):
 
 def test_the_changelog_job_tells_the_script_who_opened_the_pull_request():
     steps = pr_workflow_jobs()["check-changelog"]["steps"]
-    checkout, check = steps[0], steps[-1]
+    checkout = steps[0]
+    check = next(
+        step for step in steps if step.get("name") == "Check for changelog fragment"
+    )
 
     assert checkout["uses"].startswith("actions/checkout@")
     # The script compares the pull request with its base branch's history.

@@ -282,6 +282,203 @@ object in each.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">Microsimulation</span>
 </pre></div>
 </div>
+<section id="names-formula-files-use">
+<h2>Names formula files use<a class="headerlink" href="#names-formula-files-use" title="Permalink to this heading">#</a></h2>
+<p>These are the names <code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api</span></code> approves, its
+<code class="docutils literal notranslate"><span class="pre">APPROVED_NAMES</span></code>:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Group</p></th>
+<th class="head"><p>Name</p></th>
+<th class="head"><p>What it is</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Variables</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Variable</span></code></p></td>
+<td><p>The class every variable extends.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Enum</span></code></p></td>
+<td><p>The class of a variable’s possible values, when they are a fixed list.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Reform</span></code></p></td>
+<td><p>The class of a change to the rules, which a file of reform variables extends.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">STOCK</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">quantity_type</span></code> of an amount held at a point in time, such as savings.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">FLOW</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">quantity_type</span></code> of an amount over a period, such as earnings.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">TAX</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">category</span></code> of a tax.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">BENEFIT</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">category</span></code> of a benefit.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Periods</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">YEAR</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">definition_period</span></code> of a year.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MONTH</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">definition_period</span></code> of a month.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">DAY</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">definition_period</span></code> of a day. Also a unit to move a date by, as in <code class="docutils literal notranslate"><span class="pre">instant.offset(-1,</span> <span class="pre">DAY)</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ETERNITY</span></code></p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">definition_period</span></code> of a value that never changes, such as a date of birth.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MONTHS_IN_YEAR</span></code></p></td>
+<td><p>12.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">WEEKS_IN_YEAR</span></code></p></td>
+<td><p>52.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Period</span></code></p></td>
+<td><p>The class of a formula’s <code class="docutils literal notranslate"><span class="pre">period</span></code> argument, for annotations.</p></td>
+</tr>
+<tr class="row-even"><td><p>Reading other variables</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">add</span></code></p></td>
+<td><p>Sums a list of variables for each member of the population.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">any_</span></code></p></td>
+<td><p>The same function as <code class="docutils literal notranslate"><span class="pre">add</span></code>, for yes-or-no variables: above zero where any of them is true.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">and_</span></code></p></td>
+<td><p>Multiplies a list of variables. For yes-or-no variables, above zero where all of them are true.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ADD</span></code></p></td>
+<td><p>The option that sums a variable over the shorter periods in <code class="docutils literal notranslate"><span class="pre">period</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">DIVIDE</span></code></p></td>
+<td><p>The option that divides a yearly variable’s value among the year’s months.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Population</span></code></p></td>
+<td><p>The class of a formula’s first argument, for annotations.</p></td>
+</tr>
+<tr class="row-even"><td><p>Values</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">where</span></code></p></td>
+<td><p>Chooses between two values by a condition: <code class="docutils literal notranslate"><span class="pre">numpy.where</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">select</span></code></p></td>
+<td><p>Chooses the value of the first condition that holds: <code class="docutils literal notranslate"><span class="pre">numpy.select</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">max_</span></code></p></td>
+<td><p>The larger of two values: <code class="docutils literal notranslate"><span class="pre">numpy.maximum</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">min_</span></code></p></td>
+<td><p>The smaller of two values: <code class="docutils literal notranslate"><span class="pre">numpy.minimum</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">clip</span></code></p></td>
+<td><p>Keeps a value between two bounds: <code class="docutils literal notranslate"><span class="pre">numpy.clip</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">round_</span></code></p></td>
+<td><p>Rounds to a number of decimals: <code class="docutils literal notranslate"><span class="pre">numpy.round</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">not_</span></code></p></td>
+<td><p>Reverses a condition: <code class="docutils literal notranslate"><span class="pre">numpy.logical_not</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">is_in</span></code></p></td>
+<td><p>Whether each value is one of a list.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">inf</span></code></p></td>
+<td><p>Infinity: <code class="docutils literal notranslate"><span class="pre">numpy.inf</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">random</span></code></p></td>
+<td><p>Raises an error: a formula can’t draw random values.</p></td>
+</tr>
+<tr class="row-even"><td><p>Inputs and outputs over other periods</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">set_input_divide_by_period</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">set_input</span></code> that shares an input among the variable’s shorter periods.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">set_input_dispatch_by_period</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">set_input</span></code> that gives each of the variable’s shorter periods the whole input.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">calculate_output_add</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">calculate_output</span></code> that sums the variable over the period asked for.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Parameters</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Parameter</span></code></p></td>
+<td><p>One parameter and its dated values.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ParameterNode</span></code></p></td>
+<td><p>A folder of parameters.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Libraries and types</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">np</span></code></p></td>
+<td><p>NumPy.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">numpy</span></code></p></td>
+<td><p>NumPy, under its full name.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pd</span></code></p></td>
+<td><p>pandas.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">date</span></code></p></td>
+<td><p>Python’s <code class="docutils literal notranslate"><span class="pre">datetime.date</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ArrayLike</span></code></p></td>
+<td><p>A sequence of values, for annotations.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Callable</span></code></p></td>
+<td><p>A function, for annotations: <code class="docutils literal notranslate"><span class="pre">collections.abc.Callable</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">List</span></code></p></td>
+<td><p>A list, for annotations: <code class="docutils literal notranslate"><span class="pre">typing.List</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Type</span></code></p></td>
+<td><p>A class, for annotations: <code class="docutils literal notranslate"><span class="pre">typing.Type</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A star import also hands over 37 names that no country package uses. They are
+deprecated: they stay until core 4.0.0, and
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/deprecated_names.toml</span></code> gives each one’s
+replacement. The 15 formula helpers among them, such as <code class="docutils literal notranslate"><span class="pre">switch</span></code> and <code class="docutils literal notranslate"><span class="pre">uprated</span></code>,
+warn with a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code> when they are called. The other 22, such as
+<code class="docutils literal notranslate"><span class="pre">json</span></code> and <code class="docutils literal notranslate"><span class="pre">period</span></code>, can’t warn. Search your files for all 37: Python hides these
+warnings in an ordinary run, pytest shows them, and a package that calls
+<code class="docutils literal notranslate"><span class="pre">warnings.filterwarnings(&quot;ignore&quot;)</span></code> hides them in its tests too.</p>
+</section>
 <section id="names-outside-the-three-modules">
 <h2>Names outside the three modules<a class="headerlink" href="#names-outside-the-three-modules" title="Permalink to this heading">#</a></h2>
 <p>Core’s other modules, such as <code class="docutils literal notranslate"><span class="pre">policyengine_core.periods</span></code> or
@@ -299,11 +496,19 @@ issue in this repository. Say which module it belongs in and what your package
 uses it for. The pull request that makes it public:</p>
 <ul class="simple">
 <li><p>imports it in the module and adds it to that module’s <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, sorted as
-Ruff’s RUF022 rule wants;</p></li>
-<li><p>adds it to the module’s expected names in
-<code class="docutils literal notranslate"><span class="pre">tests/core/test_public_modules.py</span></code>;</p></li>
+Ruff’s RUF022 rule wants. In <code class="docutils literal notranslate"><span class="pre">model_api</span></code>, add it to the first list, which
+<code class="docutils literal notranslate"><span class="pre">APPROVED_NAMES</span></code> copies, and to the table above;</p></li>
+<li><p>adds it to the module’s expected names, and changes their number, in
+<code class="docutils literal notranslate"><span class="pre">tests/core/test_public_modules.py</span></code>. For <code class="docutils literal notranslate"><span class="pre">model_api</span></code>, it does the same in both
+lists of names in <code class="docutils literal notranslate"><span class="pre">tests/core/model_api/test_star_exports.py</span></code>;</p></li>
 <li><p>regenerates the snapshot of public names with <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code>.</p></li>
 </ul>
+<p>To approve one of <code class="docutils literal notranslate"><span class="pre">model_api</span></code>’s deprecated names, move it from the second list to
+the first instead, and to the table above. Remove its entry from
+<code class="docutils literal notranslate"><span class="pre">deprecated_names.toml</span></code>, and for a function its <code class="docutils literal notranslate"><span class="pre">&#64;deprecated</span></code> decorator and its row
+in the <code class="docutils literal notranslate"><span class="pre">DEPRECATED_HELPER_CALLS</span></code> of <code class="docutils literal notranslate"><span class="pre">test_star_exports.py</span></code>. In that file, add it to
+<code class="docutils literal notranslate"><span class="pre">APPROVED_NAMES</span></code> and change the numbers. Then run <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code>: the snapshot
+lists the deprecated names too.</p>
 <p>A name only re-exported in a public module stays defined where it is: the
 three modules import names, and define none of their own, apart from
 <code class="docutils literal notranslate"><span class="pre">model_api</span></code>’s variable-type constants such as <code class="docutils literal notranslate"><span class="pre">STOCK</span></code> and <code class="docutils literal notranslate"><span class="pre">INCOME</span></code>.</p>
@@ -385,6 +590,7 @@ three modules import names, and define none of their own, apart from
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Public modules</a><ul>
+<li><a class="reference internal" href="#names-formula-files-use">Names formula files use</a></li>
 <li><a class="reference internal" href="#names-outside-the-three-modules">Names outside the three modules</a></li>
 <li><a class="reference internal" href="#proposing-a-new-public-name">Proposing a new public name</a></li>
 </ul>

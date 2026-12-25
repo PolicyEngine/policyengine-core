@@ -1,8 +1,8 @@
 """A projector that gives each group the value of its one member in a given role."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from policyengine_core.entities import Role
 from policyengine_core.projectors import Projector
@@ -33,4 +33,7 @@ class UniqueRoleToEntityProjector(Projector):
 
         A group with no member in the role gets 0.
         """
-        return self.target_entity.value_from_person(result, self.role)
+        # ``result`` is the array a calculation or the next projector gave.
+        return self.target_entity.value_from_person(
+            cast("NDArray[Any]", result), self.role
+        )

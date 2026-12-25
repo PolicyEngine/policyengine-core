@@ -11,7 +11,7 @@ which NumPy cannot index with.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pytest
@@ -23,6 +23,8 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
+
+    from policyengine_core.entities import GroupEntity
 
 PERSON = build_entity("person", "persons", "Person", is_person=True)
 HOUSEHOLD = build_entity(
@@ -36,7 +38,8 @@ HOUSEHOLD = build_entity(
 def populations(members_entity_id, count):
     persons = Population(PERSON)
     persons.count = len(members_entity_id)
-    households = GroupPopulation(HOUSEHOLD, persons)
+    # ``build_entity`` gives a GroupEntity for an entity with roles.
+    households = GroupPopulation(cast("GroupEntity", HOUSEHOLD), persons)
     households.count = count
     households.members_entity_id = np.asarray(members_entity_id, dtype=int)
     return persons, households

@@ -1,6 +1,6 @@
 """``Projector``, the base class of the projectors."""
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from policyengine_core.projectors import helpers
 
@@ -20,8 +20,9 @@ class Projector:
     projector this one was reached from, which converts the result next.
     """
 
-    reference_entity: "Population" = None
-    parent: "Projector" = None
+    # Each subclass sets the population it reads from when it is made.
+    reference_entity: "Population" = cast("Population", None)
+    parent: "Projector | None" = None
 
     def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # any attribute of the projected population, or a function projecting its result
         """Return the projector or reference-population attribute named ``attribute``.

@@ -1,8 +1,8 @@
 """Hold one entity's members in a simulation, and calculate variables for them."""
 
 import traceback
-from collections.abc import Container
-from typing import TYPE_CHECKING, Any, List, Optional, cast
+from collections.abc import Callable, Container
+from typing import TYPE_CHECKING, Any, Concatenate, List, Optional, TypeVar, cast
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,26 @@ if TYPE_CHECKING:
 _PARTNER_SUBROLE_COUNT = 2
 
 
+_Owner = TypeVar("_Owner")
+_Clone = TypeVar("_Clone")
+
+
+def _subclasses_add_parameters(
+    method: Callable[Concatenate[_Owner, "Simulation", ...], _Clone],
+) -> Callable[Concatenate[_Owner, "Simulation", ...], _Clone]:
+    """Declare that a subclass's override of ``method`` may take other parameters.
+
+    ``GroupPopulation.clone`` also takes the group's members. An older
+    override that takes no ``share_arrays`` still works when
+    ``Simulation.clone`` copies arrays, though not in ``Simulation.get_branch``,
+    which shares them. A type checker checks a call's simulation, passed by
+    position, and its result against this declaration, and compares only an
+    override's result with it. ``method`` itself is returned, so calls and
+    signatures don't change.
+    """
+    return method
+
+
 class Population:
     """The members of one entity in a simulation, and the holders of their values.
 
@@ -41,12 +61,15 @@ class Population:
 
     def __init__(self, entity: Entity) -> None:
         """Create an empty population of ``entity``, with no simulation yet."""
-        self.simulation: Simulation = None
+        # ``Simulation`` sets itself here when it takes the population, before
+        # any calculation reads it.
+        self.simulation: Simulation = cast("Simulation", None)
         self.entity = entity
         self._holders = {}
         self.count = 0
         self.ids = []
 
+    @_subclasses_add_parameters
     def clone(
         self, simulation: "Simulation", share_arrays: bool = False
     ) -> "Population":
@@ -205,7 +228,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ) -> ArrayLike:
+    ) -> NDArray[Any]:
         """Calculate ``variable_name`` for the entity and the period ``period``.
 
         It uses the variable's formula if it exists.
@@ -252,7 +275,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 variable_name, period, **calculate_kwargs
             )
         else:
-            return self.simulation.calculate(variable_name, period, **calculate_kwargs)
+            # Without weights, ``calculate`` returns an array: the values the
+            # simulation stores, or their names where it decodes an enum.
+            return cast(
+                "NDArray[Any]",
+                self.simulation.calculate(variable_name, period, **calculate_kwargs),
+            )
         # In a Microsimulation these reads return a MicroSeries. pandas pairs
         # two Series' values by index label, and ``GroupPopulation.project``
         # labels each member's value with its group's position, so combining a
@@ -264,7 +292,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         # on each of those calls that the result carries no weights.
         if isinstance(result, pd.Series):
             return np.array(result)
-        return result
+        # Any other result of ``calculate_add`` or ``calculate_divide`` is an
+        # array.
+        return cast("NDArray[Any]", result)
 
     # Helpers
 
@@ -274,7 +304,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ) -> ArrayLike:
+    ) -> NDArray[Any]:
         """Calculate ``variable_name`` under current law, for this entity.
 
         In a simulation that compares with current law (one built with a
@@ -323,7 +353,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             # A supplied value, without building the copy.
             supplied = simulation._supplied_current_law_array(variable, period)
             if supplied is not None:
-                return supplied
+                # Supplied values are stored arrays, one value per member.
+                return cast("NDArray[Any]", supplied)
         current_law_simulation = source.get(make_read_only=True)
         return current_law_simulation.populations[self.entity.key](
             variable_name, period, options
@@ -406,7 +437,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         }
 
     @projectors.projectable
-    def has_role(self, role: Role) -> ArrayLike:
+    def has_role(self, role: Role) -> NDArray[np.bool_]:
         """Check if a person has a given role within its `GroupEntity`.
 
         Example:

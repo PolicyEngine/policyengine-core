@@ -263,11 +263,11 @@ object in each.</p>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.country_api</span></code></p></td>
 <td><p>The rest of a country package: its tax-benefit system, entities, parameters, reforms, datasets and its own simulation classes</p></td>
-<td><p>The classes a country package builds its model from, the period and parameter types, the run information and download functions, core’s error classes and three of its warning classes. See <a class="reference internal" href="../python_api/country_api.html"><span class="doc std std-doc">Country-package module</span></a></p></td>
+<td><p>The classes a country package builds its model from, the period and parameter types, the run information and download functions, core’s error classes, three of its warning classes and <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>, the category of its deprecation warnings. See <a class="reference internal" href="../python_api/country_api.html"><span class="doc std std-doc">Country-package module</span></a></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code></p></td>
 <td><p>Applications that run a country package’s model, such as an API or an analysis script</p></td>
-<td><p>The simulation and system classes, the period and parameter types, the step timings, the run information and download functions, and core’s error classes</p></td>
+<td><p>The simulation and system classes, the period and parameter types, the step timings, the run information and download functions, core’s error classes and <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -289,8 +289,8 @@ object in each.</p>
 to core. Core may deprecate any import path outside the three modules,
 including another path to a name they export, such as
 <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_core.simulations</span> <span class="pre">import</span> <span class="pre">Simulation</span></code>. A deprecated path keeps
-working, with a warning, for at least 90 days. After that, a name that none of
-the three modules exports may change or go without notice.</p>
+working, with a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>, for at least 90 days. After that, a
+name that none of the three modules exports may change or go without notice.</p>
 </section>
 <section id="proposing-a-new-public-name">
 <h2>Proposing a new public name<a class="headerlink" href="#proposing-a-new-public-name" title="Permalink to this heading">#</a></h2>

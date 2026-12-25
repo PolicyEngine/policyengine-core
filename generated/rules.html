@@ -261,11 +261,11 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
-<td class="text-right"><p>44</p></td>
+<td class="text-right"><p>46</p></td>
 <td class="text-right"><p>28</p></td>
 <td class="text-right"><p>2</p></td>
 <td class="text-right"><p>2</p></td>
-<td class="text-right"><p>76</p></td>
+<td class="text-right"><p>78</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>2</p></td>
@@ -284,7 +284,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 74 of 79 rules.</p>
+<p><strong>Blocking:</strong> 76 of 81 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -311,6 +311,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.ci.required-checks</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-failures-fail-the-test-job</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-job-runs-each-python</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.deprecated-names-recorded</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.distributions.archive-holds-only-the-package</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.distributions.install-check-outside-the-checkout</span></code></p></li>
@@ -357,7 +358,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code>: 132 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ANN.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code>: 3 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/S.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-boolean-trap</span></code>: 160 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/FBT.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bugbear</span></code>: 6 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/B.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bugbear</span></code>: 4 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/B.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-builtins</span></code>: 7 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/A.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-comprehensions</span></code>: 8 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/C4.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-errmsg</span></code>: 7 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/EM.txt</span></code></p></li>
@@ -473,11 +474,11 @@
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code></p></td>
-<td><p>policyengine_core/_public_names/public_names.json lists the names of core’s public modules, policyengine_core, policyengine_core.country_api and policyengine_core.model_api, each the names in the module’s <strong>all</strong>, which make public-names refuses a public module without, and the public members of each core class among those names, as make public-names (scripts/public_names.py) writes them from the code: a pull request that adds, removes or renames a public name runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it.</p></td>
+<td><p>policyengine_core/_public_names/public_names.json lists the names of core’s public modules, policyengine_core, policyengine_core.country_api and policyengine_core.model_api, each the names in the module’s <strong>all</strong>, which make public-names refuses a public module without, and the public members of each core class among those names, and, under deprecated, the names of policyengine_core/_public_names/deprecated_names.toml that those names still hold, as make public-names (scripts/public_names.py) writes them from the code and the record: a pull request that adds, removes or renames a public name, or adds or removes the record entry of a public name, runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
-<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_check_distributions.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/core/test_public_names.py</span></code></p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_check_distributions.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/core/test_deprecation.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/core/test_public_names.py</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
@@ -845,7 +846,7 @@
   r_core_quality_pre_commit_hook(&quot;core.quality.pre-commit-hook (enforced)&quot;)
   e_pytest_tests_core_test_pre_commit_hook_py[&quot;pytest tests/core/test_pre_commit_hook.py&quot;]
   r_core_quality_public_names_snapshot(&quot;core.quality.public-names-snapshot (enforced)&quot;)
-  e_pytest_tests_core_test_check_distributions_py__tests_core_test_public_names_py[&quot;pytest tests/core/test_check_distributions.py, tests/core/test_public_names.py&quot;]
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py__tests_core_test_public_names_py[&quot;pytest tests/core/test_check_distributions.py, tests/core/test_deprecation.py, tests/core/test_public_names.py&quot;]
   r_core_quality_pyright(&quot;core.quality.pyright (ratcheted)&quot;)
   e_pyright_in__[&quot;pyright in .&quot;]
   r_core_quality_python_file_length(&quot;core.quality.python-file-length (enforced)&quot;)
@@ -870,8 +871,8 @@
   e_pytest_tests_core_test_make_quality_py --&gt; j_CI_pr_yaml_Test
   r_core_quality_pre_commit_hook --&gt; e_pytest_tests_core_test_pre_commit_hook_py
   e_pytest_tests_core_test_pre_commit_hook_py --&gt; j_CI_pr_yaml_Test
-  r_core_quality_public_names_snapshot --&gt; e_pytest_tests_core_test_check_distributions_py__tests_core_test_public_names_py
-  e_pytest_tests_core_test_check_distributions_py__tests_core_test_public_names_py --&gt; j_CI_pr_yaml_Test
+  r_core_quality_public_names_snapshot --&gt; e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py__tests_core_test_public_names_py
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py__tests_core_test_public_names_py --&gt; j_CI_pr_yaml_Test
   r_core_quality_pyright --&gt; e_pyright_in__
   e_pyright_in__ --&gt; j_CI_pr_yaml_quality
   r_core_quality_python_file_length --&gt; e_quality_guard_file_length
@@ -1528,7 +1529,16 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:SmokeTestForMultipleVersions</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-uk-main-python-tests</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.deprecated-names-recorded</span></code></p></td>
+<td><p>Every deprecated name of policyengine-core has an entry in policyengine_core/_public_names/deprecated_names.toml, which the wheel holds, giving its path (a public name’s path in a public module), its kind, its replacement and first_release, the first release that warns (next until the release writes it in; left out for a name whose use core can’t detect, which nothing warns about). A name whose entry has a first_release warns with CoreDeprecationWarning and the message deprecation_message builds from that entry: a function, method, property or class through typing_extensions.deprecated, imported from policyengine_core._public_names.deprecation, with that message as a literal string and category=CoreDeprecationWarning, unless its entry names in covered_by an entry with a first_release and without a covered_by of its own, whose warning reaches its users; anything else through warn_deprecated, called with the entry’s name as a literal string. pytest.ini turns a CoreDeprecationWarning that core’s own code causes into an error, so core uses no deprecated name when its tests run, and core declares no subclass of a deprecated class, whose warning the error filter can miss.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_check_distributions.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/core/test_deprecation.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-uk-main-python-tests</span></code></p></td>
 <td><p>On every pull request that is not a draft, policyengine-uk’s Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></td>
 <td><p>mechanical</p></td>
 <td><p>advisory</p></td>
@@ -1537,13 +1547,22 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKPlan</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKPython</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKYAML</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUKCompare</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code></p></td>
 <td><p>On every pull request that is not a draft, policyengine-us’s Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></td>
 <td><p>mechanical</p></td>
 <td><p>advisory</p></td>
 <td><p>no</p></td>
 <td><p>CI job <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSPlan</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSRest</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSMicrosimulation</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSSPM</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSContrib</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSCompare</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSPlan</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSRest</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSMicrosimulation</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSSPM</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSContrib</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSCompare</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.removed-names-waited</span></code></p></td>
+<td><p>A pull request that removes a public name, one that policyengine_core/_public_names/public_names.json lists at the merge base and not in the pull request (a rename counts as a removal and an addition), fails the check-changelog job unless the record of deprecated names at the merge base has the name’s entry with a released first_release whose date in <a class="reference external" href="http://CHANGELOG.md">CHANGELOG.md</a> is at least 90 days before the check runs, and the pull request adds a breaking changelog fragment; the failure names the date from which the name may go. An entry whose first_release is next or left out refuses the removal, since nothing has warned yet. The release’s version script writes its version into each first_release that says next, and fails if one is left; once the merge base has a record, a pull request that adds an entry, or changes an entry’s first_release, fails the check-changelog job unless the new first_release is next or left out.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">check-changelog</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:check-changelog</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 </tbody>
@@ -1553,6 +1572,9 @@
   r_core_compatibility_country_smoke_tests(&quot;core.compatibility.country-smoke-tests (enforced)&quot;)
   e_CI_job_SmokeTestForMultipleVersions[&quot;CI job SmokeTestForMultipleVersions&quot;]
   j_CI_pr_yaml_SmokeTestForMultipleVersions[&quot;CI pr.yaml:SmokeTestForMultipleVersions&quot;]
+  r_core_compatibility_deprecated_names_recorded(&quot;core.compatibility.deprecated-names-recorded (enforced)&quot;)
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py[&quot;pytest tests/core/test_check_distributions.py, tests/core/test_deprecation.py&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
   r_core_compatibility_policyengine_uk_main_python_tests(&quot;core.compatibility.policyengine-uk-main-python-tests (advisory)&quot;)
   e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare[&quot;CI job PolicyEngineUKPlan, PolicyEngineUKPython, PolicyEngineUKYAML, PolicyEngineUKCompare&quot;]
   j_CI_pr_yaml_PolicyEngineUKPlan[&quot;CI pr.yaml:PolicyEngineUKPlan&quot;]
@@ -1567,8 +1589,13 @@
   j_CI_pr_yaml_PolicyEngineUSSPM[&quot;CI pr.yaml:PolicyEngineUSSPM&quot;]
   j_CI_pr_yaml_PolicyEngineUSContrib[&quot;CI pr.yaml:PolicyEngineUSContrib&quot;]
   j_CI_pr_yaml_PolicyEngineUSCompare[&quot;CI pr.yaml:PolicyEngineUSCompare&quot;]
+  r_core_compatibility_removed_names_waited(&quot;core.compatibility.removed-names-waited (enforced)&quot;)
+  e_CI_job_check_changelog[&quot;CI job check-changelog&quot;]
+  j_CI_pr_yaml_check_changelog[&quot;CI pr.yaml:check-changelog&quot;]
   r_core_compatibility_country_smoke_tests --&gt; e_CI_job_SmokeTestForMultipleVersions
   e_CI_job_SmokeTestForMultipleVersions --&gt; j_CI_pr_yaml_SmokeTestForMultipleVersions
+  r_core_compatibility_deprecated_names_recorded --&gt; e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py --&gt; j_CI_pr_yaml_Test
   r_core_compatibility_policyengine_uk_main_python_tests --&gt; e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare
   e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --&gt; j_CI_pr_yaml_PolicyEngineUKPlan
   e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --&gt; j_CI_pr_yaml_PolicyEngineUKPython
@@ -1581,6 +1608,8 @@
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSSPM
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSContrib
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSCompare
+  r_core_compatibility_removed_names_waited --&gt; e_CI_job_check_changelog
+  e_CI_job_check_changelog --&gt; j_CI_pr_yaml_check_changelog
 </pre></div>
 </div>
 </section>

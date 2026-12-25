@@ -28,7 +28,7 @@ object as at its other import paths.
 | Parameters | `Parameter`, `ParameterNode`, `ParameterScale`, `ParameterScaleBracket`, `ParameterAtInstant`, `get_parameter`, `load_parameter_file` |
 | Run information and downloads | `get_runtime_metadata`, `download_huggingface_dataset`, `download_gcs_file` |
 | Errors | `CurrentLawValuesMismatchError`, `CycleError`, `EmptyArgumentError`, `NaNCreationError`, `NonDeterministicFormulaError`, `ParameterNotFoundError`, `ParameterParsingError`, `PeriodMismatchError`, `ReadOnlySimulationError`, `SituationParsingError`, `SpiralError`, `UndeclaredCurrentLawReadError`, `VariableNameConflictError`, `VariableNotFoundError` |
-| Warnings | `LibYAMLWarning`, `ParameterKeyWarning`, `TempfileWarning` |
+| Warnings | `CoreDeprecationWarning`, `LibYAMLWarning`, `ParameterKeyWarning`, `TempfileWarning` |
 
 ```{eval-rst}
 .. automodule:: policyengine_core.country_api

@@ -334,8 +334,11 @@ archive to hold only <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">[tool.hatch.build.targets.sdist]</span></code>), plus the <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> and <code class="docutils literal notranslate"><span class="pre">PKG-INFO</span></code>
 hatchling adds (rule <code class="docutils literal notranslate"><span class="pre">core.distributions.archive-holds-only-the-package</span></code>),
 and the wheel to hold the data files core reads from an installed copy,
-today <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/public_names.json</span></code> (rule
-<code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code>), before the install check;</p></li>
+the snapshot of public names,
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/public_names.json</span></code> (rule
+<code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code>), and the record of deprecated names,
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/deprecated_names.toml</span></code> (rule
+<code class="docutils literal notranslate"><span class="pre">core.compatibility.deprecated-names-recorded</span></code>), before the install check;</p></li>
 <li><p>an install check in the same script: it installs the wheel with
 <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span></code>, resolving core’s dependencies from PyPI as a user’s
 install does, into a new virtual environment in a temporary folder outside

@@ -112,6 +112,10 @@ class TaxBenefitSystem(_VariableLoading):
     calculated first."""
     basic_inputs: list[str] = None
     """Short list of basic inputs to get medium accuracy."""
+    index_reading_day: tuple[int, int] = (1, 1)
+    """The month and day of each year on which a parameter's index is read when the
+    ``index.read`` of its ``uprating`` metadata leaves them out, and on which an
+    indexed reform value reads its index."""
     modelled_policies: str = None
     """A YAML filepath containing metadata describing the modelled policies."""
     _defined_for_checks_deferred: bool = False
@@ -226,7 +230,7 @@ class TaxBenefitSystem(_VariableLoading):
             )
             self.parameters = propagate_parameter_metadata(self.parameters)
             self.parameters = interpolate_parameters(self.parameters)
-            self.parameters = uprate_parameters(self.parameters)
+            self.parameters = uprate_parameters(self.parameters, self)
             self.parameters = propagate_parameter_metadata(self.parameters)
             self.add_abolition_parameters()
 

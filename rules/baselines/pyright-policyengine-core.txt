@@ -195,7 +195,6 @@ policyengine_core/parameters/operations/homogenize_parameters.py :: reportReturn
 policyengine_core/parameters/operations/homogenize_parameters.py :: reportReturnType :: Type "None" is not assignable to return type "list[str]"
 policyengine_core/parameters/operations/homogenize_parameters.py :: reportReturnType :: Type "None" is not assignable to return type "list[str]"
 policyengine_core/parameters/operations/interpolate_parameters.py :: reportArgumentType :: Argument of type "float" cannot be assigned to parameter "data" of type "dict[Unknown, Unknown] | None" in function "__init__"
-policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "float" cannot be assigned to parameter "data" of type "dict[Unknown, Unknown] | None" in function "__init__"
 policyengine_core/parameters/parameter.py :: reportArgumentType :: Argument of type "str | None" cannot be assigned to parameter "name" of type "str" in function "__init__"
 policyengine_core/parameters/parameter.py :: reportArgumentType :: Argument of type "str | None" cannot be assigned to parameter "name" of type "str" in function "__init__"
 policyengine_core/parameters/parameter.py :: reportArgumentType :: Argument of type "str | None" cannot be assigned to parameter "name" of type "str" in function "__init__"

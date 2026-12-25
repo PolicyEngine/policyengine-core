@@ -87,83 +87,171 @@ If a parameter file itself repeats a threshold below `.inf`, and both brackets h
 
 ## Uprating
 
-A parameter's `uprating` metadata extends its value history with another parameter, the index, such as a price index. When a tax-benefit system loads its parameters, `uprate_parameters` adds a value at each instant where the index has a value after the parameter's last explicit value (or, in chained mode, after `start_instant` when the metadata sets one). Uprating never changes an explicit value, so a new explicit value always replaces a projection.
+A parameter's `uprating` metadata extends its values with another parameter, the index, such as a price index. When a tax-benefit system builds its parameters, core adds values after the parameter's last law value, each the index's growth times an earlier amount. Growth never changes a law value, so a new law value always replaces a grown one. An index can itself grow with another index; core calculates it first, and refuses a cycle with an error that names the parameters in it.
 
-### Chained mode
+The short form names the index alone. The parameter then gets a value on each date the index has one after the parameter's last law value, with no rounding:
 
-By default, uprating scales the last explicit value, at instant `L`, by the index's change since then:
-
-```none
-value(t) = value(L) × index(t) / index(L)
+```yaml
+metadata:
+  uprating: gov.example.price_index
 ```
+
+### The four parts of a rule
+
+A rule states up to four parts. Only `index.parameter` is required, and core refuses a key or a choice that isn't listed here, with an error that names the parameter and its file.
 
 ```yaml
 metadata:
   uprating:
-    parameter: gov.example.price_index
+    index:
+      parameter: gov.example.price_index
+      read:
+        month: 9
+        day: 1
+        years_before: 1
+      values_start:
+        month: 4
+        day: 6
+    grow_from: previous_value
     rounding:
-      type: downwards # or nearest, or upwards
-      interval: 50
+      type: nearest
+      interval: 5
+      halves: up
+    limits:
+      minimum: previous_value
 ```
 
-`rounding` rounds the uprated amount to a multiple of `interval`. The `nearest` type takes an exact half to the even multiple. A bare float, such as `rounding: 0.01`, rounds to the nearest multiple. Chained mode also accepts `start_instant` to project from a chosen date, `at_defined_interval` to set a cadence, and `parameter: self` to extend the parameter's own growth.
+This parameter gets a value on 6 April of each year: the last law value times the index's growth between the Septembers before the two years, rounded to the nearest 5, and never below the year before's value.
 
-With `at_defined_interval`, cadence rounding feeds each rounded projection into the next adjustment by default. Set `carry_unrounded: true` in the `rounding` mapping alongside `type` and `interval` to use the previous unrounded amount for the next adjustment. The calculation uses exact arithmetic on finite decimal inputs before publishing each rounded value. Appending index values and uprating the same parameter tree again continues from the stored unrounded amount. An explicit numeric value resets the carry to its stated amount and takes the place of any projection on the same date. An explicit `null` removes the parameter and pauses projections until an explicit numeric value reinstates it.
+| Part | Key | Choices | When left out |
+|---|---|---|---|
+| `index` | `parameter` | The path of a parameter | Required |
+| `index` | `read` | `month`, `day` and `years_before` (0 or more): the value for year Y takes the index's value on that day of year Y − `years_before` | The parameter gets a value on each of the index's own dates |
+| `index` | `values_start` | `month` and `day`: the day of the year on which each value starts. Only with `read` | 1 January |
+| `grow_from` | one choice | `previous_value`: the last law value, times the index's growth since its date. `previous_rounded_value`: the value before, as rounded, times the index's growth since that value's date. `base`: a fixed amount (see below) | `previous_value` |
+| `rounding` | `type`, `interval` | `nearest`, `upwards` or `downwards`, to a multiple of a positive number | No rounding |
+| `rounding` | `halves` | With `nearest`, an exact half goes `up`, or to the `even` multiple | `up` |
+| `rounding` | `applies_to` | `amount`, or with `base` also `increase`: the increase over the base amount is rounded, then added | `amount` |
+| `limits` | `minimum` | `previous_value`: never below the value before. `base`, only with `grow_from.base`: never below the base amount. A limit applies after rounding | No limit |
 
-An explicit numeric value sets the historical rate and seeds the carry with the same amount. With an index ratio of 340.3 / 335.123 and rounding down to cents, entering the published rate of \$4.36 keeps that historical rate and projects \$4.42. Entering the preceding unrounded amount of \$4.3695 projects \$4.43 and sets the historical rate to \$4.3695.
+`read: {}`, or a `read` without its month or day, takes the missing ones from the tax-benefit system's `index_reading_day`, which is 1 January unless a country package sets it. No day may be 29 February, which most years don't have.
 
-### Base mode
+**The years that get a value.** Without `read`, they are the index's own dates. With `read` and `values_start`, the last is the latest year whose reading day is on or before the index's last own date. With `read` alone, values go up to the calendar year of the index's last own date. The last value then holds for every later date.
 
-Some statutes index a fixed base amount and round the increase rather than the increased amount. 26 U.S.C. 63(c)(7)(B)(ii), for example, increases the \$23,625 head-of-household standard deduction by the cost-of-living adjustment since 2024 and rounds that increase down to a multiple of \$50. A `base` block opts a parameter into this rule:
+**Arithmetic.** A rounded value is calculated exactly, in rational arithmetic on the decimals that the amount, the index's values and the interval print as. A 40% rise on \$1,400 is exactly \$560, though floats give 559.9999999999998, so rounding down to \$10 keeps all of it. Core doesn't guess an index's precision or move an amount onto a nearby boundary: an index value of `100.69999999999999` is below `100.7` and can round to a lower amount. Without rounding, the value is the amount times the ratio of the two index values as floats. An infinite amount, such as a scale's `-.inf` lowest threshold, stays infinite.
+
+### Growth from a base amount
+
+Some statutes index a fixed base amount and round the increase rather than the increased amount. 26 U.S.C. 63(c)(7)(B)(ii), for example, increases the \$23,625 head-of-household standard deduction by the cost-of-living adjustment since 2024 and rounds that increase down to a multiple of \$50:
 
 ```yaml
 metadata:
   uprating:
-    parameter: gov.example.price_index
-    base:
-      period: 2025
-      value: 23_625
-      floor: true
+    index:
+      parameter: gov.example.price_index
+    grow_from:
+      base:
+        period: 2025
+        value: 23_625
     rounding:
       type: downwards
       interval: 50
+      applies_to: increase
+    limits:
+      minimum: base
 ```
 
-For each instant `t` where the index has a value after the last explicit value, and no earlier than `base.period`, base mode computes
+Each value after the last law value, and after the base period, is then
 
 ```none
 value(t) = base + round(base × (index(t) / index(base.period) − 1))
 ```
 
-applying `rounding`'s type and interval to the increase. A bare number, such as `rounding: 10`, rounds to the nearest multiple. Without `rounding`, `value(t) = base × index(t) / index(base.period)`.
+- `base.period` is a year, such as `2025`, or a date, such as `1997-01-01`. It names the base in the index's own periods, since core reads the index there. Where the index's value for period `Y` measures calendar year `Y − 1`, as in the example above, a statute's base year `Y − 1` is `period: Y`. With `read`, a year is one that a value starts in, and the index is read for it as for any other.
+- `base.value` defaults to the parameter's own value at `base.period`. When the parameter has a value there, a stated `base.value` must match it to one part in a billion, which catches a period one year off. State it when the parameter has no value at the base period, such as a 1997 base for a parameter whose history starts later.
+- `base.first_year` is the first year that gets a value, for an amount that a statute holds until then.
+- `limits.minimum: base` keeps every value at or above the base amount. Statutes that add "the percentage (if any) by which" an index exceeds its base-year level say so; 26 U.S.C. 1(f)(3), which sets the cost-of-living adjustment in the example above, is one.
 
-- `base.period` is a year, such as `2025`, or a date, such as `1997-01-01`. It names the base in the index's own periods, since base mode reads the index there. Where the index's value at period `Y` measures calendar year `Y − 1`, as in the example above, a statute's base year `Y − 1` is `period: Y`.
-- `base.value` defaults to the parameter's own value at `base.period`. When the parameter has a value there, a stated `base.value` must match it to one part in a billion, which catches a period one year off. State it when the parameter has no value at the base period, such as a 1997 base for a parameter whose history starts later; elsewhere, leaving it out lets the base follow a reform (see below).
-- `base.floor: true` counts the index as no lower than its base-period level: base mode uses `max(index(t) / index(base.period), 1)` as the ratio, so a positive base never projects below itself. Statutes that add "the percentage (if any) by which" an index exceeds its base-year level floor the adjustment this way; 26 U.S.C. 1(f)(3), which sets the cost-of-living adjustment in the example above, is one. Without `floor`, an index below its base-period level gives a value below the base.
-- Base mode takes only `parameter`, `base` and `rounding`. It raises an error for `start_instant`, `at_defined_interval`, `parameter: self` and any other key, rather than ignore them.
-- Base mode computes the increase exactly, in rational arithmetic on the decimals the base, the index values and the interval print as, so an index written as `102.6` counts as 102.6. A 40% rise on \$1,400 is exactly \$560, though floats compute it as 559.9999999999998, so rounding down to \$10 keeps all of it. `nearest` takes an exact half up: a \$25 increase on a \$10 interval becomes \$30.
-- Every recorded decimal is exact, including the printed value of a computed float. Base mode does not guess an index's precision from its digit count or move an increase onto a nearby rounding boundary. Supply the intended precision in the index itself; for example, a recorded value of `100.69999999999999` is below `100.7` and can round to a lower amount.
-- An infinite base, such as a scale's `-.inf` lowest threshold, stays infinite.
-
-### Base mode and reforms
-
-Base mode's projections depend on the explicit values only through the base amount, not on the values just before them. That matters where reforms apply before uprating, as in a `TaxBenefitSystem` that loads its parameters and receives a `reform`: it applies the reform, then uprates. Take the head-of-household example and a reform that sets \$30,000 from some date on:
-
-- From 2026 on, the reform sets 2026 to \$30,000, and the base is still \$23,625, so 2027 follows the statute again. Chained mode would instead project 2027 from \$30,000.
-- From 2020 on, the reform also sets the base period's value. With `base.value` left out, \$30,000 becomes the base and the projections index it. A stated `base.value` of \$23,625 no longer matches, and uprating raises an error that says to leave it out.
-
-A reform that should hold its value in later years can give it a range covering them, such as `2026-01-01.2100-12-31`. Country packages that apply reforms after uprating, as PolicyEngine US does, see projected values as before: a reform replaces them from its start.
-
-### How the modes differ
-
-Without rounding, the modes agree up to floating-point error whenever the explicit values follow the index from the base: if `value(L) = base × index(L) / index(base)`, chained mode's `value(L) × index(t) / index(L)` equals base mode's `base × index(t) / index(base)`.
-
-With rounding, they round different quantities. Chained mode rounds the whole amount, so every value it projects is a multiple of the interval. Base mode rounds the increase, so its values are the base plus a multiple of the interval, and a base off the interval's grid stays off it. Rev. Proc. 2026-35 prints two 2027 amounts of this kind, which chained mode cannot produce:
+Rounding the increase and rounding the amount give different values. A rounded amount is a multiple of the interval. A rounded increase leaves the base plus a multiple of it, and a base off the interval's grid stays off it. Rev. Proc. 2026-35 prints two 2027 amounts of this kind:
 
 - Section 3.15 sets the head-of-household standard deduction at \$24,925: the \$23,625 base plus \$1,300, a multiple of \$50. \$24,925 is not.
 - Section 3.29 sets the long-term care premium limit for ages 41 to 50 at \$945: the \$375 base in 26 U.S.C. 213(d)(10)(A) plus \$570, an increase that section 213(d)(10)(B)(i) rounds to the nearest \$10. \$945 is not a multiple of \$10.
 
-Chained mode also carries rounding forward when it starts from a published, rounded value. Take a \$2,000 base, an increase rounded down to \$100, and an index 4.9% above its base level in year 1 and 10% above it in year 2. The year-1 amount is \$2,000, since \$98 rounds down to \$0. Base mode gives \$2,200 for year 2. Chained mode from the year-1 amount gives \$2,000 × 1.10 / 1.049 = \$2,097.24, which rounds down to \$2,000.
+Growth from a published, rounded value also carries its rounding forward. Take a \$2,000 base, an increase rounded down to \$100, and an index 4.9% above its base level in year 1 and 10% above it in year 2. The year-1 amount is \$2,000, since \$98 rounds down to \$0. The base gives \$2,200 for year 2. The year-1 amount gives \$2,000 × 1.10 / 1.049 = \$2,097.24, which rounds down to \$2,000.
+
+### Calculated parameters
+
+A parameter whose values the four parts can't state names a function in `calculated` metadata, in place of `uprating`:
+
+```yaml
+metadata:
+  calculated:
+    function: policyengine_example.parameter_calculations.indexes:average_of
+    inputs:
+      - gov.example.price_index
+      - gov.example.earnings_index
+    arguments:
+      weight: 0.5
+```
+
+```python
+def average_of(inputs: CalculationInputs) -> dict[str, float]:
+    prices, earnings = inputs.parameters
+    weight = inputs.arguments["weight"]
+    return {
+        entry.date: weight * inputs(prices, entry.date)
+        + (1 - weight) * inputs(earnings, entry.date)
+        for path in inputs.parameters
+        for entry in inputs.input_values(path)
+    }
+```
+
+Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. The function can read:
+
+- `inputs(path, instant)`: the value of a declared input on a date.
+- `inputs.input_values(path)`: every dated value of a declared input, newest first, each with its `date`, `value` and `metadata`.
+- `inputs.own_values`: the parameter's own law values, in the same form.
+- `inputs.arguments`: the settings under `arguments`.
+
+The function must be in the country package that owns the parameter's file, or in core's own `policyengine_core.parameters.calculations`, so that loading a parameter file can't run other code. A parameter can't have `calculated` together with `uprating` or `interpolation` of its own, and its function takes the place of either one that its scale, bracket or folder gives it.
+
+Core has one function, `grow_at_own_rate`, which keeps a parameter growing at its own last yearly rate:
+
+```yaml
+metadata:
+  calculated:
+    function: policyengine_core.parameters.calculations:grow_at_own_rate
+```
+
+### Older forms
+
+Core still reads the forms of `uprating` metadata it had before the four parts, each with the values it always gave. They are deprecated: a system build that meets one gives a deprecation warning, and logs the number of files and the first five paths. `python scripts/rewrite_uprating_metadata.py <folder>`, in core's repository, writes them in the four parts and keeps their comments; `--check` only lists the files it would change.
+
+| Older form | Read as |
+|---|---|
+| `parameter: <path>` in a mapping | `index.parameter`, with `grow_from: previous_value` |
+| `rounding: {type: nearest, …}` without `base` | The same, with `halves: even` |
+| `rounding: 0.01`, a bare number | `type: nearest` with that `interval` |
+| `start_instant` | `grow_from.base.period`, with no `value` |
+| `at_defined_interval` | `index.read` from `start` and `end`, `index.values_start` from `enactment`, and `grow_from: previous_rounded_value` |
+| `rounding.carry_unrounded: true` with `at_defined_interval` | `grow_from: previous_value` |
+| `base` | `grow_from.base`, with `rounding.applies_to: increase` |
+| `base.floor: true` | `limits.minimum: base` |
+| `parameter: self`, or `uprating: self` | `calculated`, with `grow_at_own_rate` |
+
+The script leaves a block as it is, and gives the reason, where the four parts would give other values:
+
+- a cadence with a first date (`effective`), of months or days, over more than one year, or whose dates fall on other days in some years, such as one that reads the index on 28 February for a value from 1 July
+- a cadence on a parameter that ends with more than one `null`
+- a `start_instant` between the parameter's own law values, or after its last value ended
+- `parameter: self` with `at_defined_interval` or `start_instant`, or beside `interpolation`
+- `base.floor` with a base amount below 0
+
+It also leaves a block in braces that has a comment inside them, a block with a setting written as a block of text (`|` or `>`), a block that shares its text with another through a YAML anchor, and a block of growth from a base or a `start_instant` that no parameter of its file takes.
+
+An older form without `base` multiplies floats and then rounds, except where its interval is a fraction. A product a little above or below an exact multiple of the interval can then round to another multiple than the four parts give.
+
+The script reads one file at a time, so it doesn't see the index, or the metadata that a folder's `index.yaml` passes on to the parameters in other files. Where a folder passes on `uprating` or `interpolation` to a parameter with `uprating: self`, the rewritten `calculated` takes their place and gives other values, so check those parameters by hand. A rewritten cadence raises an error where the index starts after the parameter's last value, for which the older form added no values. Values can also differ where the index is `null` or infinite on a date.
 
 ### Metadata for parameters
 

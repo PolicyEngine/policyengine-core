@@ -5,7 +5,18 @@ from policyengine_core.errors import (
     ParameterParsingError,
 )
 
+# Written in full so that it comes first: ``growth`` and ``calculated`` build on the
+# operations, and importing the operations loads both of them.
+from policyengine_core.parameters.operations import (
+    get_parameter,
+    homogenize_parameter_structures,
+    interpolate_parameters,
+    propagate_parameter_metadata,
+    uprate_parameters,
+)
+
 from .at_instant_like import AtInstantLike
+from .calculated import CalculationInputs as CalculationInputs
 from .config import (
     ALLOWED_PARAM_TYPES,
     COMMON_KEYS,
@@ -13,14 +24,9 @@ from .config import (
     date_constructor,
     dict_no_duplicate_constructor,
 )
+from .growth import UpratingRule as UpratingRule
+from .growth import read_uprating as read_uprating
 from .helpers import contains_nan, load_parameter_file
-from .operations import (
-    get_parameter,
-    homogenize_parameter_structures,
-    interpolate_parameters,
-    propagate_parameter_metadata,
-    uprate_parameters,
-)
 from .parameter import Parameter
 from .parameter_at_instant import ParameterAtInstant
 from .parameter_node import ParameterNode

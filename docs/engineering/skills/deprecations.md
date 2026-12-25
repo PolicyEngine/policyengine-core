@@ -138,12 +138,17 @@ fails on a name the record doesn't have, or whose entry has no
 `first_release`, on a name that isn't a literal, and on an entry of these
 kinds, with a `first_release` and without `covered_by`, that no call names.
 
-Don't deprecate a key in a parameter file before deciding how its warning is
-attributed and tested. Core's parameter loader would call `warn_deprecated`, so
-the warning would be attributed to a module of core, whatever `stacklevel` it
-passes, and `pytest.ini` would turn it into an error wherever a country
-package's parameters still use the key, including core's tests of pinned
-country package releases.
+Core reads a key in a parameter file while a country package or a test builds a
+system, several calls into core. A fixed `stacklevel` would attribute the warning
+to a module of core, and `pytest.ini` would turn it into an error wherever a
+country package's parameters still use the key, including core's tests of pinned
+country package releases. So the warning for the older forms of `uprating`
+metadata passes `stacklevel=_stacklevel_outside_core()`
+(`policyengine_core/parameters/operations/uprate_parameters.py`), which counts the
+calls up to the first one outside `policyengine_core`. It warns once for each
+build, and logs which files use the key, since the warning's text holds only what
+the record says. `test_todays_uprating_forms_warn` in
+`tests/core/test_parameter_growth.py` tests all three.
 
 ### Tests
 

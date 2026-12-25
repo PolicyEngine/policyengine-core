@@ -3,14 +3,18 @@
 import datetime as dt
 import math
 import numbers
-import sys
 from collections.abc import Callable
 from fractions import Fraction
-from typing import TypeGuard
 
 from numpy import ceil, floor
 
+from policyengine_core.parameters._checked_values import (
+    instant_of,
+    is_number,
+    is_real_number,
+)
 from policyengine_core.parameters.parameter import Parameter
+from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.periods import Instant, Period, instant
 
 #: Keys a base-mode ``uprating`` block may hold. Base mode rejects the others
@@ -59,24 +63,6 @@ INCREASE_ROUNDING_FUNCTIONS: dict[str, Callable[[Fraction], int]] = {
 
 def base_mode_error(parameter: Parameter, reason: str) -> ValueError:
     return ValueError(f"Failed to uprate {parameter.name} from its base: {reason}")
-
-
-def is_number(value: object) -> TypeGuard[float]:
-    """Return whether ``value`` is a number that a float can hold, other than NaN.
-
-    That is a float other than NaN, or an int other than a bool that a float can
-    hold.
-    """
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, int):
-        return abs(value) <= sys.float_info.max
-    return isinstance(value, float) and not math.isnan(value)
-
-
-def is_real_number(value: object) -> TypeGuard[float]:
-    """Whether ``value`` is a finite int or float other than a bool."""
-    return is_number(value) and math.isfinite(value)
 
 
 def parse_uprating_base(
@@ -327,6 +313,64 @@ def project_from_base(
     intervals = base * (ratio - 1) / step
     whole_intervals = INCREASE_ROUNDING_FUNCTIONS[rounding_type](intervals)
     return float(base + whole_intervals * step)
+
+
+def base_mode_entries(
+    parameter: Parameter, uprating_parameter: Parameter, meta: dict
+) -> list[ParameterAtInstant]:
+    """Return the values base mode projects after the parameter's last value.
+
+    ``uprate_parameter_from_base`` documents the rule and the errors.
+    """
+    base_instant, stated_value, floor_at_base = parse_uprating_base(parameter, meta)
+    rounding = (
+        parse_increase_rounding(parameter, meta["rounding"])
+        if "rounding" in meta
+        else None
+    )
+    index_at_base = get_base_mode_index_value(
+        parameter, uprating_parameter, base_instant
+    )
+    base_value = get_base_value(parameter, base_instant, stated_value)
+
+    if not parameter.values_list:
+        raise base_mode_error(parameter, "it has no values to project after.")
+    latest = max(parameter.values_list, key=lambda value: value.instant_str)
+    if latest.value is None:
+        raise base_mode_error(
+            parameter,
+            f"its last value, at {latest.instant_str}, is null, which ends the "
+            "parameter; base mode does not project past an explicit end.",
+        )
+    last_instant = instant_of(latest.instant_str)
+
+    projections: list[ParameterAtInstant] = []
+    for entry in uprating_parameter.values_list[::-1]:
+        entry_instant = instant_of(entry.instant_str)
+        if entry_instant <= last_instant or entry_instant < base_instant:
+            continue
+        index_at_entry = get_base_mode_index_value(
+            parameter, uprating_parameter, entry_instant
+        )
+        try:
+            value = project_from_base(
+                base_value,
+                index_at_entry,
+                index_at_base,
+                rounding,
+                floor=floor_at_base,
+            )
+        except OverflowError:
+            value = math.copysign(math.inf, base_value)
+        if not math.isfinite(value) and math.isfinite(base_value):
+            raise base_mode_error(
+                parameter,
+                f"its projected value at {entry.instant_str} is {value!r}.",
+            )
+        projections.append(
+            ParameterAtInstant(parameter.name, entry.instant_str, data={"value": value})
+        )
+    return projections
 
 
 def _exact_growth(value: float | Fraction, start: float, end: float) -> Fraction:

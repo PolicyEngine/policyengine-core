@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import textwrap
 import unittest
 
 import pytest
@@ -15,7 +16,11 @@ from policyengine_core.tools._rules.model import (
     Status,
     Tier,
 )
-from policyengine_core.tools._rules.resolve import resolve_ci, resolve_proof_ci
+from policyengine_core.tools._rules.resolve import (
+    clear_caches,
+    resolve_ci,
+    resolve_proof_ci,
+)
 from tests.core.tools.rules.support import REGISTRY, Repo
 
 PR_WORKFLOW = ".github/workflows/pr.yml"
@@ -56,7 +61,7 @@ MAKEFILE = (
     "\tpython -m pytest tests/unit tests/contract/test_a.py --disable-pytest-warnings\n"
 )
 MAKE_TEST = "'make test' (collects ['tests/unit', 'tests/contract/test_a.py'])"
-UNITTEST = "'unittest discover -s tools/tests' (collects test*.py in ['tools/tests'])"
+UNITTEST = "'unittest discover -s tools/tests' (collects test*.py in tools/tests)"
 
 
 def make_rule(
@@ -196,7 +201,7 @@ class TestCoverageTest(unittest.TestCase):
                 {"nodes": ["tools/tests/test_release_a.py", "tools/tests/test_b.py"]},
                 (CiRef(PR_WORKFLOW, "unit-pattern", invocation),),
             )
-            command = f"'{invocation}' (collects test_release_*.py in ['tools/tests'])"
+            command = f"'{invocation}' (collects test_release_*.py in tools/tests)"
             self.assertEqual(
                 self.ci_messages(rule),
                 [not_collected("ci", "tools/tests/test_b.py", command)],
@@ -261,6 +266,59 @@ class TestCoverageTest(unittest.TestCase):
             self.proof_messages(rule),
             [not_collected("proof", "tests/unit/test_p.py", UNITTEST)],
         )
+
+
+DISCOVER = "python -m unittest discover"
+
+
+def discover_messages(run: str, invocation: str, node: str) -> list[str]:
+    """Return what is wrong with a rule whose job runs the commands in ``run``."""
+    step = textwrap.indent(run, " " * 10)
+    rule = make_rule({"nodes": [node]}, (CiRef(PR_WORKFLOW, "unit", invocation),))
+    workflow = f"jobs:\n  unit:\n    steps:\n      - run: |\n{step}\n"
+    with Repo({PR_WORKFLOW: workflow}, render=False) as repo:
+        return [str(violation) for violation in resolve_ci(rule, repo.root)]
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        f"{DISCOVER} -s ./tools/tests/",
+        f"{DISCOVER} -s . -t .",
+        f"{DISCOVER} --start-directory=\"tools/tests\" --pattern='test_*.py'",
+        f"{DISCOVER} -p 'test_*.py' -s tools/tests -v",
+        f"{DISCOVER} tools 'test_a*'",
+        f"uv run -p 3.14 {DISCOVER} -s tools/tests",
+        "coverage run -p -m unittest discover -s tools/tests",
+        f"mkdir -p out && {DISCOVER} -s tools/tests 2>&1 | tee -p out/log",
+        f"{DISCOVER} -s other && {DISCOVER} -s tools/tests",
+        f"{DISCOVER} -s tools/tests -p 'test_b*.py'\n{DISCOVER} -s tools -p test_a.py",
+        f"{DISCOVER} -p 'test_b*.py' \\\n  -s tools\n{DISCOVER} \\\n  -s tools",
+        f"{DISCOVER} -s tools/tests -p '${{{{ matrix.pattern }}}}'",
+        f'{DISCOVER} -s "$FOLDER"',
+    ],
+)
+def test_a_discover_command_that_runs_the_file_passes(run: str) -> None:
+    node = "tools/tests/test_a.py"
+    assert discover_messages(run, "unittest discover", node) == []
+
+
+@pytest.mark.parametrize(
+    ("run", "collected"),
+    [
+        (f"{DISCOVER} other", "test*.py in other"),
+        (f"{DISCOVER} -p 'test_b*.py'", "test_b*.py in ."),
+        (f"{DISCOVER} -s tools \\\n  -p 'test_b*.py'", "test_b*.py in tools"),
+        (f"{DISCOVER} -s a\n{DISCOVER} -s b", "test*.py in a, test*.py in b"),
+    ],
+)
+def test_a_discover_command_that_leaves_out_the_file_is_reported(
+    run: str, collected: str
+) -> None:
+    node = "tools/tests/test_a.py"
+    command = f"'unittest discover' (collects {collected})"
+    messages = discover_messages(run, "unittest discover", node)
+    assert messages == [not_collected("ci", node, command)]
 
 
 BOUNDARIES = "tests/unit/test_boundaries.py"
@@ -344,6 +402,15 @@ def test_a_test_file_may_start_with_a_byte_order_mark() -> None:
     tests = "\ufeffdef test_routes_have_no_sql(): pass\n\n"
     tests += "class TestServices:\n    def test_no_http(self): pass\n"
     assert messages_for(REGISTRY, tests) == []
+
+
+def test_a_test_file_may_have_another_encoding() -> None:
+    tests = "# -*- coding: latin-1 -*-\ndef test_routes_have_no_sql(): 'ñ'\n\n"
+    tests += "class TestServices:\n    def test_no_http(self): pass\n"
+    with Repo() as repo:
+        (repo.root / BOUNDARIES).write_bytes(tests.encode("latin-1"))
+        clear_caches()
+        assert repo.messages() == []
 
 
 def test_a_whole_file_without_a_test_is_reported() -> None:

@@ -626,6 +626,9 @@ def test_the_guides_examples_load() -> None:
     assert violations == []
     assert registry is not None
     assert [included.package for included in registry.includes] == ["policyengine_uk"]
+    # These are names of directories, which no path matches.
+    directories = registry.repository.file_exception_directories
+    assert [name for name in directories if "/" in name] == []
 
 
 def test_the_rules_core_ships_load(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -183,6 +183,21 @@ def test_check_lists_the_files_and_changes_none(script, tmp_path, capsys):
                 "rounding: {type: nearest, interval: 25, halves: even}}"
             ),
         ),
+        (
+            "uprating: {parameter: 'scale[0].amount', rounding: 5.0}",
+            (
+                "uprating: {index: {parameter: 'scale[0].amount'}, "
+                "rounding: {type: nearest, interval: 5.0, halves: even}}"
+            ),
+        ),
+        (
+            "uprating:\n    parameter: scale[0].amount\n    rounding: 5.0",
+            (
+                "uprating:\n    index:\n      parameter: scale[0].amount\n"
+                "    rounding:\n      type: nearest\n      interval: 5.0\n"
+                "      halves: even"
+            ),
+        ),
     ],
     ids=[
         "self",
@@ -192,6 +207,8 @@ def test_check_lists_the_files_and_changes_none(script, tmp_path, capsys):
         "an index alone",
         "a comment",
         "braces",
+        "part of a scale, in braces",
+        "part of a scale",
     ],
 )
 def test_rewritten_text(script, block, expected):
@@ -397,6 +414,24 @@ metadata:
 """,
         "the values it grows from are in other files",
     ),
+    "a tag that the new text can't follow": (
+        """\
+values: {2024-01-01: 1}
+metadata:
+  uprating: !!map
+    parameter: index
+    rounding: 5.0
+""",
+        "the script can't write it so that it reads back",
+    ),
+    "a law value that isn't a value": (
+        """\
+amount:
+  values: {2024-01-01: None}
+  metadata: {uprating: {parameter: index}}
+""",
+        "core can't read the file",
+    ),
     "a file that core can't read": (
         """\
 brackets: 5
@@ -498,13 +533,26 @@ metadata: {uprating: {parameter: index}}
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["Unix", "Windows"])
-def test_rewriting_keeps_the_files_newlines(script, tmp_path, newline):
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_rewriting_keeps_the_files_newlines_and_encoding(
+    script, tmp_path, newline, encoding
+):
+    """A file in ``utf-8-sig`` starts with a byte order mark."""
     file = tmp_path / "amount.yaml"
-    file.write_bytes(COMMENTED.replace("\n", newline).encode())
+    file.write_bytes(COMMENTED.replace("\n", newline).encode(encoding))
 
     script.main([tmp_path])
 
-    assert file.read_bytes() == REWRITTEN.replace("\n", newline).encode()
+    assert file.read_bytes() == REWRITTEN.replace("\n", newline).encode(encoding)
+
+
+def test_index_in_the_braces_of_the_metadata_is_quoted_where_it_needs_to_be(script):
+    text = "values: {{2024-01-01: 1}}\nmetadata: {{unit: year, uprating: {}}}\n"
+
+    new_text, unchanged = script.rewritten(text.format("{parameter: 'scale[0].rate'}"))
+
+    assert new_text == text.format("'scale[0].rate'")
+    assert unchanged == []
 
 
 #: Folders whose blocks share text through an anchor, and the text lines listed.

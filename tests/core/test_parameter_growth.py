@@ -334,6 +334,15 @@ RATE_REFUSED = {
         {"rounding": {"type": "nearest", "interval": 1, "halves": "up"}},
         "it doesn't take `halves`",
     ),
+    "no value at the end of the rate's years": (
+        {"from": "2024-01-01", "to": "2020-01-01"},
+        "has no value on 2020-01-01, to which its own rate is measured",
+    ),
+    "years to measure the rate over": (
+        {"from": "2025-01-01", "to": "2025-07-01"},
+        "`from` 2025-01-01 and `to` 2025-07-01 are in one year",
+    ),
+    "a number as text": ({"number": "5"}, "`number` '5' isn't a whole number"),
 }
 
 
@@ -426,6 +435,14 @@ def test_parameter_with_its_own_function_takes_no_growth_from_its_folder():
         },
         "calculated": {"values": values, "metadata": {"calculated": calculated}},
         "grown": {"values": values},
+        # The folder inside gives its parameters a function.
+        "inside": {
+            "metadata": {
+                "propagate_metadata_to_children": True,
+                "calculated": calculated,
+            },
+            "calculated": {"values": values},
+        },
     }
     index = {"values": {"2021-01-01": 1, "2022-01-01": 2}}
     root = ParameterNode(data={"index": index, "folder": folder})
@@ -437,18 +454,22 @@ def test_parameter_with_its_own_function_takes_no_growth_from_its_folder():
         for parameter in root.get_descendants()
         if isinstance(parameter, Parameter)
     }
-    assert parameters["folder.calculated"]("2022-01-01") == pytest.approx(121)
-    assert parameters["folder.calculated"].metadata["unit"] == "year"
+    for path in ("folder.calculated", "folder.inside.calculated"):
+        assert parameters[path]("2022-01-01") == pytest.approx(121)
+        assert parameters[path].metadata["unit"] == "year"
     assert parameters["folder.grown"]("2022-01-01") == 220
 
 
-@pytest.mark.parametrize("holder", ["the scale", "a bracket", "a bracket's override"])
+@pytest.mark.parametrize(
+    "holder", ["the scale", "a bracket", "an amount's override", "a base's override"]
+)
 def test_calculated_block_on_a_scale_is_refused(holder):
     calculated = {"calculated": {"function": f"{FUNCTIONS}:double"}}
     bracket_metadata = {
         "the scale": {},
         "a bracket": calculated,
-        "a bracket's override": {"amount": calculated},
+        "an amount's override": {"amount": calculated},
+        "a base's override": {"base": calculated},
     }
     data = {
         "brackets": [

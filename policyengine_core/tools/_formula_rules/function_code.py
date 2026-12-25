@@ -13,6 +13,7 @@ from policyengine_core.tools._formula_rules.expressions import (
     Kind,
     attribute_read,
 )
+from policyengine_core.tools._rules.include import Finding
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -23,21 +24,6 @@ if TYPE_CHECKING:
         Origin,
         Scope,
     )
-
-
-@dataclass(frozen=True)
-class Finding:
-    """One access that a rule refuses, with the expression's text and no position."""
-
-    rule: str
-    path: str
-    function: str
-    expression: str
-
-    def __str__(self) -> str:
-        """Return the place and the expression, as the command prints them."""
-        place = f"{self.path}, in {self.function}" if self.function else self.path
-        return f"{place}: {self.expression}"
 
 
 @dataclass(frozen=True)

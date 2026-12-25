@@ -16,7 +16,6 @@ from policyengine_core.tools._formula_rules.expressions import (
     is_none,
     values_given_by,
 )
-from policyengine_core.tools._formula_rules.function_code import Finding
 from policyengine_core.tools._formula_rules.growth import GROWTH
 from policyengine_core.tools._formula_rules.modules import (
     ImportedName,
@@ -25,6 +24,7 @@ from policyengine_core.tools._formula_rules.modules import (
     Scope,
     is_formula_name,
 )
+from policyengine_core.tools._rules.include import Finding
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator

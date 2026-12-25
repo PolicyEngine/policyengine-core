@@ -15,10 +15,8 @@ from policyengine_core.tools._formula_rules.modules import Place
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from policyengine_core.tools._formula_rules.function_code import (
-        Finding,
-        FunctionCode,
-    )
+    from policyengine_core.tools._formula_rules.function_code import FunctionCode
+    from policyengine_core.tools._rules.include import Finding
 
 GROWTH = "core.formulas.growth"
 _GROWTH_READERS = frozenset({"_latest_input_key", "_uprating_index_value"})

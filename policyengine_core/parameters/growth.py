@@ -23,9 +23,11 @@ from policyengine_core.parameters._checked_values import (
     is_real_number,
 )
 from policyengine_core.parameters._todays_uprating_forms import (
+    GROW_AT_OWN_RATE,
     TodaysForm,
     grow_todays_form,
     is_todays_form,
+    read_rounding,
     read_todays_form,
 )
 from policyengine_core.parameters._uprating_rule import (
@@ -59,7 +61,7 @@ from policyengine_core.parameters.operations._parameter_paths import (
 from policyengine_core.parameters.parameter import Parameter
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Mapping
     from fractions import Fraction
 
     from policyengine_core.parameters.parameter_node import ParameterNode
@@ -144,8 +146,17 @@ def _read_block(
         return UpratingReading(calculated, form)
     if form.unstated is not None:
         index = IndexReading(form.structure["index"]["parameter"])
-        return UpratingReading(UpratingRule(index, PreviousValue()), form)
+        rounding = _type_and_interval(form.structure)
+        return UpratingReading(UpratingRule(index, PreviousValue(), rounding), form)
     return UpratingReading(_complete_rule(form.structure, system), form)
+
+
+def _type_and_interval(structure: Mapping[str, Any]) -> Rounding | None:
+    """Return the type and the interval of a structure's rounding, if it has one."""
+    rounding = structure.get("rounding")
+    if rounding is None:
+        return None
+    return Rounding(rounding["type"], rounding["interval"])
 
 
 @contextmanager
@@ -219,14 +230,19 @@ def grow_values(
         base_instant = instant_of(levels.start_of(rule.grow_from.period))
         amount = get_base_value(law_alone, base_instant, rule.grow_from.value)
     start = DatedValue(last.instant_str, last.value)
-    grown = _grow(rule, levels, parameter.name, start, amount)
+    amount_date = _amount_date(rule, levels, start)
+    amount_level = levels.level(amount_date)
+    if amount_level is None:
+        refuse(
+            f"Failed to uprate using {index.name} at {amount_date} for "
+            f"{parameter.name} because the uprating parameter is not defined at "
+            f"{amount_date}."
+        )
+    grown_from = _GrownFrom(amount, amount_date, amount_level)
     ended = law[0].instant_str if law[0].value is None else None
+    grown = _grow(rule, levels, start, grown_from, ended)
     stated = {entry.instant_str for entry in law}
-    return {
-        date: value
-        for date, value in grown.items()
-        if date not in stated and (ended is None or date < ended)
-    }
+    return {date: value for date, value in grown.items() if date not in stated}
 
 
 def grow_reform_value(
@@ -237,6 +253,9 @@ def grow_reform_value(
     reading_day: tuple[int, int] = FIRST_OF_JANUARY,
 ) -> dict[str, float]:
     """Return the values that a reform value takes after its start, by date.
+
+    There are none, so the value stays as the reform sets it, when the index has no
+    value or 0 on the date growth is measured from.
 
     Args:
         rule: The reform value's ``indexing``. What it leaves out takes its default:
@@ -261,7 +280,12 @@ def grow_reform_value(
         )
     rule = _rule_for_change(rule, parameter, change).with_reading_day(reading_day)
     levels = _index_levels(rule.index, index)
-    return _grow(rule, levels, parameter.name, change, change.value)
+    amount_date = _amount_date(rule, levels, change)
+    amount_level = levels.level(amount_date)
+    if not amount_level:
+        return {}
+    grown_from = _GrownFrom(change.value, amount_date, amount_level)
+    return _grow(rule, levels, change, grown_from)
 
 
 def _rule_for_change(
@@ -313,13 +337,23 @@ def _base_for_change(base: Base, name: str, change: DatedValue) -> Base:
 
 
 def _declared_rounding(parameter: Parameter) -> Rounding:
-    """Return the rounding that the parameter's own file states, or an empty one."""
+    """Return the rounding that the parameter's own file states, or an empty one.
+
+    For growth at the parameter's own rate, that is the function's ``rounding``.
+    """
     metadata = parameter.metadata.get("uprating")
-    if metadata is not None:
-        rule = read_uprating(metadata, None, parameter).rule
-        if isinstance(rule, UpratingRule) and rule.rounding is not None:
-            return rule.rounding
-    return Rounding()
+    rule = (
+        read_calculated(parameter)
+        if metadata is None
+        else read_uprating(metadata, None, parameter).rule
+    )
+    rounding = None
+    if isinstance(rule, UpratingRule):
+        rounding = rule.rounding
+    elif rule is not None and rule.function == GROW_AT_OWN_RATE:
+        structure, _ = read_rounding(rule.arguments)
+        rounding = _type_and_interval(structure)
+    return rounding or Rounding()
 
 
 class _OwnDates:
@@ -381,30 +415,43 @@ def _index_levels(reading: IndexReading, index: Parameter) -> _OwnDates | _Yearl
     return _YearlyDates(reading, reading.read, index)
 
 
+def _amount_date(
+    rule: UpratingRule, levels: _OwnDates | _YearlyDates, start: DatedValue
+) -> str:
+    """Return the date of the index level that the first amount goes with."""
+    if isinstance(rule.grow_from, Base):
+        return levels.start_of(rule.grow_from.period)
+    return start.date
+
+
+class _GrownFrom(NamedTuple):
+    """The amount that values grow from, and the index's level that goes with it."""
+
+    amount: float
+    date: str
+    level: float
+
+
 def _grow(
     rule: UpratingRule,
     levels: _OwnDates | _YearlyDates,
-    name: str,
     start: DatedValue,
-    amount: float,
+    grown_from: _GrownFrom,
+    end: str | None = None,
 ) -> dict[str, float]:
-    """Return the values of ``name`` after ``start``, each grown from ``amount``.
+    """Return the values after ``start``, by date.
 
-    ``amount`` is the base amount, or for the other choices the start's own value.
+    ``grown_from`` has the base amount, or for the other choices the start's own value.
+    The values stop before ``end``, the date the parameter ends, if it does.
     """
     base = rule.grow_from if isinstance(rule.grow_from, Base) else None
-    amount_date = start.date if base is None else levels.start_of(base.period)
-    amount_level = levels.level(amount_date)
-    if amount_level is None:
-        refuse(
-            f"Failed to uprate using {levels.index.name} at {amount_date} for "
-            f"{name} because the uprating parameter is not defined at "
-            f"{amount_date}."
-        )
+    amount, amount_date, amount_level = grown_from
     minimum = rule.limits.minimum
     previous = start.value
     grown: dict[str, float] = {}
     for date, level in levels.after(start.date):
+        if end is not None and date >= end:
+            break
         if level is None or (base and not _is_grown(rule, base, date, amount_date)):
             continue
         if base and date == amount_date:

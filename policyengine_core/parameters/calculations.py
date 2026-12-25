@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from policyengine_core.parameters.calculated import CalculationInputs
 
 _ARGUMENTS = frozenset({"from", "to", "interval", "number", "rounding"})
+_INTERVALS = ("year", "month", "day")
 
 
 def grow_at_own_rate(inputs: CalculationInputs) -> dict[str, Any]:
@@ -42,6 +43,10 @@ def grow_at_own_rate(inputs: CalculationInputs) -> dict[str, Any]:
             f"grow_at_own_rate takes no argument named {', '.join(unknown)} (in "
             f"{inputs.path})."
         )
+        raise ValueError(message)
+    interval = inputs.arguments.get("interval", "year")
+    if interval not in _INTERVALS:
+        message = f"`interval` {interval!r} isn't one of `year`, `month` and `day`"
         raise ValueError(message)
     last = next((v for v in inputs.own_values if v.value is not None), None)
     if last is None:

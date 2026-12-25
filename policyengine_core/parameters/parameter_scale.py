@@ -193,6 +193,14 @@ class ParameterScale(AtInstantLike):
             bracket.parent = self
             brackets.append(bracket)
         self.brackets: list[parameters.ParameterScaleBracket] = brackets
+        for holder in (self, *brackets):
+            if "calculated" in holder.metadata:
+                msg = (
+                    f"`calculated` metadata on {holder.name} gives no parameter its "
+                    "values. A function calculates one parameter: state it on the "
+                    "amount, rate or threshold of a bracket."
+                )
+                raise ParameterParsingError(msg, file_path)
         self.propagate_uprating()
         self.propagate_units()
 

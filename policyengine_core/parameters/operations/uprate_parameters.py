@@ -173,7 +173,7 @@ def normalize_uprating_metadata(meta: dict | str) -> dict:
 
     A string, such as ``"self"`` or an index's name, becomes
     ``{"parameter": meta}``, and a rule in the structure the mapping that gives the
-    same values. Anything else is returned unchanged.
+    same values. A mapping with today's keys is returned unchanged.
 
     Raises:
         ValueError: The metadata is in the structure and isn't valid, or states a rule
@@ -249,12 +249,13 @@ def uprate_parameter(
     elif grows_at_own_rate:
         _fill_values(parameter, rule.calculate(parameter, {}))
     else:
-        # An error about a plain path keeps the text it always had.
+        # The error for a plain path that names no parameter keeps its text.
         is_plain_path = isinstance(parameter.metadata["uprating"], str)
         with nullcontext() if is_plain_path else named_failure("uprate", parameter):
             index = get_uprating_parameter(
                 root, parameter, rule.index.parameter, parameter_paths
             )
+        with named_failure("uprate", parameter):
             values = grow_values(rule, parameter, index)
         _fill_values(parameter, values)
 
@@ -299,23 +300,23 @@ def _add_entries(parameter: Parameter, entries: "list[ParameterAtInstant]") -> N
 def _fill_values(parameter: Parameter, values: "Mapping[str, Any]") -> None:
     """Set the values that growth or a function gives, by date, beside the law's.
 
-    They replace those of an earlier run, and never a law value that isn't ``None``.
+    They replace those of an earlier run, and never a law value that isn't ``None``. A
+    value in the place of a law value of ``None`` keeps it, for the next run to read.
     """
-    kept = [
-        entry
-        for entry in law_values(parameter)
-        if entry.value is not None or entry.instant_str not in values
-    ]
-    stated = {entry.instant_str for entry in kept}
+    law = law_values(parameter)
+    stated = {entry.instant_str for entry in law if entry.value is not None}
+    removals: dict[str, ParameterAtInstant] = {
+        entry.instant_str: entry for entry in law if entry.value is None
+    }
+    filled = [entry for entry in law if entry.value is not None]
+    for date, value in values.items():
+        if date not in stated:
+            projection = _Projection(parameter.name, date, data={"value": value})
+            projection.removal = removals.pop(date, None)
+            filled.append(projection)
+    filled += removals.values()
     parameter.values_list = sorted(
-        kept
-        + [
-            _Projection(parameter.name, date, data={"value": value})
-            for date, value in values.items()
-            if date not in stated
-        ],
-        key=lambda entry: entry.instant_str,
-        reverse=True,
+        filled, key=lambda entry: entry.instant_str, reverse=True
     )
     if values:
         _clear_parent_cache(parameter)

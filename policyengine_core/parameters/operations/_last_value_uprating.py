@@ -11,10 +11,17 @@ from policyengine_core.parameters.parameter_at_instant import (
 class _Projection(ParameterAtInstant):
     """A generated index-date value, never a new anchor, even after cloning."""
 
+    removal: ParameterAtInstant | None = None
+    """The law value of ``None`` whose place this value takes, if there is one."""
+
 
 def law_values(parameter: Parameter) -> list[ParameterAtInstant]:
     """Return the parameter's own dated values, newest first, without grown ones."""
-    return [v for v in parameter.values_list if not isinstance(v, _Projection)]
+    own_values = (
+        value.removal if isinstance(value, _Projection) else value
+        for value in parameter.values_list
+    )
+    return [value for value in own_values if value is not None]
 
 
 def last_value_entries(

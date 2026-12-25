@@ -182,7 +182,6 @@ policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/config.py: F401
-policyengine_core/parameters/growth.py: F401
 policyengine_core/parameters/operations/__init__.py: F401
 policyengine_core/parameters/operations/__init__.py: F401
 policyengine_core/parameters/operations/__init__.py: F401

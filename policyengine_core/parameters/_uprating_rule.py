@@ -90,7 +90,10 @@ class Base:
     """The amount; left out, the parameter's own value at ``period``."""
 
     first_year: int | None = None
-    """The first year grown; left out, the year after the last law value."""
+    """
+    The first year grown; left out, growth starts with the first date after the last law
+    value.
+    """
 
 
 @dataclass(frozen=True)

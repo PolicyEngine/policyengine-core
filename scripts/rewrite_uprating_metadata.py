@@ -12,7 +12,7 @@ Only the text of an ``uprating`` block changes, and the block's comments stay be
 the settings they were beside. ``--check`` changes nothing: it lists the files that
 would change and exits with 1 when there are any. A block that the structure can't
 state, such as one with a first date, stays as it is, and the command lists it with
-the reason.
+the reason. So does a block whose text a YAML anchor shares with another.
 """
 
 from __future__ import annotations
@@ -128,17 +128,29 @@ def rewritten(text: str) -> tuple[str, list[tuple[int, str]]]:
 
     Also returns the blocks left in an older form, as text line numbers and reasons.
     """
-    if not any(key in text for key in BLOCK_KEYS):
+    root = yaml.compose(text, Loader=Loader)
+    if root is None or not any(key in text for key in BLOCK_KEYS):
         return text, []
     unchanged = []
-    root = yaml.compose(text, Loader=Loader)
+    # Reading the values puts what a merge key (`<<`) names among a mapping's own keys.
+    _constructed(root)
+    blocks: dict[int, Block] = {}
+    shared = set()
+    for block in _blocks(root):
+        position = block.key.start_mark.index
+        if blocks.setdefault(position, block).container != block.container:
+            shared.add(position)
     # From the last block to the first, so that each block's position still holds.
-    blocks = {block.value.start_mark.index: block for block in _blocks(root)}
-    for _, block in sorted(blocks.items(), reverse=True):
+    for position, block in sorted(blocks.items(), reverse=True):
+        line_number = block.key.start_mark.line + 1
+        if position in shared or _has_anchor(text, block):
+            reason = "a YAML anchor shares its text with another place"
+            unchanged.append((line_number, reason))
+            continue
         try:
             text = _with_block_rewritten(text, block)
-        except CannotRewriteError as reason:
-            unchanged.append((block.key.start_mark.line + 1, str(reason)))
+        except CannotRewriteError as error:
+            unchanged.append((line_number, str(error)))
     return text, unchanged[::-1]
 
 
@@ -161,6 +173,18 @@ def _blocks(node: yaml.Node | None) -> Iterator[Block]:
                 )
                 container = cast("Mapping[str, Any]", _constructed(node))
                 yield Block(name, block, in_braces, container)
+
+
+def _has_anchor(text: str, block: Block) -> bool:
+    """Whether a block, or a setting in it, has an anchor or is another's alias."""
+    nodes = [(block.key, block.value)]
+    nodes += [(key, value) for _, key, value in _entries(block.value)]
+    # The node of an alias is the anchor's, which is earlier in the text.
+    return any(
+        not block.key.start_mark.index <= key.start_mark.index < value.start_mark.index
+        or text.startswith("&", value.start_mark.index)
+        for key, value in nodes
+    )
 
 
 def _constructed(node: yaml.Node) -> object:
@@ -202,11 +226,11 @@ def _with_block_rewritten(text: str, block: Block) -> str:
 
 def _structure(block: Block) -> dict[str, Any]:
     """Return the structure that gives every parameter under a block its values."""
-    metadata = cast("str | Mapping[str, Any]", _constructed(block.value))
+    metadata = cast("str | dict[str, Any]", _constructed(block.value))
     histories = list(_histories(block.container, block.key.value))
     try:
         forms = [
-            read_todays_form(metadata, Parameter("the parameter", {"values": history}))
+            read_todays_form(metadata, Parameter("the parameter", history))
             for history in histories
         ] or [read_todays_form(metadata)]
     except ValueError as error:
@@ -226,16 +250,23 @@ def _structure(block: Block) -> dict[str, Any]:
     return structure
 
 
-def _histories(container: Mapping[str, Any], key: str) -> Iterator[Mapping[str, Any]]:
-    """Yield the dated values of each parameter that a container's block applies to."""
+def _histories(container: Mapping[str, Any], key: str) -> Iterator[dict[str, Any]]:
+    """Yield the data of each parameter that a container's block applies to.
+
+    That is its dated values and its ``interpolation`` metadata.
+    """
+    metadata = container.get("metadata") or {}
     if "values" in container:
         if container["values"]:
-            yield container["values"]
+            interpolation = metadata.get("interpolation")
+            yield {
+                "values": container["values"],
+                "metadata": {"interpolation": interpolation} if interpolation else {},
+            }
         return
     if container and all(_DATE.fullmatch(str(name)) for name in container):
-        yield container
+        yield {"values": container}
         return
-    metadata = container.get("metadata") or {}
     for name, child in container.items():
         if name in _NOT_VALUES:
             continue
@@ -328,7 +359,10 @@ def _place_comments(
         ]
         after = text[leaf_end : _end_of_comment(text, leaf_end)].strip()
         previous_line = name.start_mark.line
-        new_path = ("arguments", *path) if key == "calculated" else _new_path(path)
+        if key != "calculated":
+            new_path = _new_path(path)
+        else:
+            new_path = ("function",) if path == ("parameter",) else ("arguments", *path)
         while new_path and new_path not in settings:
             new_path = new_path[:-1]
         setting = settings[new_path or next(iter(settings))]
@@ -364,7 +398,7 @@ def _flow_text(settings: Mapping[KeyPath, Setting], prefix: KeyPath = ()) -> str
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("paths", nargs="+", type=Path, help="folders or files")
     parser.add_argument(
         "--check",

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, TypeGuard
 
+from dateutil.relativedelta import relativedelta
+
 from policyengine_core.parameters._checked_values import (
     instant_of,
     is_real_number,
@@ -38,6 +40,7 @@ from policyengine_core.periods import instant
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
+    from datetime import datetime
 
     from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 
@@ -53,6 +56,9 @@ _ROUNDING_KEYS = frozenset({"type", "interval", "carry_unrounded"})
 _CADENCE_KEYS = frozenset({"start", "end", "enactment", "effective", "interval"})
 
 _LEAP_DAY = (2, 29)
+
+#: Years to add to a date, which put it in each year of a leap cycle.
+_LEAP_CYCLE = range(2000, 2004)
 
 
 class TodaysForm(NamedTuple):
@@ -87,8 +93,8 @@ def read_todays_form(
 ) -> TodaysForm:
     """Read an ``uprating`` block that is in one of today's forms.
 
-    ``parameter`` is the parameter that holds the block. Its values tell whether a
-    ``start_instant`` or a base amount is one the structure can state.
+    ``parameter`` is the parameter that holds the block. Its values and its other
+    metadata tell whether the structure can state the form's values for it.
 
     Raises:
         ValueError: The block has a key that the form doesn't take, or a ``base``
@@ -100,7 +106,7 @@ def read_todays_form(
     if "base" in block:
         return _read_base_form(block, parameter)
     if block.get("parameter") == "self":
-        return _read_self_form(block)
+        return _read_self_form(block, parameter)
     _check_keys(block, _FORM_KEYS, "uprating")
     if not isinstance(block.get("parameter"), str):
         return TodaysForm(
@@ -109,10 +115,10 @@ def read_todays_form(
             "its `parameter` names no index",
         )
     if block.get("at_defined_interval"):
-        return _read_cadence_form(block)
+        return _read_cadence_form(block, parameter)
     if "start_instant" in block:
         return _read_start_instant_form(block, parameter)
-    rounding, problem = _read_rounding(block)
+    rounding, problem = read_rounding(block)
     return TodaysForm(
         block, {"index": {"parameter": block["parameter"]}, **rounding}, problem
     )
@@ -130,7 +136,7 @@ def _check_keys(block: Mapping, allowed: Collection[str], name: str) -> None:
         raise ValueError(message)
 
 
-def _read_rounding(block: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+def read_rounding(block: Mapping[str, Any]) -> tuple[dict[str, Any], str | None]:
     """Return the structure's ``rounding``, and why it isn't valid, if it isn't.
 
     A half goes to the even multiple, as Python's ``round`` puts it.
@@ -155,7 +161,7 @@ def _read_rounding(block: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
     return {"rounding": structure}, None
 
 
-def _read_self_form(block: dict[str, Any]) -> TodaysForm:
+def _read_self_form(block: dict[str, Any], parameter: Parameter | None) -> TodaysForm:
     """Read ``parameter: self`` as a call of ``calculations.grow_at_own_rate``."""
     _check_keys(block, _FORM_KEYS | _SELF_KEYS, "uprating")
     arguments = {key: value for key, value in block.items() if key != "parameter"}
@@ -166,6 +172,11 @@ def _read_self_form(block: dict[str, Any]) -> TodaysForm:
     for key in ("at_defined_interval", "start_instant"):
         if arguments.get(key):
             problem = f"`grow_at_own_rate` takes no `{key}`"
+    if parameter is not None and parameter.metadata.get("interpolation") is not None:
+        problem = (
+            "its rate is measured on the parameter's interpolated values, which a "
+            "function isn't given"
+        )
     return TodaysForm(block, {"calculated": calculated}, problem)
 
 
@@ -211,7 +222,7 @@ def _read_start_instant_form(
     block: dict[str, Any], parameter: Parameter | None
 ) -> TodaysForm:
     """Read growth from the parameter's own value at ``start_instant``."""
-    rounding, problem = _read_rounding(block)
+    rounding, problem = read_rounding(block)
     structure = {"index": {"parameter": block["parameter"]}, **rounding}
     try:
         start = str(instant_of(block["start_instant"]))
@@ -219,8 +230,11 @@ def _read_start_instant_form(
         return TodaysForm(block, structure, "its `start_instant` isn't a date")
     structure["grow_from"] = {"base": {"period": start}}
     if parameter is not None:
-        last = next((v for v in law_values(parameter) if v.value is not None), None)
-        if last is not None and start < last.instant_str:
+        law = law_values(parameter)
+        last = next((value for value in law if value.value is not None), None)
+        if law and law[0].value is None and law[0].instant_str <= start:
+            problem = "the parameter has no value at its `start_instant`"
+        elif last is not None and start < last.instant_str:
             problem = (
                 "it adds values from its `start_instant` on, between the "
                 "parameter's own values, and the structure adds them after the last"
@@ -228,11 +242,13 @@ def _read_start_instant_form(
     return TodaysForm(block, structure, problem)
 
 
-def _read_cadence_form(block: dict[str, Any]) -> TodaysForm:
+def _read_cadence_form(
+    block: dict[str, Any], parameter: Parameter | None
+) -> TodaysForm:
     """Read a value each year on one date, from the index a year apart."""
     cadence = block["at_defined_interval"]
     index: dict[str, Any] = {"parameter": block["parameter"]}
-    rounding, problem = _read_rounding(block)
+    rounding, problem = read_rounding(block)
     structure: dict[str, Any] = {"index": index, **rounding}
     if not isinstance(cadence, dict):
         return TodaysForm(block, structure, "`at_defined_interval` isn't a mapping")
@@ -244,6 +260,9 @@ def _read_cadence_form(block: dict[str, Any]) -> TodaysForm:
     except (AttributeError, SyntaxError, ValueError) as error:
         return TodaysForm(block, structure, str(error))
     problem = problem or _cadence_problem(options)
+    latest = [] if parameter is None else law_values(parameter)[:2]
+    if latest[1:] and all(value.value is None for value in latest):
+        problem = problem or "the parameter ends with more than one `null`"
     if problem is None:
         end, enactment = options["end"], options["enactment"]
         index["read"] = {"month": end.month, "day": end.day}
@@ -278,7 +297,31 @@ def _cadence_problem(options: dict[str, Any]) -> str | None:
             _LEAP_DAY in {(end.month, end.day), (enactment.month, enactment.day)}
         ),
     }
-    return next((reason for reason, applies in problems.items() if applies), None)
+    problem = next((reason for reason, applies in problems.items() if applies), None)
+    if problem is None and not _keeps_its_days(start, end, enactment):
+        problem = (
+            "it doesn't read the index on the same day of every year, because the "
+            "months between its dates have different lengths"
+        )
+    return problem
+
+
+def _keeps_its_days(start: datetime, end: datetime, enactment: datetime) -> bool:
+    """Whether a cadence's three dates stay on their days of the year in every year.
+
+    The arithmetic of the form moves between them by a number of months and days.
+    """
+    for years in _LEAP_CYCLE:
+        enacted, ended = (
+            date.replace(year=date.year + years) for date in (enactment, end)
+        )
+        read = [enacted - relativedelta(enactment, date) for date in (start, end)]
+        if (
+            read != [date.replace(year=date.year + years) for date in (start, end)]
+            or ended + relativedelta(enactment, end) != enacted
+        ):
+            return False
+    return True
 
 
 def grow_todays_form(

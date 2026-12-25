@@ -152,7 +152,11 @@ class CalculatedParameter:
                 f"`calculated.function` {self.function} is neither in the package that "
                 f"owns the parameter's file nor in {CORE_CALCULATIONS}"
             )
-        function = getattr(importlib.import_module(module), name, None)
+        try:
+            loaded_module = importlib.import_module(module)
+        except ModuleNotFoundError as error:
+            refuse(f"`calculated.function` {self.function} can't be imported: {error}")
+        function = getattr(loaded_module, name, None)
         if not callable(function):
             refuse(f"{module} has no function `{name}`, which `calculated` names")
         return cast("Callable[[CalculationInputs], Mapping]", function)
@@ -180,9 +184,15 @@ class CalculatedParameter:
                 f"{parameter.name}, not a mapping of dates to values."
             )
             raise TypeError(message)
-        dated = {str(get_instant(date)): value for date, value in values.items()}
-        for date, value in dated.items():
+        dated: dict[str, Any] = {}
+        for given_date, value in values.items():
+            if given_date is None:
+                refuse(f"{self.function} returned a value for None, which isn't a date")
+            date = str(get_instant(given_date))
+            if date in dated:
+                refuse(f"{self.function} returned two values for {date}")
             ParameterAtInstant.validate_value(f"{parameter.name}[{date}]", value)
+            dated[date] = value
         return dated
 
 

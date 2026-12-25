@@ -235,9 +235,19 @@ Core still reads the forms of `uprating` metadata it had before the four parts, 
 | `base.floor: true` | `limits.minimum: base` |
 | `parameter: self`, or `uprating: self` | `calculated`, with `grow_at_own_rate` |
 
-A few settings have no equivalent, and the script leaves their blocks as they are, with the reason: a first date (`effective`), a cadence of months or days or over more than one year, and a `start_instant` between the parameter's own law values.
+The script leaves a block as it is, and gives the reason, where the four parts would give other values:
+
+- a cadence with a first date (`effective`), of months or days, over more than one year, or whose dates fall on other days in some years, such as one that reads the index on 28 February for a value from 1 July
+- a cadence on a parameter that ends with more than one `null`
+- a `start_instant` between the parameter's own law values, or after its last value ended
+- `parameter: self` with `at_defined_interval` or `start_instant`, or beside `interpolation`
+- `base.floor` with a base amount below 0
+
+It also leaves a block in braces that has a comment inside them, and a block that shares its text with another through a YAML anchor.
 
 An older form without `base` multiplies floats and then rounds, except where its interval is a fraction. A product a little above or below an exact multiple of the interval can then round to another multiple than the four parts give.
+
+The script reads one file at a time, so it doesn't check the index. A rewritten cadence raises an error where the index starts after the parameter's last value, for which the older form added no values. Values can also differ where the index is `null` or infinite on a date.
 
 ### Metadata for parameters
 

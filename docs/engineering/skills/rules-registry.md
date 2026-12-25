@@ -750,46 +750,6 @@ uv run --frozen --all-extras python -m pytest tests/core/test_workflow_scripts.p
 Without shellcheck the guard skips the shellcheck check and says so, except
 on GitHub Actions, where it fails.
 
-## One way to read current law
-
-`core.formulas.current-law`: a formula that compares a reform with current law
-reads current law through one call for each thing it can need. It holds for
-core's template formulas and for every country package's. Nothing checks it
-yet, so follow it yourself when you write or review a formula.
-
-In a formula, with `simulation = person.simulation`:
-
-| What you need | Use | Example |
-| --- | --- | --- |
-| A variable's value | `<entity>.current_law(variable, period)` | `person.current_law("income_tax", period)` |
-| A parameter's value | `parameters.current_law(period)`, once core has it; until then, `simulation.current_law_system.parameters(period)`, as a temporary exception | `simulation.current_law_system.parameters(period).taxes.income_tax_rate` |
-| Whether there is a reform to compare with | `simulation.compares_with_current_law` | `if not simulation.compares_with_current_law:` |
-
-- The variable must declare `current_law_read = True`; otherwise the call
-  raises `UndeclaredCurrentLawReadError`.
-- List each parameter read through `simulation.current_law_system` as a
-  temporary exception in the package's rules registry, once it has one. Core's
-  template formulas have none.
-- Without a reform to compare with, the first two return the simulation's own
-  values.
-- A test reads current law with the same calls, for example
-  `simulation.persons.current_law("income_tax", "2017-01")`.
-
-A formula uses none of these:
-
-| Refused | Example | Use instead |
-| --- | --- | --- |
-| `simulation.baseline` | `simulation.baseline.calculate("income_tax", period)` | `person.current_law("income_tax", period)` |
-| `parameters.baseline` | `parameters(period).baseline.taxes.income_tax_rate` | the parameter call above |
-| a system's `.baseline` | `simulation.tax_benefit_system.baseline.parameters(period)` | the parameter call above |
-| an import of the package's own system | `from policyengine_us.system import system` | the variable or parameter call above |
-| `simulation.current_law_simulation()`, or `simulation.current_law_system` for anything but the temporary exception above | `simulation.current_law_simulation().calculate("income_tax", period)` | the variable call above, or a shared helper |
-
-Only a shared helper function may use the last row's two calls, and only to
-recalculate current law with some inputs held fixed or to compare the two
-systems' variable definitions. The package's rules registry names each such
-helper.
-
 ## File-level exceptions
 
 A Ruff `per-file-ignores` entry switches rules off for whole files. It is
@@ -842,8 +802,10 @@ make quality-check  # every check, changing no tracked file: what CI runs
 
 `make quality-check` runs `uv lock --check`, `ruff check .`,
 `ruff format --check .`, Pyright (`python -m scripts.rules pyright --sync`;
-see `type-checking.md`) and every guard in `scripts/run_quality_guards.py`,
-the last four through `uv run --frozen --all-extras`. Pyright's `--sync`
+see `type-checking.md`), every guard in `scripts/run_quality_guards.py` and
+`policyengine-core check-formulas` on the country template (see
+`formula-rules.md`), all but the first through
+`uv run --frozen --all-extras`. Pyright's `--sync`
 first makes `.venv` match `uv.lock` exactly: it removes any package the lock
 doesn't list, such as a country package installed by hand, whose imports
 would change which listed errors occur. `make pyright` leaves it in place.
@@ -856,8 +818,9 @@ A commit the hook passed can still fail the Quality checks job:
 
 - locally there is no `GITHUB_BASE_REF`, so the registry check skips the
   comparison with the base branch, which refuses a weakened rule or a
-  baseline count that grew. Run `GITHUB_BASE_REF=master make quality-check`
-  to include it;
+  baseline count that grew, and `check-formulas` compares the template with
+  the last commit instead of the base branch. Run
+  `GITHUB_BASE_REF=master make quality-check` to compare both with it;
 - without `GITHUB_ACTIONS`, a missing shellcheck is a note, not a failure,
   and `make quality-check` runs the guards with `GH_TOKEN` and
   `GITHUB_TOKEN` empty, so the registry guard only notes each downgraded
@@ -955,7 +918,8 @@ both, so a merge waits until they pass:
 Core declares rules for the packages that depend on it, in
 `policyengine_core/tools/_rules/shared_rules.toml`, each with the check that
 enforces it. A repository that installs core includes them by name in its own
-registry, so it doesn't copy their text. For example:
+registry, so it doesn't copy their text. `formula-rules.md` explains the rules
+of `check-formulas`. For example:
 
 ```toml
 [[include]]

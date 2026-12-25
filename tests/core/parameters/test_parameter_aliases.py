@@ -31,7 +31,11 @@ from policyengine_core.parameters import (
 )
 from policyengine_core.reforms import Reform, set_parameter
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
-from policyengine_core.tracers import FullTracer, TracingParameterNodeAtInstant
+from policyengine_core.tracers import (
+    FullTracer,
+    TracingParameterNode,
+    TracingParameterNodeAtInstant,
+)
 
 # Read when a test runs, so that each test fails on its own without the change.
 core_parameters: Any = parameters
@@ -140,6 +144,17 @@ READS = {
         system.get_parameters_at_instant(INSTANT), path
     ),
 }
+
+
+class ListingTracer(FullTracer):
+    """Lists each parameter read's path and value, in ``reads``."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.reads: list[tuple[str, Any]] = []
+
+    def record_parameter_access(self, parameter, period, branch_name, value):
+        self.reads.append((parameter, value))
 
 
 def reformed(system, reform: Any) -> Any:
@@ -384,6 +399,26 @@ def test_alias_below_an_empty_folder(system):
             {"removed": {SCALE: "Gone."}},
             f"{SCALE} is declared removed, but it is still",
         ),
+        # A read by either is recorded as written, and a change to the bracket
+        # under its own path would not match it.
+        (
+            {"aliases": {"gov.old": f"{SCALE}[-2].rate"}},
+            f"{SCALE}[-2].rate, which isn't written",
+        ),
+        (
+            {"aliases": {"gov.old": f"{SCALE}[1.rate"}},
+            f"{SCALE}[1.rate, which isn't written",
+        ),
+        ({"aliases": {".old": "gov.pension"}}, ".old has an empty name"),
+        ({"removed": {"": "Gone."}}, "has an empty name"),
+        (
+            {"aliases": {"baseline.gov.old": "gov.pension"}},
+            "baseline.gov.old is in baseline, a copy",
+        ),
+        (
+            {"removed": {"baseline.gov.pension.age": "Gone."}},
+            "baseline.gov.pension.age is in baseline, a copy",
+        ),
     ],
 )
 def test_a_wrong_declaration_is_refused(tmp_path, declared, message):
@@ -421,6 +456,26 @@ def test_a_system_that_loads_its_own_parameters_can_check_them(tmp_path):
         core_parameters.check_parameter_paths(load(aliases={"gov.old": "gov.missing"}))
 
 
+def test_declarations_that_the_parameters_do_not_have_are_refused(system):
+    """Parameters set without ``load_parameters`` have no old paths."""
+    system.parameters = ParameterNode("", data={"gov": {"new": {"2015-01-01": 1}}})
+
+    with pytest.raises(ValueError, match="load_parameters"):
+        core_parameters.check_parameter_paths(system)
+
+
+def test_a_reform_that_loads_the_parameters_again_keeps_the_old_paths(system):
+    class Reload(Reform):
+        def apply(self):
+            self.load_parameters(system.parameters_dir)
+
+    reloaded = reformed(system, Reload)
+
+    assert reloaded.parameters.get_child(OLD_RATE)(INSTANT) == 0.12
+    assert reloaded.parameter_aliases == ALIASES
+    assert reloaded.removed_parameters == REMOVED
+
+
 def test_a_reform_given_to_the_constructor_can_use_an_old_path(tmp_path):
     """The declarations are the country's, so a reform can't make them wrong."""
 
@@ -453,6 +508,23 @@ def test_an_old_path_in_a_copy_kept_in_the_tree_reaches_the_copy(system):
 
     changed = reformed(system, {old_path: {"2020-01-01": 0.9}})
     assert changed.parameters.get_child(path)(INSTANT) == 0.9
+    assert changed.parameters.get_child(RATE)(INSTANT) == 0.2
+
+
+def test_an_old_name_below_an_alias_of_a_copy_reaches_the_copy(tmp_path):
+    before = "gov.before"
+    system = build_system(tmp_path, aliases={**ALIASES, before: "baseline.gov"})
+    old_path = OLD_RATE.replace("gov", before, 1)
+    changed = reformed(system, {RATE: {"2015-01-01": 0.2}})
+
+    for read in READS.values():
+        assert read(changed, old_path) == 0.12
+        assert read(changed, OLD_RATE) == 0.2
+    assert core_parameters.resolve_parameter_path(changed, old_path) == (
+        f"baseline.{RATE}"
+    )
+    changed.parameters.get_child(old_path).update(start="2015-01-01", value=0.9)
+    assert changed.parameters.get_child(f"baseline.{RATE}")(INSTANT) == 0.9
     assert changed.parameters.get_child(RATE)(INSTANT) == 0.2
 
 
@@ -565,15 +637,12 @@ def test_a_parameter_grows_with_an_index_named_by_its_old_path(tmp_path):
 
 @pytest.mark.parametrize("read", [read_attributes, read_items])
 def test_a_traced_old_path_is_recorded_as_the_current_one(system, read):
-    recorded = []
-
-    class RecordingTracer(FullTracer):
-        def record_parameter_access(self, parameter, period, branch_name, value):
-            recorded.append((parameter, value))
+    tracer = ListingTracer()
+    recorded = tracer.reads
 
     def traced(instant=INSTANT):
         return TracingParameterNodeAtInstant(
-            system.parameters(instant), RecordingTracer(), "default"
+            system.parameters(instant), tracer, "default"
         )
 
     assert read(traced(), OLD_RATE) == 0.12
@@ -587,6 +656,32 @@ def test_a_traced_old_path_is_recorded_as_the_current_one(system, read):
     with pytest.raises(ValueError, match="Nothing read it"):
         read(traced(), REMOVED_SWITCH)
     assert recorded == [(RATE, None), (REMOVED_SWITCH, None)]
+
+
+def test_get_parameter_on_a_traced_formulas_parameters_reads_an_old_path(system):
+    tracer = ListingTracer()
+    traced: Any = TracingParameterNode(system.parameters, tracer, "default")
+
+    assert get_parameter(traced, OLD_RATE)(INSTANT) == 0.12
+    assert (RATE, 0.12) in tracer.reads
+    # Started in a folder that the current parameter is not in.
+    tracer.reads.clear()
+    rates = traced.gov.insurance.class_1.rates
+    assert get_parameter(rates, "employee.main")(INSTANT) == 0.12
+    assert (RATE, 0.12) in tracer.reads
+    with pytest.raises(ValueError, match="Nothing read it"):
+        get_parameter(traced, REMOVED_SWITCH)
+
+
+def test_get_parameter_on_a_traced_folder_records_only_that_folder(tmp_path):
+    """Recording the whole tree would mark every parameter as read."""
+    tracer = ListingTracer()
+    traced: Any = TracingParameterNode(
+        build_system(tmp_path).parameters, tracer, "default"
+    )
+
+    assert get_parameter(traced.gov.pension, "age.by_birth_date")(INSTANT) == 66
+    assert {path for path, _ in tracer.reads} == {"gov.pension"}
 
 
 @pytest.mark.parametrize(
@@ -633,6 +728,25 @@ def test_a_copied_node_at_an_instant_leaves_the_parameter_tree_behind(system):
     # The name of a parameter elsewhere in the tree, which no declaration has.
     assert b"before_1953" not in pickle.dumps(insurance)
     assert pickled_copy(insurance).class_1.rates.employee.main == 0.12
+
+
+@pytest.mark.parametrize("copied", [copy.copy, copy.deepcopy, pickled_copy])
+def test_a_child_with_no_value_yet_is_not_reported_as_removed(system, copied):
+    """The path of the removed parameter is now the folder that holds the child."""
+    removed_folder = system.parameters("2000-01-01").gov.pension.age.male
+
+    with pytest.raises(KeyError, match="before_1953"):
+        copied(removed_folder)["before_1953"]
+
+
+def test_a_tree_read_with_no_date_can_be_copied():
+    tree: Any = ParameterNode("", data={"gov": {"new": {"2015-01-01": 1}}})
+    tree.parameter_aliases = core_parameters.ParameterAliases(
+        {"gov.old": "gov.new"}, {}
+    )
+    assert tree(None).gov.new == 1
+
+    assert copy.deepcopy(tree).get_child("gov.old")(INSTANT) == 1
 
 
 def test_a_node_read_by_an_array_leaves_old_names_out(system):

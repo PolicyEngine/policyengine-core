@@ -192,6 +192,9 @@ class Reform(TaxBenefitSystem):
         self._parameters_at_instant_cache = {}
         self.variables = baseline.variables.copy()
         self.decomposition_file_path = baseline.decomposition_file_path
+        # ``load_parameters`` in ``apply`` then declares the same paths.
+        self.parameter_aliases = baseline.parameter_aliases
+        self.removed_parameters = baseline.removed_parameters
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"

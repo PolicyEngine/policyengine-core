@@ -9,7 +9,9 @@ def get_parameter(root: ParameterNode, parameter: str) -> Parameter:
     """Get a parameter from the tree by name.
 
     Args:
-        root (ParameterNode): The root of the parameter tree.
+        root (ParameterNode): The root of the parameter tree. Given a traced
+            formula's ``parameters``, an old path gives the parameter as that
+            formula sees it, so that its reads are recorded.
         parameter (str): The name of the parameter to get. An old path that the
             country declares gives the parameter's current one.
 

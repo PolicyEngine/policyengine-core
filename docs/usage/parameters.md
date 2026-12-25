@@ -92,10 +92,11 @@ Neither kind of path is in the tree. `children`, `get_descendants()`, iterating 
 
 `resolve_parameter_path(system, path)`, from `policyengine_core.parameters`, returns the current path of an old one, and any other path unchanged.
 
-A system that sets `parameters_dir` checks its declarations when it is built, unless it is given a `reform`. One that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, after its last build step. The check raises a `ValueError` that lists every declaration that can't work:
+A system that sets `parameters_dir` on its class checks its declarations when it is built, unless it is given a `reform`. One that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, after its last build step. The check raises a `ValueError` that lists every declaration that can't work:
 
 - an old path that is still in the parameters, or a removed one that still names a parameter
-- an old path that stands for a path that is not in the parameters, is removed, or is itself an old path
+- an old path that stands for a path that is not in the parameters, is removed, or is itself an old path. A bracket is given by its place, as in `rates[1].threshold`, and not as `rates[-1]`.
+- an old or removed path in a copy of the parameters that is kept in the tree, such as `baseline.gov.example.old`. A copy has the declared paths itself.
 - an old or removed path in a folder that is not in the parameters. An attribute read such as `rates.main` starts in that folder, so keep it, with only a `README.md` if it holds no parameter now. When a whole folder is gone, declare the folder's own path.
 
 ## When two brackets start at the same amount

@@ -13,9 +13,10 @@ the parameter it leads to, so each tree and each copy of one finds its own.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, NamedTuple, Self
 
-from policyengine_core import parameters
+from policyengine_core import parameters, tracers
 from policyengine_core.errors import ParameterNotFoundError
 
 if TYPE_CHECKING:
@@ -28,6 +29,11 @@ if TYPE_CHECKING:
 # What a path leads to: a node, a parameter, a scale or one of its brackets.
 # Which one is known only once the path is read.
 PathTarget = Any
+
+# A path as a parameter's own ``name`` writes it: names joined by dots, and each
+# bracket by its place from the start of its scale.
+_WRITTEN_PART = r"[^.\[\]]+(\[(0|[1-9][0-9]*)\])?"
+_WRITTEN_PATH = re.compile(rf"{_WRITTEN_PART}(\.{_WRITTEN_PART})*")
 
 # What a look-up of one name raises when the tree has nothing there.
 _NOT_THERE = (AttributeError, IndexError, KeyError, TypeError, ValueError)
@@ -149,24 +155,37 @@ class ParameterAliases:
             yield f"{target} is declared removed."
         elif _find(root, current) is None:
             yield f"{target} isn't in the parameters."
+        elif not _WRITTEN_PATH.fullmatch(current):
+            yield (
+                f"{target} isn't written as the parameter's own name is. Give a "
+                "bracket by its place, counted from 0, as in rates[1].threshold."
+            )
 
     def _removed_path_problems(self, root: ParameterNode, path: str) -> Iterator[str]:
         """Return what is wrong with the removed path ``path``."""
         found = _find(root, path)
-        if found is None:
+        if found is None or _is_folder(found):
             yield from _place_problems(root, f"The removed path {path}", path)
-        elif not _is_folder(found):
+        else:
             yield f"{path} is declared removed, but it is still in the parameters."
 
 
 def _place_problems(root: ParameterNode, label: str, path: str) -> Iterator[str]:
-    """Return why no read could reach the declared ``path``, missing from ``root``.
+    """Return why no read could reach the declared ``path`` of ``root``.
 
     An attribute read of a path starts in its folder, so that has to exist. It
     may be empty.
     """
     folder = path.rpartition(".")[0]
-    if path.endswith("]"):
+    copied_tree = _copy_above(root, path)
+    if "" in path.split("."):
+        yield f"{label} has an empty name in it."
+    elif copied_tree is not None:
+        yield (
+            f"{label} is in {copied_tree}, a copy of the parameters that has the "
+            f"declared paths itself. Declare the path without {copied_tree}."
+        )
+    elif path.endswith("]"):
         yield f"{label} ends in a bracket, which has no name of its own."
     elif folder and not _is_folder(_find(root, folder)):
         yield (
@@ -174,6 +193,19 @@ def _place_problems(root: ParameterNode, label: str, path: str) -> Iterator[str]
             "parameters. Keep the folder, with a README, or declare the folder's "
             "own path."
         )
+
+
+def _copy_above(root: ParameterNode, path: str) -> str | None:
+    """Return the path of the copy of the tree, kept in ``root``, that has ``path``.
+
+    ``None`` when ``path`` is not in such a copy.
+    """
+    parts = path.split(".")
+    for length in range(1, len(parts)):
+        above = ".".join(parts[:length])
+        if _declared_on(_find(root, above)) is not None:
+            return above
+    return None
 
 
 def _is_folder(node: object) -> bool:
@@ -219,7 +251,13 @@ def _declared_on(node: PathTarget) -> ParameterAliases | None:
 
 
 def _declared_above(node: PathTarget | None) -> _Declared | None:
-    """Return the declarations on ``node`` or the nearest node above it."""
+    """Return the declarations on ``node`` or the nearest node above it.
+
+    ``node`` can be a traced formula's view of one. The view would record what
+    is read through it, so the node inside it is used.
+    """
+    if isinstance(node, tracers.TracingParameterNode):
+        node = node.parameter_node
     seen = set()
     while node is not None and id(node) not in seen:
         seen.add(id(node))
@@ -235,8 +273,9 @@ def _find_declared(
 ) -> tuple[PathTarget, str] | None:
     """Return what the old name ``name`` of ``folder`` stands for, and its path.
 
-    ``None`` when it is not an old name, or its current path has since left the
-    tree. Raises ``RemovedParameterError`` for a removed one.
+    That is its path from the top of the tree it was declared for. ``None`` when
+    it is not an old name, or its current path has since left the tree. Raises
+    ``RemovedParameterError`` for a removed one.
     """
     if declared is None or "." in name:
         return None
@@ -245,7 +284,7 @@ def _find_declared(
     if current is None:
         return None
     found = _find(declared.root, current)
-    return None if found is None else (found, _join(declared.root_path, current))
+    return None if found is None else (found, current)
 
 
 def find_old_name(folder: ParameterNode, name: str) -> PathTarget | None:
@@ -261,42 +300,37 @@ def find_old_name(folder: ParameterNode, name: str) -> PathTarget | None:
     return None if found is None else found[0]
 
 
-def _child(
-    declared: _Declared | None,
-    node: PathTarget,
-    node_path: str,
-    name: str,
-) -> tuple[PathTarget, str]:
-    """Return ``node``'s child ``name``, or what that old name stands for.
+def _current_path_below(
+    declared: _Declared, node: PathTarget, path_part: str
+) -> str | None:
+    """Return the path that ``path_part``, an old name in ``node``, stands for.
 
-    With it comes the path it has now.
+    It keeps the index that ``path_part`` ends in, as in ``rates[2]``. ``None``
+    when ``node`` has a child of that name, or nothing is declared for it.
     """
-    try:
-        return node.children[name], _join(node_path, name)
-    except KeyError:
-        old_name = _find_declared(declared, node, name)
-        if old_name is None:
-            raise
-        return old_name
+    children = getattr(node, "children", None)
+    name, bracket, index = path_part.partition("[")
+    if children is None or name in children:
+        return None
+    found = _find_declared(declared, node, name)
+    return None if found is None else f"{found[1]}{bracket}{index}"
 
 
-def _bracket(
-    declared: _Declared | None,
-    node: PathTarget,
-    node_path: str,
-    path_part: str,
-) -> tuple[PathTarget, str]:
-    """Return what ``path_part``, such as ``rates[2]``, leads to from ``node``.
+def _as_read_from(start: object, node: PathTarget) -> PathTarget:
+    """Return ``node`` as a formula that reads it from ``start`` gets it."""
+    if isinstance(start, tracers.TracingParameterNode):
+        return tracers.TracingParameterNode(node, start.tracer, start.branch_name)
+    return node
 
-    With it comes the path it has now.
-    """
+
+def _child(node: PathTarget, path_part: str) -> PathTarget:
+    """Return ``node``'s child ``path_part``, such as ``main`` or ``rates[2]``."""
+    if "[" not in path_part:
+        return node.children[path_part]
     try:
         name, index = path_part.split("[")
         position = int(index[:-1])
-        scale, scale_path = _child(declared, node, node_path, name)
-        return scale.brackets[position], f"{scale_path}[{index}"
-    except RemovedParameterError:
-        raise
+        return node.children[name].brackets[position]
     except Exception as error:
         msg = "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
         raise ValueError(msg) from error
@@ -309,23 +343,38 @@ def find_descendant(start: ParameterNode, path: str) -> tuple[PathTarget, str]:
     the old path replaced, for a ``start`` at the top of its tree. Raises
     ``ValueError`` when nothing is there, and ``RemovedParameterError`` when the
     country removed it.
+
+    ``start`` can be a traced formula's view of a node. A parameter reached by
+    an old path is then returned as such a view, which records its reads.
     """
     # From ``start``, not from each folder: a shallow copy of a tree's top node
     # shares its folders, whose ``parent`` is the original.
     declared = _declared_above(start)
     node: PathTarget = start
     node_path = ""
-    for path_part in path.split("."):
-        step = _bracket if "[" in path_part else _child
+    by_old_path = False
+    # The parts still to read, each with the part of ``path`` it stands for.
+    remaining = [(part, part) for part in path.split(".")]
+    while remaining:
+        path_part, given_part = remaining.pop(0)
+        if declared is not None:
+            current = _current_path_below(declared, node, path_part)
+            if current is not None:
+                # Go on from the top of the tree, by the current path. That can
+                # lead into a copy of the tree, which has its own declarations.
+                by_old_path = True
+                node, node_path = declared.root, declared.root_path
+                remaining[:0] = [(part, given_part) for part in current.split(".")]
+                continue
         try:
-            node, node_path = step(declared, node, node_path, path_part)
-        except RemovedParameterError:
-            raise
+            node = _child(node, path_part)
         except Exception as error:
             # The part's name without its index, if it has just one.
-            name = path_part.split("[")[0] if path_part.count("[") == 1 else path_part
-            msg = f"Could not find the parameter {path} (failed at {name})."
+            if given_part.count("[") == 1:
+                given_part = given_part.split("[")[0]
+            msg = f"Could not find the parameter {path} (failed at {given_part})."
             raise ValueError(msg) from error
+        node_path = _join(node_path, path_part)
         aliases = _declared_on(node)
         if aliases is not None:
             declared = _Declared(node, aliases, node_path)
@@ -333,7 +382,7 @@ def find_descendant(start: ParameterNode, path: str) -> tuple[PathTarget, str]:
     if removed and _is_folder(node) and node.name in removed:
         # A removed parameter whose path is now a folder.
         raise RemovedParameterError(node.name, removed[node.name])
-    return node, node_path
+    return (_as_read_from(start, node) if by_old_path else node), node_path
 
 
 def resolve_parameter_path(system: TaxBenefitSystem, path: str) -> str:
@@ -365,8 +414,16 @@ def check_parameter_paths(system: TaxBenefitSystem) -> None:
     parameter that an old path stands for.
     """
     tree = system.parameters
-    if tree is not None and tree.parameter_aliases is not None:
+    if tree is None:
+        return
+    if tree.parameter_aliases is not None:
         tree.parameter_aliases.check(tree)
+    elif system.parameter_aliases or system.removed_parameters:
+        msg = (
+            "The system declares old or removed parameter paths, but its parameters "
+            "don't have them. Load the parameters with load_parameters."
+        )
+        raise ValueError(msg)
 
 
 def current_path_for(node: AtInstantLike, path: str) -> str:
@@ -404,8 +461,10 @@ class OldNamesAtInstant:
         self._folder_path = folder.name or ""
         self._aliases = aliases
         self._instant = instant
-        # In a copy, each old name's current path and value.
+        # In a copy, each old name's current path and value, and the names of
+        # the folder's children, with a value at the instant or without.
         self._copied: dict[str, tuple[str, Any]] = {}
+        self._child_names: frozenset[str] = frozenset()
 
     @classmethod
     def of(cls, folder: ParameterNode, instant: str) -> OldNamesAtInstant | None:
@@ -429,10 +488,9 @@ class OldNamesAtInstant:
         # A key can be a string enum's member, whose ``str()`` is not its text.
         name = str.__str__(name)
         if self._folder is None:
-            if name in self._copied:
-                return self._copied[name]
-            self._aliases.current_path(self._folder_path, name)
-            return None
+            if name not in self._copied and name not in self._child_names:
+                self._aliases.current_path(self._folder_path, name)
+            return self._copied.get(name)
         if name in self._folder.children:
             # Added since at an old path: it is read in the old path's place.
             return None
@@ -443,12 +501,24 @@ class OldNamesAtInstant:
         return current_path, parameter.get_at_instant(self._instant)
 
     def __getstate__(self) -> dict[str, Any]:
-        """Return the state of a copy: every old name's value, and no tree."""
-        copied = self._copied
-        if self._folder is not None:
-            read = {
-                name: self.read(name)
-                for name in self._aliases.names_in(self._folder_path)
-            }
-            copied = {name: found for name, found in read.items() if found is not None}
-        return {**self.__dict__, "_folder": None, "_copied": copied}
+        """Return the state of a copy: every old name's value, and no tree.
+
+        An old name whose value can't be read, as at an instant that is not a
+        date, is left out, so that the rest can be copied.
+        """
+        if self._folder is None:
+            return dict(self.__dict__)
+        copied = {}
+        for name in self._aliases.names_in(self._folder_path):
+            try:
+                found = self.read(name)
+            except ValueError:
+                continue
+            if found is not None:
+                copied[name] = found
+        return {
+            **self.__dict__,
+            "_folder": None,
+            "_copied": copied,
+            "_child_names": frozenset(self._folder.children),
+        }

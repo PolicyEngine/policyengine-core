@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
-    ClassVar,
     Dict,
     List,
     Optional,
@@ -101,10 +100,10 @@ class TaxBenefitSystem(_VariableLoading):
     """
     parameters_dir: str = None
     """Directory containing the YAML parameter tree."""
-    parameter_aliases: ClassVar[Mapping[str, str]] = {}
+    parameter_aliases: Mapping[str, str] = {}
     """Each renamed parameter's or folder's old path, with its current path. Every
     read and write of an old path reaches the current parameter."""
-    removed_parameters: ClassVar[Mapping[str, str]] = {}
+    removed_parameters: Mapping[str, str] = {}
     """Each removed parameter's path, with a message, such as what to use instead.
     Reading or changing the path raises ``RemovedParameterError`` with it."""
     auto_carry_over_input_variables: bool = False

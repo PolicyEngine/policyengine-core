@@ -61,17 +61,19 @@ class VariableGraph:
         aggregate: bool = False,
         max_depth: int | None = None,
         output_vars: list[str] | None = None,
-    ) -> VisualizeNode:
+    ) -> list[VisualizeNode]:
         """Return a list of ``VisualizeNode``, one for each of the tracer's trees.
 
         Each node holds the nodes of the calculations it read, down to
-        ``max_depth`` levels: a calculation deeper than that is replaced by an
-        empty list. With ``aggregate``, each node's value text gives the
+        ``max_depth`` levels, counting the root as level one. Deeper nodes
+        are omitted. With ``aggregate``, each node's value text gives the
         average, maximum and minimum of the value. A node whose variable is in
         ``output_vars`` gets the root color.
         """
         if output_vars is None:
             output_vars = []
+        if max_depth is not None and max_depth < 1:
+            return []
         depth = 1
 
         return [
@@ -184,9 +186,7 @@ class VariableGraph:
         max_depth: int | None,
         output_vars: list[str],
     ) -> VisualizeNode:
-        if max_depth is not None and depth > max_depth:
-            return []
-
+        at_limit = max_depth is not None and depth >= max_depth
         children = [
             self._get_node(
                 child,
@@ -195,7 +195,7 @@ class VariableGraph:
                 max_depth=max_depth,
                 output_vars=output_vars,
             )
-            for child in node.children
+            for child in (() if at_limit else node.children)
         ]
 
         is_leaf = len(node.children) == 0

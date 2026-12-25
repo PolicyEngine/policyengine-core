@@ -23,6 +23,9 @@ configuration, or a CI job that enforces one, read
 When the Pyright check fails, or before changing the Pyright settings, its
 baseline or its pinned version, read `docs/engineering/skills/type-checking.md`.
 
+Before deprecating or removing a name that code outside core may use, read
+`docs/engineering/skills/deprecations.md`.
+
 ## GitHub PRs
 
 Read `docs/engineering/skills/github-prs.md` before opening, replacing, or
@@ -60,7 +63,7 @@ you report the PR. See the country package compatibility section of
 
 ## Rules
 
-<!-- BEGIN GENERATED: rules (python -m scripts.rules render) -->
+<!-- BEGIN GENERATED: rules (policyengine-core rules render) -->
 
 Every rule for this repository lives in `rules/registry.toml` and is rendered,
 with its enforcement and gaps, in `docs/generated/rules.md`. Blocking rules
@@ -69,7 +72,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### Code quality
 
-- Checked: `core.quality.ci-cd-scripts-ruff-exemptions`, `core.quality.command-line-scripts-ruff-exemptions`, `core.quality.diff-coverage`, `core.quality.every-package-type-checked`, `core.quality.inline-suppressions-only-shrink`, `core.quality.make-quality`, `core.quality.pre-commit-hook`, `core.quality.public-names-snapshot`, `core.quality.pyright`, `core.quality.python-file-length`, `core.quality.ruff-baseline-flake8-annotations`, `core.quality.ruff-baseline-flake8-bandit`, `core.quality.ruff-baseline-flake8-boolean-trap`, `core.quality.ruff-baseline-flake8-bugbear`, `core.quality.ruff-baseline-flake8-builtins`, `core.quality.ruff-baseline-flake8-comprehensions`, `core.quality.ruff-baseline-flake8-errmsg`, `core.quality.ruff-baseline-flake8-import-conventions`, `core.quality.ruff-baseline-flake8-logging-format`, `core.quality.ruff-baseline-flake8-pytest-style`, `core.quality.ruff-baseline-flake8-return`, `core.quality.ruff-baseline-flake8-self`, `core.quality.ruff-baseline-flake8-simplify`, `core.quality.ruff-baseline-flake8-unused-arguments`, `core.quality.ruff-baseline-flake8-use-pathlib`, `core.quality.ruff-baseline-mccabe`, `core.quality.ruff-baseline-pandas-vet`, `core.quality.ruff-baseline-pep8-naming`, `core.quality.ruff-baseline-pycodestyle-errors`, `core.quality.ruff-baseline-pydocstyle`, `core.quality.ruff-baseline-pyflakes`, `core.quality.ruff-baseline-pylint`, `core.quality.ruff-baseline-pyupgrade`, `core.quality.ruff-baseline-ruff-specific-rules`, `core.quality.ruff-baseline-tryceratops`, `core.quality.ruff-baselines-tests-pass`, `core.quality.ruff-format`, `core.quality.ruff-lint`, `core.quality.rules-tool-tests-pass`, `core.quality.suppressions-explained`, `core.quality.tests-assert`, `core.quality.tests-country-package-conventions`, `core.quality.tests-pass`, `core.quality.tests-ruff-exemptions`, `core.quality.tests-stay-off-the-network`, `core.quality.unittest-ruff-exemptions`
+- Checked: `core.quality.ci-cd-scripts-ruff-exemptions`, `core.quality.command-line-scripts-ruff-exemptions`, `core.quality.diff-coverage`, `core.quality.every-package-type-checked`, `core.quality.inline-suppressions-only-shrink`, `core.quality.make-quality`, `core.quality.pre-commit-hook`, `core.quality.public-names-snapshot`, `core.quality.pyright`, `core.quality.python-file-length`, `core.quality.ruff-baseline-flake8-annotations`, `core.quality.ruff-baseline-flake8-bandit`, `core.quality.ruff-baseline-flake8-boolean-trap`, `core.quality.ruff-baseline-flake8-bugbear`, `core.quality.ruff-baseline-flake8-builtins`, `core.quality.ruff-baseline-flake8-comprehensions`, `core.quality.ruff-baseline-flake8-errmsg`, `core.quality.ruff-baseline-flake8-import-conventions`, `core.quality.ruff-baseline-flake8-logging-format`, `core.quality.ruff-baseline-flake8-pytest-style`, `core.quality.ruff-baseline-flake8-return`, `core.quality.ruff-baseline-flake8-self`, `core.quality.ruff-baseline-flake8-simplify`, `core.quality.ruff-baseline-flake8-unused-arguments`, `core.quality.ruff-baseline-flake8-use-pathlib`, `core.quality.ruff-baseline-mccabe`, `core.quality.ruff-baseline-pandas-vet`, `core.quality.ruff-baseline-pep8-naming`, `core.quality.ruff-baseline-pycodestyle-errors`, `core.quality.ruff-baseline-pydocstyle`, `core.quality.ruff-baseline-pyflakes`, `core.quality.ruff-baseline-pylint`, `core.quality.ruff-baseline-pyupgrade`, `core.quality.ruff-baseline-ruff-specific-rules`, `core.quality.ruff-baseline-tryceratops`, `core.quality.ruff-baselines-tests-pass`, `core.quality.ruff-format`, `core.quality.ruff-lint`, `core.quality.rules-engine-ruff-exemptions`, `core.quality.rules-engine-tests-ruff-exemptions`, `core.quality.rules-tool-tests-pass`, `core.quality.suppressions-explained`, `core.quality.tests-assert`, `core.quality.tests-country-package-conventions`, `core.quality.tests-pass`, `core.quality.tests-ruff-exemptions`, `core.quality.tests-stay-off-the-network`, `core.quality.unittest-ruff-exemptions`
 
 ### CI workflows and scripts
 
@@ -99,6 +102,6 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### Country package compatibility
 
-- Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.policyengine-uk-main-python-tests`, `core.compatibility.policyengine-us-main-python-tests`
+- Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.deprecated-names-recorded`, `core.compatibility.policyengine-uk-main-python-tests`, `core.compatibility.policyengine-us-main-python-tests`, `core.compatibility.removed-names-waited`
 
 <!-- END GENERATED: rules -->

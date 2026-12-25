@@ -8,10 +8,13 @@ in this repository. The rules, each with the check that enforces it, live in
 guidance. Tool-specific instruction files such as `CLAUDE.md` only point to
 `AGENTS.md` (rule `core.agents.adapters-point-to-agents-md`). When guidance
 changes, update the skill here; when a rule changes, change the registry and
-run `python -m scripts.rules render`.
+run `policyengine-core rules render`.
 
 Current skills:
 
+- `deprecations.md`: how to deprecate a name with the deprecation helper and
+  the record of deprecated names, and when a deprecated public name may be
+  removed.
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head

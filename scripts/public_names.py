@@ -3,12 +3,11 @@
 The snapshot, ``policyengine_core/_public_names/public_names.json``, lists the
 names a country package or an application can reach through core's public
 modules (``PUBLIC_MODULES`` in ``policyengine_core/_public_names``), so a pull
-request that adds, removes or renames one shows it in its diff. It has two
+request that adds, removes or renames one shows it in its diff. It has three
 keys:
 
-- ``modules``: for each public module, its names: its ``__all__`` when it
-  declares one, otherwise every name it holds that doesn't start with an
-  underscore, apart from core's own submodules.
+- ``modules``: for each public module, its names: its ``__all__``, which
+  every public module must declare.
 - ``classes``: for each class among those names that core defines, keyed by
   its name, its public members: methods, properties, class attributes,
   annotated attributes and the attributes its methods set on ``self`` (or a
@@ -17,6 +16,11 @@ keys:
   from no other: a member Python or another library defines, such as
   ``Enum.name``, is left out, so the file is the same on every Python
   version.
+- ``deprecated``: the names in the record of deprecated names
+  (``policyengine_core/_public_names/deprecated_names.toml``) that the two
+  other keys still list, as the record writes them, sorted
+  (``recorded_names_still_public``). A pull request that deprecates a
+  public name, or removes one, changes it.
 
 A name that starts with an underscore is never public, so special methods
 such as ``__call__`` are left out too. Names only, without signatures.
@@ -44,11 +48,14 @@ import inspect
 import json
 import sys
 import textwrap
-import types
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import policyengine_core
 from policyengine_core._public_names import PUBLIC_MODULES, PUBLIC_NAMES_FILE
+
+if TYPE_CHECKING:
+    import types
 
 CORE_PACKAGE = "policyengine_core"
 REGENERATE_COMMAND = "make public-names"
@@ -63,26 +70,20 @@ def in_package(module_name: str | None, package: str = CORE_PACKAGE) -> bool:
     return module_name == package or module_name.startswith(f"{package}.")
 
 
-def module_names(module: types.ModuleType, package: str = CORE_PACKAGE) -> list[str]:
-    """Return a public module's names, sorted.
+def module_names(module: types.ModuleType) -> list[str]:
+    """Return a public module's names: its ``__all__``, sorted.
 
-    Its ``__all__`` when it declares one. Otherwise every name it holds that
-    doesn't start with an underscore, apart from ``package``'s own
-    submodules, which a package holds as attributes once anything imports
-    them. Other libraries' modules, such as ``numpy`` imported as ``np``,
-    stay, since ``from module import *`` gives them too.
+    Raise ``ValueError`` for a module that doesn't declare ``__all__``: a
+    public module lists the names it exports there, so that a name it only
+    imports for its own use isn't public.
     """
     declared = getattr(module, "__all__", None)
-    if declared is not None:
-        return sorted(set(declared))
-    return sorted(
-        name
-        for name, value in vars(module).items()
-        if not name.startswith("_")
-        and not (
-            isinstance(value, types.ModuleType) and in_package(value.__name__, package)
+    if declared is None:
+        message = (
+            f"{module.__name__} must declare __all__, since it is a public module."
         )
-    )
+        raise ValueError(message)
+    return sorted(set(declared))
 
 
 def _class_node(cls: type) -> ast.ClassDef | None:
@@ -200,12 +201,28 @@ def class_members(cls: type, package: str = CORE_PACKAGE) -> list[str]:
     return sorted(name for name in names if not name.startswith("_"))
 
 
+def recorded_names_still_public(public: dict) -> list[str]:
+    """Return the names of the record of deprecated names that ``public`` holds.
+
+    ``public`` holds a snapshot's ``modules`` and ``classes``. The record's
+    modules are imported here, when the names are collected, rather than when
+    the script loads, so that main can first say when the process imported
+    another copy of core: one older than the record lacks them.
+    """
+    deprecation = importlib.import_module("policyengine_core._public_names.deprecation")
+    deprecated_names = importlib.import_module(
+        "policyengine_core._public_names.deprecated_names"
+    )
+    return deprecated_names.still_public(deprecation.deprecated_names(), public)
+
+
 def collect(modules: tuple[str, ...] = PUBLIC_MODULES) -> dict:
     """Import the public modules and return their names and their classes' members.
 
     A class two modules hold under one name is listed once. Two different
     classes under one name stop the collection, since the file keys classes
-    by name.
+    by name. ``deprecated`` lists the recorded deprecated names that the
+    collected names still hold.
     """
     module_entries: dict[str, list[str]] = {}
     classes: dict[str, type] = {}
@@ -225,10 +242,11 @@ def collect(modules: tuple[str, ...] = PUBLIC_MODULES) -> dict:
                     f"is {known.__module__}.{known.__qualname__}."
                 )
                 raise ValueError(message)
-    return {
+    public = {
         "modules": module_entries,
         "classes": {name: class_members(classes[name]) for name in sorted(classes)},
     }
+    return {**public, "deprecated": recorded_names_still_public(public)}
 
 
 def to_text(names: dict) -> str:
@@ -264,12 +282,21 @@ def differences(recorded: dict, current: dict) -> list[str]:
     A module's name is written ``<module>.<name>`` and a class's member
     ``<class>.<member>``, after ``added:`` or ``removed:``. A whole module or
     class that one snapshot lacks is one ``added module:``, ``added class:``,
-    ``removed module:`` or ``removed class:`` line.
+    ``removed module:`` or ``removed class:`` line. A recorded deprecated name
+    that only one snapshot's ``deprecated`` lists is an ``added deprecated:``
+    or ``removed deprecated:`` line.
     """
-    return _entry_differences(
-        "module", recorded.get("modules", {}), current.get("modules", {})
-    ) + _entry_differences(
-        "class", recorded.get("classes", {}), current.get("classes", {})
+    before = set(recorded.get("deprecated", []))
+    after = set(current.get("deprecated", []))
+    return (
+        _entry_differences(
+            "module", recorded.get("modules", {}), current.get("modules", {})
+        )
+        + _entry_differences(
+            "class", recorded.get("classes", {}), current.get("classes", {})
+        )
+        + [f"added deprecated: {name}" for name in sorted(after - before)]
+        + [f"removed deprecated: {name}" for name in sorted(before - after)]
     )
 
 

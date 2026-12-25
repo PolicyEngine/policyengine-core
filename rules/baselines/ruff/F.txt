@@ -2,14 +2,7 @@
 # one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
-# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/__init__.py: F401
-policyengine_core/__init__.py: F401
-policyengine_core/__init__.py: F401
-policyengine_core/__init__.py: F401
-policyengine_core/__init__.py: F401
-policyengine_core/__init__.py: F401
-policyengine_core/__init__.py: F401
+# Update with `python -m scripts.ruff_baselines --write`, then `policyengine-core rules render`.
 policyengine_core/_calculation_counts.py: F401
 policyengine_core/_calculation_counts.py: F401
 policyengine_core/_calculation_counts.py: F401
@@ -132,33 +125,6 @@ policyengine_core/holders/__init__.py: F401
 policyengine_core/holders/holder.py: F401
 policyengine_core/holders/holder.py: F401
 policyengine_core/holders/holder.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F401
-policyengine_core/model_api.py: F403
 policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/__init__.py: F401
 policyengine_core/parameters/__init__.py: F401

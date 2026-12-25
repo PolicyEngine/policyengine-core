@@ -40,11 +40,12 @@ jobs:
         with:
           version-file: .github/uv-version.txt
       # Each step runs in the locked environment, so the locked Ruff and
-      # shellcheck come first on PATH, and python -S leaves site-packages out,
-      # so the tools' tests import only the standard library. make
-      # quality-check doesn't run these two, so the pre-commit hook doesn't.
-      - name: Test the rules tool
-        run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/rules/tests -t .
+      # shellcheck come first on PATH. make quality-check doesn't run the
+      # first two, so the pre-commit hook doesn't.
+      - name: Test core's own checks
+        run: uv run --frozen --all-extras python -m unittest discover -s scripts/rules/tests -t .
+      # python -S leaves site-packages out, so these import only the standard
+      # library.
       - name: Test the Ruff baseline check
         run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .
       # uv lock --check, Ruff, Pyright and every quality guard, as the
@@ -77,14 +78,23 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          # The script compares the pull request with the base branch's
-          # history to find a Dependabot pull request that changes only uv.lock.
+          # Both scripts compare the pull request with the base branch's
+          # history: the first to find a Dependabot pull request that changes
+          # only uv.lock, the second to read the base's snapshot of public
+          # names and record of deprecated names.
           fetch-depth: 0
       - name: Check for changelog fragment
         env:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           BASE_REF: ${{ github.base_ref }}
         run: python3 .github/check_changelog.py
+      # A public name may go only 90 days after the release that first warned
+      # about it, with a breaking fragment (rule
+      # core.compatibility.removed-names-waited).
+      - name: Check removed public names
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 .github/check_removed_names.py
   Test:
     strategy:
       matrix:

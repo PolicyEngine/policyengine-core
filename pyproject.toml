@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.50.2"
+version = "3.53.0"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -34,6 +34,8 @@ dependencies = [
     "pyyaml>=5.1",
     "requests>=2,<3",
     "sortedcontainers<3",
+    # 4.5 is the first release whose deprecated decorator takes category.
+    "typing-extensions>=4.5",
 ]
 
 [project.optional-dependencies]
@@ -55,6 +57,7 @@ dev = [
     "sphinx==5.0.0",
     "sphinx-argparse==0.4.0",
     "sphinx-math-dollar==1.2.1",
+    "tables>=3.9",
     "towncrier>=24.8.0",
     # make build checks the built distributions' metadata with twine check.
     "twine>=7,<8",
@@ -186,6 +189,11 @@ ignore = [
 ".github/**" = ["N999", "S310", "S603", "S607", "T201", "TID253"]
 # Command-line scripts (rule core.quality.command-line-scripts-ruff-exemptions).
 "scripts/**" = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+# The rules tool behind policyengine-core rules (rule
+# core.quality.rules-engine-ruff-exemptions) and its unittest tests (rule
+# core.quality.rules-engine-tests-ruff-exemptions).
+"policyengine_core/tools/_rules/**" = ["DTZ011", "S603", "S607", "T201"]
+"tests/core/tools/rules/**" = ["PT"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 # Libraries that load only inside the function that needs them, so importing

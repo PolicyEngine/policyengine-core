@@ -116,7 +116,11 @@ def test_the_check_collects_the_checkouts_names(tmp_path, safe_path):
     """
     elsewhere = tmp_path / "policyengine_core"
     (elsewhere / "_public_names").mkdir(parents=True)
-    (elsewhere / "__init__.py").write_text("Elsewhere = 1\n", encoding="utf-8")
+    # It declares __all__, as a public module must, so the collector would
+    # list Elsewhere if it read this copy.
+    (elsewhere / "__init__.py").write_text(
+        '__all__ = ["Elsewhere"]\nElsewhere = 1\n', encoding="utf-8"
+    )
     (elsewhere / "_public_names" / "__init__.py").write_text(
         textwrap.dedent(
             """

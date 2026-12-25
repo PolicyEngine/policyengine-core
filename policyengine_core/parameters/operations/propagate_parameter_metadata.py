@@ -15,7 +15,8 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
     checked: ``root`` itself never passes its metadata on. The ``breakdown``,
     ``label``, ``name`` and ``description`` metadata are not passed on. Nor are
     ``uprating`` and ``interpolation`` to a parameter with ``calculated`` metadata,
-    whose function gives it its values.
+    whose function gives it its values. A node's ``calculated`` metadata takes the
+    place of those that a node around it passed on.
 
     Args:
         root (ParameterNode): The root node.
@@ -25,6 +26,7 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
 
     """
     unpropagated_metadata = ["breakdown", "label", "name", "description"]
+    passed_on: dict[int, set[str]] = {}
 
     for parameter in root.get_descendants():
         if parameter.metadata.get("propagate_metadata_to_children"):
@@ -32,12 +34,16 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
                 kept = (
                     NOT_WITH_CALCULATED if "calculated" in descendant.metadata else ()
                 )
-                descendant.metadata.update(
-                    {
-                        key: value
-                        for key, value in parameter.metadata.items()
-                        if key not in unpropagated_metadata and key not in kept
-                    }
-                )
+                passed = {
+                    key: value
+                    for key, value in parameter.metadata.items()
+                    if key not in unpropagated_metadata and key not in kept
+                }
+                received = passed_on.setdefault(id(descendant), set())
+                if "calculated" in passed:
+                    for key in received.intersection(NOT_WITH_CALCULATED):
+                        descendant.metadata.pop(key, None)
+                descendant.metadata.update(passed)
+                received.update(passed)
 
     return root

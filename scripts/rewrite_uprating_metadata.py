@@ -12,7 +12,8 @@ Only the text of an ``uprating`` block changes, and the block's comments stay be
 the settings they were beside. ``--check`` changes nothing: it lists the files that
 would change and exits with 1 when there are any. A block that the structure can't
 state, such as one with a first date, stays as it is, and the command lists it with
-the reason. So does a block whose text a YAML anchor shares with another.
+the reason. So does a block whose text a YAML anchor shares with another. Before it
+writes a file, the command reads the new text and checks that nothing else changed.
 """
 
 from __future__ import annotations
@@ -70,6 +71,9 @@ NEW_PATHS: dict[KeyPath, KeyPath] = {
 }
 
 
+#: What a file in UTF-8 can start with.
+BYTE_ORDER_MARK = "\ufeff"
+
 #: What a bracket has. Its metadata can hold an uprating block for each of them.
 COMPONENTS = ("threshold", "amount", "rate", "average_rate", "base")
 
@@ -106,6 +110,18 @@ class Block(NamedTuple):
         return self.key.start_mark.line + 1
 
 
+class Replacement(NamedTuple):
+    """What takes the place of a block's text, and the rule it states."""
+
+    text: str
+    end: int
+    """Where the block's own text ends in the file."""
+
+    key: str
+    rule: str | dict[str, Any]
+    """The value of ``key``: a plain path, or the structure in the order written."""
+
+
 @dataclass
 class Setting:
     """A key to write: the text of its value, if it has one, and its comments."""
@@ -122,7 +138,10 @@ def main(paths: Iterable[Path | str], *, check: bool = False) -> int:
     """
     changed = 0
     for file in _parameter_files(paths):
-        text = file.read_bytes().decode("utf-8")  # with the newlines it has
+        whole_text = file.read_bytes().decode("utf-8")  # with the newlines it has
+        # YAML's positions don't count a byte order mark.
+        text = whole_text.removeprefix(BYTE_ORDER_MARK)
+        mark = whole_text.removesuffix(text)
         new_text, unchanged = rewritten(text)
         for position, reason in unchanged:
             print(f"{file}:{position}: left as it is: {reason}", file=sys.stderr)
@@ -130,7 +149,7 @@ def main(paths: Iterable[Path | str], *, check: bool = False) -> int:
             changed += 1
             print(file)
             if not check:
-                file.write_bytes(new_text.encode("utf-8"))
+                file.write_bytes((mark + new_text).encode("utf-8"))
     return int(check and changed > 0)
 
 
@@ -159,12 +178,15 @@ def rewritten(text: str) -> tuple[str, list[tuple[int, str]]]:
     for block in _blocks(root):
         if blocks.setdefault(block.position, block).container != block.container:
             shared.add(block.position)
+    # Core's own classes raise these for a file that it can't read.
     try:
         parameters = _parameters_of_blocks(root)
-    except ParameterParsingError as error:
+    except (ParameterParsingError, AttributeError, TypeError, ValueError) as error:
         reason = f"core can't read the file: {error}"
         return text, [(blocks[key].line_number, reason) for key in sorted(blocks)]
     unchanged = []
+    new_text = text
+    replacements: dict[int, Replacement] = {}
     # From the last block to the first, so that each block's position still holds.
     for position, block in sorted(blocks.items(), reverse=True):
         if position in shared or _has_anchor(text, block):
@@ -172,10 +194,17 @@ def rewritten(text: str) -> tuple[str, list[tuple[int, str]]]:
             unchanged.append((block.line_number, reason))
             continue
         try:
-            text = _with_block_rewritten(text, block, parameters.get(position, []))
+            replacement = _replacement(text, block, parameters.get(position, []))
         except CannotRewriteError as error:
             unchanged.append((block.line_number, str(error)))
-    return text, unchanged[::-1]
+            continue
+        replacements[position] = replacement
+        new_text = new_text[:position] + replacement.text + new_text[replacement.end :]
+    if replacements and not _reads_back(text, new_text, replacements):
+        reason = "the script can't write it so that it reads back as the same rule"
+        unchanged += [(blocks[key].line_number, reason) for key in replacements]
+        new_text = text
+    return new_text, sorted(unchanged)
 
 
 def _blocks(node: yaml.Node | None) -> Iterator[Block]:
@@ -252,8 +281,32 @@ def _constructed(node: yaml.Node) -> object:
     return Loader("").construct_document(node)
 
 
-def _with_block_rewritten(text: str, block: Block, parameters: list[Parameter]) -> str:
-    """Return ``text`` with one block in the structure, or raise if it has none.
+def _reads_back(
+    text: str, new_text: str, replacements: Mapping[int, Replacement]
+) -> bool:
+    """Whether ``new_text`` holds what ``text`` does, with each block's new rule."""
+    root = yaml.compose(text, Loader=Loader)
+    _constructed(root)
+    for block in list(_blocks(root)):
+        replacement = replacements.get(block.position)
+        if replacement is None:
+            continue
+        rule = yaml.compose(yaml.safe_dump(replacement.rule, sort_keys=False))
+        name = yaml.ScalarNode("tag:yaml.org,2002:str", replacement.key)
+        block.holder.value = [
+            (name, rule) if key is block.key else (key, value)
+            for key, value in block.holder.value
+        ]
+    try:
+        new_values = _constructed(yaml.compose(new_text, Loader=Loader))
+    except yaml.YAMLError:
+        return False
+    # The text of a value tells a whole number from a float, and holds for `.nan`.
+    return repr(new_values) == repr(_constructed(root))
+
+
+def _replacement(text: str, block: Block, parameters: list[Parameter]) -> Replacement:
+    """Return what takes the place of one block, or raise if nothing can.
 
     ``parameters`` are those that take their uprating from the block.
     """
@@ -264,13 +317,16 @@ def _with_block_rewritten(text: str, block: Block, parameters: list[Parameter]) 
             message = "`self` becomes `calculated`, which only a parameter itself has"
             raise CannotRewriteError(message)
         key, structure = "calculated", structure["calculated"]
+    structure = {part: structure[part] for part in sorted(structure, key=PARTS.index)}
     key_end, end = block.key.end_mark.index, _last_leaf(block.value).end_mark.index
     if isinstance(block.value, yaml.MappingNode) and not block.in_braces:
         end = _end_of_comment(text, end)
     has_comment = "#" in text[key_end:end]
     settings = _settings(structure, block)
     between = ": "
+    rule: str | dict[str, Any] = structure
     if list(settings) == [("index",), ("index", "parameter")] and not has_comment:
+        rule = structure["index"]["parameter"]
         new_value = settings["index", "parameter"].text
     elif block.in_braces:
         if has_comment:
@@ -284,10 +340,10 @@ def _with_block_rewritten(text: str, block: Block, parameters: list[Parameter]) 
     else:
         between = ":\n"
         new_value = _block_text(settings, block.key.start_mark.column + 2)
-    replacement = f"{key}{between}{new_value}"
+    new_text = f"{key}{between}{new_value}"
     if "\r\n" in text:
-        replacement = re.sub(r"\r?\n", "\r\n", replacement)
-    return text[: block.position] + replacement + text[end:]
+        new_text = re.sub(r"\r?\n", "\r\n", new_text)
+    return Replacement(new_text, end, key, rule)
 
 
 def _structure(block: Block, parameters: list[Parameter]) -> dict[str, Any]:
@@ -345,14 +401,20 @@ def _settings(structure: Mapping[str, Any], block: Block) -> dict[KeyPath, Setti
             written, old_value, style = old_texts.get(path, ("", None, None))
             is_same = old_value == value and type(old_value) is type(value)
             settings[path] = Setting(
-                written if is_same and not style else _scalar_text(value)
+                written
+                if is_same and not style
+                else _scalar_text(value, in_braces=block.in_braces)
             )
 
-    add({part: structure[part] for part in PARTS if part in structure}, ())
+    add(structure, ())
     return settings
 
 
-def _scalar_text(value: object) -> str:
+def _scalar_text(value: object, *, in_braces: bool) -> str:
+    """Return a scalar as YAML, in quotes where it needs them in its place."""
+    if in_braces:
+        items = yaml.safe_dump([value], width=math.inf, default_flow_style=True)
+        return items.strip().removeprefix("[").removesuffix("]")
     return (
         yaml.safe_dump(value, width=math.inf).removesuffix("\n").removesuffix("\n...")
     )

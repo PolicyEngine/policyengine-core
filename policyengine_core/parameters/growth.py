@@ -663,6 +663,24 @@ def _uprating_dependencies(
     return dependencies
 
 
+def used_parameter(
+    root: ParameterNode,
+    parameter: Parameter,
+    name: str,
+    parameter_paths: dict[int, str],
+) -> Parameter:
+    """Return the index or input ``name`` that ``parameter``'s metadata names.
+
+    Raises:
+        ValueError: The tree has nothing of that name, or a folder or a scale.
+
+    """
+    used = get_uprating_parameter(root, parameter, name, parameter_paths)
+    if not isinstance(used, Parameter):
+        refuse(f"{parameter.name} uses {name}, and {name} is not a parameter.")
+    return used
+
+
 class ParameterDependencies:
     """What each growing or calculated parameter of a tree uses, in one order.
 
@@ -673,8 +691,9 @@ class ParameterDependencies:
         """Read the metadata of every parameter under ``root``.
 
         Raises:
-            ValueError: A parameter's metadata isn't valid, names a parameter that the
-                tree lacks, or is part of a cycle, whose parameters the error names.
+            ValueError: A parameter's metadata isn't valid, names something that isn't
+                a parameter of the tree, or is part of a cycle, whose parameters the
+                error names.
 
         """
         paths = get_parameter_paths(root)
@@ -689,7 +708,7 @@ class ParameterDependencies:
         for parameter in sort_parameters_by_uprating_dependencies(parameters, paths):
             path = paths[id(parameter)]
             self._used_paths[path] = frozenset(
-                paths[id(get_uprating_parameter(root, parameter, name, paths))]
+                paths[id(used_parameter(root, parameter, name, paths))]
                 for name in _dependency_names(parameter)
             )
             if parameter.metadata.get("calculated") is not None:

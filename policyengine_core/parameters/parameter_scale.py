@@ -194,7 +194,9 @@ class ParameterScale(AtInstantLike):
             brackets.append(bracket)
         self.brackets: list[parameters.ParameterScaleBracket] = brackets
         for holder in (self, *brackets):
-            overrides = (holder.metadata.get(key) for key in ("threshold", *_VALUES))
+            overrides = (
+                holder.metadata.get(key) for key in ("threshold", "base", *_VALUES)
+            )
             if any(
                 isinstance(metadata, dict) and "calculated" in metadata
                 for metadata in (holder.metadata, *overrides)

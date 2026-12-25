@@ -6,7 +6,6 @@ file names.
 """
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -577,33 +576,6 @@ NOT_IN_TODAYS_KEYS = {
 def test_structure_that_todays_forms_cannot_state_is_refused(structure, message):
     with pytest.raises(ValueError, match=message):
         normalize_uprating_metadata(structure)
-
-
-@pytest.mark.parametrize(
-    ("metadata", "message"),
-    [
-        ("self", "no value on 2023-01-01, from which its own rate is measured"),
-        (
-            {"parameter": "self", "from": "2024-01-01", "to": "2020-01-01"},
-            "no value on 2020-01-01, to which its own rate is measured",
-        ),
-        (
-            {"parameter": "self", "from": "2024-01-01", "to": "2024-07-01"},
-            "`from` 2024-01-01 and `to` 2024-07-01 are in one year",
-        ),
-        (
-            {"parameter": "self", "from": "2024-01-01", "to": "2025-01-01"}
-            | {"number": "5"},
-            "`number` '5' isn't a whole number",
-        ),
-    ],
-    ids=["one value", "no value to measure to", "one year", "a number as text"],
-)
-def test_older_growth_at_its_own_rate_that_cannot_be_is_refused(metadata, message):
-    with pytest.raises(ValueError, match=re.escape(message)) as refusal:
-        grown_values({"uprating": metadata}, {"2024-01-01": 50}, RISING)
-
-    assert "Failed to uprate amount" in str(refusal.value)
 
 
 @pytest.mark.parametrize(

@@ -20,7 +20,7 @@ from policyengine_core.parameters._todays_uprating_forms import (
     is_todays_form,
     todays_mapping,
 )
-from policyengine_core.parameters._uprating_rule import UpratingRule, refuse
+from policyengine_core.parameters._uprating_rule import UpratingRule
 from policyengine_core.parameters.growth import (
     get_uprating_dependency_name,
     grow_values,
@@ -28,6 +28,7 @@ from policyengine_core.parameters.growth import (
     read_calculated,
     read_uprating,
     sort_parameters_by_uprating_dependencies,
+    used_parameter,
 )
 from policyengine_core.parameters.operations._base_mode_uprating import (
     BASE_MODE_UPRATING_KEYS,
@@ -209,7 +210,7 @@ def calculate_parameter(
         return
     with named_failure("calculate", parameter):
         inputs = {
-            path: _index_parameter(root, parameter, path, parameter_paths or {})
+            path: used_parameter(root, parameter, path, parameter_paths or {})
             for path in calculated.inputs
         }
         values = calculated.calculate(parameter, inputs)
@@ -247,7 +248,7 @@ def uprate_parameter(
         # The error for a plain path that names no parameter keeps its text.
         is_plain_path = isinstance(parameter.metadata["uprating"], str)
         with nullcontext() if is_plain_path else named_failure("uprate", parameter):
-            index = _index_parameter(
+            index = used_parameter(
                 root, parameter, rule.index.parameter, parameter_paths
             )
         with named_failure("uprate", parameter):
@@ -277,27 +278,9 @@ def _todays_entries(
     if meta["parameter"] == "self":
         index = construct_uprater_self(parameter, meta, last.instant_str)
     else:
-        index = _index_parameter(root, parameter, meta["parameter"], parameter_paths)
+        index = used_parameter(root, parameter, meta["parameter"], parameter_paths)
     with named_failure("uprate", parameter):
         return grow_todays_form(form, parameter, index)
-
-
-def _index_parameter(
-    root: ParameterNode,
-    parameter: Parameter,
-    name: str,
-    parameter_paths: dict[int, str],
-) -> Parameter:
-    """Return the index or input ``name`` that ``parameter``'s metadata names.
-
-    Raises:
-        ValueError: The tree has nothing of that name, or a folder or a scale.
-
-    """
-    index = get_uprating_parameter(root, parameter, name, parameter_paths)
-    if not isinstance(index, Parameter):
-        refuse(f"{parameter.name} uses {name}, and {name} is not a parameter.")
-    return index
 
 
 def _with_law_none_filled(
@@ -370,7 +353,7 @@ def _base_mode_index(
 ) -> Parameter:
     """Return the index of a base-mode block, or raise base mode's error."""
     try:
-        return _index_parameter(root, parameter, meta["parameter"], parameter_paths)
+        return used_parameter(root, parameter, meta["parameter"], parameter_paths)
     except ValueError as error:
         raise base_mode_error(parameter, f"its index: {error}") from error
 

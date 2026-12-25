@@ -37,7 +37,6 @@ from policyengine_core.parameters.operations._last_value_uprating import (
     law_values,
 )
 from policyengine_core.parameters.parameter import Parameter
-from policyengine_core.periods import instant
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
@@ -358,12 +357,13 @@ def todays_mapping(structure: Mapping[str, Any]) -> dict[str, Any]:
     on_increase = rounding.pop("applies_to", "amount") == "increase"
     if isinstance(grow_from, dict) and (on_increase or not rounding):
         return _base_mapping(structure, rounding)
+    if isinstance(grow_from, dict):
+        # `start_instant` also grows the values between two law values.
+        _refuse("a rounded amount grown from a base amount")
     if rounding.pop("halves", None) != "even" and rounding.get("type") == "nearest":
         _refuse("an amount rounded to the nearest with a half up")
     block: dict[str, Any] = {"parameter": index["parameter"]}
-    if isinstance(grow_from, dict):
-        block["start_instant"] = _start_instant(structure)
-    elif "read" in index:
+    if "read" in index:
         block["at_defined_interval"] = _cadence_mapping(index)
         if grow_from == "previous_value":
             if not rounding:
@@ -384,19 +384,13 @@ def _base_mapping(
     if rounding.pop("halves", "up") == "even":
         _refuse("the increase over a base amount rounded with a half to even")
     if "limits" in structure:
-        if base.get("value", 0) < 0:
+        if "value" not in base:
+            _refuse("a minimum of a base amount that it doesn't give")
+        if base["value"] < 0:
             _refuse("a minimum of a base amount below 0")
         base["floor"] = True
     block = {"parameter": index["parameter"], "base": base}
     return block | ({"rounding": rounding} if rounding else {})
-
-
-def _start_instant(structure: Mapping[str, Any]) -> str:
-    """Return the ``start_instant`` for growth from the parameter's own amount."""
-    base = structure["grow_from"]["base"]
-    if "limits" in structure or "read" in structure["index"] or set(base) != {"period"}:
-        _refuse("a rounded amount grown from a stated base amount")
-    return str(instant(base["period"]))
 
 
 def _cadence_mapping(index: Mapping[str, Any]) -> dict[str, str]:

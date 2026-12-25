@@ -199,12 +199,14 @@ def average_of(inputs: CalculationInputs) -> dict[str, float]:
     prices, earnings = inputs.parameters
     weight = inputs.arguments["weight"]
     return {
-        entry.date: weight * entry.value + (1 - weight) * inputs(earnings, entry.date)
-        for entry in inputs.input_values(prices)
+        entry.date: weight * inputs(prices, entry.date)
+        + (1 - weight) * inputs(earnings, entry.date)
+        for path in inputs.parameters
+        for entry in inputs.input_values(path)
     }
 ```
 
-Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. The function can read:
+Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. The function can read:
 
 - `inputs(path, instant)`: the value of a declared input on a date.
 - `inputs.input_values(path)`: every dated value of a declared input, newest first, each with its `date`, `value` and `metadata`.
@@ -249,7 +251,7 @@ It also leaves a block in braces that has a comment inside them, a block with a 
 
 An older form without `base` multiplies floats and then rounds, except where its interval is a fraction. A product a little above or below an exact multiple of the interval can then round to another multiple than the four parts give.
 
-The script reads one file at a time, so it doesn't check the index. A rewritten cadence raises an error where the index starts after the parameter's last value, for which the older form added no values. Values can also differ where the index is `null` or infinite on a date.
+The script reads one file at a time, so it doesn't see the index, or the metadata that a folder's `index.yaml` passes on to the parameters in other files. Where a folder passes on `uprating` or `interpolation` to a parameter with `uprating: self`, the rewritten `calculated` takes their place and gives other values, so check those parameters by hand. A rewritten cadence raises an error where the index starts after the parameter's last value, for which the older form added no values. Values can also differ where the index is `null` or infinite on a date.
 
 ### Metadata for parameters
 

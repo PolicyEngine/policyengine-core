@@ -2,11 +2,13 @@
 
 import importlib
 import json
+import logging
 import re
 from pathlib import Path
 
 import pytest
 
+from policyengine_core import CoreDeprecationWarning
 from policyengine_core.country_template.entities import entities as country_entities
 from policyengine_core.parameters import (
     Parameter,
@@ -623,3 +625,42 @@ def test_system_gives_the_reading_day_that_a_file_leaves_out(tmp_path):
     assert january.get_parameters_at_instant(january_2025)["amount"] == 30
     assert april.get_parameters_at_instant(january_2025)["amount"] == 25
     assert ReadingReform(april).index_reading_day == (4, 30)
+
+
+def system_with(folder: Path, **metadata) -> type[TaxBenefitSystem]:
+    """Return a system class with an index, and an amount for each metadata."""
+    (folder / "prices.yaml").write_text("{2024-01-01: 100, 2025-01-01: 110}")
+    for name, uprating in metadata.items():
+        content = {"values": {"2024-01-01": 10}, "metadata": {"uprating": uprating}}
+        (folder / f"{name}.yaml").write_text(json.dumps(content))
+
+    class SmallSystem(TaxBenefitSystem):
+        entities = country_entities
+        parameters_dir = str(folder)
+
+    return SmallSystem
+
+
+def test_todays_uprating_forms_warn(tmp_path, caplog):
+    amounts = {f"amount_{number}": {"parameter": "prices"} for number in range(7)}
+    build = system_with(tmp_path, **amounts)
+    caplog.set_level(logging.INFO, logger="policyengine_core")
+
+    with pytest.warns(CoreDeprecationWarning) as warned:
+        build()
+
+    (warning,) = warned
+    assert "An older form of `uprating` metadata" in str(warning.message)
+    # The code that builds the system, not core's, has the files.
+    assert warning.filename == __file__
+    (message,) = caplog.messages
+    first_files = ", ".join(
+        str(tmp_path / f"amount_{number}.yaml") for number in range(5)
+    )
+    assert message.endswith(f"metadata: 7. First: {first_files}")
+
+
+def test_the_four_parts_and_a_plain_path_give_no_warning(tmp_path, recwarn):
+    system_with(tmp_path, plain="prices", parts={"index": {"parameter": "prices"}})()
+
+    assert not [w for w in recwarn if issubclass(w.category, CoreDeprecationWarning)]

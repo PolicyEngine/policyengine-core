@@ -448,6 +448,27 @@ OWN_SYSTEM_IMPORTS = {
         formula("from pkg.system import parameters_at", "return parameters_at(period)"),
         [],
     ),
+    "every-name-of-its-module": (
+        "from pkg.system import *\n" + formula("return system.parameters(period)"),
+        ["pkg.system.system"],
+    ),
+    "every-name-of-a-module-that-passes-it-on": (
+        "from pkg.passing import *\n" + formula("return own_parameters(period)"),
+        ["pkg.passing.own_parameters"],
+    ),
+    "name-that-replaces-its-own-module": (
+        formula("from pkg import system", "return system.parameters(period)"),
+        ["pkg.system"],
+    ),
+    "part-that-a-helpers-module-keeps": (
+        "from pkg.system import system\nLAW = system.parameters\n"
+        + helper("return LAW(period)"),
+        ["pkg.system.system"],
+    ),
+    "part-that-another-module-keeps": (
+        formula("from pkg.reading import rate", "return rate(period)"),
+        ["pkg.system.system"],
+    ),
 }
 
 
@@ -459,6 +480,8 @@ def test_import_of_the_packages_own_system(case, tmp_path):
         "system.py": SYSTEM_MODULE,
         "passing.py": "from pkg.system import system\n"
         "own_parameters = system.parameters\n",
+        "reading.py": "from pkg.system import system\nLAW = system.parameters\n"
+        "def rate(period):\n    return LAW(period)\n",
         "formulas.py": source,
     }
 
@@ -566,6 +589,22 @@ def test_an_exception_that_accepts_nothing_fails(repository, monkeypatch, capsys
     assert "accepts no finding" in output
 
 
+def test_a_base_that_does_not_parse_is_not_compared(repository, monkeypatch, capsys):
+    git(repository, "checkout", "-q", "main")
+    change(repository, "def formula(:\n")
+    git(repository, "checkout", "-q", "change")
+    git(repository, "reset", "-q", "--hard", "main")
+    change(repository, formula("return parameters.baseline"))
+
+    code, output, _ = run_command(
+        monkeypatch, capsys, "--root", str(repository), "--base-ref", "main"
+    )
+
+    assert code == NO_VIOLATION
+    assert "pkg/formulas.py doesn't parse" in output
+    assert "in the base branch, so nothing was compared" in output
+
+
 def test_package_option_prints_every_finding(monkeypatch, capsys):
     code, output, _ = run_command(
         monkeypatch, capsys, "--package", str(EXAMPLES / "current-law")
@@ -656,6 +695,22 @@ FOLLOWED = {
         "        return person.simulation.baseline\n"
         "    return run\n",
     },
+    "helper-held-in-a-dictionary": {
+        "formulas.py": "from pkg.helpers import tax\nBY_NAME = {'tax': tax}\n"
+        + formula("return BY_NAME['tax'](person)"),
+        "helpers.py": "def tax(person):\n    return person.simulation.baseline\n",
+    },
+    "helper-with-an-argument-filled-in": {
+        "formulas.py": "from functools import partial\nfrom pkg.helpers import tax\n"
+        "single_tax = partial(tax, single=True)\n"
+        + formula("return single_tax(person)"),
+        "helpers.py": "def tax(person, single):\n"
+        "    return person.simulation.baseline\n",
+    },
+    "lambda-of-the-module": {
+        "formulas.py": "tax = lambda person: person.simulation.baseline\n"
+        + formula("return tax(person)"),
+    },
     "variable-class-inside-a-reform": {
         "formulas.py": "def create_reform():\n"
         "    class tax(Variable):\n"
@@ -697,6 +752,61 @@ NOT_FORMULA_CODE = {
             "parameters = parameters(period).gov", "return parameters.tax.rate"
         ),
     },
+    "plain-values-named-parameters": {
+        "formulas.py": """
+from dataclasses import dataclass
+
+
+@dataclass
+class Bands:
+    start_year: int
+
+
+def read_bands(parameters, period):
+    return Bands(parameters(period).gov.start_year)
+
+
+def years_since(period, parameters: Bands):
+    return period.start.year - parameters.start_year
+
+
+def years_since_start(period, parameters):
+    return years_since(period, parameters) + parameters.start_year
+"""
+        + formula("return years_since_start(period, read_bands(parameters, period))"),
+    },
+    "values-with-names-like-a-systems": {
+        "formulas.py": formula(
+            'heating_system = person("heating_system", period)',
+            'cooling_system = person.household("cooling_system", period)',
+            "gas = heating_system.possible_values.GAS",
+            "return (heating_system == gas) * (cooling_system == heating_system)",
+        ),
+    },
+    "argument-of-a-class-method": {
+        "formulas.py": """
+class Rates:
+    @classmethod
+    def total(cls, parameters, period):
+        return parameters.gov.first + parameters.gov.second
+"""
+        + formula("return Rates.total(parameters(period), period)"),
+    },
+    "parameters-named-like-a-refused-read": {
+        "formulas.py": formula(
+            "p = parameters(period).gov.simulation",
+            "total = p.formula.intercept + p.branches.high + p.is_derived",
+            "return total + p.set_input.rate + p.dataset + p.simulation.rate",
+        ),
+    },
+    "functions-of-a-module-named-like-changes": {
+        "adding.py": "def add(first, second):\n    return first + second\n",
+        "formulas.py": "import operator\nimport numpy as np\nfrom pkg import adding\n"
+        + formula(
+            "values = np.append(np.zeros(1), 0)",
+            "return adding.add(operator.add(values, 1), np.insert(values, 0, 1))",
+        ),
+    },
     "dated-parameters-passed-to-a-helper": {
         "formulas.py": "def rate_of(parameters):\n    return parameters.tax.rate\n"
         + formula("return rate_of(parameters(period).gov)"),
@@ -718,6 +828,39 @@ OTHER_FORMS = {
         ('setattr(simulation, "done", True)', "return 0"),
         ("state-outside-values", "setattr(simulation, 'done', True)"),
     ),
+    "calculation-taken-before-it-is-called": (
+        ("calculate = simulation.calculate", 'return calculate("wages", period)'),
+        ("population-calls", "simulation.calculate"),
+    ),
+    "history-read-before-the-date-is-given": (
+        (
+            "p = parameters.gov.rate",
+            "first = p.values_list[0].value",
+            "p = p(period)",
+            "return first * p",
+        ),
+        ("dated-parameters", "p.values_list"),
+    ),
+    "history-of-a-node-from-a-list": (
+        (
+            "nodes = [(parameters.gov, 1)]",
+            "node, _ = nodes.pop()",
+            "return node.values_list",
+        ),
+        ("dated-parameters", "node.values_list"),
+    ),
+    "parts-of-a-node-from-a-list": (
+        (
+            "nodes = [(parameters.gov, 1)]",
+            "node, _ = nodes.pop()",
+            "return list(node.children.items())",
+        ),
+        ("dated-parameters", "node.children.items()"),
+    ),
+    "parameter-as-a-dictionarys-key": (
+        ("return {parameters.gov.name: 1}",),
+        ("dated-parameters", "parameters.gov.name"),
+    ),
     "builtin-open": (
         ('return float(open("rate.txt").read())',),
         ("outside-data", "open('rate.txt')"),
@@ -732,3 +875,65 @@ def test_other_forms_that_a_rule_refuses(case, tmp_path):
     found = found_in(tmp_path, {"formulas.py": "calls = 0\n" + formula(*lines)})
 
     assert found == [(f"core.formulas.{rule}", expression)]
+
+
+THAT_NAME_THEMSELVES = {
+    "module-variable": {
+        "rates.py": "RATES = load()\nRATES = RATES.set_index('year')\n",
+        "formulas.py": "from pkg.rates import RATES\n" + formula("return RATES"),
+    },
+    "module-variable-narrowed-in-a-loop": {
+        "rates.py": "TEXT = read()\nfor mark in MARKS:\n"
+        "    TEXT = TEXT.replace(mark, '')\n",
+        "formulas.py": "from pkg.rates import *\n" + formula("return TEXT"),
+    },
+    "class-that-replaces-the-one-it-reads": {
+        "tax.py": "class income_tax(Variable):\n"
+        "    def formula(person, period, parameters):\n        return 0\n",
+        "formulas.py": "from pkg.tax import income_tax\n"
+        "class income_tax(Variable):\n    formula = income_tax.formula\n",
+    },
+    "function-that-makes-formulas": {
+        "formulas.py": """
+def make(names):
+    if isinstance(names, str):
+        return make([names])
+
+    def run(person, period, parameters):
+        return 0
+
+    return run
+
+
+class tax(Variable):
+    formula = make("tax")
+""",
+    },
+    "functions-that-call-each-other": {
+        "formulas.py": """
+def first(simulation, depth):
+    return second(simulation, depth) if depth else simulation
+
+
+def second(simulation, depth):
+    return first(simulation, depth - 1)
+"""
+        + formula("return first(simulation, 2).name"),
+    },
+}
+
+
+@pytest.mark.parametrize("case", THAT_NAME_THEMSELVES)
+def test_code_that_names_itself_is_followed_to_an_end(case, tmp_path):
+    assert found_in(tmp_path, THAT_NAME_THEMSELVES[case]) == []
+
+
+def test_code_nested_too_deeply_is_an_error(tmp_path, monkeypatch, capsys):
+    folder = write_package(
+        tmp_path, {"formulas.py": formula("return 1" + " + 1" * 5000)}
+    )
+
+    code, _, errors = run_command(monkeypatch, capsys, "--package", str(folder))
+
+    assert code == USAGE_ERROR
+    assert "pkg/formulas.py is nested past Python's recursion limit" in errors

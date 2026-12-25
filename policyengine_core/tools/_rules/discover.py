@@ -10,11 +10,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from scripts.rules.model import Kind, Registry, Violation
-from scripts.rules.resolve import (
+from policyengine_core.tools._rules.model import Kind, Registry, Violation
+from policyengine_core.tools._rules.resolve import (
     DEFAULT_RUNNER,
     guard_names,
     mypy_files,
+    node_exists,
+    node_tests,
     root_relative_nodes,
     ruff_lint_config,
     split_node,
@@ -30,18 +32,17 @@ def _hidden(message: str, fix: str) -> Violation:
     return Violation(None, "hidden-rule", message, fix)
 
 
-def _registered_nodes(registry: Registry) -> set[str]:
+def _registered_nodes(registry: Registry, root: Path) -> set[str]:
+    """Return every test that a rule's enforcer or proof names."""
     nodes = set()
     for rule in registry.rules:
         if rule.enforcer.kind is Kind.PYTEST:
             for node in root_relative_nodes(rule):
-                path, name = split_node(node)
-                nodes.add(f"{path}::{name}")
+                nodes |= node_tests(root, node)
         if rule.proof is not None and isinstance(rule.proof.fields.get("test"), str):
             project = rule.proof.fields.get("project")
             prefix = f"{project.rstrip('/')}/" if isinstance(project, str) else ""
-            path, name = split_node(prefix + rule.proof.fields["test"])
-            nodes.add(f"{path}::{name}")
+            nodes |= node_tests(root, prefix + rule.proof.fields["test"])
     return nodes
 
 
@@ -54,9 +55,46 @@ def _discovered_tests(registry: Registry, root: Path) -> set[str]:
             for name in names or ():
                 found.add(f"{relative}::{name}")
     for node in registry.discovery.extra_guard_tests:
-        path, name = split_node(node)
-        found.add(f"{path}::{name}")
+        found |= node_tests(root, node)
     return found
+
+
+def _unnamed_tests(registry: Registry, root: Path) -> list[Violation]:
+    """Report each ``[discovery]`` entry that names neither a test nor a test file."""
+    entries = [
+        ("ignore_tests", ignored.target) for ignored in registry.discovery.ignore_tests
+    ]
+    entries += [
+        ("extra_guard_tests", node) for node in registry.discovery.extra_guard_tests
+    ]
+    violations = []
+    for setting, node in entries:
+        problem = None if split_node(node)[1] else node_exists(root, node)
+        if problem:
+            violations.append(
+                _hidden(
+                    f"discovery.{setting}: {problem}",
+                    "name a test or a file that holds one, or remove the entry",
+                )
+            )
+    return violations
+
+
+def _unreadable_tests(registry: Registry, root: Path) -> list[Violation]:
+    """Report each guard test file that Python can't parse."""
+    files = {
+        path.relative_to(root).as_posix()
+        for pattern in registry.discovery.guard_test_globs
+        for path in root.glob(pattern)
+        if path.suffix == ".py" and path.is_file() and test_names(path) is None
+    }
+    return [
+        _hidden(
+            f"guard test file {file} is not valid Python, so its tests can't be read",
+            "correct its syntax",
+        )
+        for file in sorted(files)
+    ]
 
 
 def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
@@ -83,7 +121,7 @@ def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
     runs_format = any(
         "ruff format" in job.run_text
         for workflow in registry.discovery.workflows
-        for job in workflow_jobs(root / workflow)[0].values()
+        for job in workflow_jobs(root, workflow)[0].values()
     )
     if runs_format and not any(r.enforcer.get("mode") == "format" for r in ruff_rules):
         violations.append(
@@ -138,10 +176,13 @@ def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
     )
 
     # Guard-style tests.
-    registered_nodes = _registered_nodes(registry)
+    violations.extend(_unnamed_tests(registry, root))
+    violations.extend(_unreadable_tests(registry, root))
+    registered_nodes = _registered_nodes(registry, root)
     ignored_tests = {
-        split_node(i.target)[0] + "::" + split_node(i.target)[1]
-        for i in registry.discovery.ignore_tests
+        test
+        for ignored in registry.discovery.ignore_tests
+        for test in node_tests(root, ignored.target)
     }
     violations.extend(
         _hidden(
@@ -156,6 +197,9 @@ def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
 
     # CI jobs.
     referenced_jobs = {(ref.workflow, ref.job) for r in rules for ref in r.ci}
+    referenced_jobs |= {
+        (ref.workflow, ref.job) for include in registry.includes for ref in include.ci
+    }
     ignored_jobs = {i.target for i in registry.discovery.ignore_jobs}
     for workflow in registry.discovery.workflows:
         violations.extend(
@@ -164,7 +208,7 @@ def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
                 "reference it from a rule's [[rule.ci]], or add it to "
                 "discovery.ignore_jobs with a reason",
             )
-            for job_id in workflow_jobs(root / workflow)[0]
+            for job_id in workflow_jobs(root, workflow)[0]
             if (workflow, job_id) not in referenced_jobs and job_id not in ignored_jobs
         )
     return violations

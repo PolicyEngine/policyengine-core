@@ -63,8 +63,7 @@ quality:
 # quality guard in scripts/run_quality_guards.py. Pyright's --sync first makes
 # .venv match uv.lock exactly, removing any package the lock doesn't list, whose
 # imports would change which listed errors occur (make pyright leaves it). The
-# guards run without site-packages (python -S), so they keep to the standard
-# library. They compare baselines and rule statuses with the base branch only
+# guards compare baselines and rule statuses with the base branch only
 # when GITHUB_BASE_REF names it, as it does in CI. Outside GitHub Actions they
 # run with GH_TOKEN and GITHUB_TOKEN empty, so they only note each downgraded
 # rule's tracking issue instead of looking it up on GitHub, one call per rule,
@@ -74,7 +73,7 @@ quality-check:
 	uv run --frozen --all-extras ruff check .
 	uv run --frozen --all-extras ruff format --check .
 	uv run --frozen --all-extras python -m scripts.rules pyright --sync
-	$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) uv run --frozen --all-extras python -S scripts/run_quality_guards.py
+	$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) uv run --frozen --all-extras python scripts/run_quality_guards.py
 
 # Compare the country template's calculated values between a base version of
 # core (BASE, by default where this branch left origin/master) and this working

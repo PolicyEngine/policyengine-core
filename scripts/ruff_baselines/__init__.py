@@ -57,7 +57,7 @@ PINNED_RUFF = re.compile(r"^ruff==(?P<version>\S+)$")
 WORKFLOW_RUFF = re.compile(r"\bruff(?:@|==)(?P<version>[0-9][0-9A-Za-z.]*)")
 UNPINNED_WORKFLOW_RUFF = re.compile(r"\buvx\s+ruff(?![@=\w-])")
 WRITE_COMMAND = "python -m scripts.ruff_baselines --write"
-RENDER_COMMAND = "python -m scripts.rules render"
+RENDER_COMMAND = "policyengine-core rules render"
 
 
 @dataclass(frozen=True)

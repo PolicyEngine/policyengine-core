@@ -1,9 +1,9 @@
 """Tests for the pull-request description check.
 
 The check reads the description from the event payload and looks the issue up
-with ``scripts.rules.issues``, whose own tests cover the lookup. Here the lookup
-is replaced in-process, except in one test that runs the whole check through a
-fake ``gh``.
+with ``policyengine_core.tools._rules.issues``, whose own tests cover the
+lookup. Here the lookup is replaced in-process, except in one test that runs
+the whole check through a fake ``gh``.
 """
 
 from __future__ import annotations
@@ -20,8 +20,8 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from policyengine_core.tools._rules.issues import IssueLookupError, NotAnOpenIssueError
 from scripts.rules import pr_description
-from scripts.rules.issues import IssueLookupError, NotAnOpenIssueError
 from scripts.rules.pr_description import (
     DescriptionError,
     issue_number_from_description,

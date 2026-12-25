@@ -8,6 +8,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from policyengine_core.tools._rules.load import load_text
+from policyengine_core.tools._rules.model import CiScripts
+from policyengine_core.tools._rules.workflows import (
+    chains_commands,
+    code_lines,
+    parse_jobs,
+)
 from scripts.rules.ci_scripts import (
     Findings,
     compare,
@@ -15,10 +22,7 @@ from scripts.rules.ci_scripts import (
     shellcheck_failures,
     untested_scripts,
 )
-from scripts.rules.load import load_text
-from scripts.rules.model import CiScripts
-from scripts.rules.tests.support import REPOSITORY_TABLE
-from scripts.rules.workflows import chains_commands, code_lines, parse_jobs
+from tests.core.tools.rules.support import REPOSITORY_TABLE
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ci_scripts"
 CONFIG = CiScripts(

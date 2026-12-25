@@ -290,3 +290,12 @@ def test_load_dataset_reads_each_format_in_written_order(
     dataset.save_dataset(WRITTEN_DATASETS[data_format])
 
     assert_same_names_and_values(dataset.load_dataset(), WRITTEN_DATASETS[data_format])
+
+
+def test_load_flat_csv(tmp_path: Path):
+    path = tmp_path / "people.csv"
+    path.write_text("age,salary\n37,1000\n36,500\n")
+    dataset = Dataset.from_file(str(path))
+    pd.testing.assert_frame_equal(
+        dataset.load_dataset(), pd.DataFrame({"age": [37, 36], "salary": [1000, 500]})
+    )

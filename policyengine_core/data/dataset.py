@@ -314,19 +314,20 @@ class Dataset:
 
     def load_dataset(
         self,
-    ) -> dict:
+    ) -> dict | pd.DataFrame:
         """Load a complete dataset from disk.
 
         Returns:
-            dict: The dataset. Its shape depends on the format: for
+            The dataset. Its shape depends on the format: for
             ``TIME_PERIOD_ARRAYS``, a dict of variable names to dicts of time
             periods to numpy arrays; for ``ARRAYS``, variable names to numpy
-            arrays; for ``TABLES``, table keys to DataFrames. A ``FLAT_FILE``
-            dataset raises ``UnboundLocalError``, as the method has no case for
-            that format.
+            arrays; for ``TABLES``, table keys to DataFrames; for
+            ``FLAT_FILE``, a single DataFrame.
 
         """
         file = self.file_path
+        if self.data_format == Dataset.FLAT_FILE:
+            return pd.read_csv(file)
         if self.data_format == Dataset.TABLES:
             with pd.HDFStore(file) as f:
                 data = {table_name: f[table_name] for table_name in f}

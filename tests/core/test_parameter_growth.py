@@ -11,6 +11,8 @@ from policyengine_core.country_template.entities import entities as country_enti
 from policyengine_core.parameters import (
     Parameter,
     ParameterNode,
+    ParameterParsingError,
+    ParameterScale,
     uprate_parameters,
 )
 from policyengine_core.periods import instant
@@ -41,6 +43,25 @@ def double(inputs):
     """Return twice the first declared input, on each of its dates."""
     path = inputs.arguments["of"]
     return {entry.date: entry.value * 2 for entry in inputs.input_values(path)}
+
+
+def double_until_removal(inputs):
+    """Return twice the ``source`` input, and 0 from the parameter's own removal on."""
+    removal = next((own.date for own in inputs.own_values if own.value is None), "9999")
+    return {
+        entry.date: 0 if entry.date >= removal else entry.value * 2
+        for entry in inputs.input_values("source")
+    }
+
+
+def one_day_twice(inputs):
+    """Return two values for one day, written in two ways."""
+    return {2025: inputs.arguments["first"], "2025-01-01": 2}
+
+
+def no_date(inputs):
+    """Return a value without a date."""
+    return {None: len(inputs.own_values)}
 
 
 @pytest.mark.parametrize(
@@ -81,6 +102,80 @@ def test_indexing_matches_app_examples(example):
         "values"
     ]
     assert set(grown) <= {f"{year}-01-01" for year in example["values"]}
+
+
+@pytest.mark.parametrize(
+    "current_law",
+    [{"2020-01-01": 0, "2028-01-01": 50}, {"2028-01-01": 50}],
+    ids=["0 at the start", "no value at the start"],
+)
+def test_value_stays_fixed_without_an_index_level_to_grow_from(current_law):
+    """App v3's ``grownIntervals`` returns the fixed value in both cases."""
+    growth = importlib.import_module("policyengine_core.parameters.growth")
+    calculated = importlib.import_module("policyengine_core.parameters.calculated")
+    parameter = Parameter("amount", {"values": current_law})
+
+    grown = growth.grow_reform_value(
+        growth.UpratingRule.from_dict({}),
+        parameter,
+        parameter,
+        calculated.DatedValue("2026-01-01", 100),
+    )
+
+    assert grown == {}
+
+
+#: Metadata that rounds down to a multiple of 50, each in another form.
+DOWN_TO_FIFTIES = {"type": "downwards", "interval": 50}
+DECLARED_ROUNDINGS = {
+    "the structure": {
+        "uprating": {"index": {"parameter": "index"}, "rounding": DOWN_TO_FIFTIES}
+    },
+    "a start between law values": {
+        "uprating": {
+            "parameter": "index",
+            "start_instant": "2023-06-01",
+            "rounding": DOWN_TO_FIFTIES,
+        }
+    },
+    "a cadence with a first date": {
+        "uprating": {
+            "parameter": "index",
+            "at_defined_interval": {
+                "start": "0001-01-01",
+                "end": "0002-01-01",
+                "enactment": "0002-04-01",
+                "effective": "2023-04-01",
+            },
+            "rounding": DOWN_TO_FIFTIES,
+        }
+    },
+    "its own rate": {"uprating": {"parameter": "self", "rounding": DOWN_TO_FIFTIES}},
+    "its own rate, calculated": {
+        "calculated": {
+            "function": "policyengine_core.parameters.calculations:grow_at_own_rate",
+            "arguments": {"rounding": DOWN_TO_FIFTIES},
+        }
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "metadata", DECLARED_ROUNDINGS.values(), ids=DECLARED_ROUNDINGS.keys()
+)
+def test_indexed_value_takes_the_rounding_of_the_file(metadata):
+    growth = importlib.import_module("policyengine_core.parameters.growth")
+    calculated = importlib.import_module("policyengine_core.parameters.calculated")
+    values = {"2023-01-01": 1000, "2024-01-01": 1000}
+
+    grown = growth.grow_reform_value(
+        growth.UpratingRule.from_dict({"index": {"parameter": "index"}}),
+        Parameter("amount", {"values": values, "metadata": metadata}),
+        Parameter("index", {"2026-01-01": 1, "2027-01-01": 2}),
+        calculated.DatedValue("2026-01-01", 1040),
+    )
+
+    assert grown == {"2027-01-01": 2050.0}
 
 
 def test_calculated_parameter_order():
@@ -175,8 +270,69 @@ def test_calculated_values_fill_the_dates_without_a_law_value():
     }
 
 
+def test_calculation_run_again_still_reads_its_own_removal():
+    root = tree(
+        source={"values": {"2024-01-01": 1, "2026-01-01": 2, "2027-01-01": 3}},
+        doubled={
+            "values": {"2024-01-01": 5, "2026-01-01": None},
+            "metadata": {
+                "calculated": {
+                    "function": f"{FUNCTIONS}:double_until_removal",
+                    "inputs": ["source"],
+                }
+            },
+        },
+    )
+    expected = {"2024-01-01": 5, "2026-01-01": 0, "2027-01-01": 0}
+
+    uprate_parameters(root)
+    assert values_of(root, "doubled") == expected
+
+    copied = root.clone()
+    uprate_parameters(copied)
+    assert values_of(copied, "doubled") == expected
+
+
+@pytest.mark.parametrize("holder", ["the scale", "a bracket"])
+def test_calculated_block_on_a_scale_is_refused(holder):
+    calculated = {"metadata": {"calculated": {"function": f"{FUNCTIONS}:double"}}}
+    bracket = {
+        "threshold": {"2025-01-01": 0},
+        "amount": {"2025-01-01": 5},
+        **(calculated if holder == "a bracket" else {}),
+    }
+    data = {
+        "brackets": [bracket],
+        **(calculated if holder == "the scale" else {}),
+    }
+
+    with pytest.raises(ParameterParsingError, match="`calculated`") as refusal:
+        ParameterScale("credit", data, __file__)
+
+    assert __file__ in str(refusal.value)
+
+
 #: Blocks that core refuses, and what the error says about each.
 REFUSED = {
+    "a module that doesn't exist": (
+        {"function": "tests.core.missing_module:double"},
+        "tests.core.missing_module",
+    ),
+    "a value without a date": (
+        {"function": f"{FUNCTIONS}:no_date"},
+        f"{FUNCTIONS}:no_date returned a value for None, which isn't a date",
+    ),
+    "two values for one day": (
+        {"function": f"{FUNCTIONS}:one_day_twice", "arguments": {"first": 1}},
+        f"{FUNCTIONS}:one_day_twice returned two values for 2025-01-01",
+    ),
+    "an interval that doesn't exist": (
+        {
+            "function": "policyengine_core.parameters.calculations:grow_at_own_rate",
+            "arguments": {"interval": "week"},
+        },
+        "`interval` 'week' isn't one of `year`, `month` and `day`",
+    ),
     "a function in another package": (
         {"function": "json:loads"},
         "json:loads is neither in the package that owns the parameter's file",
@@ -203,7 +359,7 @@ REFUSED = {
 def test_calculated_block_is_refused(calculated, message):
     root = tree(
         doubled={
-            "values": {"2025-01-01": None},
+            "values": {"2024-01-01": 1, "2025-01-01": None},
             "metadata": {"calculated": calculated},
         },
         source={"values": {"2025-01-01": 1}},

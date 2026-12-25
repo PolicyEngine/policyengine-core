@@ -158,6 +158,18 @@ def test_check_lists_the_files_and_changes_none(script, tmp_path, capsys):
                 "    arguments:\n      number: 3"
             ),
         ),
+        (
+            "uprating:\n    parameter: self",
+            "calculated:\n    function: {core}:grow_at_own_rate",
+        ),
+        (
+            "uprating:\n    # Why.\n    parameter: self  # A rate.\n    number: 3",
+            (
+                "calculated:\n    # Why.\n"
+                "    function: {core}:grow_at_own_rate # A rate.\n"
+                "    arguments:\n      number: 3"
+            ),
+        ),
         ("uprating:\n    parameter: index", "uprating: index"),
         (
             "uprating:\n    # Why.\n    parameter: index",
@@ -171,7 +183,15 @@ def test_check_lists_the_files_and_changes_none(script, tmp_path, capsys):
             ),
         ),
     ],
-    ids=["self", "self with a setting", "an index alone", "a comment", "braces"],
+    ids=[
+        "self",
+        "self with a setting",
+        "self in a block",
+        "self with comments",
+        "an index alone",
+        "a comment",
+        "braces",
+    ],
 )
 def test_rewritten_text(script, block, expected):
     text = "values:\n  2024-01-01: 1\nmetadata:\n  {}\n  unit: year\n"
@@ -258,3 +278,140 @@ def test_block_left_as_it_is_is_listed(script, tmp_path, capsys, block, reason):
     assert printed.out == ""
     assert printed.err.startswith(f"{file}:4: left as it is: ")
     assert reason in printed.err
+
+
+#: Files with a block that the structure can't state for these values: the text, and
+#: what the script says about it.
+UNSTATED = {
+    "self beside interpolation": (
+        """\
+values: {2020-01-01: 100, 2024-01-01: 140}
+metadata:
+  interpolation: {interval: year}
+  uprating:
+    parameter: self
+""",
+        "interpolated values",
+    ),
+    "a cadence that reads the end of February": (
+        """\
+values: {2021-07-01: 0.7163}
+metadata:
+  uprating:
+    parameter: index
+    at_defined_interval:
+      start: 0001-02-28
+      end: 0002-02-28
+      enactment: 0003-07-01
+""",
+        "on the same day of every year",
+    ),
+    "a cadence after two removals": (
+        """\
+values: {2021-04-06: 5, 2023-09-30: null, 2024-09-30: null}
+metadata:
+  uprating:
+    parameter: index
+    at_defined_interval:
+      start: 0001-01-01
+      end: 0002-01-01
+      enactment: 0002-04-06
+""",
+        "more than one `null`",
+    ),
+    "a start after the last value's removal": (
+        """\
+values: {2018-12-31: 314, 2025-04-01: null}
+metadata:
+  uprating:
+    parameter: index
+    start_instant: 2026-01-01
+""",
+        "no value at its `start_instant`",
+    ),
+}
+
+
+@pytest.mark.parametrize(("text", "reason"), UNSTATED.values(), ids=UNSTATED.keys())
+def test_form_that_the_structure_lacks_is_listed(script, text, reason):
+    new_text, unchanged = script.rewritten(text)
+
+    assert new_text == text
+    assert len(unchanged) == 1
+    assert reason in unchanged[0][1]
+
+
+#: Folders whose blocks share text through an anchor, and the text lines listed.
+SHARED = {
+    "a block": (
+        """\
+a:
+  values: {2024-01-01: 1}
+  metadata:
+    uprating: &rule
+      parameter: index
+      rounding: 5.0
+b:
+  values: {2024-01-01: 2}
+  metadata:
+    uprating: *rule
+""",
+        [4, 10],
+    ),
+    "a setting": (
+        """\
+a:
+  values: {2024-01-01: 1}
+  metadata:
+    uprating:
+      parameter: index
+      rounding: &step 5.0
+b:
+  values: {2024-01-01: 2}
+  metadata:
+    uprating:
+      parameter: index
+      rounding: *step
+""",
+        [4, 10],
+    ),
+    "a metadata block": (
+        """\
+a:
+  values: {2024-01-01: 1}
+  metadata: &shared
+    uprating:
+      parameter: index
+      rounding: 5.0
+b:
+  values: {2024-01-01: 2}
+  metadata: *shared
+""",
+        [4],
+    ),
+    "a merged metadata block": (
+        """\
+a:
+  values: {2024-01-01: 1}
+  metadata: &shared
+    uprating:
+      parameter: index
+      rounding: 5.0
+b:
+  values: {2024-01-01: 2}
+  metadata:
+    <<: *shared
+    unit: year
+""",
+        [4],
+    ),
+}
+
+
+@pytest.mark.parametrize(("text", "positions"), SHARED.values(), ids=SHARED.keys())
+def test_block_that_an_anchor_shares_is_listed(script, text, positions):
+    new_text, unchanged = script.rewritten(text)
+
+    assert new_text == text
+    assert [position for position, _ in unchanged] == positions
+    assert all("anchor" in reason for _, reason in unchanged)

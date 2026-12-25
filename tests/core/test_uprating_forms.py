@@ -13,6 +13,7 @@ import pytest
 from policyengine_core.parameters import (
     Parameter,
     ParameterNode,
+    interpolate_parameters,
     uprate_parameters,
 )
 from policyengine_core.parameters.operations.uprate_parameters import (
@@ -22,6 +23,9 @@ from policyengine_core.parameters.operations.uprate_parameters import (
 FORMS = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "todays_uprating_forms.json").read_text()
 )
+
+
+TO_ONES = {"type": "nearest", "interval": 1}
 
 
 def grown_values(metadata, values, index_values):
@@ -45,6 +49,95 @@ def test_todays_uprating_forms_give_the_same_values(form):
 
     # The text tells a whole number from a float, and 0.0 from -0.0.
     assert json.dumps(grown) == json.dumps(form["grown"])
+
+
+@pytest.mark.parametrize(
+    "uprating",
+    [
+        "index",
+        {"parameter": "index"},
+        {"index": {"parameter": "index"}},
+        {"index": {"parameter": "index"}, "grow_from": {"base": {"period": 2020}}},
+    ],
+    ids=["a path", "a mapping", "the structure", "a base"],
+)
+def test_parameter_that_ended_needs_no_later_index_value(uprating):
+    values = {"2019-01-01": 0.05, "2022-01-01": None}
+
+    grown = grown_values(
+        {"uprating": uprating}, values, {"2016-12-31": 0, "2032-10-01": 1}
+    )
+
+    assert grown == {}
+
+
+def test_zero_index_is_refused_with_the_parameters_name():
+    with pytest.raises(ValueError, match="from a zero index") as refusal:
+        grown_values(
+            {"uprating": "index"}, {"2024-01-01": 5}, {"2024-01-01": 0, "2025-01-01": 1}
+        )
+
+    assert "Failed to uprate amount" in str(refusal.value)
+
+
+#: Growth of 100 in 2020 and 140 in 2024 with the years between interpolated: what the
+#: uprating block says, and the values from 2025 on.
+INTERPOLATED = {
+    "its own last rate": (
+        {"parameter": "self", "number": 2},
+        {"2025-01-01": 150.76923076923077, "2026-01-01": 162.36686390532546},
+    ),
+    "its own last rate, as text": (
+        "self",
+        {"2025-01-01": 150.76923076923077, "2026-01-01": 162.36686390532546},
+    ),
+    "a base between law values, in the older form": (
+        {"parameter": "index", "base": {"period": 2022}, "rounding": TO_ONES},
+        {"2025-01-01": 144.0},
+    ),
+    "a base between law values": (
+        {
+            "index": {"parameter": "index"},
+            "grow_from": {"base": {"period": 2022}},
+            "rounding": {**TO_ONES, "applies_to": "increase"},
+        },
+        {"2025-01-01": 144.0},
+    ),
+    "a stated amount between law values": (
+        {
+            "index": {"parameter": "index"},
+            "grow_from": {"base": {"period": 2022, "value": 120}},
+            "rounding": {**TO_ONES, "applies_to": "increase"},
+        },
+        {"2025-01-01": 144.0},
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("uprating", "expected"), INTERPOLATED.values(), ids=INTERPOLATED.keys()
+)
+def test_growth_reads_interpolated_values(uprating, expected):
+    metadata = {"interpolation": {"interval": "year"}, "uprating": uprating}
+    values = {"2020-01-01": 100, "2024-01-01": 140}
+    amount = Parameter("amount", {"values": values, "metadata": metadata})
+    index = {
+        "2020-01-01": 100,
+        "2022-01-01": 110,
+        "2024-01-01": 121,
+        "2025-01-01": 132,
+    }
+    root = ParameterNode(data={"index": {"values": index}})
+    root.add_child("amount", amount)
+
+    uprate_parameters(interpolate_parameters(root))
+
+    grown = {
+        entry.instant_str: entry.value
+        for entry in reversed(amount.values_list)
+        if "2024-01-01" < entry.instant_str < "2027-01-01"
+    }
+    assert grown == pytest.approx(expected, rel=1e-12)
 
 
 #: An index that rises on its own dates, one of them in the middle of a year.

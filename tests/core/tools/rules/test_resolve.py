@@ -275,6 +275,29 @@ def test_unittest_classes_hold_tests_whatever_their_name(tests: str) -> None:
     assert messages_for(registry, tests) == []
 
 
+def test_tests_in_blocks_and_nested_classes_are_found() -> None:
+    tests = """
+import sys
+
+if sys.platform != "win32":
+    def test_routes_have_no_sql(): pass
+else:
+    try:
+        def test_on_windows(): pass
+    finally:
+        pass
+
+
+class TestServices:
+    class TestClients:
+        def test_no_http(self): pass
+"""
+    nested = REGISTRY.replace("TestServices::", "TestServices::TestClients::")
+    messages = messages_for(nested, tests)
+    assert len(messages) == 1
+    assert f"guard test {BOUNDARIES}::test_on_windows is not" in messages[0]
+
+
 def test_a_whole_file_without_a_test_is_reported() -> None:
     registry = WHOLE_FILE.replace(SECOND_NODE, f'"{BOUNDARIES}"')
     fix = "Fix: point enforcer.nodes at an existing test, or restore the test."
@@ -315,6 +338,26 @@ def test_an_ignored_test_may_be_a_whole_file() -> None:
             "not exist. Fix: name a test or a file that holds one, or remove the entry."
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        f'ignore_tests = [{{ node = "{BOUNDARIES}::", reason = "Checks nothing." }}]',
+        f'extra_guard_tests = ["{BOUNDARIES}::"]',
+    ],
+)
+def test_a_discovery_entry_without_the_tests_name_is_reported(entry: str) -> None:
+    globs = 'guard_test_globs = ["tests/**/test_*boundar*.py"]'
+    registry = REGISTRY.replace(globs, f"{globs}\n{entry}")
+    tests = "def test_routes_have_no_sql(): pass\n\ndef test_new(): pass\n\n"
+    tests += "class TestServices:\n    def test_no_http(self): pass\n"
+    messages = messages_for(registry, tests)
+    assert [f"'{BOUNDARIES}::' names no test after '::'" in m for m in messages] == [
+        True,
+        False,
+    ]
+    assert f"guard test {BOUNDARIES}::test_new is not" in messages[1]
 
 
 def test_a_proof_names_one_test() -> None:

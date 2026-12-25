@@ -451,6 +451,37 @@ def test_an_action_that_does_not_exist_is_reported_once() -> None:
     ]
 
 
+def test_an_action_missing_from_a_proofs_job_is_reported() -> None:
+    proof = """[rule.proof]
+bad_fixture = "docs/guide.md"
+good_fixture = "docs/guide.md"
+test = "tests/unit/test_boundaries.py::test_routes_have_no_sql"
+workflow = ".github/workflows/proof.yml"
+job = "proof"
+invocation = "pytest tests/unit"
+
+[[rule]]
+id = "ex.quality.format"
+"""
+    registry = REGISTRY.replace('[[rule]]\nid = "ex.quality.format"\n', proof)
+    workflow = """jobs:
+  proof:
+    steps:
+      - uses: ./.github/actions/none
+      - run: python -m pytest tests/unit
+"""
+    files = {"rules/registry.toml": registry, ".github/workflows/proof.yml": workflow}
+    with Repo(files) as repo:
+        (message,) = repo.messages()
+    assert "job 'proof' in .github/workflows/proof.yml uses" in message
+
+
+def test_an_action_that_is_only_a_dockerfile_has_no_steps() -> None:
+    files = files_with_action(".github/actions/lint/Dockerfile", "FROM scratch\n")
+    with Repo(files) as repo:
+        assert repo.messages() == [FORMAT_NOT_RUN]
+
+
 def test_an_action_the_reader_cannot_read_is_reported() -> None:
     action = ACTION.replace("name: Lint", "name: &name Lint\nalias: *name")
     with Repo(files_with_action(".github/actions/lint/action.yaml", action)) as repo:

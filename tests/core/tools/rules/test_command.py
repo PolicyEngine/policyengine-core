@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -192,3 +193,27 @@ def test_guard_compares_with_the_base_ref(run_command: RunCommand) -> None:
         ],
         [],
     )
+
+
+def test_guard_compares_a_registry_in_a_subfolder_with_its_own_base(
+    run_command: RunCommand, tmp_path: Path
+) -> None:
+    service = tmp_path / "service"
+    with Repo() as repo:
+        shutil.copytree(repo.root, service)
+    git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    for arguments in (["init"], ["add", "--all"], ["commit", "--message", "Base"]):
+        subprocess.run(
+            [*git, *arguments], cwd=tmp_path, check=True, capture_output=True
+        )
+    registry = service / "rules" / "registry.toml"
+    text = registry.read_text(encoding="utf-8")
+    weaker = text.replace('status = "enforced"', 'status = "advisory"', 1)
+    registry.write_text(weaker, encoding="utf-8")
+
+    code, printed, _ = run_command(
+        "rules", "guard", "--root", str(service), "--base-ref", "HEAD"
+    )
+
+    assert code == 1
+    assert "status weakened from enforced to advisory" in "\n".join(printed)

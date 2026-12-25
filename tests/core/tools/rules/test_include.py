@@ -200,6 +200,17 @@ def test_an_include_that_is_no_table_is_reported(value: str) -> None:
     ]
 
 
+def test_a_ci_entry_that_is_no_table_is_reported() -> None:
+    without_ci, _, _ = INCLUDE.partition("[[include.ci]]")
+    _, violations = load.load_text(REGISTRY + without_ci + 'ci = ["lint"]\n')
+    assert [str(violation) for violation in violations] == [
+        (
+            "[registry] schema: include #1.ci entries must be tables. "
+            "Fix: write [[include.ci]]."
+        )
+    ]
+
+
 # Checking the includes against the repository
 
 
@@ -345,6 +356,12 @@ def test_a_registry_without_an_include_has_no_section_for_one() -> None:
 # Comparing the findings with the base branch's
 
 
+def note(rule: str, head: str, base: int) -> str:
+    """Return the note that gives a rule's counts on both sides."""
+    counts = f"{head} in pkg, {base} in the base branch"
+    return f"{rule}: {counts}, exceptions left out"
+
+
 def test_one_more_finding_than_the_base_fails() -> None:
     old = finding()
     new = finding(path="pkg/credits.py", function="credit.formula")
@@ -355,8 +372,8 @@ def test_one_more_finding_than_the_base_fails() -> None:
     assert "2 findings, up from 1" in messages[0]
     assert "income_tax.formula" not in messages[0]
     assert notes == [
-        f"{CURRENT_LAW}: 2 findings in pkg, 1 in the base branch",
-        f"{BRANCHES}: 0 findings in pkg, 0 in the base branch",
+        note(CURRENT_LAW, "2 findings", 1),
+        note(BRANCHES, "0 findings", 0),
     ]
 
 
@@ -407,8 +424,8 @@ def test_an_exception_row_accepts_a_finding(new) -> None:
     assert compare([old, new], [old], tables=("\n[[include.exception]]" + row,)) == (
         [],
         [
-            f"{CURRENT_LAW}: 1 finding in pkg, 1 in the base branch",
-            f"{BRANCHES}: 0 findings in pkg, 0 in the base branch",
+            note(CURRENT_LAW, "1 finding", 1),
+            note(BRANCHES, "0 findings", 0),
         ],
     )
 
@@ -463,12 +480,33 @@ def test_an_exception_that_matches_nothing_fails_unless_the_base_has_it_too() ->
     assert already_there[0] == []
 
 
-def test_a_base_without_the_include_excepts_nothing() -> None:
-    violations, notes = include.compare_with_base(
-        included(EXCEPTION), [finding()], None, [finding()]
-    )
+def test_a_registry_added_with_rows_for_old_findings_passes() -> None:
+    old, other = finding(), finding(function="measure")
+    new = finding("simulation.current_law_system")
+    head = included(EXCEPTION)
+    violations, _ = include.compare_with_base(head, [old, other], None, [old, other])
     assert violations == []
-    assert notes[0] == f"{CURRENT_LAW}: 0 findings in pkg, 1 in the base branch"
+    violations, _ = include.compare_with_base(
+        head, [old, other, new], None, [old, other]
+    )
+    assert [f"{new} is new" in str(violation) for violation in violations] == [True]
+
+
+def test_a_row_for_an_old_finding_makes_no_room_for_a_new_one() -> None:
+    old, new = finding(), finding("simulation.current_law_system")
+    messages, _ = compare([old, new], [old], tables=(EXCEPTION,))
+    assert len(messages) == 1
+    assert f"{new} is new" in messages[0]
+    assert compare([old], [old], tables=(EXCEPTION,))[0] == []
+
+
+def test_each_new_finding_needs_its_own_row() -> None:
+    old, new = finding(), finding(function="measure")
+    messages, _ = compare([old, old, new], [old])
+    assert [message.count(" is new") for message in messages] == [1, 1]
+    messages, _ = compare([old, old, new], [old], tables=(EXCEPTION,))
+    assert len(messages) == 1
+    assert f"{new} is new" in messages[0]
 
 
 # The base branch's files

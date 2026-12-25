@@ -35,6 +35,11 @@ QUALITY_CHECK_COMMANDS = [
         "$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) "
         f"{LOCKED} python -S scripts/run_quality_guards.py"
     ),
+    # The base branch in CI, and the last commit in the pre-commit hook.
+    (
+        f"{LOCKED} policyengine-core check-formulas --base-ref "
+        "$(if $(GITHUB_BASE_REF),origin/$(GITHUB_BASE_REF),HEAD)"
+    ),
 ]
 QUALITY_COMMANDS = [
     f"{LOCKED} ruff check --fix .",

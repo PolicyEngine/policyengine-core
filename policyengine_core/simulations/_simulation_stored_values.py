@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, cast
 
 from policyengine_core import periods
@@ -27,6 +28,11 @@ if TYPE_CHECKING:
     from policyengine_core.holders.holder import Holder
     from policyengine_core.populations import Population
     from policyengine_core.simulations.simulation import Simulation
+
+
+# A direct Holder.set_input on a root only updates that holder. Mark the
+# simulation-level writes that need dependency invalidation after validation.
+_root_input: ContextVar[_StoredValues | None] = ContextVar("_root_input", default=None)
 
 
 def _merge_history_into(
@@ -383,7 +389,23 @@ class _StoredValues(_SimulationState):
         )
         if (variable.end is not None) and (period.start.date > variable.end):
             return
-        self.get_holder(variable_name).set_input(period, value, self.branch_name)
+        holder = self.get_holder(variable_name)
+        # Loading inputs needs no history scan. Restored simulations may
+        # already hold calculated values before their first calculation.
+        if getattr(self, "parent_branch", None) is None and (
+            self._calculations_started
+            or (
+                self._store_history is not None
+                and self._store_history._unknown_sources_since is not None
+            )
+        ):
+            token = _root_input.set(self)
+            try:
+                holder.set_input(period, value, self.branch_name)
+            finally:
+                _root_input.reset(token)
+        else:
+            holder.set_input(period, value, self.branch_name)
         if self.start_instant is None or self.start_instant > period.start:
             self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)
@@ -432,15 +454,9 @@ class _StoredValues(_SimulationState):
         Called before an input for ``variable_name`` at ``period`` is stored;
         see :meth:`set_input`. Returns the number of arrays dropped.
         """
-        # Loading inputs needs no history scan. A restored simulation may
-        # already hold calculated values before its first calculation.
         if (
-            not self._calculations_started
-            and getattr(self, "parent_branch", None) is None
-            and (
-                self._store_history is None
-                or self._store_history._unknown_sources_since is None
-            )
+            getattr(self, "parent_branch", None) is None
+            and _root_input.get() is not self
         ):
             return 0
         since = self._get_store_history().earliest_dependency(

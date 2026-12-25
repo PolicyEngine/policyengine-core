@@ -6,6 +6,9 @@ metadata to descendants. ``get_parameter``, which looks up a parameter by name, 
 one of them: uprating calls it, and ``TaxBenefitSystem`` doesn't call it directly.
 """
 
+from .extend_parameter_values import (
+    extend_parameter_values as extend_parameter_values,
+)
 from .get_parameter import get_parameter
 from .homogenize_parameters import homogenize_parameter_structures
 from .interpolate_parameters import interpolate_parameters

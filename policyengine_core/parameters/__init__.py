@@ -15,6 +15,9 @@ from .config import (
 )
 from .helpers import contains_nan, load_parameter_file
 from .operations import (
+    extend_parameter_values as extend_parameter_values,
+)
+from .operations import (
     get_parameter,
     homogenize_parameter_structures,
     interpolate_parameters,

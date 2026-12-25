@@ -179,6 +179,23 @@ Chained mode also carries rounding forward when it starts from a published, roun
     :members:
 ```
 
+### Extending an index beyond its last projection
+
+Use `extend_parameter_values` to continue the growth between the last two projected years. The function updates the index in place. It reads and writes values on January 1 by default. For an index that changes on October 1, use the same date each year.
+
+```python
+from policyengine_core.parameters import Parameter, extend_parameter_values
+
+index = Parameter("index", {"2033-10-01": 100, "2034-10-01": 110})
+extend_parameter_values(
+    index, last_projected_year=2034, end_year=2036, period_month=10, period_day=1
+)
+```
+
+The index grows by 10% each year. It stays at 110 through September 30, 2035, rises to 121 on October 1, 2035, and holds at 133.1 from October 1, 2036 onward. The extension replaces any entries from the first new date onward. Earlier values stay unchanged.
+
+If `end_year` is at or before `last_projected_year`, the function does nothing. Otherwise, a zero value in the year before `last_projected_year` raises `ValueError` because the growth rate is undefined.
+
 ## Specifying references
 
 ```{eval-rst}

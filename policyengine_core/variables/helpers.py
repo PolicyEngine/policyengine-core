@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Optional, TypeVar
 
 import sortedcontainers
 
+from policyengine_core.parameters.operations.get_parameter import get_parameter
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -20,6 +22,7 @@ if TYPE_CHECKING:
     from policyengine_core.parameters import ParameterNode
     from policyengine_core.periods import Period
     from policyengine_core.populations import Population
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.tracers import TracingParameterNode
 
 _Key = TypeVar("_Key")
@@ -90,6 +93,29 @@ def get_neutralized_variable(variable: variables.Variable) -> variables.Variable
     )
 
     return result
+
+
+def _added_variable_names(
+    variable: variables.Variable, system: TaxBenefitSystem
+) -> set[str]:
+    """Collect direct variable names from every dated list, skipping parameters."""
+    adds = variable.adds
+    if isinstance(adds, str):
+        if system.parameters is None:
+            msg = f"Cannot resolve adds parameter {adds} without a parameter tree."
+            raise ValueError(msg)
+        history = get_parameter(system.parameters, adds).values_list
+        names = (
+            name
+            for entry in history
+            if isinstance(entry.value, list)
+            for name in entry.value
+        )
+    else:
+        names = iter(adds or ())
+    return {
+        name for name in names if name in system.variables and name != variable.name
+    }
 
 
 def _partition(

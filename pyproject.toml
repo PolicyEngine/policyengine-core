@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.50.3"
+version = "3.51.0"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [

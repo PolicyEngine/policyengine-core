@@ -1,3 +1,15 @@
+## [3.51.0] - 2026-12-25
+
+### Added
+
+- Added `policyengine_core.country_api`, the module country packages import core's names from; the top-level package now also exports `SimulationBuilder`, `Dataset`, `Reform`, `Variable`, `Enum`, `Population`, `ArrayLike`, the period and parameter names, the two download functions and core's error classes; and the top-level package, `country_api` and `policyengine_core.model_api` declare `__all__`, `model_api`'s with the 80 names its star import handed over up to 3.49.47. The snapshot of public names, `policyengine_core/_public_names/public_names.json`, lists `country_api` as a third public module, and takes each public module's names from its `__all__`, which `make public-names` now requires.
+
+### Changed
+
+- `from policyengine_core.model_api import *` no longer binds `Never`, which it has passed on since 3.49.48 because `commons.formulas` imports it for a type annotation.
+- `from policyengine_core import *` now binds only the 44 names in the top-level package's new `__all__`, and no longer core's subpackages, such as `periods` and `simulations`, which stay importable by name.
+
+
 ## [3.50.3] - 2026-12-25
 
 ### Changed

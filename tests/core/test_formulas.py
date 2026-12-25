@@ -3,7 +3,7 @@ import types
 import numpy as np
 import pytest
 
-from policyengine_core import commons, periods
+from policyengine_core import CoreDeprecationWarning, commons, periods
 from policyengine_core.commons import formulas
 from policyengine_core.commons.formulas import add, and_, for_each_variable
 from policyengine_core.country_template import entities
@@ -110,7 +110,8 @@ def simulation(tax_benefit_system, month):
 
 
 def test_switch(simulation, month):
-    uses_switch = simulation.calculate("uses_switch", period=month)
+    with pytest.warns(CoreDeprecationWarning, match=r"model_api\.switch"):
+        uses_switch = simulation.calculate("uses_switch", period=month)
     assert isinstance(uses_switch, np.ndarray)
 
 
@@ -127,7 +128,8 @@ def test_broadcast_scalar(simulation, month):
 
 def test_compare_multiplication_and_switch(simulation, month):
     uses_multiplication = simulation.calculate("uses_multiplication", period=month)
-    uses_switch = simulation.calculate("uses_switch", period=month)
+    with pytest.warns(CoreDeprecationWarning, match=r"model_api\.switch"):
+        uses_switch = simulation.calculate("uses_switch", period=month)
     assert np.all(uses_switch == uses_multiplication)
 
 
@@ -135,7 +137,10 @@ def test_for_each_variable_with_no_variables(simulation, month):
     person = simulation.populations["person"]
     assert np.array_equal(add(person, month, []), np.zeros(person.count))
     assert np.array_equal(and_(person, month, []), np.ones(person.count))
-    with pytest.raises(ValueError, match="empty list"):
+    with (
+        pytest.warns(CoreDeprecationWarning, match=r"model_api\.for_each_variable"),
+        pytest.raises(ValueError, match="empty list"),
+    ):
         for_each_variable(person, month, [], agg_func="max")
 
 
@@ -168,13 +173,14 @@ def test_deprecated_combinations_use_their_arguments(
     Over the year's months, the first household's savings add up to 150 and 200.
     """
     combine = getattr(formulas, name)
-    combined = combine(
-        two_households,
-        periods.period("2026"),
-        ["savings", "rent"],
-        options=[ADD],
-        **arguments,
-    )
+    with pytest.warns(CoreDeprecationWarning, match=rf"model_api\.{name} is"):
+        combined = combine(
+            two_households,
+            periods.period("2026"),
+            ["savings", "rent"],
+            options=[ADD],
+            **arguments,
+        )
     np.testing.assert_allclose(combined, expected)
 
 
@@ -183,12 +189,32 @@ def test_deprecated_sums_add_their_variables(two_households, name):
     """Each adds the variables of its list, or of the parameter it names."""
     january = periods.period("2026-01")
     parameters = types.SimpleNamespace(gov=types.SimpleNamespace(sources=["rent"]))
-    add_list = getattr(formulas, name)(["savings", "rent"])
-    add_parameter = getattr(formulas, name)("gov.sources")
+    with pytest.warns(CoreDeprecationWarning, match=rf"model_api\.{name} is"):
+        add_list = getattr(formulas, name)(["savings", "rent"])
+    with pytest.warns(CoreDeprecationWarning, match=rf"model_api\.{name} is"):
+        add_parameter = getattr(formulas, name)("gov.sources")
     summed = add_list(two_households, january, None)
     np.testing.assert_allclose(summed, [100 + 120 + 40, 40])
     summed = add_parameter(two_households, january, lambda period: parameters)
     np.testing.assert_allclose(summed, [40, 0])
+
+
+def test_uprated_uses_its_parameter_and_start_year():
+    """The formula starts in ``start_year`` and grows with the parameter ``by``."""
+    with pytest.warns(CoreDeprecationWarning, match=r"model_api\.uprated is"):
+        uprate = formulas.uprated(by="gov.index", start_year=2020)
+    variable = uprate(type("rent", (), {}))
+    rent = {2025: 50}
+    index = {2025: 100, 2026: 110}
+    uprated_rent = variable.formula_2020(
+        lambda name, period: rent[period.start.year],
+        periods.period("2026"),
+        lambda period: types.SimpleNamespace(
+            gov=types.SimpleNamespace(index=index[period.start.year])
+        ),
+    )
+    assert uprated_rent == pytest.approx(55)
+    assert not hasattr(variable, "formula_2015")
 
 
 def test_no_variables_through_a_projector(tax_benefit_system, month):

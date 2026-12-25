@@ -296,9 +296,9 @@ raises. The <code class="docutils literal notranslate"><span class="pre">asserti
 (<code class="docutils literal notranslate"><span class="pre">scripts/rules/asserting_tests.py</span></code>, copied from API v1) reads every tracked
 <code class="docutils literal notranslate"><span class="pre">test_*.py</span></code> and <code class="docutils literal notranslate"><span class="pre">*_test.py</span></code> file, apart from the rules’ proof fixtures under
 <code class="docutils literal notranslate"><span class="pre">rules/fixtures/</span></code> and <code class="docutils literal notranslate"><span class="pre">scripts/rules/tests/fixtures/</span></code>: the tests under
-<code class="docutils literal notranslate"><span class="pre">tests/</span></code>, the country template’s <code class="docutils literal notranslate"><span class="pre">test_microsimulation.py</span></code>, the rules tool’s
-and the Ruff baseline check’s tests, and any other module named like a test
-file. It finds the tests pytest and unittest collect, and fails on a test
+<code class="docutils literal notranslate"><span class="pre">tests/</span></code>, the country template’s <code class="docutils literal notranslate"><span class="pre">test_microsimulation.py</span></code>, the tests of core’s
+own checks and of the Ruff baseline check, and any other module named like a
+test file. It finds the tests pytest and unittest collect, and fails on a test
 whose body contains none of:</p>
 <ul class="simple">
 <li><p>an <code class="docutils literal notranslate"><span class="pre">assert</span></code> statement, or <code class="docutils literal notranslate"><span class="pre">raise</span> <span class="pre">AssertionError</span></code>;</p></li>

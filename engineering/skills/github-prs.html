@@ -336,14 +336,16 @@ hatchling adds (rule <code class="docutils literal notranslate"><span class="pre
 and the wheel to hold the data files core reads from an installed copy,
 the snapshot of public names,
 <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/public_names.json</span></code> (rule
-<code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code>), and the record of deprecated names,
+<code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code>), the record of deprecated names,
 <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/deprecated_names.toml</span></code> (rule
-<code class="docutils literal notranslate"><span class="pre">core.compatibility.deprecated-names-recorded</span></code>), before the install check;</p></li>
+<code class="docutils literal notranslate"><span class="pre">core.compatibility.deprecated-names-recorded</span></code>), and the rules core declares
+for other repositories, <code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules/shared_rules.toml</span></code>,
+before the install check;</p></li>
 <li><p>an install check in the same script: it installs the wheel with
 <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span></code>, resolving core’s dependencies from PyPI as a user’s
 install does, into a new virtual environment in a temporary folder outside
-the checkout, and runs <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">policyengine_core</span></code> and
-<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">--help</span></code> there. Those commands get only the <code class="docutils literal notranslate"><span class="pre">PATH</span></code>,
+the checkout, and runs <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">policyengine_core</span></code>,
+<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">--help</span></code> and <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">--help</span></code> there. Those commands get only the <code class="docutils literal notranslate"><span class="pre">PATH</span></code>,
 <code class="docutils literal notranslate"><span class="pre">HOME</span></code> and <code class="docutils literal notranslate"><span class="pre">UV_*</span></code> variables, so no credential reaches them unless a <code class="docutils literal notranslate"><span class="pre">UV_*</span></code>
 variable holds it, such as uv’s <code class="docutils literal notranslate"><span class="pre">UV_INDEX_&lt;name&gt;_PASSWORD</span></code>, which no
 workflow sets; the OpenID Connect token variables that <code class="docutils literal notranslate"><span class="pre">Publish</span></code>’s steps

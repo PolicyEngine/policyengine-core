@@ -250,37 +250,46 @@ enforces one.</p>
 <p>Every rule that governs this repository lives in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>. The
 registry says what each rule requires, how mechanically it is enforced, which
 CI job runs it, and whether its checker has been proven to reject a bad example.
-<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code> turns it into <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> and the
+<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">render</span></code> turns it into <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> and the
 Rules block in <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>; the <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code> quality guard fails CI when the
 registry, the checkers and the rendered views disagree.</p>
 <section id="commands">
 <h2>Commands<a class="headerlink" href="#commands" title="Permalink to this heading">#</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>validate<span class="w">     </span><span class="c1"># schema and file checks only</span>
-uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>render<span class="w">       </span><span class="c1"># rewrite rules.md and the AGENTS.md block</span>
-uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>guard<span class="w"> </span>--base-ref<span class="w"> </span>origin/master<span class="w">   </span><span class="c1"># everything CI checks</span>
-<span class="nv">GITHUB_BASE_REF</span><span class="o">=</span>master<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>scripts/run_quality_guards.py<span class="w">   </span><span class="c1"># every quality guard, as make quality-check runs them</span>
-uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>-m<span class="w"> </span>unittest<span class="w"> </span>discover<span class="w"> </span>-s<span class="w"> </span>scripts/rules/tests<span class="w"> </span>-t<span class="w"> </span>.<span class="w">   </span><span class="c1"># the tool&#39;s own tests</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>policyengine-core<span class="w"> </span>rules<span class="w"> </span>validate<span class="w">   </span><span class="c1"># schema and file checks only</span>
+uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>policyengine-core<span class="w"> </span>rules<span class="w"> </span>render<span class="w">     </span><span class="c1"># rewrite rules.md and the AGENTS.md block</span>
+uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>policyengine-core<span class="w"> </span>rules<span class="w"> </span>guard<span class="w"> </span>--base-ref<span class="w"> </span>origin/master<span class="w">   </span><span class="c1"># everything CI checks</span>
+<span class="nv">GITHUB_BASE_REF</span><span class="o">=</span>master<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>scripts/run_quality_guards.py<span class="w">   </span><span class="c1"># every quality guard, as make quality-check runs them</span>
+uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>unittest<span class="w"> </span>discover<span class="w"> </span>-s<span class="w"> </span>scripts/rules/tests<span class="w"> </span>-t<span class="w"> </span>.<span class="w">   </span><span class="c1"># the tests of core&#39;s own checks</span>
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>-m<span class="w"> </span>unittest<span class="w"> </span>discover<span class="w"> </span>-s<span class="w"> </span>scripts/ruff_baselines/tests<span class="w"> </span>-t<span class="w"> </span>.<span class="w">   </span><span class="c1"># the Ruff baseline check&#39;s tests</span>
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>-m<span class="w"> </span>scripts.ruff_baselines<span class="w">           </span><span class="c1"># the Ruff baselines alone</span>
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>-m<span class="w"> </span>scripts.ruff_baselines<span class="w"> </span>--write<span class="w">   </span><span class="c1"># rewrite them after fixing findings</span>
 </pre></div>
 </div>
-<p>The tool uses only the standard library (Python 3.11 or later), so <code class="docutils literal notranslate"><span class="pre">validate</span></code>,
-<code class="docutils literal notranslate"><span class="pre">render</span></code> and <code class="docutils literal notranslate"><span class="pre">guard</span></code> run without installing the project; any <code class="docutils literal notranslate"><span class="pre">python3</span></code> works
-in place of <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--no-project</span> <span class="pre">python</span></code> there. The quality guards and the
-tests run other programs too: the Ruff baseline check runs Ruff, the
-<code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code> check and its tests run shellcheck, and the <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code>
-check and its tests run deptry (<span class="xref myst">Declared dependencies</span>).
-CI runs them as the commands above do, in the locked environment, so the Ruff,
-shellcheck and deptry releases <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records are the ones used, and with
-<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-S</span></code>, which leaves site-packages off the import path, so the checks and
-their tests still import only the standard library. Without <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code> or
-<code class="docutils literal notranslate"><span class="pre">--base-ref</span></code>, the registry check skips the comparison with the base branch,
-which refuses a weakened rule. When a rule has a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section,
-<code class="docutils literal notranslate"><span class="pre">guard</span></code> also runs <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> to look up its tracking issue; see
-<span class="xref myst">Baselines</span>. CI runs the two sets of tests, and the quality guards
-and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--check</span></code> through <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>, in the Quality checks job
-(<code class="docutils literal notranslate"><span class="pre">quality</span></code>) of <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>; see <span class="xref myst">make quality</span>.</p>
+<p>The rules tool is part of the installed package, in
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules</span></code>, so any repository that installs core has its
+command (<span class="xref myst">The tool in other repositories</span>).
+<code class="docutils literal notranslate"><span class="pre">validate</span></code>, <code class="docutils literal notranslate"><span class="pre">render</span></code> and <code class="docutils literal notranslate"><span class="pre">guard</span></code> read the registry of the repository they run
+in: the closest folder, from the current one upwards, that holds
+<code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>, or the one <code class="docutils literal notranslate"><span class="pre">--root</span></code> names. They exit with 0 when they
+find no violation, 1 when they list one, and 2 for a wrong argument or no
+registry. Without <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code> or <code class="docutils literal notranslate"><span class="pre">--base-ref</span></code>, <code class="docutils literal notranslate"><span class="pre">guard</span></code> skips the
+comparison with the base branch, which refuses a weakened rule. When a rule has
+a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section, <code class="docutils literal notranslate"><span class="pre">guard</span></code> also runs <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> to look up its
+tracking issue; see <span class="xref myst">Baselines</span>.</p>
+<p>The checks that only core runs are in <code class="docutils literal notranslate"><span class="pre">scripts/rules</span></code> and
+<code class="docutils literal notranslate"><span class="pre">scripts/ruff_baselines</span></code>, which aren’t part of the package. They use the
+standard library and the rules tool, and run other programs: the Ruff baseline
+check runs Ruff, the <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code> check and its tests run shellcheck, and the
+<code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code> check and its tests run deptry
+(<span class="xref myst">Declared dependencies</span>). CI runs them as the commands
+above do, in the locked environment, so the Ruff, shellcheck and deptry
+releases <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records are the ones used. The Ruff baseline check imports
+only the standard library, and <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-S</span></code>, which leaves site-packages off the
+import path, holds its tests to that. CI runs these two sets of tests, and the
+quality guards and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--check</span></code> through <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>, in the
+Quality checks job (<code class="docutils literal notranslate"><span class="pre">quality</span></code>) of <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>; see
+<span class="xref myst">make quality</span>. The rules tool’s own tests, in
+<code class="docutils literal notranslate"><span class="pre">tests/core/tools/rules</span></code>, run with core’s other tests, through <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> runs each guard in its <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code> list. Today
 those are <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code>, the registry check itself; <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code>
 (<span class="xref myst">Ruff baselines</span>); <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code> and <code class="docutils literal notranslate"><span class="pre">suppressions</span></code>
@@ -303,7 +312,7 @@ requires a Pyright rule for every package; <code class="docutils literal notrans
 <li><p><strong>CI wiring</strong>: a <code class="docutils literal notranslate"><span class="pre">[[rule.ci]]</span></code> reference to the job that runs the check.</p></li>
 <li><p><strong>Doc update</strong>: explanatory skills docs cite the rule id instead of
 restating the rule as unchecked prose.</p></li>
-<li><p><strong>Regenerated outputs</strong>: run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code> and commit
+<li><p><strong>Regenerated outputs</strong>: run <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">render</span></code> and commit
 <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> and <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>.</p></li>
 </ol>
 <p>If a rule exists only in prose, register it with <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">&quot;doc-only&quot;</span></code> so the
@@ -312,7 +321,8 @@ gap is visible, rather than leaving it out.</p>
 <section id="repository-settings">
 <h2>Repository settings<a class="headerlink" href="#repository-settings" title="Permalink to this heading">#</a></h2>
 <p>The <code class="docutils literal notranslate"><span class="pre">[repository]</span></code> table says where this repository keeps what the checks
-read, so the tool assumes no repository’s layout. Every key is required.</p>
+read, so the tool assumes no repository’s layout. Every key is required except
+<code class="docutils literal notranslate"><span class="pre">generated_docs</span></code>.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
 <thead>
@@ -331,13 +341,16 @@ read, so the tool assumes no repository’s layout. Every key is required.</p>
 <td><p>Directories whose scripts workflows call (<code class="docutils literal notranslate"><span class="pre">.github</span></code> here). The locked-installs check follows workflow commands into them, and the ci-scripts check tests and shellchecks them.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">test_directories</span></code></p></td>
-<td><p>Directories that hold tests and their support code. The locked-installs and uv-version checks read each as a directory name and skip Python modules under any directory of that name; files under a <code class="docutils literal notranslate"><span class="pre">fixtures</span></code> directory count as test support there too. The file-length check reads each as a path from the repository root and gives files under it, and under the rules tool’s own <code class="docutils literal notranslate"><span class="pre">scripts/rules/tests</span></code>, the test-code limit; nothing else gets it.</p></td>
+<td><p>Directories that hold tests and their support code. The locked-installs and uv-version checks read each as a directory name and skip Python modules under any directory of that name; files under a <code class="docutils literal notranslate"><span class="pre">fixtures</span></code> directory count as test support there too. The file-length check reads each as a path from the repository root and gives files under it, and under core’s <code class="docutils literal notranslate"><span class="pre">scripts/rules/tests</span></code>, the test-code limit; nothing else gets it.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">packages</span></code></p></td>
 <td><p>Globs of the package directories, each holding a <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>; <code class="docutils literal notranslate"><span class="pre">.</span></code> is the repository root. The Pyright coverage check requires a Pyright rule for each.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">file_exception_directories</span></code></p></td>
 <td><p>Directory names under which a Ruff per-file ignore may switch rules off (see <span class="xref myst">File-level exceptions</span>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">generated_docs</span></code></p></td>
+<td><p>Whether the repository keeps the rendered views, <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> and the Rules block in <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>; <code class="docutils literal notranslate"><span class="pre">true</span></code> when left out. With <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">guard</span></code> asks for neither and <code class="docutils literal notranslate"><span class="pre">render</span></code> writes nothing.</p></td>
 </tr>
 </tbody>
 </table>
@@ -390,7 +403,7 @@ once a rule registers them.</p>
 <td><p>What checks the rule; <code class="docutils literal notranslate"><span class="pre">kind</span></code> plus kind-specific fields.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[[rule.ci]]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">workflow</span></code>, <code class="docutils literal notranslate"><span class="pre">job</span></code>, and an <code class="docutils literal notranslate"><span class="pre">invocation</span></code> string that must appear in that job’s <code class="docutils literal notranslate"><span class="pre">run:</span></code> text, its reusable-workflow <code class="docutils literal notranslate"><span class="pre">uses:</span></code>, or a step’s <code class="docutils literal notranslate"><span class="pre">uses:</span></code> (as <code class="docutils literal notranslate"><span class="pre">rhysd/actionlint</span></code> does for <code class="docutils literal notranslate"><span class="pre">lint-workflows</span></code>).</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">workflow</span></code>, <code class="docutils literal notranslate"><span class="pre">job</span></code>, and an <code class="docutils literal notranslate"><span class="pre">invocation</span></code> string that must appear in that job’s <code class="docutils literal notranslate"><span class="pre">run:</span></code> text, its reusable-workflow <code class="docutils literal notranslate"><span class="pre">uses:</span></code>, or a step’s <code class="docutils literal notranslate"><span class="pre">uses:</span></code> (as <code class="docutils literal notranslate"><span class="pre">rhysd/actionlint</span></code> does for <code class="docutils literal notranslate"><span class="pre">lint-workflows</span></code>). The steps of the repository’s own actions count as the job’s: see <span class="xref myst">Actions a job runs</span>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[rule.proof]</span></code></p></td>
 <td><p>Optional; see “Proof”.</p></td>
@@ -414,6 +427,17 @@ job, which fails when any job it waits for fails, so a blocking rule’s failed
 job stops a merge. An <code class="docutils literal notranslate"><span class="pre">advisory</span></code> rule
 names the CI jobs that run its check, but a finding does not fail the run;
 <code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code> is one.</p>
+<section id="actions-a-job-runs">
+<h3>Actions a job runs<a class="headerlink" href="#actions-a-job-runs" title="Permalink to this heading">#</a></h3>
+<p>A step with <code class="docutils literal notranslate"><span class="pre">uses:</span> <span class="pre">./.github/actions/&lt;name&gt;</span></code> runs an action of the same
+repository. The guard reads that action’s <code class="docutils literal notranslate"><span class="pre">action.yml</span></code> or <code class="docutils literal notranslate"><span class="pre">action.yaml</span></code> and adds
+its commands, step names and <code class="docutils literal notranslate"><span class="pre">uses:</span></code> to the job’s, and those of an action it
+runs in turn. So a rule can name a command that such a file runs, and fails
+once the file no longer runs it. An action file that doesn’t exist is a
+violation. Any other action is read by its name only: one from another
+repository, or one from a second checkout, as <code class="docutils literal notranslate"><span class="pre">pr.yaml</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">./core/.github/actions/policyengine-us-main</span></code> is.</p>
+</section>
 <section id="enforcer-kinds">
 <h3>Enforcer kinds<a class="headerlink" href="#enforcer-kinds" title="Permalink to this heading">#</a></h3>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -426,8 +450,8 @@ names the CI jobs that run its check, but a finding does not fail the run;
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pytest</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">nodes</span></code> (<code class="docutils literal notranslate"><span class="pre">path::test</span></code> or <code class="docutils literal notranslate"><span class="pre">path::Class::test</span></code>), optional <code class="docutils literal notranslate"><span class="pre">project</span></code> (sub-project directory the paths are relative to)</p></td>
-<td><p>Each test exists, and the CI job’s command collects it</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">nodes</span></code> (<code class="docutils literal notranslate"><span class="pre">path::test</span></code>, <code class="docutils literal notranslate"><span class="pre">path::Class::test</span></code>, or <code class="docutils literal notranslate"><span class="pre">path</span></code> alone for every test in the file), optional <code class="docutils literal notranslate"><span class="pre">project</span></code> (sub-project directory the paths are relative to)</p></td>
+<td><p>Each test exists, a file named alone holds at least one, and the CI job’s command collects it when that is a <code class="docutils literal notranslate"><span class="pre">make</span></code> target or <code class="docutils literal notranslate"><span class="pre">unittest</span> <span class="pre">discover</span></code>. That any other command, such as <code class="docutils literal notranslate"><span class="pre">pytest</span></code>, collects it is for the reviewer</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">quality-guard</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">name</span></code>, optional <code class="docutils literal notranslate"><span class="pre">runner</span></code></p></td>
@@ -506,9 +530,10 @@ mechanical rule.</p>
 <section id="proof">
 <h2>Proof<a class="headerlink" href="#proof" title="Permalink to this heading">#</a></h2>
 <p>A proof shows the checker actually rejects what the rule forbids. Put fixtures
-under <code class="docutils literal notranslate"><span class="pre">rules/fixtures/&lt;rule-id&gt;/</span></code>, or, for a check that is part of the rules
-tool, beside its tests in <code class="docutils literal notranslate"><span class="pre">scripts/rules/tests/fixtures/</span></code> (as
-<code class="docutils literal notranslate"><span class="pre">core.agents.adapters-point-to-agents-md</span></code> does), and add a test named
+under <code class="docutils literal notranslate"><span class="pre">rules/fixtures/&lt;rule-id&gt;/</span></code>, or beside the check’s tests: in
+<code class="docutils literal notranslate"><span class="pre">scripts/rules/tests/fixtures/</span></code> for a check that only core runs, or in
+<code class="docutils literal notranslate"><span class="pre">tests/core/tools/rules/fixtures/</span></code> for one that is part of the rules tool (as
+<code class="docutils literal notranslate"><span class="pre">core.agents.adapters-point-to-agents-md</span></code> is), and add a test named
 <code class="docutils literal notranslate"><span class="pre">test_rule_proof_&lt;name&gt;</span></code> that runs the rule’s checker on them.</p>
 <div class="table-wrapper colwidths-auto docutils container">
 <table class="docutils align-default">
@@ -531,8 +556,8 @@ tool, beside its tests in <code class="docutils literal notranslate"><span class
 </table>
 </div>
 <p>The proof test asserts that the bad fixture is rejected and the good one
-accepted. The guard doesn’t run it; it checks that the fixtures exist and that a
-CI job collects the proof test:</p>
+accepted, so <code class="docutils literal notranslate"><span class="pre">test</span></code> names one test, not a whole file. The guard doesn’t run it;
+it checks that the fixtures exist and that a CI job collects the proof test:</p>
 <ul class="simple">
 <li><p>For a <code class="docutils literal notranslate"><span class="pre">pytest</span></code>-enforced rule, the proof test must be collected by the rule’s
 own <code class="docutils literal notranslate"><span class="pre">[[rule.ci]]</span></code> job (for example, under the paths <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code> runs).</p></li>
@@ -573,8 +598,8 @@ to ratcheted, needs a <code class="docutils literal notranslate"><span class="pr
 <li><p>A <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section’s <code class="docutils literal notranslate"><span class="pre">issue</span></code> is an open issue in
 <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code>, set at the top of the registry, that tracks restoring
 the rule. The guard looks up every section’s issue on every run
-(<code class="docutils literal notranslate"><span class="pre">scripts/rules/issues.py</span></code>), with <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> and the token in <code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code> or
-<code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code>. On GitHub Actions, a missing token or a failed lookup fails
+(<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules/issues.py</span></code>), with <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> and the token in
+<code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code> or <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code>. On GitHub Actions, a missing token or a failed lookup fails
 it, and so does an <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code> other than the repository the workflow
 runs in (<code class="docutils literal notranslate"><span class="pre">GITHUB_REPOSITORY</span></code>), so a pull request can’t name an issue
 elsewhere. Elsewhere, without a token, it prints a note for each issue it
@@ -642,7 +667,7 @@ workflow.</p></li>
 a single rule, such as <code class="docutils literal notranslate"><span class="pre">COM812</span></code>, needs no baseline.</p>
 <p><strong>After fixing findings</strong>, run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.ruff_baselines</span> <span class="pre">--write</span></code>,
 which rewrites each existing family’s file and its registry <code class="docutils literal notranslate"><span class="pre">count</span></code> from
-Ruff’s findings, then <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code>. <code class="docutils literal notranslate"><span class="pre">--write</span></code> never adds a
+Ruff’s findings, then <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">render</span></code>. <code class="docutils literal notranslate"><span class="pre">--write</span></code> never adds a
 family.</p>
 <p><strong>When a family’s file is empty</strong>, remove its prefix from the ignore list, its
 rule and its file in one pull request; the check fails on an empty file.</p>
@@ -787,7 +812,7 @@ limit:</p>
 <ul class="simple">
 <li><p><strong>1,500 lines for test code</strong>: a file under one of the registry’s
 <code class="docutils literal notranslate"><span class="pre">[repository].test_directories</span></code>, each a path from the repository root (here
-<code class="docutils literal notranslate"><span class="pre">tests</span></code>), or under the rules tool’s own tests and their fixtures
+<code class="docutils literal notranslate"><span class="pre">tests</span></code>), or under the tests of core’s own checks and their fixtures
 (<code class="docutils literal notranslate"><span class="pre">scripts/rules/tests</span></code>).</p></li>
 <li><p><strong>800 lines for everything else.</strong> A <code class="docutils literal notranslate"><span class="pre">fixtures</span></code> or <code class="docutils literal notranslate"><span class="pre">tests</span></code> directory inside a
 package ships in its wheel, and a <code class="docutils literal notranslate"><span class="pre">conftest.py</span></code> outside the test directories
@@ -1075,7 +1100,7 @@ searches the test files <code class="docutils literal notranslate"><span class="
 <code class="docutils literal notranslate"><span class="pre">[ci_scripts]</span></code> names under <code class="docutils literal notranslate"><span class="pre">rules/baselines/ci/</span></code> stay empty, since the rules
 are enforced.</p>
 <p>To run the checks locally, in the locked environment, which holds shellcheck:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>scripts/run_quality_guards.py<span class="w">   </span><span class="c1"># every quality guard, ci-scripts included</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>scripts/run_quality_guards.py<span class="w">   </span><span class="c1"># every quality guard, ci-scripts included</span>
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/core/test_workflow_scripts.py<span class="w"> </span>tests/core/test_github_scripts.py
 </pre></div>
 </div>
@@ -1168,7 +1193,7 @@ helper.</p>
 allowed only where that’s the norm rather than an exception to it:</p>
 <ul class="simple">
 <li><p>files under a directory named in <code class="docutils literal notranslate"><span class="pre">[repository].file_exception_directories</span></code>
-(here <code class="docutils literal notranslate"><span class="pre">tests</span></code>, <code class="docutils literal notranslate"><span class="pre">.github</span></code> and <code class="docutils literal notranslate"><span class="pre">scripts</span></code>);</p></li>
+(here <code class="docutils literal notranslate"><span class="pre">tests</span></code>, <code class="docutils literal notranslate"><span class="pre">.github</span></code>, <code class="docutils literal notranslate"><span class="pre">scripts</span></code> and <code class="docutils literal notranslate"><span class="pre">_rules</span></code>, the rules tool’s folder);</p></li>
 <li><p>modules that run as a program through <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">__name__</span> <span class="pre">==</span> <span class="pre">&quot;__main__&quot;:</span></code>.</p></li>
 </ul>
 <p>Everywhere else, fix the finding: an inline suppression is the last resort
@@ -1180,7 +1205,7 @@ pattern like Ruff does and fails when the pattern:</p>
 <li><p>is negated;</p></li>
 <li><p>matches nothing.</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">scripts/rules/file_exceptions.py</span></code> holds these definitions.</p>
+<p><code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules/file_exceptions.py</span></code> holds these definitions.</p>
 </section>
 <section id="hidden-rules">
 <h2>Hidden rules<a class="headerlink" href="#hidden-rules" title="Permalink to this heading">#</a></h2>
@@ -1197,7 +1222,8 @@ per-file ignore;</p></li>
 and <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr-description.yaml</span></code>).</p></li>
 </ul>
 <p>Register it, or list it under <code class="docutils literal notranslate"><span class="pre">discovery.ignore_jobs</span></code> / <code class="docutils literal notranslate"><span class="pre">discovery.ignore_tests</span></code>
-with a reason.</p>
+with a reason. An <code class="docutils literal notranslate"><span class="pre">ignore_tests</span></code> entry may name a whole file, which stands for
+every test in it.</p>
 </section>
 <section id="make-quality">
 <h2>make quality<a class="headerlink" href="#make-quality" title="Permalink to this heading">#</a></h2>
@@ -1230,9 +1256,9 @@ and <code class="docutils literal notranslate"><span class="pre">make</span> <sp
 <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> empty, so the registry guard only notes each downgraded
 rule’s tracking issue, which the job looks up on GitHub, one call per
 rule. To look them up locally, run
-<code class="docutils literal notranslate"><span class="pre">GH_TOKEN=&quot;$(gh</span> <span class="pre">auth</span> <span class="pre">token)&quot;</span> <span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span> <span class="pre">python</span> <span class="pre">-S</span> <span class="pre">scripts/run_quality_guards.py</span></code>;</p></li>
-<li><p>the job also runs the rules tool’s tests and the Ruff baseline check’s
-tests, which <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> doesn’t. Run them (<span class="xref myst">Commands</span>)
+<code class="docutils literal notranslate"><span class="pre">GH_TOKEN=&quot;$(gh</span> <span class="pre">auth</span> <span class="pre">token)&quot;</span> <span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span> <span class="pre">python</span> <span class="pre">scripts/run_quality_guards.py</span></code>;</p></li>
+<li><p>the job also runs the tests of core’s own checks and the Ruff baseline
+check’s tests, which <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> doesn’t. Run them (<span class="xref myst">Commands</span>)
 after changing either tool, a workflow or a make target: some of them read
 this repository’s workflows and Makefile.</p></li>
 </ul>
@@ -1317,19 +1343,134 @@ would then fail every pull request. It is a workflow of its own because it
 runs when a description is edited, which <code class="docutils literal notranslate"><span class="pre">pr.yaml</span></code> doesn’t listen for.</p></li>
 </ul>
 </section>
+<section id="including-core-s-shared-rules">
+<h2>Including core’s shared rules<a class="headerlink" href="#including-core-s-shared-rules" title="Permalink to this heading">#</a></h2>
+<p>Core declares rules for the packages that depend on it, in
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules/shared_rules.toml</span></code>, each with the check that
+enforces it. A repository that installs core includes them by name in its own
+registry, so it doesn’t copy their text. For example:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[[include]]</span>
+<span class="n">package</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine_uk&quot;</span>
+<span class="n">check</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;check-formulas&quot;</span>
+<span class="n">rules</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;core.formulas.current-law&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;core.formulas.branches&quot;</span><span class="p">]</span>
+<span class="k">[[include.ci]]</span>
+<span class="n">workflow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;.github/workflows/pr_code_changes.yaml&quot;</span>
+<span class="n">job</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;Lint&quot;</span>
+<span class="n">invocation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine-core check-formulas&quot;</span>
+
+<span class="k">[[include.exception]]</span>
+<span class="n">rule</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;core.formulas.current-law&quot;</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine_uk/utils/labour_supply_responses.py&quot;</span>
+<span class="n">function</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;measurement_branches&quot;</span>
+<span class="n">finding</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;simulation.current_law_simulation()&quot;</span>
+<span class="n">reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;Shared helper. It recalculates current law with hours held fixed.&quot;</span>
+
+<span class="k">[[include.exception]]</span>
+<span class="n">rule</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;core.formulas.current-law&quot;</span>
+<span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine_uk/variables/contrib/policyengine/employer_ni/baseline_employer_cost.py&quot;</span>
+<span class="n">function</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;baseline_employer_cost.formula&quot;</span>
+<span class="n">finding</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;person.simulation.current_law_system.parameters(period)&quot;</span>
+<span class="n">reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;Core has no parameters.current_law(period) yet.&quot;</span>
+<span class="n">until</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;The formula reads parameters.current_law(period) (link to the issue)&quot;</span>
+</pre></div>
+</div>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Field</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">package</span></code></p></td>
+<td><p>The folder the check reads, from the repository’s root.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">check</span></code></p></td>
+<td><p>The id of a <code class="docutils literal notranslate"><span class="pre">[[check]]</span></code> in <code class="docutils literal notranslate"><span class="pre">shared_rules.toml</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rules</span></code></p></td>
+<td><p>The ids of the check’s rules that apply.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[[include.ci]]</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">workflow</span></code>, <code class="docutils literal notranslate"><span class="pre">job</span></code> and <code class="docutils literal notranslate"><span class="pre">invocation</span></code> of each job that runs the check, as in <code class="docutils literal notranslate"><span class="pre">[[rule.ci]]</span></code>. At least one. The invocation may be a script or a make target; that it runs the check is for the reviewer.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[[include.exception]]</span></code></p></td>
+<td><p>A finding that may stay: its <code class="docutils literal notranslate"><span class="pre">rule</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code> and <code class="docutils literal notranslate"><span class="pre">finding</span></code>, the expression as the check prints it, and a <code class="docutils literal notranslate"><span class="pre">reason</span></code>. <code class="docutils literal notranslate"><span class="pre">function</span></code> is the dotted name of the function or class that holds it; without one, the row covers the whole file. <code class="docutils literal notranslate"><span class="pre">until</span></code> says in words what ends the exception, with its issue.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">guard</span></code> checks that everything an include names exists:
+the package, the check and the rules in the installed core, a job that runs the
+<code class="docutils literal notranslate"><span class="pre">invocation</span></code> given for it, and each exception’s file and function. A rule of the
+same check that the registry doesn’t include is a note, not a violation, so a
+later core that adds one fails nothing. A rule that the base branch’s registry
+includes and this one doesn’t is a note too, for the reviewer.</p>
+<p>The check itself finds the expressions that break the rules, in the working
+tree and in the package as it was where the branch left the base branch. It
+fails when a rule has more findings than there, after each side’s own
+exceptions, and prints the row that would accept each new one. So:</p>
+<ul class="simple">
+<li><p>a finding the base branch already has never fails a pull request, and no
+file lists those findings;</p></li>
+<li><p>a pull request that only removes findings changes no other file;</p></li>
+<li><p>counts are compared for each rule over the whole package, so moving a file
+passes, and so does removing one finding and adding another;</p></li>
+<li><p>a new exception for a finding the base branch already has takes it out of both
+counts, so it makes no room for a new finding;</p></li>
+<li><p>an exception that no longer accepts a finding fails, so it is removed with
+the finding, unless the base branch already has the same unused row.</p></li>
+</ul>
+<p>A repository without a registry in its base branch has no exceptions there, so
+the pull request that adds the registry passes.</p>
+<p>To add a shared rule, add its <code class="docutils literal notranslate"><span class="pre">[[rule]]</span></code> to <code class="docutils literal notranslate"><span class="pre">shared_rules.toml</span></code>, and a
+<code class="docutils literal notranslate"><span class="pre">[[check]]</span></code> when no existing check enforces it. The file’s comments show both.</p>
+</section>
 <section id="the-tool-in-other-repositories">
 <h2>The tool in other repositories<a class="headerlink" href="#the-tool-in-other-repositories" title="Permalink to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">scripts/rules/</span></code> is a copy of the tool in PolicyEngine/microcosm-emitter at
-<code class="docutils literal notranslate"><span class="pre">bde3ff03360d7844b1471b3795f9847500c3b9d8</span></code>; <code class="docutils literal notranslate"><span class="pre">scripts/rules/__init__.py</span></code> names
-that commit and the three places the copy differs. That copy started from the one in
-PolicyEngine/policyengine-sim-api, which started from the one in
-PolicyEngine/policyengine-api (API v1). Everything the tool assumes
-about a repository is read from the registry (<code class="docutils literal notranslate"><span class="pre">repo</span></code>, <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code>,
-<code class="docutils literal notranslate"><span class="pre">[repository]</span></code>, <code class="docutils literal notranslate"><span class="pre">[discovery]</span></code>, <code class="docutils literal notranslate"><span class="pre">[agents]</span></code> and, once a rule needs it,
-<code class="docutils literal notranslate"><span class="pre">[ci_scripts]</span></code>), so another repository can copy it and change only its
-registry. <a class="reference external" href="http://policyengine.py">policyengine.py</a>, policyengine-us and policyengine-uk are to copy
-core’s copy. Change the tool in the emitter first, then
-copy the new commit here and record it.</p>
+<p>The rules tool is in the installed package, in <code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules</span></code>,
+so a country package that installs core runs <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">guard</span></code> and
+needs only its own <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>. Everything the tool assumes about a
+repository is read from the registry (<code class="docutils literal notranslate"><span class="pre">repo</span></code>, <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code>,
+<code class="docutils literal notranslate"><span class="pre">[repository]</span></code>, <code class="docutils literal notranslate"><span class="pre">[discovery]</span></code> and <code class="docutils literal notranslate"><span class="pre">[agents]</span></code>). It imports only the standard
+library, but the command needs core’s own dependencies, as any
+<code class="docutils literal notranslate"><span class="pre">policyengine-core</span></code> command does. The folder’s name starts with <code class="docutils literal notranslate"><span class="pre">_</span></code> because other
+repositories use the command, not its modules, which may change in any release.</p>
+<p>A registry starts with these tables, followed by its rules, as
+<span class="xref myst">Fields</span> describes them, and its includes:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+<span class="n">repo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine-uk&quot;</span>
+<span class="n">issue_repository</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;PolicyEngine/policyengine-uk&quot;</span>
+
+<span class="k">[repository]</span>
+<span class="n">rule_prefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;uk&quot;</span>
+<span class="n">pr_workflow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;.github/workflows/pr_code_changes.yaml&quot;</span>
+<span class="n">script_directories</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;.github&quot;</span><span class="p">]</span>
+<span class="n">test_directories</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;policyengine_uk/tests&quot;</span><span class="p">]</span>
+<span class="n">packages</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;.&quot;</span><span class="p">]</span>
+<span class="n">file_exception_directories</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;tests&quot;</span><span class="p">]</span>
+<span class="n">generated_docs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+
+<span class="k">[discovery]</span>
+<span class="n">workflows</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;.github/workflows/pr_code_changes.yaml&quot;</span><span class="p">]</span>
+<span class="n">guard_test_globs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;policyengine_uk/tests/test_source_*.py&quot;</span><span class="p">]</span>
+<span class="n">ignore_jobs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="n">job</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;Publish&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">reason</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;It checks nothing.&quot;</span><span class="w"> </span><span class="p">}]</span>
+<span class="n">ignore_tests</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="n">node</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;policyengine_uk/tests/test_source_x.py&quot;</span><span class="p">,</span><span class="w"> </span><span class="n">reason</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">&quot;...&quot;</span><span class="w"> </span><span class="p">}]</span>
+
+<span class="k">[[category]]</span>
+<span class="n">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;source&quot;</span>
+<span class="n">title</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;Source checks&quot;</span>
+</pre></div>
+</div>
+<p>A repository that reads its rules from the registry file alone sets
+<code class="docutils literal notranslate"><span class="pre">generated_docs</span> <span class="pre">=</span> <span class="pre">false</span></code>, as here (<span class="xref myst">Repository settings</span>). A
+workflow checks out the base branch’s commit too, with <code class="docutils literal notranslate"><span class="pre">fetch-depth:</span> <span class="pre">0</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">fetch-depth:</span> <span class="pre">2</span></code> and <code class="docutils literal notranslate"><span class="pre">--base-ref</span> <span class="pre">HEAD^1</span></code> for a pull request’s merge commit.</p>
+<p>The checks in <code class="docutils literal notranslate"><span class="pre">scripts/rules</span></code> aren’t in the package: only core runs them.
+API v1, the simulation service (PolicyEngine/policyengine-sim-api) and
+PolicyEngine/microcosm-emitter don’t install core and keep copies of their own.
+Core’s copy started from the emitter’s (<code class="docutils literal notranslate"><span class="pre">scripts/rules/__init__.py</span></code> names the
+commit) and is no longer kept in step with it: change the tool here.</p>
 </section>
 </section>
 
@@ -1394,6 +1535,7 @@ copy the new commit here and record it.</p>
 <li><a class="reference internal" href="#adding-or-changing-a-rule">Adding or changing a rule</a></li>
 <li><a class="reference internal" href="#repository-settings">Repository settings</a></li>
 <li><a class="reference internal" href="#fields">Fields</a><ul>
+<li><a class="reference internal" href="#actions-a-job-runs">Actions a job runs</a></li>
 <li><a class="reference internal" href="#enforcer-kinds">Enforcer kinds</a></li>
 </ul>
 </li>
@@ -1424,6 +1566,7 @@ copy the new commit here and record it.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#agents-never-bypass-branch-rules">Agents never bypass branch rules</a></li>
+<li><a class="reference internal" href="#including-core-s-shared-rules">Including core’s shared rules</a></li>
 <li><a class="reference internal" href="#the-tool-in-other-repositories">The tool in other repositories</a></li>
 </ul>
 </li>

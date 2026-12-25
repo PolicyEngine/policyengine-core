@@ -323,9 +323,8 @@ every error in the file.</p></li>
 <p>Pyright’s messages and checks change between releases, and the baseline quotes
 messages, so a new release can report a listed error with different text. A
 pinned version means a new Pyright release can’t change the check’s result.</p>
-<p>To upgrade Pyright, change <code class="docutils literal notranslate"><span class="pre">PYRIGHT_VERSION</span></code> in its own pull request (it is part
-of the rules tool, copied from PolicyEngine/microcosm-emitter, so change it
-there first). The new version may report listed errors with different text,
+<p>To upgrade Pyright, change <code class="docutils literal notranslate"><span class="pre">PYRIGHT_VERSION</span></code> in its own pull request. The new
+version may report listed errors with different text,
 which a person rewrites the list for (see “When errors stay but their entries
 change” below), and may report errors that are new: fix them, or stop and
 report them.</p>
@@ -351,7 +350,7 @@ the baseline as the errors that occur now, and refuses when one of them
 isn’t already listed;</p></li>
 <li><p>set <code class="docutils literal notranslate"><span class="pre">count</span></code> under the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.baseline]</span></code> in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> to
 the number of entries left;</p></li>
-<li><p>run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code>. <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> shows the
+<li><p>run <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">render</span></code>. <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> shows the
 count, and <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> fails when that page is out of date.</p></li>
 </ol>
 <p>What stops the baseline growing is the rules guard (run by
@@ -361,7 +360,7 @@ when:</p>
 <ul class="simple">
 <li><p>the rule’s baseline count doesn’t match its file, or is higher than on the
 base branch (to compare with <code class="docutils literal notranslate"><span class="pre">master</span></code> locally, run
-<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">guard</span> <span class="pre">--base-ref</span> <span class="pre">origin/master</span></code>);</p></li>
+<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">guard</span> <span class="pre">--base-ref</span> <span class="pre">origin/master</span></code>);</p></li>
 <li><p>the rule becomes weaker than on the base branch (<code class="docutils literal notranslate"><span class="pre">enforced</span></code> to <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code>,
 or <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code> to <code class="docutils literal notranslate"><span class="pre">advisory</span></code>) without a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section that
 gives a <code class="docutils literal notranslate"><span class="pre">reason</span></code> and the number of an open issue that tracks restoring the
@@ -416,7 +415,7 @@ grep<span class="w"> </span><span class="s1">&#39;^#&#39;</span><span class="w">
 the commands after it put the old header back. If a command fails, the rest
 don’t run; restore the list with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span> <span class="pre">--</span> <span class="pre">&quot;$baseline&quot;</span></code>. Then set the
 count and render as above, check that the count is no higher than on <code class="docutils literal notranslate"><span class="pre">master</span></code>
-(<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">guard</span> <span class="pre">--base-ref</span> <span class="pre">origin/master</span></code>), and read the list’s
+(<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">rules</span> <span class="pre">guard</span> <span class="pre">--base-ref</span> <span class="pre">origin/master</span></code>), and read the list’s
 diff: each added entry should replace a removed entry for the same error.</p>
 <p>On 2026-12-16 Anthony Volk approved that the agents preparing the pull requests
 that split core’s long files (#793) and fix its listed Ruff findings (#732) run

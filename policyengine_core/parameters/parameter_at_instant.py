@@ -101,7 +101,10 @@ class ParameterAtInstant:  # noqa: PLW1641  # compared by name, date and value, 
     def clone(self) -> "ParameterAtInstant":
         """Return a copy of this value, with its own ``metadata`` dictionary."""
         clone = commons.empty_clone(self)
-        clone.__dict__ = self.__dict__.copy()
+        # Set one by one, as giving the clone a dictionary takes twice the memory,
+        # and a reformed system has a clone of each of the law's dated values.
+        for name, attribute in self.__dict__.items():
+            setattr(clone, name, attribute)
         # The clone gets its own metadata dict, but shares the values in it
         # with this one. To change a nested value, replace its key.
         clone.metadata = copy.copy(self.metadata)

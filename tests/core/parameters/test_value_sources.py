@@ -7,6 +7,7 @@ gives the law's own, and ``reform_values`` the changes a reform made.
 
 from __future__ import annotations
 
+import pickle
 from typing import Any
 
 import pytest
@@ -21,7 +22,9 @@ from policyengine_core.parameters import (
     uprate_parameters,
 )
 from policyengine_core.parameters._reform_record import record_writes_as_reform
+from policyengine_core.parameters.operations.uprate_parameters import _Projection
 from policyengine_core.periods import instant
+from tests.fixtures.simulation_copy import load_pickle
 
 LAW = ValueSource.LAW
 REFORM = ValueSource.REFORM
@@ -213,6 +216,21 @@ def test_parameters_from_an_earlier_core_have_the_laws_values():
 
     assert [value.source for value in amount.values_list] == [LAW, LAW, LAW]
     assert not hasattr(object.__new__(Parameter), "values_list")
+
+
+def test_growth_pickled_by_an_earlier_core_is_calculated():
+    """Core 3.50 gave grown values a class of their own, which its pickles name."""
+    parameter = Parameter("amount", {"2020-01-01": 100})
+    grown_value = _Projection("amount", "2021-01-01", {"value": 200})
+    parameter.values_list = [grown_value, *parameter.values_list]
+
+    unpickled = load_pickle(pickle.dumps(parameter))
+
+    assert dates_values_and_sources(unpickled.values_list) == [
+        ("2021-01-01", 200, CALCULATED),
+        ("2020-01-01", 100, LAW),
+    ]
+    assert [value.value for value in unpickled.stated_values] == [100]
 
 
 @pytest.mark.parametrize(

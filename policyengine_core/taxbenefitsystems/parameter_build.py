@@ -15,13 +15,17 @@ from typing import TYPE_CHECKING, cast
 from policyengine_core.parameters import (
     Parameter,
     ParameterNode,
+    _direct_edits,
     _reform_record,
     homogenize_parameter_structures,
     interpolate_parameters,
     propagate_parameter_metadata,
     uprate_parameters,
 )
-from policyengine_core.parameters._dated_values import same_values
+from policyengine_core.parameters._dated_values import (
+    same_values,
+    without_copied_values,
+)
 from policyengine_core.parameters._tree_state import raise_tree_version
 from policyengine_core.parameters.operations._regrowth import grow_again
 from policyengine_core.parameters.operations.uprate_parameters import (
@@ -187,24 +191,30 @@ def build_parameters(system: TaxBenefitSystem) -> None:
 
     No reform is applied here: see :func:`apply_parameter_changes`.
     """
-    values_before_steps: dict[str, list[ParameterAtInstant]] | None = None
     for step in parameter_steps_of(system):
-        if not step.runs_again_after_changes:
+        if step.runs_again_after_changes:
+            _run_repeated_step(system, step, None)
+        else:
             step.function(system)
-            continue
-        if values_before_steps is None:
-            values_before_steps = {
-                path: list(parameter.values_list)
-                for path, parameter in _parameters_by_path(_tree(system)).items()
-            }
-        step.function(system, None)
-    if values_before_steps is not None:
-        for path, parameter in _parameters_by_path(_tree(system)).items():
-            earlier_values = values_before_steps.get(path)
-            if earlier_values is not None and not same_values(
-                earlier_values, parameter.values_list
-            ):
-                _reform_record.keep_values_before_steps(parameter, earlier_values)
+
+
+def _run_repeated_step(
+    system: TaxBenefitSystem, step: ParameterStep, changed_paths: list[str] | None
+) -> None:
+    """Run a country's step, and keep what each parameter held before it.
+
+    What the step writes counts as calculated, whichever way it writes it. A
+    reform's changes, and the values from before the first such step, stay as
+    they are.
+    """
+    before = {
+        path: _reform_record.recorded_values(parameter)
+        for path, parameter in _parameters_by_path(_tree(system)).items()
+    }
+    step.function(system, changed_paths)
+    for path, parameter in _parameters_by_path(_tree(system)).items():
+        if path in before:
+            _reform_record.record_step_values(parameter, before[path])
 
 
 def _parameters_by_path(root: ParameterNode) -> dict[str, Parameter]:
@@ -221,8 +231,8 @@ def _copy_first_values_back(
 ) -> None:
     """Copy each parameter's first law value to the system's first instant.
 
-    A parameter with no law value, which only a reform gives values, gets the
-    reform's first value there.
+    A copy made before is replaced. A parameter with no law value, which only
+    a reform gives values, gets the reform's first value there.
     """
     if system.first_parameter_instant is None:
         return
@@ -230,19 +240,31 @@ def _copy_first_values_back(
     for parameter in parameters:
         reform_values = parameter.reform_values
         with _reform_record.leaving_out_reform_values(parameter):
-            values = parameter.values_list
+            values = without_copied_values(parameter.values_list)
+            copies: list[tuple[str, object]] = []
             if values:
-                first_law_date, value = values[-1].instant_str, values[-1].value
+                if first_date < values[-1].instant_str:
+                    copies = [(first_date, values[-1].value)]
             elif reform_values:
                 first_change = min(reform_values, key=lambda change: change.start)
-                first_law_date, value = first_change.start, first_change.value
-            else:
-                continue
-            if first_date >= first_law_date:
-                continue
-            copied = ParameterAtInstant(parameter.name, first_date, {"value": value})
-            copied.source = ValueSource.BACKDATED
-            parameter.values_list = [*values, copied]
+                if first_date < first_change.start:
+                    # The null value ends the copy where the reform's value starts,
+                    # so nothing applies once a value with an end date has ended.
+                    copies = [
+                        (first_change.start, None),
+                        (first_date, first_change.value),
+                    ]
+            if copies or len(values) < len(parameter.values_list):
+                parameter.values_list = [
+                    *values,
+                    *(_copied_value(parameter, *copy) for copy in copies),
+                ]
+
+
+def _copied_value(parameter: Parameter, date: str, value: object) -> ParameterAtInstant:
+    copied = ParameterAtInstant(parameter.name, date, {"value": value})
+    copied.source = ValueSource.BACKDATED
+    return copied
 
 
 # ----- Applying a reform ----- #
@@ -272,10 +294,14 @@ def apply_parameter_changes(
         vars(reformed_tree).setdefault(LAW_TREE, vars(tree)[LAW_TREE])
         _reform_record.record_writes_as_reform(reformed_tree)
     steps = {step.name: step for step in parameter_steps_of(system)}
-    for name in ("match_variable_structure", "propagate_metadata", "interpolate"):
+    law_parameters = _parameters_by_path(law)
+    for path, parameter in _parameters_by_path(reformed_tree).items():
+        if path in law_parameters:
+            _direct_edits.record_edits(parameter, law_parameters[path])
+    for name in ("match_variable_structure", "propagate_metadata"):
         if name in steps:
             steps[name].function(system)
-    _work_out_changed_values(system, _parameters_by_path(law), steps)
+    _work_out_changed_values(system, law_parameters, steps)
     if "add_abolition_switches" in steps:
         _add_missing_abolition_switches(system)
     raise_tree_version(system.parameters)
@@ -286,7 +312,11 @@ def _work_out_changed_values(
     earlier_parameters: dict[str, Parameter],
     steps: dict[str, ParameterStep],
 ) -> None:
-    """Grow, copy back and convert the values that follow from a reform's changes."""
+    """Work out the values that follow from a reform's changes.
+
+    Those are the interpolated and grown values, the copies of first values, and
+    what the country's steps that run again write.
+    """
     parameters = _parameters_by_path(_tree(system))
     law_edited, value_changed = _changed_paths(parameters, earlier_parameters)
     values_after_steps = {
@@ -294,23 +324,47 @@ def _work_out_changed_values(
         for path, parameter in parameters.items()
         if (values := _reform_record.go_back_before_steps(parameter)) is not None
     }
+    _interpolate_again(system, law_edited, earlier_parameters, steps)
+    to_copy_back = set(law_edited)
     if "grow" in steps:
-        value_changed |= grow_again(_tree(system), law_edited, value_changed)
+        grown, copies_dropped = grow_again(_tree(system), law_edited, value_changed)
+        value_changed |= grown
+        to_copy_back |= copies_dropped
     if "propagate_metadata_again" in steps:
         steps["propagate_metadata_again"].function(system)
     if "backdate" in steps:
         _copy_first_values_back(
-            system, (parameters[path] for path in sorted(law_edited))
+            system, (parameters[path] for path in sorted(to_copy_back))
         )
     changed_paths = value_changed | law_edited
     for path, values in values_after_steps.items():
         if path not in changed_paths:
             _reform_record.go_forward_after_steps(parameters[path], values)
-    steps_to_run_again = [
-        step for step in steps.values() if step.runs_again_after_changes
-    ]
-    if steps_to_run_again and changed_paths:
-        _run_steps_again(system, steps_to_run_again, sorted(changed_paths))
+    if changed_paths:
+        for step in steps.values():
+            if step.runs_again_after_changes:
+                _run_repeated_step(system, step, sorted(changed_paths))
+
+
+def _interpolate_again(
+    system: TaxBenefitSystem,
+    law_edited: set[str],
+    earlier_parameters: dict[str, Parameter],
+    steps: dict[str, ParameterStep],
+) -> None:
+    """Interpolate the edited parameters again, without their outdated values.
+
+    Those are taken out only where core's own steps can add them again.
+    """
+    if "interpolate" not in steps:
+        return
+    if "grow" in steps:
+        parameters = _parameters_by_path(_tree(system))
+        for path in law_edited.intersection(earlier_parameters):
+            _direct_edits.drop_outdated_values(
+                parameters[path], earlier_parameters[path]
+            )
+    steps["interpolate"].function(system)
 
 
 def _changed_paths(
@@ -318,7 +372,8 @@ def _changed_paths(
 ) -> tuple[set[str], set[str]]:
     """Return the paths whose law values, and whose values, a reform changed.
 
-    A parameter's growth metadata counts as part of its law values.
+    A parameter's growth and interpolation metadata count as part of its law
+    values.
     """
     law_edited: set[str] = set()
     value_changed: set[str] = set()
@@ -333,28 +388,12 @@ def _changed_paths(
         if not same_values(
             _reform_record.values_without_reform(parameter),
             _reform_record.values_without_reform(earlier),
-        ) or parameter.metadata.get("uprating") != earlier.metadata.get("uprating"):
+        ) or any(
+            parameter.metadata.get(setting) != earlier.metadata.get(setting)
+            for setting in ("interpolation", "uprating")
+        ):
             law_edited.add(path)
     return law_edited, value_changed
-
-
-def _run_steps_again(
-    system: TaxBenefitSystem, steps: list[ParameterStep], changed_paths: list[str]
-) -> None:
-    """Run a country's steps for the changed paths.
-
-    What they write is calculated from the reform's changes, so it leaves the
-    changes themselves, and the values from before the steps, as they are.
-    """
-    before = {
-        path: _reform_record.recorded_values(parameter)
-        for path, parameter in _parameters_by_path(_tree(system)).items()
-    }
-    for step in steps:
-        step.function(system, changed_paths)
-    for path, parameter in _parameters_by_path(_tree(system)).items():
-        if path in before:
-            _reform_record.record_step_values(parameter, before[path])
 
 
 def abolition_switches(variables: Iterable[Variable]) -> dict[str, dict]:
@@ -393,20 +432,3 @@ def _add_missing_abolition_switches(system: TaxBenefitSystem) -> None:
     )
     if missing:
         switches.merge(ParameterNode(name="gov.abolitions", data=missing))
-
-
-# ----- Applied reforms ----- #
-
-
-def reform_was_applied(system: object, reform: object) -> bool:
-    """Whether ``system`` has applied ``reform``, or each member of a tuple of them.
-
-    Reforms are the same when they are one object: two reforms with the same
-    values are two reforms.
-    """
-    applied_reforms = getattr(system, "_applied_reforms", ())
-    if any(applied is reform for applied in applied_reforms):
-        return True
-    return isinstance(reform, tuple) and all(
-        reform_was_applied(system, member) for member in reform
-    )

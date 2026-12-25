@@ -43,7 +43,7 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
             # A reform's values are neither ends nor points of a gap: its
             # changes apply on top of the law's interpolated values.
             with leaving_out_reform_values(parameter):
-                _fill_gaps(parameter)
+                fill_gaps(parameter)
             # Mark the parameter, not its ``interpolation`` dict. Its clones
             # and every parameter under a propagating node share that dict,
             # and propagating metadata again replaces this parameter's.
@@ -51,7 +51,7 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
     return root
 
 
-def _fill_gaps(parameter: Parameter) -> None:
+def fill_gaps(parameter: Parameter) -> None:
     """Add a value at each step of the interval between two dated values."""
     interval_size = parameter.metadata["interpolation"]["interval"]
     oldest_first = parameter.values_list[::-1]

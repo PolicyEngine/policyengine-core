@@ -12,7 +12,7 @@ from policyengine_core.periods import period as get_period
 from policyengine_core.periods.helpers import _instant_from_string
 
 from . import _reform_record
-from ._dated_values import NewValue, dates_and_values, values_after
+from ._dated_values import NewValue, dates_and_values, is_stated, values_after
 from ._tree_state import raise_own_tree_version
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS
@@ -205,7 +205,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         return [
             value
             for value in _reform_record.values_without_reform(self)
-            if value.source not in (ValueSource.CALCULATED, ValueSource.BACKDATED)
+            if is_stated(value)
         ]
 
     @property

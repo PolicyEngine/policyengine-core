@@ -268,7 +268,6 @@ policyengine_core/parameters/vectorial_parameter_node_at_instant.py :: reportInd
 policyengine_core/populations/group_population.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Period"
 policyengine_core/populations/population.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Period"
 policyengine_core/populations/population.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Period"
-policyengine_core/reforms/reform.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Simulation"
 policyengine_core/reforms/reform.py :: reportAssignmentType :: Type "None" is not assignable to declared type "dict[Unknown, Unknown]"
 policyengine_core/reforms/reform.py :: reportAttributeAccessIssue :: Cannot access attribute "brackets" for class "Parameter"
 policyengine_core/reforms/reform.py :: reportAttributeAccessIssue :: Cannot access attribute "brackets" for class "ParameterNode"
@@ -325,7 +324,6 @@ policyengine_core/simulations/_simulation_branches.py :: reportAttributeAccessIs
 policyengine_core/simulations/_simulation_branches.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_storage_dir_keeper" for class "Simulation"
 policyengine_core/simulations/_simulation_branches.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_storage_directory" for class "Simulation"
 policyengine_core/simulations/_simulation_branches.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_user_input_contexts" for class "Simulation"
-policyengine_core/simulations/_simulation_branches.py :: reportAttributeAccessIssue :: Cannot assign to attribute "simulation" for class "TaxBenefitSystem"
 policyengine_core/simulations/_simulation_branches.py :: reportOptionalMemberAccess :: "pending" is not a known attribute of "None"
 policyengine_core/simulations/_simulation_cached_calculation.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"
 policyengine_core/simulations/_simulation_cached_calculation.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"
@@ -547,7 +545,6 @@ policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Can
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "dataset" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "dataset" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "memory_config" for class "Simulation*"
-policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "simulation" for class "TaxBenefitSystem"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tracer" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tracer" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "_data_storage_dir" is obscured by a declaration of the same name
@@ -2867,16 +2864,12 @@ tests/core/test_clone_rebinding.py :: reportAttributeAccessIssue :: Cannot acces
 tests/core/test_clone_rebinding.py :: reportAttributeAccessIssue :: Cannot access attribute "compute" for class "Simulation"
 tests/core/test_clone_rebinding.py :: reportAttributeAccessIssue :: Cannot access attribute "compute" for class "Simulation"
 tests/core/test_clone_rebinding.py :: reportAttributeAccessIssue :: Cannot access attribute "describe" for class "Simulation"
-tests/core/test_clone_rebinding.py :: reportAttributeAccessIssue :: Cannot access attribute "simulation" for class "TaxBenefitSystem"
-tests/core/test_clone_rebinding.py :: reportAttributeAccessIssue :: Cannot access attribute "simulation" for class "TaxBenefitSystem"
-tests/core/test_clone_rebinding.py :: reportAttributeAccessIssue :: Cannot access attribute "simulation" for class "TaxBenefitSystem"
 tests/core/test_clone_rebinding.py :: reportCallIssue :: No overloads for "assert_allclose" match the provided arguments
 tests/core/test_clone_rebinding.py :: reportCallIssue :: Object of type "doubled_salary*" is not callable
 tests/core/test_clone_rebinding_property.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "actual" of type "_NumericArrayLike" in function "assert_allclose"
 tests/core/test_clone_rebinding_property.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "desired" of type "_NumericArrayLike" in function "assert_allclose"
 tests/core/test_clone_rebinding_property.py :: reportArgumentType :: Argument of type "Literal['2017-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate_dataframe"
 tests/core/test_clone_rebinding_property.py :: reportArgumentType :: Argument of type "Literal['2017-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate_dataframe"
-tests/core/test_clone_rebinding_property.py :: reportAttributeAccessIssue :: Cannot access attribute "simulation" for class "TaxBenefitSystem"
 tests/core/test_clone_rebinding_property.py :: reportCallIssue :: No overloads for "assert_allclose" match the provided arguments
 tests/core/test_clone_reform_baseline.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "actual" of type "_NumericArrayLike" in function "assert_allclose"
 tests/core/test_clone_reform_baseline.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "actual" of type "_NumericArrayLike" in function "assert_allclose"

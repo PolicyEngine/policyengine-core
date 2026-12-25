@@ -116,7 +116,11 @@ def annualise(system, changed_paths):
 ParameterStep("annualise", annualise, after="backdate", runs_again_after_changes=True)
 ```
 
-A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives.
+The function can write in any way: assign `values_list`, change a dated value in place, or call `Parameter.update`. What it writes counts as calculated. A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives, so the function always gets values it hasn't changed yet.
+
+A reform can also change parameters without `Parameter.update`. Setting a law value in place, assigning `values_list` or changing the `uprating` or `interpolation` metadata counts as a change to the law's values, and what follows from them is worked out again. Setting a calculated value in place counts as a reform's change, from its date to the next dated value.
+
+A simulation given the reformed system and the same reform doesn't apply it again. The exception is a reform that reads `self.simulation`, which applies to each simulation as well (see [the reforms notebook](reforms.ipynb)).
 
 ### Where a value comes from
 

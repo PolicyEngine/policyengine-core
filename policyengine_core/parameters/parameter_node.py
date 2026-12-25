@@ -508,18 +508,27 @@ class ParameterNode(AtInstantLike):
         """The law's parameters, without a reform's changes. Deprecated.
 
         A child named ``baseline``, which a country package can add, comes
-        first. Without one, the top node of a tree makes a copy of its law the
-        first time this is read, and keeps it. Read the parameters of the
-        current-law system instead.
+        first, then what a country package assigned here. Without either, the
+        top node of a tree makes a copy of its law the first time this is read,
+        and keeps it. Read the parameters of the current-law system instead.
         """
         child = self.children.get("baseline")
         if child is not None:
             return child
+        if "baseline" in self.__dict__:
+            return self.__dict__["baseline"]
         law = self._law_without_reform(stacklevel=3)
         if law is None:
             message = f"{type(self).__name__!r} object has no attribute 'baseline'"
             raise AttributeError(message, name="baseline", obj=self)
         return law
+
+    @baseline.setter
+    def baseline(
+        self, value: "ParameterNode | Parameter | parameters.ParameterScale"
+    ) -> None:
+        """Set what ``baseline`` gives, as a country's code that copies a tree does."""
+        vars(self)["baseline"] = value
 
     def _law_without_reform(self, stacklevel: int) -> "ParameterNode | None":
         """Return the copy of the law that core makes, with a warning.

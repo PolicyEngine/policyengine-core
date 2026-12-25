@@ -31,7 +31,7 @@ def _dated_value(
     return dated_value
 
 
-@dataclass(frozen=True)
+@dataclass(slots=True)
 class NewValue:
     """One value to write into a parameter's dated values.
 
@@ -147,6 +147,64 @@ def is_calculated(value: ParameterAtInstant) -> bool:
     return value.source is ValueSource.CALCULATED
 
 
+def is_stated(value: ParameterAtInstant) -> bool:
+    """Whether a dated value was neither worked out nor copied to its date."""
+    return value.source not in (ValueSource.CALCULATED, ValueSource.BACKDATED)
+
+
+def without_copied_values(values: DatedValues) -> DatedValues:
+    """Return the dated values without those copied to an earlier date."""
+    return [value for value in values if value.source is not ValueSource.BACKDATED]
+
+
+def ends_with_copied_value(values: DatedValues) -> bool:
+    """Whether the earliest dated value was copied to its date."""
+    return bool(values) and values[-1].source is ValueSource.BACKDATED
+
+
+class KeptValues:
+    """A list of dated values, which gives them as they were when it was made.
+
+    The dated values stay the same objects, unless something has changed one in
+    place since. :meth:`as_they_were` gives a new one instead of it.
+    """
+
+    __slots__ = ("_details", "_values")
+
+    def __init__(self, values: DatedValues) -> None:
+        """Keep the values as they are now."""
+        self._values = list(values)
+        self._details = [self._details_of(value) for value in values]
+
+    @staticmethod
+    def _details_of(value: ParameterAtInstant) -> tuple[str, Any, ValueSource]:
+        return value.instant_str, value.value, value.source
+
+    def as_they_were(self) -> DatedValues:
+        """Return the dated values, none of which shows a later change in place."""
+        return [
+            self._as_it_was(value, details)
+            for value, details in zip(self._values, self._details, strict=True)
+        ]
+
+    @staticmethod
+    def _as_it_was(
+        value: ParameterAtInstant, details: tuple[str, Any, ValueSource]
+    ) -> ParameterAtInstant:
+        date, kept_value, source = details
+        if (
+            value.value is kept_value
+            and value.instant_str == date
+            and value.source is source
+        ):
+            return value
+        earlier = value.clone()
+        earlier.instant_str = date
+        earlier.value = kept_value
+        earlier.source = source
+        return earlier
+
+
 @dataclass(frozen=True)
 class ReformedValues:
     """What a parameter keeps once a reform has changed it.
@@ -168,8 +226,18 @@ class ReformedValues:
 
 @dataclass(frozen=True)
 class RecordedValues:
-    """What a parameter held before a country's steps ran again."""
+    """What a parameter held before a country's step ran, with or without a reform.
 
-    values: DatedValues
-    reformed: ReformedValues | None
-    before_steps: DatedValues | None
+    Attributes:
+        values: Its dated values.
+        changes: The changes a reform had made.
+        without_reform: Its dated values without those changes, if there are any.
+        before_steps: Its values from before the steps that run again after
+            changes, if one of them had changed it already.
+
+    """
+
+    values: KeptValues
+    changes: tuple[ParameterChange, ...]
+    without_reform: KeptValues | None
+    before_steps: KeptValues | None

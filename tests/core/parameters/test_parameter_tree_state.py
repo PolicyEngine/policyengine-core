@@ -156,6 +156,34 @@ def test_trees_that_share_members_are_read_again_together():
     assert second(DATE).own == 5
 
 
+def test_tree_whose_child_moved_is_read_again():
+    """A child added to another tree is shared from then on, though both read it."""
+    first, second = small_tree(), ParameterNode(data={"more": {"x": {"2020-01-01": 1}}})
+    assert first(DATE).group.rate == 1
+    assert second(DATE).more.x == 1
+    first.merge(second)
+    assert first(DATE).more.x == 1
+
+    first.more.x.update(start=INSTANT, value=5)
+
+    assert first(DATE).more.x == 5
+    assert second(DATE).more.x == 5
+
+
+def test_bracket_in_two_scales_is_read_again_in_both():
+    first, second = small_tree(), small_tree()
+    bracket = first.group.scale.brackets[0].clone()
+    first.group.scale.brackets = [bracket]
+    second.group.scale.brackets = [bracket]
+    assert first(DATE).group.scale.rates == [0.1]
+    assert second(DATE).group.scale.rates == [0.1]
+
+    bracket.rate.update(start=INSTANT, value=0.7)
+
+    assert first(DATE).group.scale.rates == [0.7]
+    assert second(DATE).group.scale.rates == [0.7]
+
+
 def test_tree_no_longer_used_is_not_kept_by_one_it_shared_members_with():
     first = small_tree()
     second = ParameterNode(data={})

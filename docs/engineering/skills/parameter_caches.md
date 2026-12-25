@@ -35,6 +35,8 @@ systems. Core can freeze it once those writes have been deprecated for 90 days.
   instant, and `_change_count`.
 - `policyengine_core/parameters/_reform_record.py`: what a parameter keeps of a
   reform's changes, so that growth can start from the law's values.
+- `policyengine_core/parameters/_direct_edits.py`: what a reform changed without
+  `Parameter.update`, which counts once the reform has applied.
 
 ## When you change it
 
@@ -42,6 +44,9 @@ systems. Core can freeze it once those writes have been deprecated for 90 days.
   version: call `mark_as_modified`, or `raise_tree_version` when the write must
   not set `modified`.
 - Two trees can share members, as a tree and its shallow copy do. A change to a
-  shared member raises both versions.
+  shared member raises both versions. So does a change to a member that moved
+  from one tree to another, as with `merge`.
+- Writing to a node's `children` dictionary raises no version. Add a child with
+  `add_child`.
 - Tests: `tests/core/parameters/test_parameter_tree_state.py` and
   `tests/core/parameters/test_parameter_node_at_instant_copies.py`.

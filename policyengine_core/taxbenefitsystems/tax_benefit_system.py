@@ -39,6 +39,10 @@ from policyengine_core.parameters._tree_state import raise_every_version
 from policyengine_core.parameters.parameter_node import holds_instant
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.taxbenefitsystems._applied_reforms import (
+    note_simulation_read,
+    recorded_application,
+)
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
 from policyengine_core.taxbenefitsystems.parameter_build import (
     ParameterStep,
@@ -54,6 +58,7 @@ if TYPE_CHECKING:
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
+    from policyengine_core.simulations import Simulation
     from policyengine_core.variables import Variable
 
 log = logging.getLogger(__name__)
@@ -112,7 +117,6 @@ class TaxBenefitSystem(_VariableLoading):
     first_parameter_instant: str | None = None
     """The first date the parameters have values for: the ``backdate`` step
     copies each parameter's first value to it. ``None`` copies nothing."""
-    _applied_reforms: tuple[object, ...] = ()
     basic_inputs: list[str] = None
     """Short list of basic inputs to get medium accuracy."""
     modelled_policies: str = None
@@ -233,8 +237,9 @@ class TaxBenefitSystem(_VariableLoading):
         dictionary of parameter changes (read with ``Reform.from_dict``), or a
         tuple of reforms, applied in order. The system keeps a record of each,
         so that a simulation given the system and the reform doesn't apply it
-        again. From here on, ``Parameter.update`` records what it writes to
-        this system's parameters as a reform's.
+        again, unless the reform reads ``simulation``. From here on,
+        ``Parameter.update`` records what it writes to this system's parameters
+        as a reform's.
         """
         if isinstance(reform, tuple):
             for subreform in reform:
@@ -250,11 +255,29 @@ class TaxBenefitSystem(_VariableLoading):
             # Read from ``__dict__``: a country package's ``parameters`` property
             # can copy the whole tree when it is read while a reform applies.
             record_writes_as_reform(self.__dict__.get("parameters"))
-            reform.apply(self)
+            with recorded_application(self, given_reform):
+                reform.apply(self)
             # A modifier can have replaced the tree.
             record_writes_as_reform(self.__dict__.get("parameters"))
-            applied_reforms = getattr(self, "_applied_reforms", ())
-            self._applied_reforms = (*applied_reforms, given_reform)
+
+    @property
+    def simulation(self) -> Simulation:
+        """The simulation that last used this system.
+
+        Raises ``AttributeError`` while there is none, as when a reform is
+        applied in the system's constructor. A reform that reads it is applied
+        again to each simulation that is given the system and the reform.
+        """
+        note_simulation_read(self)
+        try:
+            return self.__dict__["simulation"]
+        except KeyError:
+            message = f"{type(self).__name__!r} object has no attribute 'simulation'"
+            raise AttributeError(message, name="simulation", obj=self) from None
+
+    @simulation.setter
+    def simulation(self, simulation: Simulation) -> None:
+        self.__dict__["simulation"] = simulation
 
     @_timed_step(counted_tree=_system_tree)
     def add_abolition_parameters(self) -> None:

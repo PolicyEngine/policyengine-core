@@ -25,6 +25,11 @@ from policyengine_core.parameters import (
 from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.taxbenefitsystems._applied_reforms import (
+    continue_record,
+    note_simulation_read,
+    recorded_application,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -284,8 +289,6 @@ class Reform(TaxBenefitSystem):
     parameter_values: dict = None
     """The parameter values a reform created by :meth:`Reform.from_dict` applies."""
 
-    simulation: Simulation = None
-
     @_timed_step()
     def __init__(self, baseline: TaxBenefitSystem) -> None:
         """:param baseline: Baseline TaxBenefitSystem."""
@@ -310,12 +313,23 @@ class Reform(TaxBenefitSystem):
             msg = f"Reform {self.key} must define an `apply` function"
             raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         record_writes_as_reform(self.parameters)
-        _call_step(
-            "Reform.apply",
-            self.apply,
-            lambda _arguments, _result: self.parameters,
-        )
-        self._applied_reforms = (*getattr(baseline, "_applied_reforms", ()), type(self))
+        continue_record(self, baseline)
+        with recorded_application(self, type(self)):
+            _call_step(
+                "Reform.apply",
+                self.apply,
+                lambda _arguments, _result: self.parameters,
+            )
+
+    @property
+    def simulation(self) -> Simulation:
+        """The simulation that last used this system, or ``None`` before the first."""
+        note_simulation_read(self)
+        return cast("Simulation", self.__dict__.get("simulation"))
+
+    @simulation.setter
+    def simulation(self, simulation: Simulation) -> None:
+        self.__dict__["simulation"] = simulation
 
     def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the baseline system
         """Return the baseline system's value for an attribute the reform lacks."""

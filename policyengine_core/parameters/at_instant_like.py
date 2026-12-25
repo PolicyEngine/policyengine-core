@@ -6,10 +6,8 @@ from typing import Any, Self, cast
 
 from policyengine_core import periods
 from policyengine_core.parameters._tree_state import (
-    member_and_those_above,
     members_directly_below,
-    raise_tree_version,
-    top_of_tree,
+    record_change,
     tree_state,
 )
 from policyengine_core.periods import Instant, Period
@@ -53,11 +51,7 @@ class AtInstantLike(abc.ABC):
 
         ``modified`` is set on this object and on everything above it.
         """
-        for changed in member_and_those_above(self):
-            vars(changed)["modified"] = True
-        # A tree nothing has read yet counts the change too.
-        tree_state(top_of_tree(self))
-        raise_tree_version(self)
+        record_change(self)
 
     def __copy__(self) -> Self:
         """Return a shallow copy, which holds the same children or values.

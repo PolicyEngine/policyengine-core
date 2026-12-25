@@ -413,6 +413,12 @@ def _uprating_dependencies(
     return dependency_parameters
 
 
+class _Projection(ParameterAtInstant):
+    """A grown value in a tree pickled by core 3.50 or earlier. Nothing makes one."""
+
+    source = ValueSource.CALCULATED
+
+
 def _calculated_value(
     parameter: Parameter, instant_str: str, value: float
 ) -> ParameterAtInstant:

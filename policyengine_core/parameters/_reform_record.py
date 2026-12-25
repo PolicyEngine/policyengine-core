@@ -17,6 +17,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 from policyengine_core.parameters._dated_values import (
+    KeptValues,
     RecordedValues,
     ReformedValues,
     dates_and_values,
@@ -189,34 +190,48 @@ def go_forward_after_steps(parameter: Parameter, after_steps: DatedValues) -> No
 
 
 def recorded_values(parameter: Parameter) -> RecordedValues:
-    """Return what the parameter holds, to compare after a step runs again."""
+    """Return what the parameter holds, for ``record_step_values``."""
+    reformed = reformed_values(parameter)
+    before_steps = vars(parameter).get(_VALUES_BEFORE_STEPS)
     return RecordedValues(
-        values=list(parameter.values_list),
-        reformed=reformed_values(parameter),
-        before_steps=vars(parameter).get(_VALUES_BEFORE_STEPS),
+        values=KeptValues(parameter.values_list),
+        changes=() if reformed is None else reformed.changes,
+        without_reform=None
+        if reformed is None
+        else KeptValues(reformed.without_reform),
+        before_steps=None if before_steps is None else KeptValues(before_steps),
     )
 
 
 def record_step_values(parameter: Parameter, before: RecordedValues) -> None:
-    """Mark what a step wrote as calculated, and keep what it was made from."""
-    before_steps = before.before_steps
-    if not same_values(parameter.values_list, before.values):
-        earlier_by_date = {value.instant_str: value for value in before.values}
-        for value in parameter.values_list:
-            earlier = earlier_by_date.get(value.instant_str)
-            value.source = (
-                earlier.source
-                if earlier is not None and same_values([earlier], [value])
-                else ValueSource.CALCULATED
-            )
-        if before_steps is None:
-            before_steps = before.values
-    if before.reformed is not None:
+    """Mark what a step wrote as calculated, and keep what it was made from.
+
+    A step can assign a new list, change dated values in place, or call
+    ``Parameter.update``, which counts as a reform's change until it is taken
+    back here.
+    """
+    earlier_values = before.values.as_they_were()
+    earlier_by_date = {value.instant_str: value for value in earlier_values}
+    for value in parameter.values_list:
+        earlier = earlier_by_date.get(value.instant_str)
+        source = ValueSource.CALCULATED
+        if earlier is not None and same_values([earlier], [value]):
+            source = earlier.source
+        if value.source is not source:
+            value.source = source
+    before_steps = (
+        None if before.before_steps is None else before.before_steps.as_they_were()
+    )
+    if before_steps is None and not same_values(parameter.values_list, earlier_values):
+        before_steps = earlier_values
+    if before.without_reform is None:
+        vars(parameter).pop(_REFORMED_VALUES, None)
+    else:
         write_reform(
             parameter,
             parameter.values_list,
-            before.reformed.without_reform,
-            before.reformed.changes,
+            before.without_reform.as_they_were(),
+            before.changes,
         )
     if before_steps is not None:
         keep_values_before_steps(parameter, before_steps)

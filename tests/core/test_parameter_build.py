@@ -18,6 +18,7 @@ from policyengine_core.country_template import entities
 from policyengine_core.country_template.variables.taxes import income_tax
 from policyengine_core.parameters import (
     Parameter,
+    ParameterAtInstant,
     ParameterChange,
     ParameterNode,
     ValueSource,
@@ -367,6 +368,85 @@ def test_later_changes_apply_to_the_values_from_before_the_steps(system_class):
     assert [change.value for change in flat.reform_values] == [47, 58]
 
 
+def add_one_with_update(parameter: Any) -> None:
+    for entry in list(parameter.values_list):
+        parameter.update(
+            period=f"year:{entry.instant_str[:4]}:1", value=entry.value + 1
+        )
+
+
+def add_one_in_place(parameter: Any) -> None:
+    for entry in parameter.values_list:
+        entry.value += 1
+
+
+def add_one_in_a_new_list(parameter: Any) -> None:
+    parameter.values_list = [
+        ParameterAtInstant(
+            parameter.name, entry.instant_str, {"value": entry.value + 1}
+        )
+        for entry in parameter.values_list
+    ]
+
+
+@pytest.mark.parametrize(
+    "add_one", [add_one_with_update, add_one_in_place, add_one_in_a_new_list]
+)
+def test_step_that_runs_again_can_write_in_any_way(system_class, add_one):
+    """The values from before the step stay what they were, however it writes."""
+
+    def add_one_to_amounts(system: TaxBenefitSystem, paths: Any) -> None:
+        for path in ["amount", "flat"] if paths is None else paths:
+            if path != "price_index":
+                add_one(parameters_of(system).get_child(path))
+
+    with_step = system_with_step(system_class, add_one_to_amounts, runs_again=True)
+    law_amount = parameters_of(with_step()).amount
+    system = with_step(reform={"price_index": {"2022-01-01.2022-12-31": 10}})
+    amount = parameters_of(system).amount
+
+    assert [law_amount(f"{year}-01-01") for year in (2020, 2022)] == [101, 401]
+    assert [entry.value for entry in law_amount.values_before_steps] == [
+        1600,
+        800,
+        400,
+        200,
+        100,
+    ]
+    assert [amount(f"{year}-01-01") for year in (2020, 2021, 2022)] == [101, 201, 1001]
+    # Only the index was changed by the reform.
+    assert amount.reform_values == ()
+    assert [entry.value for entry in amount.stated_values] == [100]
+    assert {entry.source for entry in amount.values_list} == {ValueSource.CALCULATED}
+
+    apply_parameter_changes(
+        system,
+        {"price_index": {"2022-01-01.2022-12-31": 20, "2023-01-01.2023-12-31": 30}},
+    )
+    amount = parameters_of(system).amount
+
+    assert [amount(f"{year}-01-01") for year in (2020, 2022, 2023)] == [101, 2001, 3001]
+
+
+def test_value_set_in_place_reaches_a_step_that_runs_again(system_class):
+    """A reform's own edit of what the step wrote is a change like any other."""
+
+    def set_the_value_of_2022(parameters: Any) -> None:
+        for entry in parameters.amount.values_list:
+            if entry.instant_str == "2022-01-01":
+                entry.value = 55
+
+    class EditsInPlace(Reform):
+        def apply(self) -> None:
+            set_the_value_of_2022(parameters_of(self))
+
+    step = RoundsDownToTens()
+    with_step = system_with_step(system_class, step, runs_again=True)
+    amount = parameters_of(with_step(reform=EditsInPlace)).amount
+
+    assert [amount(f"{year}-01-01") for year in (2021, 2022, 2023)] == [201, 51, 801]
+
+
 def test_step_that_does_not_run_again_is_not_called_for_a_reform(system_class):
     calls: list[TaxBenefitSystem] = []
     with_step = system_with_step(system_class, calls.append, runs_again=False)
@@ -489,6 +569,16 @@ def test_variable_a_reform_adds_gets_an_abolition_switch(system_class):
 
 
 # ----- parameters.baseline ----- #
+
+
+def test_baseline_can_be_assigned(system_class):
+    """Code that copies a node sets each child as an attribute, whatever its name."""
+    parameters = parameters_of(system_class())
+    own_baseline = ParameterNode("baseline", data={"flat": {"2020-01-01": 3}})
+    parameters.baseline = own_baseline
+
+    assert parameters.baseline is own_baseline
+    assert parameters.clone().baseline.flat("2020-01-01") == 3
 
 
 def test_a_countrys_own_baseline_child_is_read(system_class, recwarn):

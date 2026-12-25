@@ -46,7 +46,7 @@ from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
-from policyengine_core.parameters import ParameterNode
+from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
@@ -615,6 +615,17 @@ def _mark_a_scale_modified(system):
     system.parameters.taxes.social_security_contribution.mark_as_modified()
 
 
+def _assign_the_values_of_a_parameter(system):
+    income_tax_rate = system.parameters.taxes.income_tax_rate
+    income_tax_rate.values_list = income_tax_rate.values_list[-1:]
+
+
+def _add_a_parameter(system):
+    system.parameters.taxes.add_child(
+        "added_rate", Parameter("taxes.added_rate", {"2000-01-01": 0.1})
+    )
+
+
 def _modify_parameters_with_a_dictionary(system):
     system.modify_parameters({"taxes.income_tax_rate": {"2022-01-01": 0.5}})
 
@@ -637,6 +648,8 @@ PARAMETER_CHANGES = [
     pytest.param(_update_a_scale_bracket_rate, id="scale-bracket-update"),
     pytest.param(_mark_a_node_modified, id="node-marked-modified"),
     pytest.param(_mark_a_scale_modified, id="scale-marked-modified"),
+    pytest.param(_assign_the_values_of_a_parameter, id="assigned-values"),
+    pytest.param(_add_a_parameter, id="added-parameter"),
     pytest.param(_modify_parameters_with_a_dictionary, id="modify_parameters-dict"),
     pytest.param(
         _edit_values_in_place_through_modify_parameters,

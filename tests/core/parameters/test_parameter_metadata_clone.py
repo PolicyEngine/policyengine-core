@@ -12,6 +12,7 @@ trees and edits, against a reference clone that deep-copies metadata.
 """
 
 import copy
+from typing import Any
 
 import pytest
 
@@ -121,13 +122,13 @@ def test_a_clone_copies_metadata_as_copy_copy_does(make):
 
 
 def test_interpolating_a_tree_interpolates_the_clone_it_holds():
-    """The shape ``TaxBenefitSystem.__init__`` builds.
+    """A country package can keep a clone of its tree inside the tree.
 
-    It adds a clone of the tree as ``parameters.baseline``, then interpolates
-    the whole tree. The clone shares the source's ``interpolation`` dict, so
+    policyengine-uk adds one as ``parameters.baseline``, then the whole tree is
+    interpolated. The clone shares the source's ``interpolation`` dict, so
     marking that dict complete in place would skip whichever copy came second.
     """
-    root = build()
+    root: Any = build()
     root.add_child("baseline", root.clone())
 
     interpolate_parameters(root)
@@ -138,7 +139,8 @@ def test_interpolating_a_tree_interpolates_the_clone_it_holds():
         assert amount.interpolated
 
 
-def test_a_tax_benefit_system_interpolates_its_baseline_copy(tmp_path):
+@pytest.mark.filterwarnings("ignore:`parameters.baseline`:DeprecationWarning")
+def test_a_tax_benefit_systems_baseline_copy_is_interpolated(tmp_path):
     (tmp_path / "amount.yaml").write_text(
         "description: An interpolated amount.\n"
         "metadata:\n"
@@ -153,12 +155,13 @@ def test_a_tax_benefit_system_interpolates_its_baseline_copy(tmp_path):
         entities = template_entities.entities
         parameters_dir = str(tmp_path)
 
-    system = System()
+    system: Any = System()
 
     assert system.parameters.amount("2016-06-01") == 110
     assert system.parameters.baseline.amount("2016-06-01") == 110
 
 
+@pytest.mark.filterwarnings("ignore:`parameters.baseline`:DeprecationWarning")
 def test_a_tax_benefit_system_interpolates_each_parameter_once(tmp_path):
     """``TaxBenefitSystem.__init__`` propagates metadata again after interpolating.
 
@@ -186,7 +189,7 @@ def test_a_tax_benefit_system_interpolates_each_parameter_once(tmp_path):
         entities = template_entities.entities
         parameters_dir = str(tmp_path)
 
-    system = System()
+    system: Any = System()
     before = snapshot(system.parameters)
 
     interpolate_parameters(system.parameters)

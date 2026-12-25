@@ -7,7 +7,7 @@ the child is read, holding a lock that all threads share.
 import os
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Union
 
@@ -17,6 +17,7 @@ from policyengine_core import _text_helpers, parameters, periods
 from policyengine_core.errors import ParameterNotFoundError
 
 if TYPE_CHECKING:
+    from policyengine_core.parameters._tree_state import TreeState
     from policyengine_core.parameters.parameter_node import ParameterNode
 
 from policyengine_core.parameters.vectorial_parameter_node_at_instant import (
@@ -29,6 +30,8 @@ _STATE = "_ParameterNodeAtInstant__state"
 # Attributes a node sets on itself, which a child of the same name shadows.
 _OWN_NAMES = frozenset({"_name", "_instant_str", "_children", "_vectorial_node"})
 _MISSING = object()
+# What only a node held by its parameter tree knows.
+_LEFT_OUT_OF_COPIES = frozenset({"made_from", "read_law"})
 
 
 @dataclass
@@ -102,10 +105,23 @@ class _LazyChildren:
     child up front shared their ``_children`` mapping.
     """
 
-    __slots__ = ("absent", "added", "children", "instant", "resolved", "source")
+    __slots__ = (
+        "absent",
+        "added",
+        "children",
+        "instant",
+        "made_from",
+        "read_law",
+        "resolved",
+        "source",
+    )
 
     def __init__(self, instant: str, source: dict) -> None:
         self.instant = instant
+        # The state of the tree the node was read from, and its version then.
+        self.made_from: tuple[TreeState, int] | None = None
+        # Gives the law's parameters, for the deprecated ``baseline``.
+        self.read_law: Callable[..., ParameterNode | None] | None = None
         # Each child's parameter node as at construction, in order; None once
         # every child is resolved.
         self.source = source
@@ -130,15 +146,22 @@ class _LazyChildren:
         # this.
         with _resolution_state.lock:
             _resolve_remaining(self)
-            return {name: getattr(self, name) for name in self.__slots__}
+            return {
+                name: getattr(self, name)
+                for name in self.__slots__
+                if name not in _LEFT_OUT_OF_COPIES
+            }
 
     def __setstate__(self, state: dict | tuple[None, dict]) -> None:
         if isinstance(state, tuple):
             # ``(None, slots)``, as ``object.__getstate__`` gives for a class
             # with ``__slots__``.
             state = state[1]
+        self.made_from = None
+        self.read_law = None
         for name in self.__slots__:
-            setattr(self, name, state[name])
+            if name in state:
+                setattr(self, name, state[name])
 
 
 class ParameterNodeAtInstant:
@@ -203,7 +226,7 @@ class ParameterNodeAtInstant:
                 state.children = children
             self.__dict__["_children"] = children
             for child_name, child in source.items():
-                child_at_instant = child._get_at_instant(instant_str)
+                child_at_instant: Any = child._get_at_instant(instant_str)
                 if child_at_instant is not None:
                     self.add_child(child_name, child_at_instant)
             return
@@ -264,6 +287,10 @@ class ParameterNodeAtInstant:
             # another copy changes only that copy's attribute, as before.
             self.__dict__.setdefault(key, child_at_instant)
             return child_at_instant
+        if key == "baseline" and state.read_law is not None:
+            law = state.read_law(stacklevel=3)
+            if law is not None:
+                return law.get_at_instant(self._instant_str)
         # A root node has no name: the error names the child alone.
         param_name = f"{self._name}[{key}]" if self._name else key
         raise ParameterNotFoundError(param_name, self._instant_str)
@@ -360,6 +387,32 @@ class ParameterNodeAtInstant:
                 for name, value in self._children.items()
             ]
         )
+
+
+def record_tree_version(
+    node_at_instant: ParameterNodeAtInstant,
+    tree: "TreeState",
+    version: int,
+    read_law: "Callable[..., ParameterNode | None]",
+) -> None:
+    """Record the state and version of the tree a node at instant was read from.
+
+    ``read_law`` gives the tree's parameters without a reform's changes, or
+    ``None`` for a node that isn't the tree's top one.
+    """
+    state = node_at_instant.__dict__[_STATE]
+    state.made_from = (tree, version)
+    state.read_law = read_law
+
+
+def recorded_tree_version(node_at_instant: object) -> "tuple[TreeState, int] | None":
+    """Return the tree state and version a node at instant was read from.
+
+    ``None`` for a node that wasn't read from a tree, for a copied or unpickled
+    one, and for any other object.
+    """
+    state = getattr(node_at_instant, "__dict__", {}).get(_STATE)
+    return None if state is None else state.made_from
 
 
 def _resolve(state: _LazyChildren, child_name: str) -> object:

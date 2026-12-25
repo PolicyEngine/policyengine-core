@@ -85,11 +85,11 @@ def test_parameter_cache_lookups_are_counted_only_while_a_block_is_open(
         simulation.calculate("income_tax", "2017-02")
         simulation.calculate("module_state_system_reader", "2017-03")
 
-    assert lookups.count("parameter_node_at_date") == 11
+    assert lookups.count("parameter_node_at_date") == 12
     assert lookups.count("system_parameters_at_date") == 2
-    assert len(lookups) == 13
-    assert _cache_figures(counts, "parameter_node_at_date") == (6, 5)
-    assert _cache_figures(counts, "system_parameters_at_date") == (1, 1)
+    assert len(lookups) == 14
+    assert _cache_figures(counts, "parameter_node_at_date") == (7, 5)
+    assert _cache_figures(counts, "system_parameters_at_date") == (2, 0)
 
     lookups.clear()
     simulation.calculate("income_tax", "2017-04")

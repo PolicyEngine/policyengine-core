@@ -200,7 +200,6 @@ policyengine_core/parameters/parameter_node.py: F401
 policyengine_core/parameters/parameter_node.py: F401
 policyengine_core/parameters/parameter_node.py: F401
 policyengine_core/parameters/parameter_node_at_instant.py: F401
-policyengine_core/parameters/parameter_scale.py: F401
 policyengine_core/parameters/parameter_scale_bracket.py: F401
 policyengine_core/periods/__init__.py: F401
 policyengine_core/periods/__init__.py: F401

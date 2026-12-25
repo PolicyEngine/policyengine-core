@@ -4,12 +4,16 @@ Only parameters with ``interpolation`` metadata get values, at each step of its
 ``interval`` between two dated values.
 """
 
+import itertools
+
 from policyengine_core._step_timings import _returned_tree, _timed_step
+from policyengine_core.parameters._reform_record import leaving_out_reform_values
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
 )
 from policyengine_core.parameters.parameter_node import ParameterNode
+from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
 
 
@@ -36,44 +40,43 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
             # older Core has it, and so can metadata written by hand.
             and not parameter.metadata["interpolation"].get("completed", False)
         ):
-            interpolated_entries = []
-            for i in range(len(parameter.values_list) - 1):
-                # For each gap in parameter values
-                # A null value ends the parameter, so there is nothing to
-                # interpolate into or out of it.
-                if (
-                    parameter.values_list[::-1][i].value is None
-                    or parameter.values_list[::-1][i + 1].value is None
-                ):
-                    continue
-                start = instant(parameter.values_list[::-1][i].instant_str)
-                num_intervals = 1
-                # Find the number of intervals to fill, up to the next value
-                interval_size = parameter.metadata["interpolation"]["interval"]
-                end_date = parameter.values_list[::-1][i + 1].instant_str
-                while str(start.offset(num_intervals, interval_size)) < end_date:
-                    num_intervals += 1
-                # Interpolate in each interval
-                for j in range(1, num_intervals):
-                    start_str = str(
-                        start.offset(
-                            j,
-                            parameter.metadata["interpolation"]["interval"],
-                        )
-                    )
-                    start_value = parameter.values_list[::-1][i].value
-                    end_value = parameter.values_list[::-1][i + 1].value
-                    new_value = (
-                        start_value + (end_value - start_value) * j / num_intervals
-                    )
-                    interpolated_entries += [
-                        ParameterAtInstant(parameter.name, start_str, data=new_value)
-                    ]
-            for entry in interpolated_entries:
-                parameter.values_list.append(entry)
-            parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
+            # A reform's values are neither ends nor points of a gap: its
+            # changes apply on top of the law's interpolated values.
+            with leaving_out_reform_values(parameter):
+                _fill_gaps(parameter)
             # Mark the parameter, not its ``interpolation`` dict. Its clones
             # and every parameter under a propagating node share that dict,
             # and propagating metadata again replaces this parameter's.
             parameter.interpolated = True
     return root
+
+
+def _fill_gaps(parameter: Parameter) -> None:
+    """Add a value at each step of the interval between two dated values."""
+    interval_size = parameter.metadata["interpolation"]["interval"]
+    oldest_first = parameter.values_list[::-1]
+    interpolated_entries = []
+    for earlier, later in itertools.pairwise(oldest_first):
+        # A null value ends the parameter, so there is nothing to interpolate
+        # into or out of it.
+        if earlier.value is None or later.value is None:
+            continue
+        start = instant(earlier.instant_str)
+        num_intervals = 1
+        # Find the number of intervals to fill, up to the next value
+        while str(start.offset(num_intervals, interval_size)) < later.instant_str:
+            num_intervals += 1
+        # Interpolate in each interval
+        for interval in range(1, num_intervals):
+            new_value = (
+                earlier.value + (later.value - earlier.value) * interval / num_intervals
+            )
+            entry = ParameterAtInstant(
+                parameter.name,
+                str(start.offset(interval, interval_size)),
+                data=new_value,
+            )
+            entry.source = ValueSource.CALCULATED
+            interpolated_entries.append(entry)
+    parameter.values_list.extend(interpolated_entries)
+    parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)

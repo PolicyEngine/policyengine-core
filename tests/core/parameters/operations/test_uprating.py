@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from policyengine_core.parameters import (
@@ -286,7 +288,7 @@ def test_parameter_uprating_processes_cloned_subtrees_with_duplicate_names():
     )
     root.add_child("baseline", root.clone())
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.middle("2026-01-01") == pytest.approx(110)
     assert uprated.target("2026-01-01") == pytest.approx(110)
@@ -315,7 +317,7 @@ def test_parameter_uprating_uses_cloned_subtree_upraters():
     root.add_child("baseline", root.clone())
     root.base.update(start="2026-01-01", value=120)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.middle("2026-01-01") == pytest.approx(120)
     assert uprated.target("2026-01-01") == pytest.approx(120)
@@ -346,7 +348,7 @@ def test_parameter_uprating_uses_reattached_cloned_subtree_upraters():
     root.add_child("baseline", root.gov.clone())
     root.gov.base.update(start="2026-01-01", value=120)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.middle("2026-01-01") == pytest.approx(120)
     assert uprated.gov.target("2026-01-01") == pytest.approx(120)
@@ -379,7 +381,7 @@ def test_parameter_uprating_keeps_external_upraters_root_scoped_in_clones():
     )
     root.add_child("baseline", root.gov.clone())
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.target("2026-01-01") == pytest.approx(120)
     assert uprated.baseline.target("2026-01-01") == pytest.approx(120)

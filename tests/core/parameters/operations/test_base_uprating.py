@@ -11,6 +11,8 @@ The index values below are made up. The statutory examples use values inside
 the range that Rev. Proc. 2026-35's 2027 amounts imply; they are not BLS data.
 """
 
+from typing import Any
+
 import pytest
 
 from policyengine_core.parameters import ParameterNode, uprate_parameters
@@ -423,7 +425,7 @@ def test_base_mode_in_a_cloned_subtree_reads_that_subtrees_index():
     root.add_child("baseline", root.gov.clone())
     root.gov.index.update(start="2026-01-01", value=120.0)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.amount("2026-01-01") == 1_200
     assert uprated.baseline.amount("2026-01-01") == 1_100

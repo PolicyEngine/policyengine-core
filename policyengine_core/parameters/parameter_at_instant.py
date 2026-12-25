@@ -7,12 +7,16 @@ from policyengine_core import commons
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters.config import ALLOWED_PARAM_TYPES
 from policyengine_core.parameters.helpers import _validate_parameter
+from policyengine_core.parameters.value_sources import ValueSource
 
 
 class ParameterAtInstant:  # noqa: PLW1641  # compared by name, date and value, so unhashable on purpose
     """A value of a parameter at a given instant."""
 
     _allowed_keys: typing.ClassVar[set[str]] = {"value", "metadata"}
+
+    source: ValueSource = ValueSource.LAW
+    """Where the value comes from. Not part of the comparison with another value."""
 
     def __init__(
         self,

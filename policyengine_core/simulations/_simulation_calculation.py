@@ -102,9 +102,9 @@ class _Calculation(_CachedCalculation):
           (``neutralize_variable``, ``update_variable``, ``add_variable``), by
           a branch that shares the system (``get_branch`` without
           ``clone_system``) or anything else holding it;
-        - parameter edits that record no change: assigning ``values_list`` or
-          a ``ParameterAtInstant``'s value, or ``add_child``, outside
-          ``TaxBenefitSystem.modify_parameters``;
+        - parameter edits that record no change: assigning a
+          ``ParameterAtInstant``'s value, or changing ``values_list`` or
+          ``children`` in place, outside ``TaxBenefitSystem.modify_parameters``;
         - writes made through a holder's low-level ``_set`` or
           ``put_in_cache``, or straight into its storage, which still store
           (non-writable) values, replacing what is stored;

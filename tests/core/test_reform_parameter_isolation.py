@@ -19,7 +19,6 @@ from policyengine_core.country_template.reforms.modify_social_security_taxation 
 )
 from policyengine_core.model_api import Reform
 from policyengine_core.parameters import ParameterNode, ParameterNodeAtInstant
-from policyengine_core.parameters.parameter_node import deepcopy_without_reads
 from policyengine_core.periods import Instant
 from policyengine_core.taxscales import MarginalRateTaxScale
 
@@ -184,7 +183,7 @@ def test_modify_parameters_skips_the_dates_a_shallow_copy_shares(
     shared._at_instant_cache = {}
     assert shared.taxes.parent is original
 
-    copied = deepcopy_without_reads(shared)
+    copied = copy.deepcopy(shared)
 
     assert copied.taxes.parent is not original
     assert not copied.taxes.parent._at_instant_cache
@@ -206,7 +205,7 @@ def test_modify_parameters_keeps_a_cache_of_another_kind(
     parameters._at_instant_cache = CountryCache("kept")
     parameters("2017-01-01")
 
-    copied = deepcopy_without_reads(parameters)._at_instant_cache
+    copied = copy.deepcopy(parameters)._at_instant_cache
 
     assert copied is not parameters._at_instant_cache
     assert isinstance(copied, CountryCache)

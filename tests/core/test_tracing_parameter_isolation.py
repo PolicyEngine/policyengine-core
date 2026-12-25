@@ -364,10 +364,15 @@ def test_tracing_parameter_node_can_be_copied(isolated_tax_benefit_system, dupli
 def test_parameters_holding_traced_nodes_can_be_deep_copied(
     isolated_tax_benefit_system,
 ):
-    """A tree whose ``trace`` flag is set caches traced nodes; copying it works."""
+    """A country's cache can hold traced nodes; copying a tree with one works."""
+
+    class CountryCache(dict):
+        """A cache of a country package's own."""
+
     parameters = isolated_tax_benefit_system.parameters
     parameters.trace = True
     parameters.tracer = FullTracer()
+    parameters._at_instant_cache = CountryCache()
     parameters(INSTANT)
     assert type(parameters._at_instant_cache[INSTANT]) is (
         TracingParameterNodeAtInstant
@@ -383,8 +388,8 @@ def test_parameters_holding_traced_nodes_can_be_deep_copied(
 class _SlottedParameterNode(ParameterNode):
     __slots__ = ("extra",)
 
-    def __getstate__(self):
-        return self.__dict__
+    def __getstate__(self) -> dict:
+        return dict(self.__dict__)
 
 
 @pytest.mark.parametrize("protocol", PICKLE_PROTOCOLS)

@@ -29,28 +29,21 @@ from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.errors import VariableNotFoundError
 from policyengine_core.parameters import (
-    AtInstantLike,
     Parameter,
     ParameterNode,
     ParameterNodeAtInstant,
-    ParameterScale,
 )
-from policyengine_core.parameters.operations.homogenize_parameters import (
-    homogenize_parameter_structures,
-)
-from policyengine_core.parameters.operations.interpolate_parameters import (
-    interpolate_parameters,
-)
-from policyengine_core.parameters.operations.propagate_parameter_metadata import (
-    propagate_parameter_metadata,
-)
-from policyengine_core.parameters.operations.uprate_parameters import (
-    uprate_parameters,
-)
-from policyengine_core.parameters.parameter_node import change_counting_nodes
+from policyengine_core.parameters._reform_record import record_writes_as_reform
+from policyengine_core.parameters._tree_state import raise_every_version
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
+from policyengine_core.taxbenefitsystems.parameter_build import (
+    ParameterStep,
+    abolition_switches,
+    apply_parameter_changes,
+    build_parameters,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -109,6 +102,15 @@ class TaxBenefitSystem(_VariableLoading):
     backwards, and values the simulation calculated never carry (see
     ``Holder.is_derived``), so the result does not depend on which periods were
     calculated first."""
+    parameter_steps: tuple[ParameterStep, ...] = ()
+    """The country's own steps of building the parameters, each placed after one
+    of core's (see :class:`.ParameterStep`)."""
+    skipped_parameter_steps: tuple[str, ...] = ()
+    """The names of core's steps of building the parameters that are left out."""
+    first_parameter_instant: str | None = None
+    """The first date the parameters have values for: the ``backdate`` step
+    copies each parameter's first value to it. ``None`` copies nothing."""
+    _applied_reforms: tuple[object, ...] = ()
     basic_inputs: list[str] = None
     """Short list of basic inputs to get medium accuracy."""
     modelled_policies: str = None
@@ -166,12 +168,11 @@ class TaxBenefitSystem(_VariableLoading):
 
         ``entities`` defaults to the class's ``entities``; each is copied and
         linked to this system. Variables are loaded from ``variables_dir``,
-        and parameters from ``parameters_dir``: a copy of the tree is kept as
-        its ``baseline`` node, ``reform`` is applied (see
-        :meth:`apply_reform_set`), the tree is homogenized, interpolated and
-        uprated, and abolition switches are added
-        (:meth:`add_abolition_parameters`). Then the modelled-policies
-        metadata is loaded. Raise ``ValueError`` if there are no entities, or
+        and parameters from ``parameters_dir``, by the steps in
+        ``parameter_build.py`` and the class's ``parameter_steps``. ``reform``
+        is then applied to a clone of the built parameters
+        (``apply_parameter_changes``). Last, the modelled-policies metadata is
+        loaded. Raise ``ValueError`` if there are no entities, or
         ``Exception`` if ``entities`` is empty.
         """
         if entities is None:
@@ -216,18 +217,9 @@ class TaxBenefitSystem(_VariableLoading):
         self.data_modified = False
 
         if self.parameters_dir is not None:
-            self.load_parameters(self.parameters_dir)
-            self.parameters.add_child("baseline", self.parameters.clone())
+            build_parameters(self)
             if reform:
-                self.apply_reform_set(reform)
-            self.parameters = homogenize_parameter_structures(
-                self.parameters, self.variables
-            )
-            self.parameters = propagate_parameter_metadata(self.parameters)
-            self.parameters = interpolate_parameters(self.parameters)
-            self.parameters = uprate_parameters(self.parameters)
-            self.parameters = propagate_parameter_metadata(self.parameters)
-            self.add_abolition_parameters()
+                apply_parameter_changes(self, reform)
 
         self.add_modelled_policy_metadata()
 
@@ -237,19 +229,30 @@ class TaxBenefitSystem(_VariableLoading):
 
         ``reform`` is a ``Reform`` subclass (the class, not an instance), a
         dictionary of parameter changes (read with ``Reform.from_dict``), or a
-        tuple of reforms, applied in order.
+        tuple of reforms, applied in order. The system keeps a record of each,
+        so that a simulation given the system and the reform doesn't apply it
+        again. From here on, ``Parameter.update`` records what it writes to
+        this system's parameters as a reform's.
         """
         if isinstance(reform, tuple):
             for subreform in reform:
                 self.apply_reform_set(subreform)
         else:
+            given_reform = reform
             if isinstance(reform, dict):
                 from policyengine_core.reforms import (  # noqa: PLC0415  # policyengine_core.reforms imports this module, so a top-level import is circular
                     Reform,
                 )
 
                 reform = Reform.from_dict(reform)
+            # Read from ``__dict__``: a country package's ``parameters`` property
+            # can copy the whole tree when it is read while a reform applies.
+            record_writes_as_reform(self.__dict__.get("parameters"))
             reform.apply(self)
+            # A modifier can have replaced the tree.
+            record_writes_as_reform(self.__dict__.get("parameters"))
+            applied_reforms = getattr(self, "_applied_reforms", ())
+            self._applied_reforms = (*applied_reforms, given_reform)
 
     @_timed_step(counted_tree=_system_tree)
     def add_abolition_parameters(self) -> None:
@@ -262,30 +265,16 @@ class TaxBenefitSystem(_VariableLoading):
         """
         if self.parameters is None or "gov" not in self.parameters.children:
             return
-        abolition_folder_data = {
-            "metadata": {
-                "label": "Abolitions",
+        government = self.parameters.children["gov"]
+        if (
+            isinstance(government, ParameterNode)
+            and "abolitions" not in government.children
+        ):
+            abolition_folder_data = {
+                "metadata": {"label": "Abolitions"},
+                **abolition_switches(self.variables.values()),
             }
-        }
-        for variable in self.variables.values():
-            if variable.is_input_variable() or variable.value_type not in (
-                bool,
-                float,
-                int,
-            ):
-                continue
-            abolition_folder_data[variable.name] = {
-                "description": f"Set all values of {variable.label} to zero.",
-                "values": {
-                    "0000-01-01": False,
-                },
-                "metadata": {
-                    "label": f"Abolish {variable.label}",
-                    "unit": "bool",
-                },
-            }
-        if "abolitions" not in self.parameters.gov.children:
-            self.parameters.gov.add_child(
+            government.add_child(
                 "abolitions",
                 ParameterNode(name="gov.abolitions", data=abolition_folder_data),
             )
@@ -530,6 +519,8 @@ class TaxBenefitSystem(_VariableLoading):
     def get_parameters_at_instant(self, instant: Instant) -> ParameterNodeAtInstant:
         """Get the parameters of the legislation at a given instant.
 
+        This is the node the top node of ``parameters`` holds for the instant.
+
         :param instant: :obj:`str` of the format 'YYYY-MM-DD' or :class:`.Instant`
             instance.
         :returns: The parameters of the legislation at a given instant.
@@ -543,15 +534,22 @@ class TaxBenefitSystem(_VariableLoading):
             msg = f"Expected an Instant (e.g. Instant((2017, 1, 1)) ). Got: {instant}."
             raise AssertionError(msg)  # noqa: TRY004  # keeps the AssertionError the assert raised
 
-        parameters_at_instant = self._parameters_at_instant_cache.get(instant)
+        # Only an object a country package put here holds anything, and is filled.
+        country_cache = self._parameters_at_instant_cache
+        parameters_at_instant = (
+            None if country_cache is None else country_cache.get(instant)
+        )
+        parameters = self.parameters
         if _calculation_counts.calculation_count_state.open_blocks:
             _calculation_counts.count_parameter_cache(
                 _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
-                hit=parameters_at_instant is not None,
+                hit=parameters_at_instant is not None
+                or (parameters is not None and parameters.holds_instant(instant)),
             )
-        if parameters_at_instant is None and self.parameters is not None:
-            parameters_at_instant = self.parameters.get_at_instant(str(instant))
-            self._parameters_at_instant_cache[instant] = parameters_at_instant
+        if parameters_at_instant is None and parameters is not None:
+            parameters_at_instant = parameters.get_at_instant(instant)
+            if country_cache is not None and type(country_cache) is not dict:
+                country_cache[instant] = parameters_at_instant
         return parameters_at_instant
 
     def get_package_metadata(self) -> dict:
@@ -695,20 +693,13 @@ class TaxBenefitSystem(_VariableLoading):
         run_tests(self, paths, options={"verbose": verbose})
 
     def _clear_parameter_caches(self, *roots: ParameterNode | None) -> None:
-        """Discard reads that direct edits to children or brackets can leave stale."""
+        """Discard reads that a modifier's edits to ``roots`` can leave stale.
+
+        A modifier can change a list or a dictionary in a tree directly, which
+        raises no version.
+        """
         self._parameters_at_instant_cache = {}
-        pending: list[AtInstantLike | None] = list(roots)
-        seen: set[int] = set()
-        while pending:
-            node = pending.pop()
-            if id(node) in seen:
-                continue
-            seen.add(id(node))
-            if isinstance(node, ParameterNode):
-                node.__dict__["_at_instant_cache"].clear()
-                pending.extend(node.children.values())
-            elif isinstance(node, ParameterScale):
-                pending.extend(node.brackets)
+        raise_every_version(roots)
 
     @_timed_step(counted_tree=_system_tree)
     def modify_parameters(
@@ -740,14 +731,6 @@ class TaxBenefitSystem(_VariableLoading):
                 reform_parameters = modifier_function(parameters)
             finally:
                 self._clear_parameter_caches(parameters, reform_parameters)
-                # The modifier may have changed the tree in place without
-                # ``update`` (assigning ``values_list``, say), so count a
-                # change where ``mark_as_modified`` would (see
-                # ``ParameterNode._change_count``).
-                for counting_node in change_counting_nodes(parameters):
-                    counting_node._change_count = (
-                        getattr(counting_node, "_change_count", 0) + 1
-                    )
             if not isinstance(reform_parameters, ParameterNode):
                 return ValueError(
                     f"modifier_function {modifier_function.__name__} in "

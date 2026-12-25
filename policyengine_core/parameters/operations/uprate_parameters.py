@@ -10,6 +10,8 @@ import math
 from typing import TYPE_CHECKING, Optional, Union
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
+from policyengine_core.parameters._dated_values import is_calculated
+from policyengine_core.parameters._reform_record import leaving_out_reform_values
 from policyengine_core.parameters.operations._base_mode_uprating import (
     BASE_MODE_UPRATING_KEYS,
     INCREASE_ROUNDING_FUNCTIONS,
@@ -41,6 +43,7 @@ from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
 )
 from policyengine_core.parameters.parameter_node import ParameterNode
+from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
 
 if TYPE_CHECKING:
@@ -150,8 +153,8 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
 
     The dictionary's keys are the parameters' ``id`` values. The paths of a scale's
     bracket's parameters start ``<scale path>[<index>]``. A parameter's path differs
-    from its ``name`` when its subtree was cloned to another place, as the
-    ``baseline`` copy of a tax-benefit system's parameters is.
+    from its ``name`` when its subtree was cloned to another place, as in a
+    ``baseline`` copy that a country package adds to its parameters.
     """
     paths = {}
 
@@ -166,7 +169,7 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
         elif isinstance(child, ParameterNode):
             visit_parameter_node(child, path)
         else:
-            brackets = getattr(child, "__dict__", {}).get("brackets")
+            brackets = getattr(child, "brackets", None)
             if brackets is not None:
                 for index, bracket in enumerate(brackets):
                     visit_parameter_node(bracket, f"{path}[{index}]")
@@ -410,8 +413,13 @@ def _uprating_dependencies(
     return dependency_parameters
 
 
-class _Projection(ParameterAtInstant):
-    """A generated index-date value, never a new anchor, even after cloning."""
+def _calculated_value(
+    parameter: Parameter, instant_str: str, value: float
+) -> ParameterAtInstant:
+    """Return a dated value that growth gives, never one growth starts from."""
+    calculated = ParameterAtInstant(parameter.name, instant_str, data={"value": value})
+    calculated.source = ValueSource.CALCULATED
+    return calculated
 
 
 def _cadence_options_checked(
@@ -458,7 +466,11 @@ def uprate_parameter(
 ) -> None:
     """Add projected values to a parameter according to its uprating metadata.
 
-    Chained mode, the default, grows the parameter's last explicit value by the
+    The projected values have the source ``ValueSource.CALCULATED``. They
+    continue the law: a reform's changes to the parameter are left out while it
+    grows, and apply on top of the projected values afterwards.
+
+    Chained mode, the default, grows the parameter's last law value by the
     index's change since that value's instant and rounds the uprated amount.
     Base mode, chosen by an ``uprating.base`` block, computes each projected
     value from a fixed base amount and rounds the increase over it; see
@@ -477,11 +489,21 @@ def uprate_parameter(
     # Pull the uprating definition dict
     meta = normalize_uprating_metadata(parameter.metadata["uprating"])
 
-    if isinstance(meta, dict) and "base" in meta:
-        uprate_parameter_from_base(parameter, root, meta, parameter_paths)
-        return
+    with leaving_out_reform_values(parameter):
+        if isinstance(meta, dict) and "base" in meta:
+            uprate_parameter_from_base(parameter, root, meta, parameter_paths)
+        else:
+            _uprate_from_last_value(parameter, root, meta, parameter_paths)
 
-    history = [v for v in parameter.values_list if not isinstance(v, _Projection)]
+
+def _uprate_from_last_value(
+    parameter: Parameter,
+    root: ParameterNode,
+    meta: dict,
+    parameter_paths: dict[int, str],
+) -> None:
+    """Project a parameter from its last law value (chained and cadence modes)."""
+    history = [value for value in parameter.values_list if not is_calculated(value)]
     last = next((v for v in history if v.value is not None), None)
     if last is None:
         return
@@ -589,11 +611,7 @@ def _add_index_projections(
                 value_at_start, uprater_at_start, uprater_at_entry, meta
             )
             parameter.values_list.append(
-                _Projection(
-                    parameter.name,
-                    entry.instant_str,
-                    data={"value": uprated_value},
-                )
+                _calculated_value(parameter, entry.instant_str, uprated_value)
             )
 
 
@@ -717,7 +735,7 @@ def uprate_parameter_from_base(
                 f"its projected value at {entry.instant_str} is {value!r}.",
             )
         parameter.values_list.append(
-            ParameterAtInstant(parameter.name, entry.instant_str, data=value)
+            _calculated_value(parameter, entry.instant_str, value)
         )
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
     if (parent := getattr(parameter, "parent", None)) is not None:

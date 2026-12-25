@@ -138,6 +138,75 @@ def set_value_of_2022_to_7(parameters: Any) -> None:
             dated_value.value = 7
 
 
+def add_a_value_for_2024(parameters: Any) -> None:
+    flat = parameters.flat
+    newest_first = sorted(
+        [ParameterAtInstant("flat", "2024-01-01", {"value": 9}), *flat.values_list],
+        key=lambda dated_value: dated_value.instant_str,
+        reverse=True,
+    )
+    flat.values_list = newest_first
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected"),
+    [
+        ("2022-01-01", [10, 10, 5, 5, 9, 9]),
+        ("2022-01-01.2024-12-31", [10, 10, 5, 5, 9, 10]),
+        ("2022-01-01.2022-12-31", [10, 10, 5, 10, 9, 9]),
+    ],
+)
+def test_value_added_after_a_change_of_the_same_reform(tmp_path: Path, dates, expected):
+    """It applies from its date to the next one, also where the change applied."""
+    system = small_system_class(tmp_path)(
+        reform=({"flat": {dates: 5}}, reform_that(add_a_value_for_2024))
+    )
+
+    assert list(yearly_values(system, "flat").values()) == expected
+
+
+@pytest.mark.parametrize("year", [2020, 2022])
+def test_value_in_front_of_one_with_its_date(tmp_path: Path, year):
+    """A parameter reads the first value of a date, before and after an update."""
+
+    def put_a_value_in_front(parameters: Any) -> None:
+        amount = parameters.amount
+        in_front = ParameterAtInstant("amount", f"{year}-01-01", {"value": 50})
+        amount.values_list = sorted(
+            [in_front, *amount.values_list],
+            key=lambda dated_value: dated_value.instant_str,
+            reverse=True,
+        )
+        assert amount(f"{year}-01-01") == 50
+        amount.update(start="2024-01-01", value=1)
+
+    system = small_system_class(tmp_path)(reform=reform_that(put_a_value_in_front))
+
+    values = yearly_values(system, "amount")
+    assert values[year] == 50
+    assert values[2023] == 50 * 2 ** (2023 - year)
+    assert values[2024] == 1
+
+
+def test_edited_value_is_marked_as_the_reforms(tmp_path: Path):
+    """Its source says so too when the reform updated the parameter before."""
+    system = small_system_class(tmp_path)()
+    amount = parameters_of(system).amount
+
+    class UpdatesAndEdits(Reform):
+        def apply(self) -> None:
+            reformed = parameters_of(self).amount
+            reformed.update(period="2021", value=5)
+            reformed.values_list[0].value = 7
+
+    system.apply_reform_set(UpdatesAndEdits)
+
+    assert amount.reform_values[-1] == ParameterChange(
+        "amount", "2024-01-01", None, value=7
+    )
+    assert amount.values_list[0].source is ValueSource.REFORM
+
+
 def test_list_without_the_reforms_value_replaces_it(tmp_path: Path):
     """Nothing the parameter held before comes back under an assigned list."""
 
@@ -346,6 +415,61 @@ def test_node_that_no_longer_passes_growth_on(tmp_path: Path):
 
     assert yearly_values(system_class(), "group.member")[2024] == 1600
     assert set(yearly_values(system, "group.member").values()) == {100}
+
+
+@pytest.mark.parametrize(
+    ("own_index", "expected"),
+    [("price_index", [100, 200, 400]), ("slow_index", [100, 110, 120])],
+)
+def test_member_keeps_the_growth_its_own_file_states(
+    tmp_path: Path, own_index, expected
+):
+    """Only what the node passed on goes, also where that replaced the member's."""
+    (tmp_path / "group").mkdir()
+    (tmp_path / "group" / "index.yaml").write_text(
+        "metadata:\n  propagate_metadata_to_children: true\n  uprating: price_index\n"
+    )
+    (tmp_path / "group" / "member.yaml").write_text(
+        f"metadata:\n  uprating: {own_index}\nvalues:\n  2020-01-01: 100\n"
+    )
+    slow_index = "values:\n  2020-01-01: 1\n  2021-01-01: 1.1\n  2022-01-01: 1.2\n"
+    system_class = small_system_class(tmp_path, {"slow_index": slow_index})
+
+    def stop_the_groups_growth(parameters: Any) -> None:
+        del parameters.group.metadata["uprating"]
+
+    system = system_class(reform=reform_that(stop_the_groups_growth))
+
+    assert yearly_values(system_class(), "group.member")[2022] == 400
+    values = list(yearly_values(system, "group.member").values())[:3]
+    assert values == pytest.approx(expected)
+
+
+SCALE_FILE = """
+brackets:
+  - threshold: {2020-01-01: 0}
+    rate:
+      metadata: {uprating: price_index}
+      values: {2020-01-01: 1}
+  - threshold: {2020-01-01: 10}
+    rate:
+      metadata: {uprating: price_index}
+      values: {2020-01-01: 2}
+"""
+
+
+def test_brackets_that_a_reform_moves_follow_their_index(tmp_path: Path):
+    """The second bracket, first now, isn't compared with the law's first."""
+
+    def remove_the_first_bracket(parameters: Any) -> None:
+        parameters.scale.brackets = parameters.scale.brackets[1:]
+
+    index_change = {"price_index": {"2022-01-01.2022-12-31": 100}}
+    system_class = small_system_class(tmp_path, {"scale": SCALE_FILE})
+    system = system_class(reform=(reform_that(remove_the_first_bracket), index_change))
+
+    rates = list(yearly_values(system, "scale[0].rate").values())[:4]
+    assert rates == pytest.approx([2, 4, 200, 16])
 
 
 # ----- Interpolated parameters ----- #

@@ -1,6 +1,7 @@
 """Copying a parameter node's metadata to its descendants, when the node asks."""
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
+from policyengine_core.parameters._direct_edits import keep_own_settings
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
 
@@ -26,6 +27,7 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
     for parameter in root.get_descendants():
         if parameter.metadata.get("propagate_metadata_to_children"):
             for descendant in parameter.get_descendants():
+                keep_own_settings(descendant)
                 descendant.metadata.update(
                     {
                         key: value

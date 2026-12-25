@@ -22,7 +22,7 @@ class ValueSource(StrEnum):
 
     CALCULATED = "calculated"
     """Worked out from other values, by growth with an index, by interpolation,
-    or by a country's build step that ran again after a reform."""
+    or by a country's build step declared with ``runs_again_after_changes``."""
 
     BACKDATED = "backdated"
     """The first law value, copied to an earlier date."""

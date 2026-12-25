@@ -28,9 +28,17 @@ from policyengine_core.parameters._reform_record import (
 
 if TYPE_CHECKING:
     from policyengine_core.parameters.parameter import Parameter
+    from policyengine_core.parameters.parameter_node import ParameterNode
+    from policyengine_core.parameters.parameter_scale import ParameterScale
+
+    TreeMember = Parameter | ParameterNode | ParameterScale
 
 GROWTH_SETTINGS = ("interpolation", "uprating")
 """The metadata that says how values are worked out from the law's."""
+
+_OWN_SETTINGS = "_own_growth_settings"
+"""The attribute, on a member of the tree, with the growth settings it had before
+a node above it first passed its metadata on."""
 
 
 def record_edits(parameter: Parameter, earlier: Parameter) -> None:
@@ -89,6 +97,34 @@ def drop_outdated_values(parameter: Parameter, earlier: Parameter) -> None:
         parameter.values_list = [
             value for value in parameter.values_list if is_stated(value)
         ]
+
+
+def keep_own_settings(member: TreeMember) -> None:
+    """Keep the member's growth settings, before a node's metadata replaces them."""
+    vars(member).setdefault(
+        _OWN_SETTINGS,
+        {
+            setting: member.metadata[setting]
+            for setting in GROWTH_SETTINGS
+            if setting in member.metadata
+        },
+    )
+
+
+def take_back_setting(member: TreeMember, setting: str, passed_on: object) -> None:
+    """Give the member its own growth setting again, or none, if it has a node's.
+
+    :param member: A member of the node.
+    :param setting: The setting's key in the metadata.
+    :param passed_on: What the node passed on.
+    """
+    own_settings = vars(member).get(_OWN_SETTINGS)
+    if own_settings is None or member.metadata.get(setting) != passed_on:
+        return
+    if setting in own_settings:
+        member.metadata[setting] = own_settings[setting]
+    else:
+        del member.metadata[setting]
 
 
 def settings_differ(parameter: Parameter, earlier: Parameter) -> bool:

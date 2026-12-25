@@ -134,10 +134,12 @@ def leaving_out_reform_values(parameter: Parameter) -> Iterator[None]:
     """Leave a reform's changes out of ``values_list`` for the block's length.
 
     What the block adds to the list belongs to the law. The changes apply on
-    top of it again afterwards.
+    top of it again afterwards. After a build step that runs again has changed
+    the list, the reform's changes stay in it, since only the step can tell
+    them apart: see :func:`go_back_before_steps`.
     """
     record = record_of(parameter)
-    if record is None or not record.changes:
+    if record is None or not record.changes or record.changed_by_steps:
         yield
         return
     write_reform(parameter, list(record.without_reform), record.without_reform, ())

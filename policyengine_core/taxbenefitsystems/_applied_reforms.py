@@ -35,6 +35,10 @@ _SIMULATION_READS = "_simulation_reads"
 """The attribute, on a system, that counts the reads of its simulation while a
 reform applies."""
 
+WHILE_APPLYING = (_APPLYING, _SIMULATION_READS)
+"""The attributes that a copy of a system doesn't take, as no reform applies to
+the copy when it is made."""
+
 _LAST_CHANGE = "_last_reform_applied"
 """The attribute, on a tree's top node, with the number of the application that
 last changed it. A clone, a deep copy or a pickle of the tree keeps the number."""

@@ -37,6 +37,8 @@ systems. Core can freeze it once those writes have been deprecated for 90 days.
   reform's changes, so that growth can start from the law's values.
 - `policyengine_core/parameters/_direct_edits.py`: what a reform changed without
   `Parameter.update`, which counts once the reform has applied.
+- `policyengine_core/parameters/_edited_values.py`: which of those edits are the
+  law's and which the reform's, from what core last wrote on each date.
 
 ## When you change it
 

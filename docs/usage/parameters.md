@@ -121,7 +121,7 @@ The function can write in any way: assign `values_list`, change a dated value in
 A reform can also change parameters without `Parameter.update`. Its edits are read date by date, whether it makes them before or after a call of `update`:
 
 - Setting a law value in place, adding a dated value to `values_list`, and changing the `uprating` or `interpolation` metadata change the law's values. What follows from them is worked out again.
-- Setting a calculated value, or a value the reform gave, in place is a reform's change, from its date to the next dated value.
+- Setting a calculated value, or a value the reform gave, in place is a reform's change, from its date to the next dated value. So is adding a dated value on a day that a change of the reform already covers.
 - Assigning a `values_list` that lacks a date the parameter had replaces all its values.
 
 A simulation given the reformed system and the same reform doesn't apply it again. There are two exceptions. A reform that reads `self.simulation` applies to each simulation as well (see [the reforms notebook](reforms.ipynb)), and so do the reforms after it in a tuple, so that they still apply last. A reform dictionary whose content has changed since applies again.
@@ -132,7 +132,7 @@ Each dated value in `Parameter.values_list` has a `source`, a `ValueSource`. On 
 
 1. `REFORM`: a reform's value, inside its own dates.
 2. `LAW`: a value stated in a parameter file, or written before a reform was applied. It applies until the next law value.
-3. `CALCULATED`: a value after the last law value, worked out by growth. Interpolated values, and those of a step that ran again after a reform, have this source too.
+3. `CALCULATED`: a value after the last law value, worked out by growth. Interpolated values, and those written by a step declared with `runs_again_after_changes=True`, have this source too.
 4. `BACKDATED`: the first law value, copied to an earlier date.
 
 So a reform value for 2028 doesn't stop 2026 and 2027 from growing, and after a range ends the parameter reads what it would have read without the reform. `Parameter.stated_values` gives the law's own values, and `Parameter.reform_values` the reform's changes.

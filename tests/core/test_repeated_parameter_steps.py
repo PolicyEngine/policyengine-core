@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from policyengine_core.parameters import ParameterAtInstant, ParameterChange
+from policyengine_core.parameters import (
+    ParameterAtInstant,
+    ParameterChange,
+    uprate_parameters,
+)
 from policyengine_core.periods import instant
 from policyengine_core.reforms import Reform
 from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
@@ -165,6 +169,144 @@ def test_first_values_copied_before_the_step(system_class):
         1601,
         1601,
     ]
+
+
+def test_growing_a_built_system_keeps_what_the_step_wrote(system_class):
+    """Growth run by hand treats a reformed parameter as it does the others."""
+    reform = {"amount": {"2022-01-01.2022-12-31": 7}}
+    system = system_class(reform=reform)
+    before = yearly_values(system, "amount")
+
+    uprate_parameters(parameters_of(system))
+
+    assert before[2022] == 8
+    assert yearly_values(system, "amount") == before
+
+
+# ----- A step that changes the dates as well ----- #
+
+FISCAL_FILE = """
+values:
+  2020-04-06: 10
+  2022-04-06: 20
+  2024-04-06: 30
+"""
+GROWN_FISCAL_FILE = """
+metadata:
+  uprating: price_index
+values:
+  2020-04-06: 10
+"""
+
+
+def read_the_fiscal_year(system: TaxBenefitSystem, paths: list[str] | None) -> None:
+    """Give each calendar year the value of its 30 April, and drop other dates."""
+    for path in ["fiscal", "grown"] if paths is None else paths:
+        if path not in ("fiscal", "grown"):
+            continue
+        parameter = parameters_of(system).get_child(path)
+        by_year = {year: parameter(f"{year}-04-30") for year in range(2020, 2026)}
+        for year, value in by_year.items():
+            parameter.update(start=f"{year}-01-01", value=value)
+
+
+@pytest.fixture
+def fiscal_system_class(tmp_path: Path) -> Any:
+    files = {"fiscal": FISCAL_FILE, "grown": GROWN_FISCAL_FILE}
+    step = ParameterStep(
+        "fiscal_year",
+        read_the_fiscal_year,
+        after="backdate",
+        runs_again_after_changes=True,
+    )
+    return with_steps(small_system_class(tmp_path, files), step)
+
+
+def without_the_values_from_2024(parameter: Any) -> None:
+    parameter.values_list = [
+        value for value in parameter.values_list if value.instant_str < "2024"
+    ]
+
+
+def without_the_value_of(year: int) -> Callable[[Any], None]:
+    def remove(parameter: Any) -> None:
+        parameter.values_list = [
+            value
+            for value in parameter.values_list
+            if not value.instant_str.startswith(str(year))
+        ]
+
+    return remove
+
+
+def last_value_in_2023(parameter: Any) -> None:
+    parameter.update(start="2023-01-01", value=77, remove_after=True)
+
+
+def doubled_in_new_objects(parameter: Any) -> None:
+    parameter.values_list = [
+        ParameterAtInstant(
+            parameter.name, value.instant_str, {"value": value.value * 2}
+        )
+        for value in parameter.values_list
+    ]
+
+
+def new_object_for_2022(parameter: Any) -> None:
+    parameter.values_list = [
+        ParameterAtInstant(parameter.name, "2022-01-01", {"value": 50})
+        if value.instant_str == "2022-01-01"
+        else value
+        for value in parameter.values_list
+    ]
+
+
+def value_from_february_2022(parameter: Any) -> None:
+    february = ParameterAtInstant(parameter.name, "2022-02-01", {"value": 50})
+    parameter.values_list = sorted(
+        [february, *parameter.values_list],
+        key=lambda value: value.instant_str,
+        reverse=True,
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        (without_the_values_from_2024, [10, 10, 20, 20, 20, 20]),
+        (without_the_value_of(2020), [None, 10, 20, 20, 30, 30]),
+        (without_the_value_of(2022), [10, 10, 10, 20, 30, 30]),
+        (last_value_in_2023, [10, 10, 20, 77, 77, 77]),
+        (doubled_in_new_objects, [20, 20, 40, 40, 60, 60]),
+        (new_object_for_2022, [10, 10, 50, 20, 30, 30]),
+        (value_from_february_2022, [10, 10, 50, 20, 30, 30]),
+    ],
+)
+def test_edited_list_reads_the_same_after_the_step(
+    fiscal_system_class, change, expected
+):
+    """The step runs again on values that stand for the edited list."""
+    system = fiscal_system_class(
+        reform=reform_that(lambda parameters: change(parameters.fiscal))
+    )
+
+    assert list(yearly_values(system, "fiscal").values()) == expected
+
+
+def test_removed_grown_values_grow_again(fiscal_system_class):
+    """The law's stated value still grows, as it does without the step."""
+
+    def shorten_the_list(parameters: Any) -> None:
+        without_the_values_from_2024(parameters.grown)
+
+    system = fiscal_system_class(reform=reform_that(shorten_the_list))
+
+    law_values = yearly_values(fiscal_system_class(), "grown")
+    assert law_values[2024] == 160
+    assert yearly_values(system, "grown") == law_values
+
+
+# ----- Where a repeated step stands among the others ----- #
 
 
 def test_step_that_runs_again_follows_the_copies(tmp_path: Path):

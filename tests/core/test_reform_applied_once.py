@@ -184,6 +184,20 @@ def test_reform_applies_to_parameters_put_in_place_since(system):
     assert flat_amount_with(system, SETS_ONE) == 1
 
 
+def test_copy_made_while_a_reform_applies_records_its_own_reforms(system):
+    """The copy isn't in the middle of a reform, though the system it copies is."""
+    copies: list[TaxBenefitSystem] = []
+
+    class KeepsACopy(Reform):
+        def apply(self) -> None:
+            copies.append(self.clone())
+
+    system.apply_reform_set(KeepsACopy)
+
+    assert flat_amount_with(copies[0], DoublesTheFlatAmount) == 20
+    assert flat_amount_with(copies[0], DoublesTheFlatAmount) == 20
+
+
 def test_reform_is_still_in_a_copy_of_the_parameters(system):
     """A copy of the reformed parameters holds the reform, so it isn't applied again."""
     assert flat_amount_with(system, DoublesTheFlatAmount) == 20

@@ -40,6 +40,7 @@ from policyengine_core.parameters.parameter_node import holds_instant
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._applied_reforms import (
+    WHILE_APPLYING,
     note_simulation_read,
     recorded_application,
 )
@@ -671,6 +672,7 @@ class TaxBenefitSystem(_VariableLoading):
                 "entities",
                 "person_entity",
                 "group_entities",
+                *WHILE_APPLYING,
             ):
                 new_dict[key] = value
 

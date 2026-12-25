@@ -47,6 +47,7 @@ class Parameter:
 
     name: str
     position: int
+    annotation: ast.expr | None = None
 
 
 @dataclass(frozen=True)
@@ -245,7 +246,8 @@ class _ModuleReader(ast.NodeVisitor):
                 self.visit(default)
         named = arguments.posonlyargs + arguments.args + arguments.kwonlyargs
         for position, argument in enumerate(named):
-            scope.bind(argument.arg, Parameter(argument.arg, position))
+            parameter = Parameter(argument.arg, position, argument.annotation)
+            scope.bind(argument.arg, parameter)
         for argument in (arguments.vararg, arguments.kwarg):
             if argument is not None:
                 scope.bind(argument.arg, Parameter(argument.arg, -1))
@@ -406,13 +408,15 @@ class Package:
         if name not in self._modules:
             file = self._files[name]
             path = f"{self._path}/{file.relative_to(self._folder).as_posix()}"
+            module = Module(name, path, file.name == _PACKAGE_FILE)
             try:
-                tree = ast.parse(text)
+                _ModuleReader(module, ast.parse(text))
             except (SyntaxError, ValueError) as error:
                 message = f"{path} doesn't parse: {error}"
                 raise PackageError(message) from error
-            module = Module(name, path, file.name == _PACKAGE_FILE)
-            _ModuleReader(module, tree)
+            except RecursionError as error:
+                message = f"{path} is nested past Python's recursion limit"
+                raise PackageError(message) from error
             self._modules[name] = module
         return self._modules[name]
 
@@ -429,15 +433,19 @@ class Package:
         return self._origins[key]
 
     def _member_elsewhere(self, module: Module, name: str) -> Iterable[Origin]:
+        source = self.star_import_of(module, name)
+        if source is not None:
+            return self.member(source, name)
         submodule = self.module(f"{module.name}.{name}")
-        if submodule is not None:
-            return [submodule]
-        for source in module.star_imports:
+        return [] if submodule is None else [submodule]
+
+    def star_import_of(self, module: Module, name: str) -> Module | None:
+        """Return the module that gives a name through ``from ... import *``, if any."""
+        for source in reversed(module.star_imports):
             passed_on = self.module(source)
-            found = self.member(passed_on, name) if passed_on else ()
-            if found:
-                return found
-        return []
+            if passed_on is not None and self.member(passed_on, name):
+                return passed_on
+        return None
 
     def _imported(self, imported: ImportedName) -> Iterable[Origin]:
         module = self.module(imported.module)
@@ -445,7 +453,7 @@ class Package:
             return [imported.dotted_name]
         return [module] if imported.name is None else self.member(module, imported.name)
 
-    def _follow(self, values: Iterable[object], scope: Scope) -> Iterator[Origin]:
+    def _follow(self, values: Iterable[Value], scope: Scope) -> Iterator[Origin]:
         for value in values:
             if isinstance(value, Scope):
                 yield value
@@ -453,7 +461,7 @@ class Package:
                 yield from self._imported(value)
             elif isinstance(value, ast.expr):
                 yield from self.origins(value, scope)
-            elif isinstance(value, (Parameter, Element)):
+            else:
                 yield Place(value, scope)
 
     def origins(self, expression: ast.expr, scope: Scope) -> tuple[Origin, ...]:
@@ -466,37 +474,35 @@ class Package:
                 if isinstance(owner, Module):
                     found.extend(self.member(owner, expression.attr))
                 elif isinstance(owner, Scope) and expression.attr in owner.values:
-                    found.extend(self._follow(owner.values[expression.attr], owner))
+                    found.extend(self._bound_in(owner, expression.attr))
                 elif isinstance(owner, str):
                     found.append(f"{owner}.{expression.attr}")
                 else:
                     found.append(Place(expression, scope))
             return tuple(dict.fromkeys(found))
+        if isinstance(expression, ast.Lambda):
+            return tuple(inner for inner in scope.inner if inner.node is expression)
         return (Place(expression, scope),)
 
     def _origins_of_name(self, name: str, scope: Scope) -> tuple[Origin, ...]:
         visible = scope.visible(name)
         if visible is None:
-            return self._member_elsewhere_or_builtin(name, scope)
-        owner, values = visible
+            source = self.star_import_of(scope.module, name)
+            return (name,) if source is None else self.member(source, name)
+        owner, _ = visible
         if owner is scope.module.scope:
             return self.member(scope.module, name)
+        return self._bound_in(owner, name)
+
+    def _bound_in(self, owner: Scope, name: str) -> tuple[Origin, ...]:
+        """Return what a function's or a class's own name leads to."""
         key = (id(owner), name)
         if key not in self._origins:
+            # A value can use the name itself: formula = replaced_class.formula.
             self._origins[key] = ()
-            self._origins[key] = tuple(dict.fromkeys(self._follow(values, owner)))
+            found = self._follow(owner.values[name], owner)
+            self._origins[key] = tuple(dict.fromkeys(found))
         return self._origins[key]
-
-    def _member_elsewhere_or_builtin(
-        self, name: str, scope: Scope
-    ) -> tuple[Origin, ...]:
-        found = [
-            origin
-            for source in scope.module.star_imports
-            if (module := self.module(source)) is not None
-            for origin in self.member(module, name)
-        ]
-        return tuple(found) or (name,)
 
     def functions(self, expression: ast.expr, scope: Scope) -> list[Scope]:
         """Return the package's functions that an expression names."""
@@ -564,6 +570,12 @@ class OwnSystem:
 
     def holds(self, origin: Origin) -> bool:
         """Whether a name that leads to ``origin`` leads to the package's own system."""
+        return self._holds(origin, set())
+
+    def _holds(self, origin: Origin, followed: set[Origin]) -> bool:
+        if origin in followed:
+            return False
+        followed.add(origin)
         if isinstance(origin, Scope):
             return (
                 origin.is_function
@@ -578,7 +590,8 @@ class OwnSystem:
         while isinstance(root, (ast.Attribute, ast.Subscript, ast.Call)):
             root = root.func if isinstance(root, ast.Call) else root.value
         return isinstance(root, ast.Name) and any(
-            self.holds(source) for source in self._package.origins(root, origin.scope)
+            self._holds(source, followed)
+            for source in self._package.origins(root, origin.scope)
         )
 
     def holds_import(self, imported: ImportedName) -> bool:
@@ -589,7 +602,7 @@ class OwnSystem:
         return any(map(self.holds, self._package.member(module, imported.name)))
 
 
-def _builds_system(value: object) -> bool:
+def _builds_system(value: Value) -> bool:
     if not isinstance(value, ast.Call):
         return False
     name = getattr(value.func, "attr", None) or getattr(value.func, "id", None)
@@ -627,6 +640,7 @@ class FormulaCode:
         self.functions: dict[Scope, FormulaFunction] = {}
         self.formula_modules: dict[Module, None] = {}
         self._waiting: list[Scope] = []
+        self._followed: set[ast.expr] = set()
         for module in package.modules_that_mention("formula"):
             for formula in self._formulas(module):
                 self._reach(formula, is_formula=True)
@@ -648,9 +662,10 @@ class FormulaCode:
 
     def _formulas_made_by(self, value: ast.expr, scope: Scope) -> Iterator[Scope]:
         """Yield the function that a value is, or the one that its call returns."""
-        if isinstance(value, ast.Lambda):
-            yield from (inner for inner in scope.inner if inner.node is value)
-        elif isinstance(value, ast.Call):
+        if isinstance(value, ast.Call):
+            if value in self._followed:
+                return
+            self._followed.add(value)
             for maker in self.package.functions(value.func, scope):
                 for node in maker.nodes:
                     if isinstance(node, ast.Return) and node.value is not None:
@@ -678,8 +693,28 @@ class FormulaCode:
             elif isinstance(node, (ast.Name, ast.Attribute)) and isinstance(
                 node.ctx, ast.Load
             ):
-                for named in self._formula_helpers(node, scope):
-                    self._reach(named)
+                self._read_name(node, scope)
+
+    def _read_name(self, expression: ast.expr, scope: Scope) -> None:
+        """Reach the functions that a name stands for, or that its value holds.
+
+        A module can keep its helpers in a dictionary, or one with some of its
+        arguments filled in.
+        """
+        for named in self._formula_helpers(expression, scope):
+            self._reach(named)
+        for origin in self.package.origins(expression, scope):
+            if (
+                isinstance(origin, Place)
+                and origin.scope.outer is None
+                and isinstance(origin.value, ast.expr)
+                and origin.value not in self._followed
+                and not self.own_system.holds(origin)
+            ):
+                self._followed.add(origin.value)
+                for part in ast.walk(origin.value):
+                    if isinstance(part, (ast.Name, ast.Attribute, ast.Lambda)):
+                        self._read_name(part, origin.scope)
 
     def _formula_helpers(self, expression: ast.expr, scope: Scope) -> Iterator[Scope]:
         """Yield the functions named, but not one that returns the package's system."""

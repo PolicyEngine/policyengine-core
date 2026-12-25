@@ -16,7 +16,6 @@ from policyengine_core.tools._formula_rules.modules import (
     SYSTEM_CLASS,
     Element,
     ImportedName,
-    Module,
     Origin,
     Parameter,
     Place,
@@ -29,6 +28,7 @@ if TYPE_CHECKING:
     from policyengine_core.tools._formula_rules.modules import (
         FormulaCode,
         FormulaFunction,
+        Value,
     )
 
 
@@ -50,15 +50,59 @@ class Kind(Enum):
     HOLDER = auto()
     VARIABLES = auto()
     VARIABLE = auto()
+    # None of these, as the code shows: a calculated value, or an object of a class
+    # of the package. Its name then says nothing.
+    OTHER = auto()
 
 
 SYSTEMS = frozenset({Kind.SYSTEM, Kind.CURRENT_LAW_SYSTEM})
 UNDATED = frozenset({Kind.PARAMETERS, Kind.PARAMETER})
 DATED = frozenset({Kind.DATED_PARAMETERS, Kind.DATED_PARAMETER})
+PARAMETER_KINDS = UNDATED | DATED | {Kind.PARAMETER_HISTORY}
 
 SIMULATION_CLASSES = frozenset({"Simulation", "Microsimulation"})
 SYSTEM_CLASSES = frozenset({SYSTEM_CLASS, "TaxBenefitSystem"})
 _COPIES = frozenset({"copy", "deepcopy", "copy.copy", "copy.deepcopy"})
+# Expressions that give a value of their own, whatever their parts are.
+_VALUES = (
+    ast.BinOp,
+    ast.Compare,
+    ast.Dict,
+    ast.DictComp,
+    ast.JoinedStr,
+    ast.List,
+    ast.ListComp,
+    ast.Set,
+    ast.SetComp,
+    ast.Tuple,
+    ast.UnaryOp,
+)
+_PLAIN_CLASSES = frozenset({"bool", "dict", "float", "int", "list", "str", "tuple"})
+# What core's model_api gives formulas to calculate values with.
+_VALUE_FUNCTIONS = frozenset(
+    {
+        "add",
+        "amount_between",
+        "amount_over",
+        "and_",
+        "any_",
+        "apply_thresholds",
+        "between",
+        "concat",
+        "for_each_variable",
+        "is_in",
+        "max_",
+        "min_",
+        "not_",
+        "or_",
+        "random",
+        "round_",
+        "select",
+        "switch",
+        "where",
+        *_PLAIN_CLASSES,
+    }
+)
 
 _ATTRIBUTE_OF_ANYTHING = {
     "simulation": Kind.SIMULATION,
@@ -80,7 +124,7 @@ _METHOD_OF_ANYTHING = {
     "get_variable": Kind.VARIABLE,
     "get_parameters_at_instant": Kind.DATED_PARAMETERS,
 }
-_HISTORY = "values_list"
+HISTORY = "values_list"
 # Methods that give the parts of a parameter node, or of its dictionary of children.
 ENUMERATIONS = frozenset({"get_descendants", "items", "keys", "values"})
 _NAMES = {
@@ -148,6 +192,10 @@ class Kinds:
             return self._of_call(expression, scope)
         if isinstance(expression, ast.Subscript):
             return self._of_item(expression.value, scope)
+        if isinstance(expression, _VALUES) or (
+            isinstance(expression, ast.Constant) and expression.value is not None
+        ):
+            return Kind.OTHER
         parts: list[ast.expr] = []
         if isinstance(expression, ast.IfExp):
             parts = [expression.body, expression.orelse]
@@ -165,7 +213,7 @@ class Kinds:
             return Kind.CURRENT_LAW_SYSTEM if kind is Kind.SYSTEM else kind
         return self._of_value(origin.value, origin.scope)
 
-    def _of_value(self, value: object, scope: Scope) -> Kind | None:
+    def _of_value(self, value: Value, scope: Scope) -> Kind | None:
         if isinstance(value, Parameter):
             return self._of_parameter(value, scope)
         if isinstance(value, Element):
@@ -207,7 +255,26 @@ class Kinds:
             self.of(argument, caller)
             for argument, caller in arguments_for(function, parameter)
         ]
-        return _combined(passed) or _by_convention(parameter.name)
+        return (
+            _combined(passed)
+            or self._of_annotation(parameter, scope)
+            or _by_convention(parameter.name)
+        )
+
+    def _of_annotation(self, parameter: Parameter, scope: Scope) -> Kind | None:
+        annotation = parameter.annotation
+        if annotation is None:
+            return None
+        built = self.instance_of(annotation, scope)
+        if built is not None:
+            return built
+        plain = any(
+            origin == "numpy.ndarray" or origin in _PLAIN_CLASSES
+            if isinstance(origin, str)
+            else isinstance(origin, Scope) and origin.is_class
+            for origin in self._package.origins(annotation, scope)
+        )
+        return Kind.OTHER if plain else None
 
     def _of_element(self, whole: ast.expr, scope: Scope) -> Kind | None:
         return Kind.DATED_PARAMETER if self.of(whole, scope) in DATED else None
@@ -215,9 +282,9 @@ class Kinds:
     def _of_attribute(
         self, node: ast.expr, owner: ast.expr, name: str, scope: Scope
     ) -> Kind | None:
-        if name in _ATTRIBUTE_OF_ANYTHING:
-            return _ATTRIBUTE_OF_ANYTHING[name]
         kind = self.of(owner, scope)
+        if name in _ATTRIBUTE_OF_ANYTHING and kind not in PARAMETER_KINDS:
+            return _ATTRIBUTE_OF_ANYTHING[name]
         if name == "baseline" and kind not in {Kind.PARAMETER, Kind.DATED_PARAMETER}:
             return Kind.CURRENT_LAW_SYSTEM if kind is Kind.SYSTEM else kind
         if kind is not None:
@@ -254,15 +321,17 @@ class Kinds:
             kind = self.of(call.func, scope)
             if kind in UNDATED or kind is Kind.DATED_PARAMETERS:
                 return dated(kind)
+            if kind is Kind.POPULATION:
+                return Kind.OTHER
         return _combined(
             self._of_result(origin, call, scope)
             for origin in self._package.origins(call.func, scope)
         )
 
     def _of_method_call(self, owner: ast.expr, name: str, scope: Scope) -> Kind | None:
-        if name in _METHOD_OF_ANYTHING:
-            return _METHOD_OF_ANYTHING[name]
         kind = self.of(owner, scope)
+        if name in _METHOD_OF_ANYTHING and kind not in PARAMETER_KINDS:
+            return _METHOD_OF_ANYTHING[name]
         if name == "clone":
             return kind
         if name == "get":
@@ -271,17 +340,20 @@ class Kinds:
             return _of_parameter_method(kind, name)
         if kind in SYSTEMS and name == "parameters":
             return Kind.DATED_PARAMETERS
-        return None
+        gives_a_value = kind is Kind.POPULATION or kind in DATED
+        return Kind.OTHER if gives_a_value and name not in ENUMERATIONS else None
 
     def _of_result(self, origin: Origin, call: ast.Call, scope: Scope) -> Kind | None:
         if isinstance(origin, Scope):
             if origin.is_class:
-                return self._of_instance(origin)
+                return self._of_instance(origin) or Kind.OTHER
             return self._of_return(origin)
         if not isinstance(origin, str):
             return None
         if origin in _COPIES:
             return self.of(call.args[0], scope) if call.args else None
+        if origin in _VALUE_FUNCTIONS or origin.startswith(("numpy.", "pandas.")):
+            return Kind.OTHER
         return _built_by(origin)
 
     def _of_return(self, function: Scope) -> Kind | None:
@@ -341,19 +413,22 @@ def arguments_for(
     function: FormulaFunction, parameter: Parameter
 ) -> Iterator[tuple[ast.expr, Scope]]:
     """Yield what each known call of a function passes for one of its parameters."""
+    # A class method's call doesn't pass the class.
+    names = function.scope.parameter_names
+    position = parameter.position - (1 if names[:1] == ["cls"] else 0)
     for site in function.call_sites:
         positional = site.call.args
-        if 0 <= parameter.position < len(positional) and not any(
+        if 0 <= position < len(positional) and not any(
             isinstance(argument, ast.Starred) for argument in positional
         ):
-            yield positional[parameter.position], site.scope
+            yield positional[position], site.scope
         for keyword in site.call.keywords:
             if keyword.arg == parameter.name:
                 yield keyword.value, site.scope
 
 
-def _is_definition(values: list) -> bool:
-    return any(isinstance(value, (Scope, Module)) for value in values)
+def _is_definition(values: Iterable[Value]) -> bool:
+    return any(isinstance(value, Scope) for value in values)
 
 
 def _built_by(class_name: str) -> Kind | None:
@@ -376,17 +451,21 @@ def _attribute_of(kind: Kind, name: str) -> Kind | None:
     if kind in SYSTEMS:
         return _ATTRIBUTE_OF_A_SYSTEM.get(name)
     if kind in UNDATED:
-        return Kind.PARAMETER_HISTORY if name == _HISTORY else Kind.PARAMETER
+        return Kind.PARAMETER_HISTORY if name == HISTORY else Kind.PARAMETER
     if kind in DATED:
         return Kind.DATED_PARAMETER
+    if kind is Kind.POPULATION:
+        # Another entity's population, such as person.household.
+        return Kind.POPULATION
     return Kind.VARIABLE if kind is Kind.HOLDER and name == "variable" else None
 
 
 def _combined(kinds: Iterable[Kind | None]) -> Kind | None:
     """Return the first kind known, or its dated form if any of the kinds is dated."""
-    known = [kind for kind in kinds if kind is not None]
+    found = [kind for kind in kinds if kind is not None]
+    known = [kind for kind in found if kind is not Kind.OTHER]
     if not known:
-        return None
+        return Kind.OTHER if found else None
     if known[0] in UNDATED and any(kind in DATED for kind in known):
         return dated(known[0])
     return known[0]

@@ -7,7 +7,11 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from policyengine_core.tools._formula_rules.expressions import Kind, attribute_read
+from policyengine_core.tools._formula_rules.expressions import (
+    PARAMETER_KINDS,
+    Kind,
+    attribute_read,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -67,13 +71,23 @@ class FunctionCode:
         ]
 
     @cached_property
+    def member_reads(self) -> list[Read]:
+        """The attributes read from anything but a parameter.
+
+        A parameter's own parts can have any name, such as ``formula``.
+        """
+        return [
+            read for read in self.reads if self.kind(read.owner) not in PARAMETER_KINDS
+        ]
+
+    @cached_property
     def calls(self) -> list[ast.Call]:
         """The function's calls."""
         return [node for node in self.nodes if isinstance(node, ast.Call)]
 
     def reads_of(self, names: frozenset[str]) -> Iterator[Read]:
         """Yield the reads of an attribute with one of these names."""
-        return (read for read in self.reads if read.name in names)
+        return (read for read in self.member_reads if read.name in names)
 
     def kind(self, expression: ast.expr) -> Kind | None:
         """Return what an expression of the function is."""

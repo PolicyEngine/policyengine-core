@@ -8,6 +8,7 @@ from policyengine_core.tools._formula_rules import rules
 from policyengine_core.tools._formula_rules.expressions import Kinds
 from policyengine_core.tools._formula_rules.function_code import FunctionCode
 from policyengine_core.tools._formula_rules.modules import (
+    PackageError,
     formula_code,
     load_package,
 )
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from policyengine_core.tools._formula_rules.function_code import Finding
+    from policyengine_core.tools._formula_rules.modules import FormulaCode
 
 CHECK = "check-formulas"
 
@@ -52,7 +54,18 @@ def check_package(
     ``import_name`` is what the package's own imports call it, read from the folders
     around it when left out.
     """
-    code = formula_code(load_package(folder, path, import_name))
+    try:
+        found = _findings(formula_code(load_package(folder, path, import_name)))
+    except RecursionError as error:
+        message = f"following the names in {folder} passed Python's recursion limit"
+        raise PackageError(message) from error
+    return sorted(
+        found,
+        key=lambda each: (each.rule, each.path, each.function, each.expression),
+    )
+
+
+def _findings(code: FormulaCode) -> list[Finding]:
     kinds = Kinds(code)
     found = [
         *rules.find_own_system_imports(code),
@@ -63,7 +76,4 @@ def check_package(
         for find in FINDERS.values():
             found.extend(find(function))
     found.extend(rules.find_helper_calls(code, tuple(found)))
-    return sorted(
-        found,
-        key=lambda each: (each.rule, each.path, each.function, each.expression),
-    )
+    return found

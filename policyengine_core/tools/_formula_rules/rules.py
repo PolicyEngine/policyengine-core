@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 from policyengine_core.tools._formula_rules.expressions import (
     ENUMERATIONS,
+    HISTORY,
+    PARAMETER_KINDS,
     SYSTEMS,
     UNDATED,
     Kind,
@@ -14,6 +16,7 @@ from policyengine_core.tools._formula_rules.expressions import (
 )
 from policyengine_core.tools._formula_rules.function_code import Finding
 from policyengine_core.tools._formula_rules.modules import (
+    ImportedName,
     Module,
     Place,
     Scope,
@@ -27,7 +30,6 @@ if TYPE_CHECKING:
     from policyengine_core.tools._formula_rules.modules import (
         CallSite,
         FormulaCode,
-        Import,
     )
 
     Finder = Callable[[FunctionCode], Iterable[Finding]]
@@ -206,9 +208,10 @@ _SURVEY = frozenset({"built_from_dataset", "is_over_dataset"})
 
 
 def _is_current_law_read(function: FunctionCode, read: Read) -> bool:
+    kind = function.kind(read.owner)
     if read.name in _CURRENT_LAW_READS:
-        return True
-    return read.name == "baseline" and function.kind(read.owner) not in {
+        return kind not in PARAMETER_KINDS
+    return read.name == "baseline" and kind not in {
         Kind.PARAMETER,
         Kind.DATED_PARAMETER,
         Kind.POPULATION,
@@ -252,54 +255,73 @@ def _own_system_members(function: FunctionCode) -> Iterator[Finding]:
 
 def find_own_system_imports(code: FormulaCode) -> Iterator[Finding]:
     """Find imports of the package's own system that formula code uses."""
-    outside_functions: dict[Import, None] = {}
-    for scope in code.functions:
-        for imported in scope.imports:
-            yield from _own_system_import(code, imported)
-        for name in _names_read(scope):
-            for imported in _imports_around(scope, name):
-                outside_functions[imported] = None
+    # Each import, and the scope whose code it is in: once, however many functions
+    # use the name.
+    imports = [
+        (scope, each.imported) for scope in code.functions for each in scope.imports
+    ]
+    shared: dict[tuple[Scope, ImportedName], None] = {}
     for module in code.formula_modules:
-        for imported in module.scope.imports:
-            outside_functions[imported] = None
-    for imported in outside_functions:
-        yield from _own_system_import(code, imported)
+        for each in module.scope.imports:
+            shared[module.scope, each.imported] = None
+    followed: set[tuple[Scope, str]] = set()
+    for scope in code.functions:
+        for name in _names_read(scope.nodes):
+            for found in _imports_around(code, scope, name, followed):
+                shared[found] = None
+    for scope, imported in [*imports, *shared]:
+        if code.own_system.holds_import(imported):
+            yield Finding(
+                CURRENT_LAW,
+                scope.module.path,
+                scope.dotted_name,
+                imported.dotted_name,
+            )
 
 
-def _names_read(scope: Scope) -> set[str]:
-    return {node.id for node in scope.nodes if isinstance(node, ast.Name)}
+def _names_read(nodes: Iterable[ast.AST]) -> set[str]:
+    return {node.id for node in nodes if isinstance(node, ast.Name)}
 
 
-def _imports_around(scope: Scope, name: str) -> Iterator[Import]:
+def _imports_around(
+    code: FormulaCode, scope: Scope, name: str, followed: set[tuple[Scope, str]]
+) -> Iterator[tuple[Scope, ImportedName]]:
+    """Yield the imports outside a function that give a name its value.
+
+    A module can also keep a part of what it imports under a name of its own.
+    """
     visible = scope.visible(name)
-    if visible is not None and visible[0] is not scope:
-        yield from (each for each in visible[0].imports if each.bound_name == name)
-
-
-def _own_system_import(code: FormulaCode, imported: Import) -> Iterator[Finding]:
-    if code.own_system.holds_import(imported.imported):
-        yield Finding(
-            CURRENT_LAW,
-            imported.scope.module.path,
-            imported.scope.dotted_name,
-            imported.imported.dotted_name,
-        )
+    around = scope.module.scope if visible is None else visible[0]
+    if (around is scope and scope.outer is not None) or (around, name) in followed:
+        return
+    followed.add((around, name))
+    if visible is None:
+        source = code.package.star_import_of(scope.module, name)
+        if source is not None:
+            yield around, ImportedName(source.name, name)
+        return
+    for each in around.imports:
+        if each.bound_name == name:
+            yield around, each.imported
+    if around.outer is None:
+        for value in visible[1]:
+            if isinstance(value, ast.expr):
+                for part in _names_read(ast.walk(value)):
+                    yield from _imports_around(code, around, part, followed)
 
 
 def find_population_calls(function: FunctionCode) -> Iterator[Finding]:
     """Find calculations asked of a simulation in place of the population."""
     for read in function.reads_of(_CALCULATIONS):
         call = function.with_call(read.node)
-        if call is not read.node and function.kind(read.owner) in {
-            Kind.SIMULATION,
-            None,
-        }:
+        kind = function.kind(read.owner)
+        if kind is Kind.SIMULATION or (kind is None and call is not read.node):
             yield function.finding(POPULATION_CALLS, call)
 
 
 def find_branches(function: FunctionCode) -> Iterator[Finding]:
     """Find a branch made, read or changed, and changes to a system."""
-    for read in function.reads:
+    for read in function.member_reads:
         kind = function.kind(read.owner)
         if (
             read.name in _BRANCH_READS
@@ -390,6 +412,20 @@ def _attached_to(function: FunctionCode, node: ast.expr) -> bool:
     )
 
 
+def _is_an_object(function: FunctionCode, owner: ast.expr) -> bool:
+    """Whether a call such as ``x.append(...)`` can change ``x``.
+
+    It can't when ``x`` is a module or a class, or comes from outside the package,
+    as in ``np.append(...)``.
+    """
+    return any(
+        origin.startswith("os.environ")
+        if isinstance(origin, str)
+        else isinstance(origin, Place)
+        for origin in function.origins(owner)
+    )
+
+
 def _is_module_variable(function: FunctionCode, node: ast.expr) -> bool:
     """Whether an expression is a variable of a module, or a part of one."""
     while isinstance(node, (ast.Attribute, ast.Subscript)):
@@ -419,7 +455,8 @@ def _changed_in_place(function: FunctionCode) -> Iterator[tuple[ast.expr, ast.AS
         elif isinstance(node, ast.Call):
             read = attribute_read(node.func)
             if read is not None and read[1] in _CHANGES_IN_PLACE:
-                yield read[0], node
+                if _is_an_object(function, read[0]):
+                    yield read[0], node
             elif (
                 isinstance(node.func, ast.Name)
                 and node.func.id in {"setattr", "delattr"}
@@ -453,15 +490,26 @@ def find_dated_parameters(function: FunctionCode) -> Iterator[Finding]:
     for node in function.nodes:
         if not isinstance(node, ast.expr):
             continue
-        kind = function.kind(node)
         parent = function.parent(node)
-        if kind is Kind.PARAMETER_HISTORY and attribute_read(node) is not None:
+        # Only a parameter has a history, whatever the code took it from.
+        if _reads(node, HISTORY):
             yield function.finding(DATED_PARAMETERS, node)
-        elif kind is Kind.PARAMETER and not _is_target(node):
-            if isinstance(parent, ast.Attribute) and parent.attr in ENUMERATIONS:
+            continue
+        kind = function.kind(node)
+        if isinstance(parent, ast.Attribute) and parent.attr in ENUMERATIONS:
+            if kind is Kind.PARAMETER or (kind is None and _reads(node, "children")):
                 yield function.finding(DATED_PARAMETERS, function.with_call(parent))
-            elif not _is_taken_further(node, parent):
-                yield function.finding(DATED_PARAMETERS, node)
+        elif (
+            kind is Kind.PARAMETER
+            and not _is_target(node)
+            and not _is_taken_further(node, parent)
+        ):
+            yield function.finding(DATED_PARAMETERS, node)
+
+
+def _reads(node: ast.expr, name: str) -> bool:
+    read = attribute_read(node)
+    return read is not None and read[1] == name
 
 
 def _is_target(node: ast.expr) -> bool:
@@ -473,14 +521,17 @@ def _is_taken_further(node: ast.expr, parent: ast.AST | None) -> bool:
     if isinstance(parent, ast.Compare):
         return all(isinstance(each, (ast.Is, ast.IsNot)) for each in parent.ops)
     if isinstance(parent, ast.Dict):
-        position = parent.values.index(node)
-        return parent.keys[position] is not None
+        # Not as a key, and not as **node.
+        return any(
+            value is node and key is not None
+            for key, value in zip(parent.keys, parent.values, strict=True)
+        )
     return isinstance(parent, _PASSES_A_VALUE_ON)
 
 
 def find_formula_functions(function: FunctionCode) -> Iterator[Finding]:
     """Find another variable's formula taken or run as a function."""
-    for read in function.reads:
+    for read in function.member_reads:
         if is_formula_name(read.name) or read.name == "_run_formula":
             yield function.finding(FORMULA_FUNCTIONS, function.with_call(read.node))
     for call in function.calls:
@@ -506,7 +557,7 @@ def _is_formula_lookup(function: FunctionCode, called: ast.expr) -> bool:
 
 def find_variable_definitions(function: FunctionCode) -> Iterator[Finding]:
     """Find reads of a variable's definition."""
-    for read in function.reads:
+    for read in function.member_reads:
         kind = function.kind(read.owner)
         if (
             (read.name == "variables" and kind in SYSTEMS)

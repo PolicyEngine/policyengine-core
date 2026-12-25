@@ -29,7 +29,9 @@ QUALITY_CHECK_COMMANDS = [
     # --sync: uv sync makes .venv match uv.lock exactly, so a package the
     # lock doesn't list can't change which listed Pyright errors occur.
     f"{LOCKED} python -m scripts.rules pyright --sync",
-    f"{LOCKED} lint-imports pyproject.toml",
+    # --no-cache: Import Linter's cache keeps what each import resolved to until
+    # its file changes, though adding or removing another module can change it.
+    f"{LOCKED} lint-imports --no-cache pyproject.toml",
     # Outside GitHub Actions, empty token variables keep the guards from
     # looking up each downgraded rule's tracking issue on GitHub.
     (

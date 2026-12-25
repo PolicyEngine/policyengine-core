@@ -1,0 +1,1 @@
+`from policyengine_core import *` now binds only the 44 names in the top-level package's new `__all__`, and no longer core's subpackages, such as `periods` and `simulations`, which stay importable by name.

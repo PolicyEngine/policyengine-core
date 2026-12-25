@@ -14,9 +14,11 @@ import json
 from pathlib import Path
 
 # The modules whose names are public: the package itself, for applications,
-# and model_api, for formula authors.
+# country_api, for country packages, and model_api, for formula authors. Each
+# lists its names in __all__.
 PUBLIC_MODULES = (
     "policyengine_core",
+    "policyengine_core.country_api",
     "policyengine_core.model_api",
 )
 PUBLIC_NAMES_FILE = Path(__file__).resolve().parent / "public_names.json"

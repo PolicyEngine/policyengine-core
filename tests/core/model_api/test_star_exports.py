@@ -3,10 +3,10 @@
 Country packages start their variable files with
 ``from policyengine_core.model_api import *`` and read some names only through
 it: policyengine-us reads ``List`` and ``Type`` that way, and policyengine-uk
-reads ``numpy``. ``model_api`` has no ``__all__`` and star-imports
-``policyengine_core.commons.formulas``, so every name either module binds
-reaches them, imports included. Style fixes in either module must keep each
-name, bound to the same object.
+reads ``numpy``. ``model_api`` lists each of these names in its ``__all__``,
+the ones it imports from ``policyengine_core.commons.formulas`` included, so a
+star import hands every one of them over, imports included. Style fixes in
+either module must keep each name, bound to the same object.
 """
 
 import numpy as np

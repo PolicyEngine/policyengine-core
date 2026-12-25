@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import operator
 import typing
 from typing import TYPE_CHECKING, Any
 
@@ -119,6 +120,9 @@ def _group_positions_by_lookup(
     repeated = []
     try:
         for position, group_id in enumerate(group_ids.tolist()):
+            # A dict accepts the same NaN object even though it is unequal to itself.
+            if operator.ne(group_id, group_id):
+                continue
             if group_id in position_of:
                 repeated.append(group_id)
             else:

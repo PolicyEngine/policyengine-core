@@ -19,6 +19,7 @@ from policyengine_core.tools._rules.resolve import (
     node_tests,
     root_relative_nodes,
     ruff_lint_config,
+    split_node,
     test_names,
     workflow_jobs,
 )
@@ -58,8 +59,8 @@ def _discovered_tests(registry: Registry, root: Path) -> set[str]:
     return found
 
 
-def _empty_files(registry: Registry, root: Path) -> list[Violation]:
-    """Report each whole file ``[discovery]`` names that holds no test."""
+def _unnamed_tests(registry: Registry, root: Path) -> list[Violation]:
+    """Report each ``[discovery]`` entry that names neither a test nor a test file."""
     entries = [
         ("ignore_tests", ignored.target) for ignored in registry.discovery.ignore_tests
     ]
@@ -68,7 +69,7 @@ def _empty_files(registry: Registry, root: Path) -> list[Violation]:
     ]
     violations = []
     for setting, node in entries:
-        problem = None if "::" in node else node_exists(root, node)
+        problem = None if split_node(node)[1] else node_exists(root, node)
         if problem:
             violations.append(
                 _hidden(
@@ -158,7 +159,7 @@ def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
     )
 
     # Guard-style tests.
-    violations.extend(_empty_files(registry, root))
+    violations.extend(_unnamed_tests(registry, root))
     registered_nodes = _registered_nodes(registry, root)
     ignored_tests = {
         test

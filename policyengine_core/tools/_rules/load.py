@@ -350,12 +350,13 @@ def _enforcer(
 def _ci_refs(
     c: _Collector, rule_id: str | None, raw: dict[str, Any], label: str
 ) -> tuple[CiRef, ...]:
-    """Read the ``[[rule.ci]]`` entries, skipping any that are not tables."""
+    """Read the ``[[rule.ci]]`` or ``[[include.ci]]`` entries that are tables."""
     ci_refs = []
     ci_raw = raw.get("ci", [])
     for entry in ci_raw if isinstance(ci_raw, list) else [ci_raw]:
         if not isinstance(entry, dict):
-            c.add(rule_id, f"{label}.ci entries must be tables", "write [[rule.ci]]")
+            table = "include.ci" if label.startswith("include ") else "rule.ci"
+            c.add(rule_id, f"{label}.ci entries must be tables", f"write [[{table}]]")
             continue
         c.unknown_keys(rule_id, entry, {"workflow", "job", "invocation"}, f"{label}.ci")
         ci_refs.append(

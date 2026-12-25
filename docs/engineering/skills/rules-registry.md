@@ -983,12 +983,12 @@ until = "The formula reads parameters.current_law(period) (link to the issue)"
 | `package` | The folder the check reads, from the repository's root. |
 | `check` | The id of a `[[check]]` in `shared_rules.toml`. |
 | `rules` | The ids of the check's rules that apply. |
-| `[[include.ci]]` | `workflow`, `job` and `invocation` of each job that runs the check, as in `[[rule.ci]]`. At least one. |
+| `[[include.ci]]` | `workflow`, `job` and `invocation` of each job that runs the check, as in `[[rule.ci]]`. At least one. The invocation may be a script or a make target; that it runs the check is for the reviewer. |
 | `[[include.exception]]` | A finding that may stay: its `rule`, `path` and `finding`, the expression as the check prints it, and a `reason`. `function` is the dotted name of the function or class that holds it; without one, the row covers the whole file. `until` says in words what ends the exception, with its issue. |
 
 `policyengine-core rules guard` checks that everything an include names exists:
 the package, the check and the rules in the installed core, a job that runs the
-check, and each exception's file and function. A rule of the same check that
+`invocation` given for it, and each exception's file and function. A rule of the same check that
 the registry doesn't include is a note, not a violation, so a later core that
 adds one fails nothing.
 
@@ -1002,6 +1002,8 @@ exceptions, and prints the row that would accept each new one. So:
 - a pull request that only removes findings changes no other file;
 - counts are compared for each rule over the whole package, so moving a file
   passes, and so does removing one finding and adding another;
+- a new exception for a finding the base branch already has takes it out of both
+  counts, so it makes no room for a new finding;
 - an exception that no longer accepts a finding fails, so it is removed with
   the finding, unless the base branch already has the same unused row.
 

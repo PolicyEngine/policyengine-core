@@ -35,7 +35,7 @@ from policyengine_core.tools._rules.workflows import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
 
     from policyengine_core.tools._rules.model import Registry
@@ -100,6 +100,9 @@ def _with_local_actions(root: Path, job: JobBlock) -> JobBlock:
         file = next(
             (name for name in ACTION_FILES if (root / folder / name).is_file()), None
         )
+        if file is None and (root / folder / "Dockerfile").is_file():
+            # GitHub runs a folder that holds only a Dockerfile: it has no steps.
+            continue
         if file is None:
             problems.append(
                 (
@@ -136,21 +139,27 @@ def test_names(path: Path) -> frozenset[str] | None:
     text = _read(path) if path.suffix == ".py" else None
     if text is None:
         return None
-    names = set()
-    for node in ast.parse(text).body:
-        if isinstance(
-            node, (ast.FunctionDef, ast.AsyncFunctionDef)
-        ) and node.name.startswith("test"):
-            names.add(node.name)
-        elif isinstance(node, ast.ClassDef) and (
-            node.name.startswith("Test") or _is_unittest_class(node)
-        ):
-            for item in node.body:
-                if isinstance(
-                    item, (ast.FunctionDef, ast.AsyncFunctionDef)
-                ) and item.name.startswith("test"):
-                    names.add(f"{node.name}::{item.name}")
-    return frozenset(names)
+    return frozenset(_tests_in(ast.parse(text).body))
+
+
+def _tests_in(statements: list[ast.stmt], prefix: str = "") -> Iterator[str]:
+    """Yield the test functions and methods that ``statements`` define.
+
+    Those in an ``if``, ``try`` or ``with`` block and in a nested class count
+    too. A test that a class inherits from another file isn't seen.
+    """
+    for node in statements:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test"):
+                yield prefix + node.name
+        elif isinstance(node, ast.ClassDef):
+            if node.name.startswith("Test") or _is_unittest_class(node):
+                yield from _tests_in(node.body, f"{prefix}{node.name}::")
+        elif isinstance(node, (ast.If, ast.Try, ast.With)):
+            for field in ("body", "orelse", "finalbody"):
+                yield from _tests_in(getattr(node, field, []), prefix)
+            for handler in getattr(node, "handlers", []):
+                yield from _tests_in(handler.body, prefix)
 
 
 def _is_unittest_class(node: ast.ClassDef) -> bool:
@@ -171,8 +180,9 @@ def split_node(node: str) -> tuple[str, str]:
 def node_tests(root: Path, node: str) -> set[str]:
     """Return the tests a node stands for: itself, or every test of a whole file."""
     path, name = split_node(node)
-    names = [name] if name else test_names(root / path) or ()
-    return {f"{path}::{test}" for test in names}
+    if "::" in node:
+        return {f"{path}::{name}"} if name else set()
+    return {f"{path}::{test}" for test in test_names(root / path) or ()}
 
 
 def root_relative_nodes(rule: Rule) -> list[str]:
@@ -588,11 +598,18 @@ def check_local_actions(registry: Registry, root: Path) -> list[Violation]:
     """Report each action file that a job uses and the guard can't read, once.
 
     It reads the workflows that the registry names: those it looks for
-    unregistered checks in, and those its rules and includes run in.
+    unregistered checks in, and those its rules, proofs and includes run in.
     """
     references = [ref for rule in registry.rules for ref in rule.ci]
     references += [ref for include in registry.includes for ref in include.ci]
-    workflows = {*registry.discovery.workflows, *(ref.workflow for ref in references)}
+    proofs = [
+        rule.proof.fields.get("workflow") for rule in registry.rules if rule.proof
+    ]
+    workflows = {
+        *registry.discovery.workflows,
+        *(ref.workflow for ref in references),
+        *(workflow for workflow in proofs if isinstance(workflow, str)),
+    }
     return [
         Violation(
             None,

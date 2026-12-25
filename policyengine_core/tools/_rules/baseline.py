@@ -60,6 +60,8 @@ def default_base_ref() -> str | None:
 def load_base_registry(root: Path, ref: str) -> Registry | None:
     """Return the registry as it is on ``ref``, or None if the base has none yet.
 
+    ``root`` may be a subfolder of the git repository: ``./`` in the path makes
+    git read it from there.
     Raise BaseUnavailableError when ``ref`` does not name a commit.
     """
     verify = subprocess.run(
@@ -72,7 +74,7 @@ def load_base_registry(root: Path, ref: str) -> Registry | None:
     if verify.returncode != 0:
         raise BaseUnavailableError(ref)
     shown = subprocess.run(
-        ["git", "show", f"{ref}:{REGISTRY_PATH.as_posix()}"],
+        ["git", "show", f"{ref}:./{REGISTRY_PATH}"],
         cwd=root,
         capture_output=True,
         encoding="utf-8",
@@ -192,7 +194,7 @@ def check_ci_scripts_baselines(
         file = root / path
         count = _entries(file.read_text(encoding="utf-8")) if file.is_file() else 0
         shown = subprocess.run(
-            ["git", "show", f"{ref}:{path}"],
+            ["git", "show", f"{ref}:./{path}"],
             cwd=root,
             capture_output=True,
             encoding="utf-8",

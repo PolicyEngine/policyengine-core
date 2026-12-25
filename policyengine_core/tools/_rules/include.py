@@ -184,7 +184,11 @@ def _validate_rules(
 
 
 def _validate_ci(include: Include, root: Path) -> list[Violation]:
-    """Check that at least one CI job runs the check, and each one named does."""
+    """Check that at least one CI job is named, and that each runs its invocation.
+
+    Whether the invocation runs the check is the registry's to say: it may be a
+    script or a make target that does.
+    """
     if not include.ci:
         shared_check = shared.load_shared_rules().check(include.check)
         command = shared_check.command if shared_check else include.check
@@ -283,8 +287,10 @@ def compare_with_base(
     ``findings`` are the check's for ``include``'s rules in the working tree,
     and ``base_findings`` the same check's for the same rules in the base
     branch's files. Each side's own registry excepts findings on that side;
-    ``base_include`` is None when the base branch has no such include, and
-    then nothing is excepted there. An exception that matches no finding fails
+    ``base_include`` is None when the base branch has no such include. A
+    finding of the base branch that ``include`` excepts isn't counted there
+    either, so a new row for an old finding makes no room for a new finding.
+    An exception that matches no finding fails
     too, unless the base branch already has the same one matching none there.
 
     Return (violations, notes); the notes give each rule's count on both sides.
@@ -293,13 +299,15 @@ def compare_with_base(
     violations = _unused_exceptions(include, findings, base_exceptions, base_findings)
     notes = []
     remaining = _without_accepted(findings, include.exceptions)
-    base_remaining = _without_accepted(base_findings, base_exceptions)
+    base_remaining = _without_accepted(
+        base_findings, [*base_exceptions, *include.exceptions]
+    )
     for rule_id in include.rules:
         head = [finding for finding in remaining if finding.rule == rule_id]
         base = [finding for finding in base_remaining if finding.rule == rule_id]
         notes.append(
             f"{rule_id}: {_count(head)} in {include.package}, {len(base)} in the "
-            "base branch"
+            "base branch, exceptions left out"
         )
         if len(head) <= len(base):
             continue

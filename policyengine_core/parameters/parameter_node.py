@@ -14,6 +14,7 @@ from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
 
+from ._paths import _bracket, _missing
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS, FILE_EXTENSIONS
 from .helpers import (
@@ -564,28 +565,12 @@ class ParameterNode(AtInstantLike):
         index is malformed.
         """
         node = self
-        for path_part in path.split("."):
-            # The error below names the part without its index once that has
-            # been split off.
-            name = path_part
-            if "[" in name and not name.endswith("]"):
-                message = f"Missing closing bracket in parameter path '{path}'."
-                raise ValueError(message)
+        for part in path.split("."):
+            if "[" in part:
+                node = _bracket(node, path, part)
+                continue
             try:
-                if "[" not in name:
-                    node = node.children[name]
-                else:
-                    try:
-                        name, index = name.split("[")
-                        index = int(index[:-1])
-                        node = node.children[name].brackets[index]
-                    except Exception as error:
-                        msg = (
-                            "Invalid bracket syntax (should be e.g. "
-                            "tax.brackets[3].rate"
-                        )
-                        raise ValueError(msg) from error
-            except Exception as error:
-                msg = f"Could not find the parameter {path} (failed at {name})."
-                raise ValueError(msg) from error
+                node = node.children[part]
+            except (KeyError, AttributeError) as error:
+                raise _missing(node, path, part) from error
         return node

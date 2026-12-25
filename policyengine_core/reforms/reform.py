@@ -380,11 +380,8 @@ def set_parameter(
     takes and returns a parameter tree, instead of a reform class. The modifier
     raises ``ValueError`` when the path does not lead to a node.
     """
-    if stop is not None:
-        stop = instant_(stop)
-
-    if start is not None:
-        start = instant_(start)
+    stop_instant = None if stop is None else instant_(stop)
+    start_instant = None if start is None else instant_(start)
 
     if isinstance(path, Parameter):
         path = path.name
@@ -411,7 +408,7 @@ def set_parameter(
             except Exception as error:
                 msg = f"Could not find the parameter {path} (failed at {name})."
                 raise ValueError(msg) from error
-        node.update(period=period, value=value, start=start, stop=stop)
+        node.update(period=period, value=value, start=start_instant, stop=stop_instant)
         return parameters
 
     if return_modifier:

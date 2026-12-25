@@ -159,8 +159,6 @@ scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PTH100
 scripts/_benchmark_measurement.py: S301
 scripts/benchmark_country_packages.py: ANN401
@@ -168,7 +166,6 @@ scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
-scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415

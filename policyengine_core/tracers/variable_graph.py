@@ -9,15 +9,14 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from pyvis.network import Network
-from pyvis.node import Node
 
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
     from typing import Any
 
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, NDArray
+    from pyvis.network import Network
 
     from policyengine_core import tracers
 
@@ -125,6 +124,8 @@ class VariableGraph:
             os.chdir("..")
 
     def _network(self) -> Network:
+        from pyvis.network import Network
+
         net = Network(
             height="100vh",
             directed=True,
@@ -244,7 +245,10 @@ class VisualizeNode:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return np.array2string(value, max_line_width=float("inf"))
+        # A traced value is the array a calculation gave.
+        return np.array2string(
+            typing.cast("NDArray[Any]", value), max_line_width=float("inf")
+        )
 
     def _value(self, *, aggregate: bool) -> str:
         value = self.node.value

@@ -7,10 +7,12 @@ metadata and calculates the values. The module also re-exports the helpers of th
 private modules beside it.
 """
 
+import inspect
 import logging
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
 
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters._checked_values import is_number, is_real_number
 from policyengine_core.parameters._todays_uprating_forms import (
@@ -152,7 +154,10 @@ def uprate_parameters(
 
 
 def _report_todays_forms(parameters: list[Parameter]) -> None:
-    """Log how many files of ``parameters`` are in today's forms, and the first."""
+    """Warn once that ``parameters`` have metadata in today's forms, if any has.
+
+    The log names how many files have it, and the first of them.
+    """
     files = sorted(
         {
             parameter.file_path or parameter.name
@@ -162,10 +167,31 @@ def _report_todays_forms(parameters: list[Parameter]) -> None:
     )
     if files:
         logger.info(
-            "%d parameter files state uprating in a deprecated form; the first are %s",
+            "Parameter files with an older form of uprating metadata: %d. First: %s",
             len(files),
             ", ".join(files[:_LISTED_FILES]),
         )
+        warn_deprecated(
+            "An older form of `uprating` metadata in a parameter file",
+            stacklevel=_stacklevel_outside_core(),
+        )
+
+
+def _stacklevel_outside_core() -> int:
+    """Return ``warn_deprecated``'s stacklevel for the first caller outside core.
+
+    That is the country package or the code that builds the system, which has the
+    parameter files.
+    """
+    frame = inspect.currentframe()
+    stacklevel = 0
+    while (
+        frame is not None
+        and frame.f_globals.get("__name__", "").partition(".")[0] == "policyengine_core"
+    ):
+        frame = frame.f_back
+        stacklevel += 1
+    return stacklevel
 
 
 def normalize_uprating_metadata(meta: dict | str) -> dict:

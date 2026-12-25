@@ -32,3 +32,11 @@ name = "policyengine_core.taxscales.AbstractTaxScale"
 kind = "class"
 first_release = "1.0.1"
 replacement = "policyengine_core.taxscales.TaxScaleLike"
+
+# The forms that uprating metadata had before its four parts. Core's guide to
+# parameters lists each of them and what core reads it as.
+[[deprecated_name]]
+name = "An older form of `uprating` metadata in a parameter file"
+kind = "parameter key"
+first_release = "next"
+replacement = "the four parts `index`, `grow_from`, `rounding` and `limits`, which scripts/rewrite_uprating_metadata.py in policyengine-core writes,"

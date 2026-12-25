@@ -465,6 +465,15 @@ OWN_SYSTEM_IMPORTS = {
         + helper("return LAW(period)"),
         ["pkg.system.system"],
     ),
+    "import-that-an-inner-function-uses": (
+        formula(
+            "from pkg.system import system",
+            "def rate():",
+            "    return system.parameters",
+            "return rate()",
+        ),
+        ["pkg.system.system"],
+    ),
     "part-that-another-module-keeps": (
         formula("from pkg.reading import rate", "return rate(period)"),
         ["pkg.system.system"],
@@ -783,6 +792,125 @@ def years_since_start(period, parameters):
             "return (heating_system == gas) * (cooling_system == heating_system)",
         ),
     },
+    "values-that-a-method-or-an-index-gives": {
+        "formulas.py": formula(
+            "pension_system = person('pension_system', period).decode_to_str()",
+            "old_system = person('in_old_system', period).astype(bool)",
+            "new_system = person('in_new_system', period)[person('adult', period)]",
+            "return pension_system.astype(str) + (old_system == new_system)",
+        ),
+    },
+    "argument-that-its-call-describes": {
+        "formulas.py": """
+class DrawSettings:
+    @classmethod
+    def at(cls, parameters, period):
+        return cls(parameters(period).gov.rate)
+
+def draw(parameters):
+    return parameters.rate * 2
+"""
+        + formula("return draw(DrawSettings.at(parameters, period))"),
+    },
+    "argument-that-nothing-describes": {
+        "formulas.py": "from other_package import RECORDS\n"
+        "def draw(parameters):\n    return parameters.rate * 2\n"
+        + formula("return draw(RECORDS[0].draw_settings)"),
+    },
+    "annotations-that-are-more-than-a-class": {
+        "formulas.py": """
+from typing import Mapping, Optional
+from other_package import OtherSettings
+
+class DrawSettings:
+    rate = 0.1
+
+def quoted(parameters: "DrawSettings"):
+    return parameters.rate * 2
+
+def with_none(parameters: DrawSettings | None = None):
+    return parameters.rate * 2
+
+def optional(parameters: Optional["DrawSettings"]):
+    return parameters.rate * 2
+
+def mapping(parameters: Mapping[str, float]):
+    return parameters["rate"] * 2
+
+def outside(parameters: OtherSettings):
+    return parameters.rate * 2
+
+DRAWS = [quoted, with_none, optional, mapping, outside]
+"""
+        + formula("return DRAWS[0](person)"),
+    },
+    "object-with-fields-named-like-a-refused-read": {
+        "formulas.py": """
+class TaxChange:
+    baseline: float
+    reform: float
+    dataset: float
+
+def tax_change(person, period):
+    current_law = person.current_law("tax", period)
+    return TaxChange(current_law, person("tax", period), 0)
+"""
+        + formula(
+            "tax = tax_change(person, period)",
+            "return tax.reform - tax.baseline + tax.dataset",
+        ),
+    },
+    "functions-named-like-a-calculation": {
+        "formulas.py": """
+import other_library
+from pkg import sales_tax
+
+class Schedule:
+    @staticmethod
+    def calculate(amount):
+        return amount * 2
+"""
+        + formula(
+            "paid = sales_tax.calculate(person('spending', period), 0.1)",
+            "paid = paid + Schedule.calculate(sales_tax.dataset)",
+            "return paid + other_library.calculate(paid)",
+        ),
+        "sales_tax.py": "dataset = 1\n"
+        "def calculate(spending, rate):\n    return spending * rate\n",
+    },
+    "copies-of-a-modules-table": {
+        "formulas.py": "RATES = {'a': 1}\nTABLE = load()\n"
+        + formula(
+            "rates = dict(RATES)",
+            "rates['a'] = 2",
+            "table = TABLE.copy()",
+            "table['a'] = 2",
+            "rows = TABLE[TABLE.year == 2026]",
+            "rows['a'] = 2",
+            "return rates['a']",
+        ),
+    },
+    "parameters-dated-under-the-arguments-name": {
+        "formulas.py": formula(
+            "parameters = parameters(period).gov.contributions",
+            "scale = parameters.employee_scale",
+            "return scale.rates[1] * parameters.weeks",
+        ),
+    },
+    "argument-that-its-annotation-describes": {
+        "formulas.py": "from other_package import RECORDS\n"
+        "class DrawSettings:\n    rate = 0.1\n"
+        "def draw(parameters: DrawSettings):\n    return parameters.rate * 2\n"
+        "def history(parameters):\n    return draw(parameters.by_year.get(2026))\n"
+        + formula("return history(RECORDS[0].settings)"),
+    },
+    "table-that-a-module-loads-when-imported": {
+        "formulas.py": "from pkg.tables import RENTS\n"
+        + formula("return RENTS[person('area', period)]"),
+        "tables.py": "import pandas as pd\n"
+        "def load_rents():\n    return pd.read_csv('rents.csv')\n"
+        "RENTS = load_rents()\n",
+    },
     "argument-of-a-class-method": {
         "formulas.py": """
 class Rates:
@@ -865,6 +993,40 @@ OTHER_FORMS = {
         ('return float(open("rate.txt").read())',),
         ("outside-data", "open('rate.txt')"),
     ),
+    "module-variable-changed-through-a-local-name": (
+        ["seen = SEEN", "seen[period] = 1", "return 0"],
+        ("state-outside-values", "seen[period]"),
+    ),
+    "simulation-changed-through-a-local-name": (
+        ["cache = person.simulation.macro_cache", "cache[period] = 1", "return 0"],
+        ("state-outside-values", "cache[period]"),
+    ),
+    "argument-that-only-its-name-describes": (
+        [
+            "def mark(system):",
+            "    system.marked = True",
+            "policy = new_policy()",
+            "mark(policy)",
+            "return 0",
+        ],
+        ("state-outside-values", "system.marked"),
+    ),
+    "growth-of-an-indexed-parameter": (
+        [
+            "now = parameters(period).gov.index",
+            "before = parameters(period.last_year).gov.index",
+            "return now['CA'] / before['CA']",
+        ],
+        ("growth", "now['CA'] / before['CA']"),
+    ),
+    "short-name-of-a-calculation": (
+        ["return person.simulation.calc('wages', period)"],
+        ("population-calls", "person.simulation.calc('wages', period)"),
+    ),
+    "short-name-of-a-table-of-calculations": (
+        ["return person.simulation.df(['wages'], period)"],
+        ("population-calls", "person.simulation.df(['wages'], period)"),
+    ),
 }
 
 
@@ -872,7 +1034,9 @@ OTHER_FORMS = {
 def test_other_forms_that_a_rule_refuses(case, tmp_path):
     lines, (rule, expression) = OTHER_FORMS[case]
 
-    found = found_in(tmp_path, {"formulas.py": "calls = 0\n" + formula(*lines)})
+    found = found_in(
+        tmp_path, {"formulas.py": "calls = 0\nSEEN = {}\n" + formula(*lines)}
+    )
 
     assert found == [(f"core.formulas.{rule}", expression)]
 
@@ -892,6 +1056,18 @@ THAT_NAME_THEMSELVES = {
         "    def formula(person, period, parameters):\n        return 0\n",
         "formulas.py": "from pkg.tax import income_tax\n"
         "class income_tax(Variable):\n    formula = income_tax.formula\n",
+    },
+    "attribute-of-a-function": {
+        "formulas.py": "def bands(period):\n"
+        "    table = bands.table.get(period.start.year)\n    return table\n"
+        "bands.table = {2026: 0.1}\n" + formula("return bands(period)"),
+    },
+    "class-that-takes-a-part-of-the-one-it-replaces": {
+        "tax.py": "class income_tax(Variable):\n    adds = ['tax', 'credit']\n",
+        "formulas.py": "from pkg.tax import income_tax\n"
+        "class income_tax(Variable):\n    adds = income_tax.adds[1:]\n"
+        "    def formula(person, period, parameters):\n"
+        "        return add(person, period, income_tax.adds)\n",
     },
     "function-that-makes-formulas": {
         "formulas.py": """
@@ -937,3 +1113,38 @@ def test_code_nested_too_deeply_is_an_error(tmp_path, monkeypatch, capsys):
 
     assert code == USAGE_ERROR
     assert "pkg/formulas.py is nested past Python's recursion limit" in errors
+
+
+def test_names_that_lead_too_far_are_an_error(tmp_path, monkeypatch, capsys):
+    names = "".join(f"rate_{step + 1} = rate_{step}\n" for step in range(5000))
+    folder = write_package(
+        tmp_path,
+        {"formulas.py": "rate_0 = 1\n" + names + formula("return rate_5000")},
+    )
+
+    code, _, errors = run_command(monkeypatch, capsys, "--package", str(folder))
+
+    assert code == USAGE_ERROR
+    assert "pkg/formulas.py" in errors
+    assert "passes Python's recursion limit" in errors
+
+
+def test_a_link_to_a_missing_file_is_left_out(tmp_path):
+    folder = write_package(tmp_path, {"formulas.py": formula("return 0")})
+    (folder / ".#formulas.py").symlink_to("missing.py")
+
+    assert check_package(folder) == []
+
+
+def test_an_included_folder_that_is_missing_is_an_error(
+    repository, monkeypatch, capsys
+):
+    registry = repository / "rules" / "registry.toml"
+    registry.write_text(registry.read_text().replace('"pkg"', '"missing"'))
+
+    code, _, errors = run_command(
+        monkeypatch, capsys, "--root", str(repository), "--base-ref", "main"
+    )
+
+    assert code == USAGE_ERROR
+    assert "missing isn't a folder" in errors

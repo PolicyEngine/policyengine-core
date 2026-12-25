@@ -179,10 +179,11 @@ class _ReformApplication(_CurrentLawReads):
         """
         for population in self.populations.values():
             for holder in population._holders.values():
-                holder._memory_storage._arrays = {}
-                holder._memory_storage._unmark_dropped_keys()
-                holder._memory_storage._stop_sharing_dropped_keys()
-                holder._memory_storage._forget_dropped_numbers()
+                memory_storage = holder._memory_storage
+                memory_storage._arrays = {}
+                memory_storage._unmark_dropped_keys()
+                memory_storage._stop_sharing_dropped_keys()
+                memory_storage._forget_dropped_numbers()
                 disk_storage = holder._disk_storage
                 if disk_storage is not None:
                     disk_storage._files = {}
@@ -239,11 +240,37 @@ class _ReformApplication(_CurrentLawReads):
         # Values supplied for the population being replaced do not describe
         # the new one.
         self._drop_supplied_current_law("the simulation's population was rebuilt")
+        previous = self.__dict__.pop("_user_input_keys", None)
+        if not getattr(self, "_user_input_contexts", None):
+            self.__dict__["_user_input_contexts"] = []
+        self._fast_cache = {}
         self.populations = populations
         self.persons: Population = self.populations[
             self.tax_benefit_system.person_entity.key
         ]
         self.link_to_entities_instances()
+        # A rebuild can reuse some of our own holders. Read each source's
+        # record once, including our old record for those reused holders.
+        sources = {}
+        for population in populations.values():
+            for name, holder in population._holders.items():
+                sources.setdefault(holder.simulation, {})[name] = holder
+                holder.simulation = cast("Simulation", self)
+        adopted = set()
+        for source, holders in sources.items():
+            if source is self:
+                keys = previous
+            elif hasattr(source, "_user_input_keys"):
+                keys = source._user_input_keys
+            else:
+                continue
+            for name, branch, period in keys or ():
+                holder = holders.get(name)
+                if holder is not None and holder._stores_user_input(period, branch):
+                    adopted.add((name, branch, period))
+        # Custom constructors can leave the registry absent until the first input.
+        if previous is not None or adopted:
+            self._user_input_keys = adopted
         self.create_shortcuts()
 
     def link_to_entities_instances(self) -> None:

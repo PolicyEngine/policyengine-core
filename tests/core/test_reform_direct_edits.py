@@ -445,6 +445,32 @@ def test_member_keeps_the_growth_its_own_file_states(
     assert values == pytest.approx(expected)
 
 
+def test_member_keeps_the_interpolation_its_own_file_states(tmp_path: Path):
+    """The member's own setting applies again once the node's is gone."""
+    (tmp_path / "group").mkdir()
+    (tmp_path / "group" / "index.yaml").write_text(
+        "metadata:\n"
+        "  propagate_metadata_to_children: true\n"
+        "  interpolation: {interval: month}\n"
+    )
+    (tmp_path / "group" / "member.yaml").write_text(
+        "metadata:\n  interpolation: {interval: year}\n"
+        "values:\n  2020-01-01: 100\n  2022-01-01: 300\n"
+    )
+    system_class = small_system_class(tmp_path)
+
+    def stop_the_groups_interpolation(parameters: Any) -> None:
+        del parameters.group.metadata["interpolation"]
+
+    system = system_class(reform=reform_that(stop_the_groups_interpolation))
+
+    assert parameters_of(system).group.member.metadata["interpolation"] == {
+        "interval": "year"
+    }
+    values = list(yearly_values(system, "group.member").values())[:3]
+    assert values == pytest.approx([100, 200, 300], abs=0.5)
+
+
 SCALE_FILE = """
 brackets:
   - threshold: {2020-01-01: 0}

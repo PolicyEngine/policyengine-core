@@ -4,6 +4,7 @@ import pytest
 
 from policyengine_core.parameters import (
     Parameter,
+    ParameterAtInstant,
     ParameterNode,
     get_parameter,
     uprate_parameters,
@@ -72,6 +73,17 @@ def test_chained_projection_skips_null_index() -> None:
         {"2024-01-01": 1, "2025-01-01": None, "2026-01-01": 2},
     )
     assert _history(uprate_parameters(root)) == [("2026-01-01", 20), ("2024-01-01", 10)]
+
+
+def test_chained_projection_reads_the_first_of_two_index_values_on_one_date() -> None:
+    root = _amount_tree({"2024-01-01": 10}, "index", {"2024-01-01": 1, "2025-01-01": 3})
+    index = get_parameter(root, "index")
+    index.values_list.insert(
+        1, ParameterAtInstant("index", "2025-01-01", data={"value": 7})
+    )
+    assert index("2025-06-01") == 3
+    uprate_parameters(root)
+    assert get_parameter(root, "amount")("2025-06-01") == 30
 
 
 def test_zero_index_projects_zero_amounts() -> None:

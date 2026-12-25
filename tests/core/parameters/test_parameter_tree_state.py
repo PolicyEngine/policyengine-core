@@ -112,6 +112,23 @@ def test_each_kind_of_change_makes_every_node_be_read_again(change):
     assert tree._change_count > version
 
 
+def test_change_far_below_the_top_counts_there():
+    """Also below nodes that nothing has read, which have no state yet."""
+    tree: Any = ParameterNode(
+        data={"first": {"second": {"third": {"fourth": {"rate": {"2020-01-01": 1}}}}}}
+    )
+    held = tree(DATE)
+    changes_before = tree._change_count
+
+    tree.first.second.third.fourth.add_child(
+        "added", Parameter("added", data={"2020-01-01": 2})
+    )
+
+    assert tree._change_count > changes_before
+    assert tree(DATE) is not held
+    assert tree(DATE).first.second.third.fourth.added == 2
+
+
 def test_nodes_from_before_a_change_are_dropped():
     """A tree that changes often doesn't keep a node for each earlier version."""
     tree = small_tree()

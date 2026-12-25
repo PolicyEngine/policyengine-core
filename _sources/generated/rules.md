@@ -8,17 +8,16 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 48 | 28 | 2 | 2 | 80 |
+| mechanical | 48 | 28 | 2 | 1 | 79 |
 | metric | 2 | 0 | 0 | 0 | 2 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 78 of 83 rules.
+**Blocking:** 78 of 82 rules.
 
 ## Gaps
 
 ### Not enforced (doc-only)
 
-- `core.formulas.current-law`: A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls.
 - `core.process.agents-never-bypass`: Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person.
 - `core.process.agents-suppress-as-last-resort`: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink.
 
@@ -516,19 +515,6 @@ flowchart LR
   e_CI_job_Test --> j_CI_pr_yaml_Test
 ```
 
-## Formulas
-
-| Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `core.formulas.current-law` | A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls. | mechanical | doc-only | no | nothing | — | — |
-
-```mermaid
-flowchart LR
-  r_core_formulas_current_law("core.formulas.current-law (doc-only)")
-  gap_unenforced>"not enforced"]
-  r_core_formulas_current_law -.-> gap_unenforced
-```
-
 ## Country package compatibility
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
@@ -583,3 +569,22 @@ flowchart LR
   r_core_compatibility_removed_names_waited --> e_CI_job_check_changelog
   e_CI_job_check_changelog --> j_CI_pr_yaml_check_changelog
 ```
+
+## Rules included from policyengine-core
+
+| Rule | Statement | Package | Guide | CI |
+| --- | --- | --- | --- | --- |
+| `core.formulas.current-law` | A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#current-law) | `pr.yaml:quality` |
+| `core.formulas.population-calls` | A formula, or a function it calls, gets another variable's value from the population it is given, as in `person(variable, period)`. It doesn't call `calculate`, `calculate_add`, `calculate_divide`, `calculate_dataframe` or `map_result` on a simulation, or their short names `calc` and `df`. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#population-calls) | `pr.yaml:quality` |
+| `core.formulas.branches` | A formula, or a function it calls, doesn't make, read or change a branch of the simulation, and doesn't build, copy or change a simulation or a tax-benefit system. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#branches) | `pr.yaml:quality` |
+| `core.formulas.stored-values` | A formula, or a function it calls, doesn't read the arrays or the periods that a holder has stored, and a variable doesn't depend on another having been calculated first through `requires_computation_after`. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#stored-values) | `pr.yaml:quality` |
+| `core.formulas.state-outside-values` | A formula, or a function it calls, doesn't write an attribute on a simulation or a tax-benefit system, or change a variable of its own module. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#state-outside-values) | `pr.yaml:quality` |
+| `core.formulas.parameters-argument` | A formula reads parameters through its `parameters` argument, and passes it to the functions it calls, instead of through a tax-benefit system. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#parameters-argument) | `pr.yaml:quality` |
+| `core.formulas.dated-parameters` | A formula, or a function it calls, gives a parameter a date before it reads it. It doesn't read `values_list` or `children`, or go through a parameter node's parts. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#dated-parameters) | `pr.yaml:quality` |
+| `core.formulas.formula-functions` | A formula, or a function it calls, doesn't take or run another variable's formula as a function. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#formula-functions) | `pr.yaml:quality` |
+| `core.formulas.variable-definitions` | A formula, or a function it calls, doesn't read a variable's definition, such as whether it is neutralised, and doesn't compare two tax-benefit systems. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#variable-definitions) | `pr.yaml:quality` |
+| `core.formulas.outside-data` | A formula, or a function it calls, takes its data only from variables and parameters: not from another object attached to the tax-benefit system, from the simulation's dataset, or from a data file. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#outside-data) | `pr.yaml:quality` |
+| `core.formulas.stores-values` | A formula, or a function it calls, doesn't store or delete a variable's values. It returns its result, and core stores it. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#stores-values) | `pr.yaml:quality` |
+| `core.formulas.growth` | A formula, or a function it calls, doesn't grow a value by dividing one parameter's values at two dates, or by core's private growth functions. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#growth) | `pr.yaml:quality` |
+| `core.formulas.supplied-inputs` | A formula, or a function it calls, doesn't ask whether a value was supplied, and doesn't call another function that asks, itself or through its own module's functions. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#supplied-inputs) | `pr.yaml:quality` |
+| `core.formulas.survey-data` | A formula, or a function it calls, doesn't ask whether the simulation was built from survey data, and doesn't call another function that asks, itself or through its own module's functions. | `policyengine_core/country_template` | [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#survey-data) | `pr.yaml:quality` |

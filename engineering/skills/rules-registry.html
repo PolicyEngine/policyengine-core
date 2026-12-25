@@ -1107,86 +1107,6 @@ uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </
 <p>Without shellcheck the guard skips the shellcheck check and says so, except
 on GitHub Actions, where it fails.</p>
 </section>
-<section id="one-way-to-read-current-law">
-<h2>One way to read current law<a class="headerlink" href="#one-way-to-read-current-law" title="Permalink to this heading">#</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code>: a formula that compares a reform with current law
-reads current law through one call for each thing it can need. It holds for
-core’s template formulas and for every country package’s. Nothing checks it
-yet, so follow it yourself when you write or review a formula.</p>
-<p>In a formula, with <code class="docutils literal notranslate"><span class="pre">simulation</span> <span class="pre">=</span> <span class="pre">person.simulation</span></code>:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>What you need</p></th>
-<th class="head"><p>Use</p></th>
-<th class="head"><p>Example</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>A variable’s value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;entity&gt;.current_law(variable,</span> <span class="pre">period)</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">person.current_law(&quot;income_tax&quot;,</span> <span class="pre">period)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p>A parameter’s value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then, <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, as a temporary exception</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period).taxes.income_tax_rate</span></code></p></td>
-</tr>
-<tr class="row-even"><td><p>Whether there is a reform to compare with</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">not</span> <span class="pre">simulation.compares_with_current_law:</span></code></p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<ul class="simple">
-<li><p>The variable must declare <code class="docutils literal notranslate"><span class="pre">current_law_read</span> <span class="pre">=</span> <span class="pre">True</span></code>; otherwise the call
-raises <code class="docutils literal notranslate"><span class="pre">UndeclaredCurrentLawReadError</span></code>.</p></li>
-<li><p>List each parameter read through <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code> as a
-temporary exception in the package’s rules registry, once it has one. Core’s
-template formulas have none.</p></li>
-<li><p>Without a reform to compare with, the first two return the simulation’s own
-values.</p></li>
-<li><p>A test reads current law with the same calls, for example
-<code class="docutils literal notranslate"><span class="pre">simulation.persons.current_law(&quot;income_tax&quot;,</span> <span class="pre">&quot;2017-01&quot;)</span></code>.</p></li>
-</ul>
-<p>A formula uses none of these:</p>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>Refused</p></th>
-<th class="head"><p>Example</p></th>
-<th class="head"><p>Use instead</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">simulation.baseline.calculate(&quot;income_tax&quot;,</span> <span class="pre">period)</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">person.current_law(&quot;income_tax&quot;,</span> <span class="pre">period)</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">parameters(period).baseline.taxes.income_tax_rate</span></code></p></td>
-<td><p>the parameter call above</p></td>
-</tr>
-<tr class="row-even"><td><p>a system’s <code class="docutils literal notranslate"><span class="pre">.baseline</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">simulation.tax_benefit_system.baseline.parameters(period)</span></code></p></td>
-<td><p>the parameter call above</p></td>
-</tr>
-<tr class="row-odd"><td><p>an import of the package’s own system</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_us.system</span> <span class="pre">import</span> <span class="pre">system</span></code></p></td>
-<td><p>the variable or parameter call above</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code>, or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code> for anything but the temporary exception above</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation().calculate(&quot;income_tax&quot;,</span> <span class="pre">period)</span></code></p></td>
-<td><p>the variable call above, or a shared helper</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Only a shared helper function may use the last row’s two calls, and only to
-recalculate current law with some inputs held fixed or to compare the two
-systems’ variable definitions. The package’s rules registry names each such
-helper.</p>
-</section>
 <section id="file-level-exceptions">
 <h2>File-level exceptions<a class="headerlink" href="#file-level-exceptions" title="Permalink to this heading">#</a></h2>
 <p>A Ruff <code class="docutils literal notranslate"><span class="pre">per-file-ignores</span></code> entry switches rules off for whole files. It is
@@ -1236,8 +1156,10 @@ make<span class="w"> </span>quality-check<span class="w">  </span><span class="c
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> runs <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">check</span> <span class="pre">.</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">format</span> <span class="pre">--check</span> <span class="pre">.</span></code>, Pyright (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">pyright</span> <span class="pre">--sync</span></code>;
-see <code class="docutils literal notranslate"><span class="pre">type-checking.md</span></code>) and every guard in <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code>,
-the last four through <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>. Pyright’s <code class="docutils literal notranslate"><span class="pre">--sync</span></code>
+see <code class="docutils literal notranslate"><span class="pre">type-checking.md</span></code>), every guard in <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> and
+<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-formulas</span></code> on the country template (see
+<code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code>), all but the first through
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>. Pyright’s <code class="docutils literal notranslate"><span class="pre">--sync</span></code>
 first makes <code class="docutils literal notranslate"><span class="pre">.venv</span></code> match <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> exactly: it removes any package the lock
 doesn’t list, such as a country package installed by hand, whose imports
 would change which listed errors occur. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">pyright</span></code> leaves it in place.
@@ -1249,8 +1171,9 @@ these checks.</p>
 <ul class="simple">
 <li><p>locally there is no <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code>, so the registry check skips the
 comparison with the base branch, which refuses a weakened rule or a
-baseline count that grew. Run <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF=master</span> <span class="pre">make</span> <span class="pre">quality-check</span></code>
-to include it;</p></li>
+baseline count that grew, and <code class="docutils literal notranslate"><span class="pre">check-formulas</span></code> compares the template with
+the last commit instead of the base branch. Run
+<code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF=master</span> <span class="pre">make</span> <span class="pre">quality-check</span></code> to compare both with it;</p></li>
 <li><p>without <code class="docutils literal notranslate"><span class="pre">GITHUB_ACTIONS</span></code>, a missing shellcheck is a note, not a failure,
 and <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> runs the guards with <code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code> and
 <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> empty, so the registry guard only notes each downgraded
@@ -1348,7 +1271,8 @@ runs when a description is edited, which <code class="docutils literal notransla
 <p>Core declares rules for the packages that depend on it, in
 <code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules/shared_rules.toml</span></code>, each with the check that
 enforces it. A repository that installs core includes them by name in its own
-registry, so it doesn’t copy their text. For example:</p>
+registry, so it doesn’t copy their text. <code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code> explains the rules
+of <code class="docutils literal notranslate"><span class="pre">check-formulas</span></code>. For example:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[[include]]</span>
 <span class="n">package</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine_uk&quot;</span>
 <span class="n">check</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;check-formulas&quot;</span>
@@ -1558,7 +1482,6 @@ commit) and is no longer kept in step with it: change the tool here.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#workflow-scripts">Workflow scripts</a></li>
-<li><a class="reference internal" href="#one-way-to-read-current-law">One way to read current law</a></li>
 <li><a class="reference internal" href="#file-level-exceptions">File-level exceptions</a></li>
 <li><a class="reference internal" href="#hidden-rules">Hidden rules</a></li>
 <li><a class="reference internal" href="#make-quality">make quality</a><ul>

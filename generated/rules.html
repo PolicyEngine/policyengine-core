@@ -264,8 +264,8 @@
 <td class="text-right"><p>48</p></td>
 <td class="text-right"><p>28</p></td>
 <td class="text-right"><p>2</p></td>
-<td class="text-right"><p>2</p></td>
-<td class="text-right"><p>80</p></td>
+<td class="text-right"><p>1</p></td>
+<td class="text-right"><p>79</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>2</p></td>
@@ -284,14 +284,13 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 78 of 83 rules.</p>
+<p><strong>Blocking:</strong> 78 of 82 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
 <section id="not-enforced-doc-only">
 <h3>Not enforced (doc-only)<a class="headerlink" href="#not-enforced-doc-only" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code>: A formula reads current law in one way. A variable’s value: <code class="docutils literal notranslate"><span class="pre">&lt;entity&gt;.current_law(variable,</span> <span class="pre">period)</span></code>. A parameter’s value: <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, listed as a temporary exception. Whether there is a reform to compare with: <code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code>. Only a shared helper function that the package’s rules registry names may use <code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, to recalculate current law with some inputs held fixed or to compare the two systems’ variable definitions. No formula uses <code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code>, <code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code>, a system’s <code class="docutils literal notranslate"><span class="pre">.baseline</span></code> or an import of the package’s own system. Tests use the same calls.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-never-bypass</span></code>: Agents never bypass branch rules, even with admin credentials: no gh pr merge –admin and no bypass option; a blocked merge is reported to a person.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-suppress-as-last-resort</span></code>: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink.</p></li>
 </ul>
@@ -1496,41 +1495,6 @@
 </pre></div>
 </div>
 </section>
-<section id="formulas">
-<h2>Formulas<a class="headerlink" href="#formulas" title="Permalink to this heading">#</a></h2>
-<div class="table-wrapper colwidths-auto docutils container">
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>Rule</p></th>
-<th class="head"><p>Statement</p></th>
-<th class="head"><p>Tier</p></th>
-<th class="head"><p>Status</p></th>
-<th class="head"><p>Blocking</p></th>
-<th class="head"><p>Enforced by</p></th>
-<th class="head"><p>CI</p></th>
-<th class="head"><p>Proof</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code></p></td>
-<td><p>A formula reads current law in one way. A variable’s value: <code class="docutils literal notranslate"><span class="pre">&lt;entity&gt;.current_law(variable,</span> <span class="pre">period)</span></code>. A parameter’s value: <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, listed as a temporary exception. Whether there is a reform to compare with: <code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code>. Only a shared helper function that the package’s rules registry names may use <code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, to recalculate current law with some inputs held fixed or to compare the two systems’ variable definitions. No formula uses <code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code>, <code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code>, a system’s <code class="docutils literal notranslate"><span class="pre">.baseline</span></code> or an import of the package’s own system. Tests use the same calls.</p></td>
-<td><p>mechanical</p></td>
-<td><p>doc-only</p></td>
-<td><p>no</p></td>
-<td><p>nothing</p></td>
-<td><p>—</p></td>
-<td><p>—</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_formulas_current_law(&quot;core.formulas.current-law (doc-only)&quot;)
-  gap_unenforced&gt;&quot;not enforced&quot;]
-  r_core_formulas_current_law -.-&gt; gap_unenforced
-</pre></div>
-</div>
-</section>
 <section id="country-package-compatibility">
 <h2>Country package compatibility<a class="headerlink" href="#country-package-compatibility" title="Permalink to this heading">#</a></h2>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -1640,6 +1604,107 @@
 </pre></div>
 </div>
 </section>
+<section id="rules-included-from-policyengine-core">
+<h2>Rules included from policyengine-core<a class="headerlink" href="#rules-included-from-policyengine-core" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Package</p></th>
+<th class="head"><p>Guide</p></th>
+<th class="head"><p>CI</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code></p></td>
+<td><p>A formula reads current law in one way. A variable’s value: <code class="docutils literal notranslate"><span class="pre">&lt;entity&gt;.current_law(variable,</span> <span class="pre">period)</span></code>. A parameter’s value: <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, listed as a temporary exception. Whether there is a reform to compare with: <code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code>. Only a shared helper function that the package’s rules registry names may use <code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, to recalculate current law with some inputs held fixed or to compare the two systems’ variable definitions. No formula uses <code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code>, <code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code>, a system’s <code class="docutils literal notranslate"><span class="pre">.baseline</span></code> or an import of the package’s own system. Tests use the same calls.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#current-law">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.population-calls</span></code></p></td>
+<td><p>A formula, or a function it calls, gets another variable’s value from the population it is given, as in <code class="docutils literal notranslate"><span class="pre">person(variable,</span> <span class="pre">period)</span></code>. It doesn’t call <code class="docutils literal notranslate"><span class="pre">calculate</span></code>, <code class="docutils literal notranslate"><span class="pre">calculate_add</span></code>, <code class="docutils literal notranslate"><span class="pre">calculate_divide</span></code>, <code class="docutils literal notranslate"><span class="pre">calculate_dataframe</span></code> or <code class="docutils literal notranslate"><span class="pre">map_result</span></code> on a simulation, or their short names <code class="docutils literal notranslate"><span class="pre">calc</span></code> and <code class="docutils literal notranslate"><span class="pre">df</span></code>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#population-calls">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.branches</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t make, read or change a branch of the simulation, and doesn’t build, copy or change a simulation or a tax-benefit system.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#branches">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.stored-values</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t read the arrays or the periods that a holder has stored, and a variable doesn’t depend on another having been calculated first through <code class="docutils literal notranslate"><span class="pre">requires_computation_after</span></code>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#stored-values">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.state-outside-values</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t write an attribute on a simulation or a tax-benefit system, or change a variable of its own module.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#state-outside-values">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.parameters-argument</span></code></p></td>
+<td><p>A formula reads parameters through its <code class="docutils literal notranslate"><span class="pre">parameters</span></code> argument, and passes it to the functions it calls, instead of through a tax-benefit system.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#parameters-argument">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.dated-parameters</span></code></p></td>
+<td><p>A formula, or a function it calls, gives a parameter a date before it reads it. It doesn’t read <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or <code class="docutils literal notranslate"><span class="pre">children</span></code>, or go through a parameter node’s parts.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#dated-parameters">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.formula-functions</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t take or run another variable’s formula as a function.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#formula-functions">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.variable-definitions</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t read a variable’s definition, such as whether it is neutralised, and doesn’t compare two tax-benefit systems.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#variable-definitions">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.outside-data</span></code></p></td>
+<td><p>A formula, or a function it calls, takes its data only from variables and parameters: not from another object attached to the tax-benefit system, from the simulation’s dataset, or from a data file.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#outside-data">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.stores-values</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t store or delete a variable’s values. It returns its result, and core stores it.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#stores-values">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.growth</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t grow a value by dividing one parameter’s values at two dates, or by core’s private growth functions.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#growth">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.supplied-inputs</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t ask whether a value was supplied, and doesn’t call another function that asks, itself or through its own module’s functions.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#supplied-inputs">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.survey-data</span></code></p></td>
+<td><p>A formula, or a function it calls, doesn’t ask whether the simulation was built from survey data, and doesn’t call another function that asks, itself or through its own module’s functions.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#survey-data">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
 </section>
 
     <script type="text/x-thebe-config">
@@ -1714,8 +1779,8 @@
 <li><a class="reference internal" href="#dependencies">Dependencies</a></li>
 <li><a class="reference internal" href="#distributions-and-releases">Distributions and releases</a></li>
 <li><a class="reference internal" href="#documentation">Documentation</a></li>
-<li><a class="reference internal" href="#formulas">Formulas</a></li>
 <li><a class="reference internal" href="#country-package-compatibility">Country package compatibility</a></li>
+<li><a class="reference internal" href="#rules-included-from-policyengine-core">Rules included from policyengine-core</a></li>
 </ul>
 </li>
 </ul>

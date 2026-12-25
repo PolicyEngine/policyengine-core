@@ -38,7 +38,7 @@ GROWTH_SETTINGS = ("interpolation", "uprating")
 
 _OWN_SETTINGS = "_own_growth_settings"
 """The attribute, on a member of the tree, with the growth settings it had before
-a node above it first passed its metadata on."""
+a node above it first passed a growth setting on."""
 
 
 def record_edits(parameter: Parameter, earlier: Parameter) -> None:

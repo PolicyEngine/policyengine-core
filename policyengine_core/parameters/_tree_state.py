@@ -125,7 +125,7 @@ def record_change(member: AtInstantLike) -> None:
     for _ in range(_MOST_LEVELS):
         if not getattr(changed, "modified", False):
             changed.modified = True
-        state = _state_or_none(changed)
+        state = getattr(changed, _SLOT, None)
         if state is not None and state not in states:
             states.append(state)
         above = getattr(changed, "parent", None)
@@ -162,8 +162,17 @@ def raise_tree_version(member: AtInstantLike) -> None:
     tree's version is raised. A tree nothing has read has no state, and needs
     none: nothing is cached from it.
     """
-    states = map(_state_or_none, _member_and_those_above(member))
-    _raise_versions([state for state in states if state is not None])
+    states: list[TreeState] = []
+    above: AtInstantLike | None = member
+    for _ in range(_MOST_LEVELS):
+        if above is None:
+            break
+        state = getattr(above, _SLOT, None)
+        if state is not None:
+            states.append(state)
+        above = getattr(above, "parent", None)
+    if states:
+        _raise_versions(states)
 
 
 def raise_every_version(roots: Iterable[AtInstantLike | None]) -> None:

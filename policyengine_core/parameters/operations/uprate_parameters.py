@@ -600,7 +600,8 @@ def _add_index_projections(
         )
         raise ValueError(msg)
 
-    occupied = {v.instant_str for v in parameter.values_list}
+    values_list = parameter.values_list
+    occupied = {v.instant_str for v in values_list}
 
     # For each defined instant in the uprating parameter
     for entry in uprating_parameter.values_list[::-1]:
@@ -616,7 +617,7 @@ def _add_index_projections(
             uprated_value = _project(
                 value_at_start, uprater_at_start, uprater_at_entry, meta
             )
-            parameter.values_list.append(
+            values_list.append(
                 _calculated_value(parameter, entry.instant_str, uprated_value)
             )
 

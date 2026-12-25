@@ -176,7 +176,8 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
 
         A dated value set in place, or a new one in a list assigned here, counts
         as the law's. One set in place of a value a reform gave, or of a
-        calculated one, counts as the reform's until the next dated value. A
+        calculated one, counts as the reform's until the next dated value, as
+        does a new one on a day that a change of the reform covers. A
         list that lacks a date the parameter had replaces everything it held.
         """
         try:

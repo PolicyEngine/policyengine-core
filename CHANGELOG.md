@@ -1,3 +1,10 @@
+## [3.50.2] - 2026-12-25
+
+### Changed
+
+- The policyengine-us households file that `policyengine-core compare-versions` uses by default now gives Social Security as `social_security_retirement_reported` and `social_security_disability_reported`. A comparison that runs policyengine-us older than 2.72 on either side needs its own file, given with `--households`.
+
+
 ## [3.50.1] - 2026-12-25
 
 ### Changed

@@ -292,9 +292,12 @@ class _ReformApplication(_CurrentLawReads):
         # Values supplied for the population being replaced do not describe
         # the new one.
         self._drop_supplied_current_law("the simulation's population was rebuilt")
+        # Initial construction with populations lists their stored variables
+        # separately in _recorded_input_variables and starts with no keys.
+        rebuilding = hasattr(self, "populations") or hasattr(self, "input_variables")
         previous = self.__dict__.pop("_user_input_keys", None)
         if not getattr(self, "_user_input_contexts", None):
-            self.__dict__["_user_input_contexts"] = []
+            self.__dict__.pop("_user_input_contexts", None)
         self._fast_cache = {}
         self.populations = populations
         self.persons: Population = self.populations[
@@ -309,7 +312,7 @@ class _ReformApplication(_CurrentLawReads):
                 sources.setdefault(holder.simulation, {})[name] = holder
                 holder.simulation = cast("Simulation", self)
         adopted = set()
-        for source, holders in sources.items():
+        for source, holders in sources.items() if rebuilding else ():
             if source is self:
                 keys = previous
             elif hasattr(source, "_user_input_keys"):

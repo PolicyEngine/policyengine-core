@@ -4,7 +4,7 @@ import numpy as np
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.periods import period
-from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.simulations import SimulationBuilder
 
 
 def build(system, inputs, simulation=None):
@@ -64,12 +64,13 @@ def test_rebuild_forgets_replaced_input_even_after_calculation():
     assert key not in simulation._user_input_keys
 
 
-def test_given_populations_keep_inputs_and_cached_values_distinct():
+def test_rebuild_keeps_inputs_and_cached_values_distinct():
     system = CountryTaxBenefitSystem()
     donor = build(system, {"salary": {"2018-01": 1000, "2018-02": 700}})
     february = period("2018-02")
     donor.get_holder("salary").put_in_cache(np.array([300]), february)
-    simulation = Simulation(tax_benefit_system=system, populations=donor.populations)
+    simulation = build(system, {})
+    simulation.build_from_populations(donor.populations)
     simulation.build_from_populations(simulation.populations)
     assert simulation.to_input_dataframe().to_dict("list") == {
         "salary__2018-01": [1000]

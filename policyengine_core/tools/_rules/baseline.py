@@ -10,8 +10,8 @@ import os
 import subprocess
 from typing import TYPE_CHECKING
 
-from scripts.rules.load import REGISTRY_PATH, load_text
-from scripts.rules.model import (
+from policyengine_core.tools._rules.load import REGISTRY_PATH, load_text
+from policyengine_core.tools._rules.model import (
     Kind,
     Registry,
     Rule,
@@ -60,22 +60,24 @@ def default_base_ref() -> str | None:
 def load_base_registry(root: Path, ref: str) -> Registry | None:
     """Return the registry as it is on ``ref``, or None if the base has none yet.
 
+    ``root`` may be a subfolder of the git repository: ``./`` in the path makes
+    git read it from there.
     Raise BaseUnavailableError when ``ref`` does not name a commit.
     """
     verify = subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
         cwd=root,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     if verify.returncode != 0:
         raise BaseUnavailableError(ref)
     shown = subprocess.run(
-        ["git", "show", f"{ref}:{REGISTRY_PATH.as_posix()}"],
+        ["git", "show", f"{ref}:./{REGISTRY_PATH}"],
         cwd=root,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     if shown.returncode != 0:
@@ -150,7 +152,22 @@ def check_baselines(
         new_violations, new_notes = _check_new_rule(current.rule(rule_id))
         violations += new_violations
         notes += new_notes
+    included = _included(current)
+    notes += [
+        f"{package} no longer includes core's rule {rule_id}"
+        for package, rule_id in _included(base)
+        if (package, rule_id) not in included
+    ]
     return violations, notes
+
+
+def _included(registry: Registry) -> dict[tuple[str, str], None]:
+    """Return each package with each of core's rules it includes, in order, once."""
+    return dict.fromkeys(
+        (normalized_package(include.package), rule_id)
+        for include in registry.includes
+        for rule_id in include.rules
+    )
 
 
 def baseline_lines(text: str) -> list[str]:
@@ -192,10 +209,10 @@ def check_ci_scripts_baselines(
         file = root / path
         count = _entries(file.read_text(encoding="utf-8")) if file.is_file() else 0
         shown = subprocess.run(
-            ["git", "show", f"{ref}:{path}"],
+            ["git", "show", f"{ref}:./{path}"],
             cwd=root,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         base_count = _entries(shown.stdout) if shown.returncode == 0 else 0

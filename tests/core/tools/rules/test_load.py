@@ -6,8 +6,8 @@ import tomllib
 import unittest
 from datetime import date
 
-from scripts.rules.load import parse
-from scripts.rules.model import (
+from policyengine_core.tools._rules.load import parse
+from policyengine_core.tools._rules.model import (
     Baseline,
     CiRef,
     Downgrade,
@@ -19,7 +19,7 @@ from scripts.rules.model import (
     Status,
     Tier,
 )
-from scripts.rules.tests.support import REGISTRY
+from tests.core.tools.rules.support import REGISTRY
 
 BOUNDARY_NODE = "tests/unit/test_boundaries.py::test_routes_have_no_sql"
 KNOWN_RULE_KEYS = (
@@ -284,7 +284,7 @@ class DowngradeTest(unittest.TestCase):
     def test_the_issue_must_be_a_positive_whole_number(self) -> None:
         for issue in (None, 0, -912, "912", "#912", 912.0, True):
             with self.subTest(issue=issue):
-                downgrade = {"reason": "noisy"}
+                downgrade: dict[str, object] = {"reason": "noisy"}
                 if issue is not None:
                     downgrade["issue"] = issue
 

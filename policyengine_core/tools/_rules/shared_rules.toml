@@ -1,0 +1,22 @@
+# Rules that policyengine-core declares for other repositories' registries.
+#
+# A repository that installs core includes them by name in its own
+# rules/registry.toml, with an [[include]] table, and runs the check that
+# enforces them. docs/engineering/skills/rules-registry.md, "Including core's
+# shared rules", shows how.
+#
+# Each check has the command that runs it:
+#
+#   [[check]]
+#   id = "check-formulas"
+#   command = "policyengine-core check-formulas"
+#
+# Each rule names its check, and links to its explanation in core's docs/:
+#
+#   [[rule]]
+#   id = "core.formulas.current-law"
+#   check = "check-formulas"
+#   category = "formulas"
+#   tier = "mechanical"
+#   statement = "A formula reads current law in one way."
+#   rationale = "docs/engineering/skills/formulas.md#current-law"

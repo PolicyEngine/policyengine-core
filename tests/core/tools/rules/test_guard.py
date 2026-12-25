@@ -9,13 +9,16 @@ from datetime import date
 from typing import TYPE_CHECKING, ClassVar
 from unittest import mock
 
-from scripts.rules.baseline import check_baselines, check_pyright_packages
-from scripts.rules.load import load_text
-from scripts.rules.render import render_agents_block, render_rules_md
-from scripts.rules.tests.support import REGISTRY, Repo
+from policyengine_core.tools._rules.baseline import (
+    check_baselines,
+    check_pyright_packages,
+)
+from policyengine_core.tools._rules.load import load_text
+from policyengine_core.tools._rules.render import render_agents_block, render_rules_md
+from tests.core.tools.rules.support import REGISTRY, Repo
 
 if TYPE_CHECKING:
-    from scripts.rules.model import Registry
+    from policyengine_core.tools._rules.model import Registry
 
 RATCHETED_RULE = """
 [[rule]]

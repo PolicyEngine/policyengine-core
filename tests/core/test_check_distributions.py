@@ -40,8 +40,9 @@ PACKAGE_ONLY = [
 ]
 DEPRECATED_NAMES_FILE = "policyengine_core/_public_names/deprecated_names.toml"
 PUBLIC_NAMES_FILE = "policyengine_core/_public_names/public_names.json"
+SHARED_RULES_FILE = "policyengine_core/tools/_rules/shared_rules.toml"
 # The files core reads once installed, which the wheel must hold.
-DATA_FILES = [DEPRECATED_NAMES_FILE, PUBLIC_NAMES_FILE]
+DATA_FILES = [DEPRECATED_NAMES_FILE, PUBLIC_NAMES_FILE, SHARED_RULES_FILE]
 # What the wheel holds in these tests: a module, and the files core reads once
 # installed.
 WHEEL_ENTRIES = ["policyengine_core/__init__.py", *DATA_FILES]
@@ -215,6 +216,7 @@ def test_the_install_check_runs_the_wheel_outside_the_checkout(tmp_path, monkeyp
         # first on PATH under uv run.
         [str(scripts / f"python{suffix}"), "-c", "import policyengine_core"],
         [str(scripts / f"policyengine-core{suffix}"), "--help"],
+        [str(scripts / f"policyengine-core{suffix}"), "rules", "--help"],
     ]
     # python -c puts its working directory first on sys.path, so each command
     # runs from a temporary directory outside the checkout.
@@ -272,7 +274,7 @@ def test_the_check_installs_only_a_package_only_archive_and_fails_on_errors(
 
 
 @pytest.mark.parametrize(
-    "missing_file", DATA_FILES, ids=["deprecated-names", "public-names"]
+    "missing_file", DATA_FILES, ids=["deprecated-names", "public-names", "shared-rules"]
 )
 def test_a_wheel_without_a_file_core_reads_once_installed_is_refused(
     missing_file, tmp_path, monkeypatch, capsys
@@ -280,9 +282,10 @@ def test_a_wheel_without_a_file_core_reads_once_installed_is_refused(
     """The wheel holds each file core reads once installed.
 
     warn_deprecated takes each warning's message from the record of deprecated
-    names, and read_public_names() reads the snapshot of public names. The
-    check refuses a wheel without one of them, naming only that file, before
-    the install, and refuses a wheel that isn't a zip file.
+    names, read_public_names() reads the snapshot of public names, and
+    policyengine-core rules reads the shared rules. The check refuses a wheel
+    without one of them, naming only that file, before the install, and refuses
+    a wheel that isn't a zip file.
     """
     distributions = load_script()
     dist = tmp_path / "dist"

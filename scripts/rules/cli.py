@@ -1,20 +1,18 @@
-"""Command line for the rules tool.
+"""Command line for the checks that only core runs.
 
-``python -m scripts.rules {validate,render,guard,ci-scripts,pyright}``
+``python -m scripts.rules {ci-scripts,pyright}``. ``policyengine-core rules``
+validates, renders and guards the registry.
 """
 
 from __future__ import annotations
 
 import argparse
-from datetime import date
 from pathlib import Path
 
+from policyengine_core.tools._rules.load import load_registry
 from scripts.rules import ci_scripts, pyright
-from scripts.rules.guard import REPO_ROOT, run_guard
-from scripts.rules.load import load_registry
-from scripts.rules.render import write_outputs
-from scripts.rules.resolve import clear_caches
-from scripts.rules.validate import validate
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _report(message: str) -> None:
@@ -85,34 +83,12 @@ def _pyright_command(
     return 1 if failed else 0
 
 
-def _registry_command(command: str, root: Path) -> int:
-    """Validate the registry and, for ``render``, write its views once it is valid."""
-    clear_caches()
-    registry, violations = load_registry(root)
-    if registry is None:
-        return _print(violations)
-    violations += validate(registry, root, date.today())
-    if command != "render":
-        return _print(violations)
-    if violations:
-        _report("render refused: fix the registry first")
-        return _print(violations)
-    for path in write_outputs(registry, root):
-        _report(f"wrote {path.relative_to(root)}")
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
-    """Run one rules command and return 1 if it found violations.
-
-    ``render`` refuses to write anything while the registry fails validation.
-    """
+    """Run one command and return 1 if it found violations."""
     parser = argparse.ArgumentParser(
         prog="python -m scripts.rules", description=__doc__
     )
-    parser.add_argument(
-        "command", choices=["validate", "render", "guard", "ci-scripts", "pyright"]
-    )
+    parser.add_argument("command", choices=["ci-scripts", "pyright"])
     parser.add_argument(
         "packages",
         nargs="*",
@@ -120,10 +96,6 @@ def main(argv: list[str] | None = None) -> int:
         "Pyright rule lists)",
     )
     parser.add_argument("--root", type=Path, default=REPO_ROOT, help="repository root")
-    parser.add_argument(
-        "--base-ref",
-        help="git ref to compare baselines against (default: origin/$GITHUB_BASE_REF)",
-    )
     parser.add_argument(
         "--write-baselines",
         action="store_true",
@@ -173,15 +145,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "ci-scripts":
         return _ci_scripts_command(root, write_baselines=args.write_baselines)
-    if args.command == "pyright":
-        return _pyright_command(
-            root,
-            args.packages,
-            sync=args.sync,
-            write_baseline=args.write_baseline,
-            list_packages=args.list_packages,
-        )
-    if args.command == "guard":
-        result = run_guard(root, base_ref=args.base_ref)
-        return _print(result.violations, result.notes)
-    return _registry_command(args.command, root)
+    return _pyright_command(
+        root,
+        args.packages,
+        sync=args.sync,
+        write_baseline=args.write_baseline,
+        list_packages=args.list_packages,
+    )

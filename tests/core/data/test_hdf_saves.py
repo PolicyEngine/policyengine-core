@@ -13,6 +13,7 @@ import pytest
 import tables
 
 from policyengine_core.data import Dataset
+from policyengine_core.data.hdf_store import open_hdf_store
 
 
 @pytest.fixture
@@ -254,6 +255,97 @@ def test_save_keeps_other_tables_categories_options_and_mode(dataset: Dataset) -
         filters = saved.root.labels.table.filters
         assert filters.complib == "zlib"
         assert filters.complevel == 3
+
+
+def _put_category_tables(path: Path, *names: str) -> pd.DataFrame:
+    """Write a table with a category column under each name, as pandas users do."""
+    labels = pd.DataFrame({"state": pd.Categorical(["CA", "NY"])})
+    with pd.HDFStore(path, "w") as plain:
+        for name in names:
+            plain.put(name, labels, format="table", track_times=False)
+    return labels
+
+
+def test_save_replaces_a_category_table(dataset: Dataset) -> None:
+    labels = _put_category_tables(dataset.file_path, "labels", "other")
+    new = pd.DataFrame({"id": [1]})
+    dataset.save("labels", new)
+    # The replaced table's categories go with it, and the other table keeps its own.
+    metadata = "/other/meta/values_block_0/meta"
+    assert set(dataset.variables) == {"/labels", "/other", metadata}
+    pd.testing.assert_frame_equal(dataset.load("labels"), new)
+    pd.testing.assert_frame_equal(dataset.load("other"), labels)
+
+
+@pytest.mark.parametrize("method", ["save", "save_dataset"])
+def test_category_column_saves_when_pandas_defaults_to_tables(
+    dataset: Dataset, method: str
+) -> None:
+    labels = pd.DataFrame({"state": pd.Categorical(["CA", "NY"])})
+    with pd.option_context("io.hdf.default_format", "table"):
+        if method == "save":
+            dataset.save("labels", labels)
+        else:
+            dataset.save_dataset({"labels": labels})
+    pd.testing.assert_frame_equal(dataset.load("labels"), labels)
+
+
+@pytest.mark.parametrize("change", ["missing", "extra"])
+def test_other_key_changes_prevent_replacing_a_category_table(
+    dataset: Dataset, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    labels = _put_category_tables(dataset.file_path, "labels", "other")
+    before = _digest(dataset.file_path)
+    put = pd.HDFStore.put
+
+    def put_and_change_another_key(
+        writer: pd.HDFStore, key: str, frame: pd.DataFrame
+    ) -> None:
+        put(writer, key, frame)
+        if change == "missing":
+            writer.remove("other/meta/values_block_0/meta")
+        else:
+            put(writer, "other/meta/extra", frame)
+
+    monkeypatch.setattr(pd.HDFStore, "put", put_and_change_another_key)
+    with pytest.raises(ValueError, match="Unexpected HDF5 keys"):
+        dataset.save("labels", pd.DataFrame({"id": [1]}))
+    _assert_unchanged(dataset.file_path, before)
+    pd.testing.assert_frame_equal(dataset.load("labels"), labels)
+
+
+def test_save_names_the_tables_below_a_key_that_it_would_lose(
+    dataset: Dataset,
+) -> None:
+    people = pd.DataFrame({"id": [1]})
+    for key in ("survey/person", "survey/household", "other"):
+        dataset.save(key, people)
+    before = _digest(dataset.file_path)
+    with pytest.raises(ValueError, match="lose /survey/household, /survey/person, so"):
+        dataset.save("survey", pd.DataFrame({"id": [2]}))
+    _assert_unchanged(dataset.file_path, before)
+
+
+def test_text_file_path_set_later_saves_and_loads(
+    dataset: Dataset, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    people = pd.DataFrame({"id": [1]})
+    path = dataset.file_path.with_name("later.h5")
+    monkeypatch.setattr(dataset, "file_path", str(path))
+    dataset.save("person", people)
+    pd.testing.assert_frame_equal(dataset.load("person"), people)
+    assert path.exists()
+
+
+def test_second_load_of_a_key_does_not_open_the_file(dataset: Dataset) -> None:
+    people = pd.DataFrame({"id": [1]})
+    dataset.save("person", people)
+    with patch(
+        "policyengine_core.data.dataset.open_hdf_store", wraps=open_hdf_store
+    ) as opened:
+        for _ in range(2):
+            pd.testing.assert_frame_equal(dataset.load("person"), people)
+    opened.assert_called_once()
 
 
 def test_missing_result_key_prevents_replacement(dataset: Dataset) -> None:

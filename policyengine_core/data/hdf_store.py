@@ -16,7 +16,7 @@ import secrets
 import shutil
 import stat
 import warnings
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
@@ -514,15 +514,39 @@ def open_hdf_store(path: str | Path, mode: str = "r") -> pd.HDFStore:
     return _GuardedHDFStore(str(path), mode=mode)
 
 
-def _check_tables(path: Path, expected: set[str] | None = None) -> set[str]:
+def _require_keys(found: set[str], expected: set[str], saved: Collection[str]) -> None:
+    """Require exactly the expected keys, apart from the saved tables' metadata.
+
+    pandas keeps the categories of a table's columns in tables of their own under
+    ``<key>/meta/``. Saving over the table replaces them too, so those of a saved
+    key may come or go.
+    """
+    metadata = tuple(f"{key}/meta/" for key in saved)
+    ignored = {key for key in found | expected if key.startswith(metadata)} - {*saved}
+    found, expected = found - ignored, expected - ignored
+    below = tuple(f"{key}/" for key in saved)
+    lost = sorted(key for key in expected - found if key.startswith(below))
+    if lost:
+        message = (
+            "Saving over a key deletes the tables below it. This save would lose "
+            f"{', '.join(lost)}, so the file was not changed."
+        )
+        raise ValueError(message)
+    if found != expected:
+        message = (
+            f"Unexpected HDF5 keys after saving. Expected {expected}, found {found}."
+        )
+        raise ValueError(message)
+
+
+def _check_tables(
+    path: Path, expected: set[str] | None = None, saved: Collection[str] = ()
+) -> set[str]:
     """Check the inventory, every stored value and even hidden attributes."""
     with open_hdf_store(path) as store:
         keys = set(store.keys())
-        if expected is not None and keys != expected:
-            message = (
-                f"Unexpected HDF5 keys after saving. Expected {expected}, found {keys}."
-            )
-            raise ValueError(message)
+        if expected is not None:
+            _require_keys(keys, expected, saved)
         for key in keys:
             store.get(key)
         _read_all_metadata(vars(store)["_handle"])
@@ -547,17 +571,18 @@ def _new_copy(path: Path) -> Path:
 
 
 def _replace_tables(
-    path: Path,
+    path: str | Path,
     frames: Mapping[str, pd.DataFrame | pd.Series],
     *,
     keep_existing: bool,
 ) -> None:
     """Publish all frames together, only after reopening and reading the copy."""
-    path = path.resolve()
+    path = Path(path).resolve()
     _guard_pickles()
     copy = _new_copy(path)
     try:
-        expected = {"/" + key.strip("/") for key in frames}
+        saved = {"/" + key.strip("/") for key in frames}
+        expected = set(saved)
         mode = "w"
         if path.exists():
             # The published file keeps its permissions, as a save in place would.
@@ -573,7 +598,7 @@ def _replace_tables(
             for key, frame in frames.items():
                 writer.put(key, frame)
 
-        _check_tables(copy, expected)
+        _check_tables(copy, expected, saved)
         # pandas suppresses fsync errors. Close HDF5 first and sync the
         # finished file ourselves so a failure prevents publication.
         with copy.open("r+b") as stream:

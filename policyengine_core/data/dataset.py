@@ -215,7 +215,8 @@ class Dataset:
         formats, a read-only ``pd.HDFStore`` for tables, or the CSV file read into a
         DataFrame for a flat file. With ``key``, return the HDF5 entry at that
         path read into a numpy array, or that table; a table read is cached
-        until the file changes. In the ``TIME_PERIOD_ARRAYS`` format a
+        until the file changes, so a change made to the returned table in place
+        shows up in the next ``load(key)``. In the ``TIME_PERIOD_ARRAYS`` format a
         variable's key holds a group of arrays, one per time period, so
         ``load("salary")`` returns the group's time period names (such as
         ``2022-01``), and ``load("salary/2022-01")`` returns that period's
@@ -258,7 +259,7 @@ class Dataset:
 
     def _load_table(self, key: str) -> pd.Series | pd.DataFrame:
         try:
-            stat = self.file_path.stat()
+            stat = Path(self.file_path).stat()
         except FileNotFoundError:
             self._table_cache.clear()
             raise
@@ -275,6 +276,11 @@ class Dataset:
 
     def save(self, key: str, values: np.ndarray | pd.DataFrame | pd.Series) -> None:
         """Overwrite the values for ``key`` with ``values``.
+
+        A table is saved to a copy of the file in the same folder, which then
+        replaces the file. The folder must be writable, and only one save may
+        run at a time: when two overlap, one of the tables can be lost without
+        an error.
 
         Args:
             key (str): The key to save.

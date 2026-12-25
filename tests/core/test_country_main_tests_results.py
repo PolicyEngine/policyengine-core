@@ -3,29 +3,53 @@
 ``compare`` sorts this Core's failures and absences against the release run's
 results, and ``run_compare`` reads the JUnit reports, prints the annotations
 and summary, and writes the summary and result files. These tests record, for
-inputs that reach each of their branches, the exact result, output, files and
-exit status.
+inputs that reach each branch master's versions of them had, the exact result,
+output, files and exit status, with policyengine-us's settings. The branches
+this pull request added (tests that did not finish, required reports, tests
+left out, collectors an outcome log names) are tested in
+test_country_main_tests.py.
 """
 
+import argparse
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / ".github" / "country_main_tests.py"
+GITHUB = Path(__file__).resolve().parents[2] / ".github"
+SCRIPT = GITHUB / "country_main_tests.py"
+PACKAGES_SCRIPT = GITHUB / "country_packages.py"
 
 
-def load_country_main_tests():
-    spec = importlib.util.spec_from_file_location("country_main_tests_results", SCRIPT)
+def load(name, script):
+    """Load a script under .github and register it in sys.modules as ``name``."""
+    spec = importlib.util.spec_from_file_location(name, script)
     assert spec is not None
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-country = load_country_main_tests()
+# country_main_tests.py imports country_packages.py, which Python finds next
+# to it when the workflow runs the script.
+packages = load("country_packages", PACKAGES_SCRIPT)
+country = load("country_main_tests_results", SCRIPT)
+
+
+def compare_arguments(released, candidate, summary=None, json_path=None, baseline=None):
+    """Return the arguments run_compare reads, as main parses ``compare``'s."""
+    return argparse.Namespace(
+        released=released,
+        candidate=candidate,
+        summary=summary,
+        json=json_path,
+        baseline=baseline,
+    )
+
 
 ENTRIES = {
     "passed": "",
@@ -86,6 +110,7 @@ def test_compare_sorts_each_kind_of_failure_and_absence_in_test_order():
         "skipped",
         "unsure",
         "both",
+        "unfinished",
     ]
     assert result == {
         "broken": [
@@ -104,6 +129,7 @@ def test_compare_sorts_each_kind_of_failure_and_absence_in_test_order():
         ],
         "unsure": ["f.uncollected.inner::fails_unsure"],
         "both": ["a.test::fails_in_both"],
+        "unfinished": [],
     }
 
 
@@ -127,6 +153,7 @@ def test_compare_with_no_modules_named_finds_no_unsure_uncollected_or_skipped_mo
         "skipped": ["a.test::passed_then_skipped"],
         "unsure": [],
         "both": ["a.test::fails_in_both"],
+        "unfinished": [],
     }
 
 
@@ -140,6 +167,7 @@ def test_compare_of_identical_results_finds_nothing():
         "skipped": [],
         "unsure": [],
         "both": ["a::three"],
+        "unfinished": [],
     }
 
 
@@ -180,7 +208,7 @@ def reports(tmp_path):
 
 EXPECTED_OUTPUT = (
     "::warning::Fails in both runs: a.test::fails_in_both\n"
-    "::warning::Fails with this Core; the release run could not collect its "
+    "::warning::Fails with this Core; the release run did not collect its "
     "file: f.uncollected.inner::fails_unsure\n"
     "::warning::This Core breaks ::b.lost\n"
     "::warning::This Core breaks a.test::passed_then_failed\n"
@@ -214,7 +242,7 @@ EXPECTED_SUMMARY = (
     "- `a.test::passed_then_skipped`\n"
     "- `c.skipped::passed_then_module_skipped`\n"
     "\n"
-    "Failing with this Core in files the release run could not collect: 1\n"
+    "Failing with this Core in files the release run did not collect: 1\n"
     "- `f.uncollected.inner::fails_unsure`\n"
     "\n"
     "Failing in both runs: 1\n"
@@ -231,6 +259,7 @@ EXPECTED_RESULT = {
     ],
     "unsure": ["f.uncollected.inner::fails_unsure"],
     "both": ["a.test::fails_in_both"],
+    "unfinished": [],
 }
 
 
@@ -243,7 +272,10 @@ def test_run_compare_prints_each_annotation_and_writes_the_summary_and_result(
     json_path = tmp_path / "result.json"
 
     exit_status = country.run_compare(
-        released, candidate, summary_path, json_path, "run [42](link)"
+        packages.US,
+        compare_arguments(
+            released, candidate, summary_path, json_path, "run [42](link)"
+        ),
     )
 
     assert exit_status == 1
@@ -266,9 +298,10 @@ def test_run_compare_without_missing_tests_or_output_files_exits_with_0(
         [("a.test", "one", "passed"), ("a.test", "two", "skipped")],
     )
 
-    assert country.run_compare(released, candidate) == 0
+    assert country.run_compare(packages.US, compare_arguments(released, candidate)) == 0
 
     text = country.summary(
+        packages.US,
         {"a.test::one": "passed"},
         {"a.test::one": "passed", "a.test::two": "skipped"},
         country.compare({"a.test::one": "passed"}, {"a.test::one": "passed"}),
@@ -320,7 +353,8 @@ def test_run_compare_stops_with_1_when_the_reports_cannot_be_compared(
     summary_path = tmp_path / "summary.md"
     json_path = tmp_path / "result.json"
 
-    assert country.run_compare(released, candidate, summary_path, json_path) == 1
+    arguments = compare_arguments(released, candidate, summary_path, json_path)
+    assert country.run_compare(packages.US, arguments) == 1
     assert capsys.readouterr().out == message
     assert not summary_path.exists()
     assert not json_path.exists()

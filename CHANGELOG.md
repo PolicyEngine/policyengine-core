@@ -1,3 +1,60 @@
+## [3.50.1] - 2026-12-25
+
+### Changed
+
+- Corrected the type annotations of commons, enums, periods, entities, populations and projectors.
+
+### Fixed
+
+- A group population given its members as a list keeps them as an array, so `sum` with a role no longer fails, and a group population called with an unknown variable raises `VariableNotFoundError` naming it instead of `AttributeError`.
+
+
+## [3.50.0] - 2026-12-24
+
+### Added
+
+- Add `make public-names`, which writes a snapshot of core's public names to `policyengine_core/_public_names/public_names.json`, and a test that fails when a pull request changes a public name without regenerating it.
+
+
+## [3.49.54] - 2026-12-24
+
+### Changed
+
+- Importing `policyengine_core` no longer loads h5py, huggingface_hub, psutil, pyvis or requests: each loads inside the function that needs it.
+
+### Fixed
+
+- `policyengine-core data <dataset> list` lists the dataset's file instead of failing.
+
+
+## [3.49.53] - 2026-12-24
+
+### Changed
+
+- Pull requests that aren't drafts now run policyengine-uk main's Python and YAML policy tests with the pull request's Core and report each test it breaks in a check and a comment of their own, as the policyengine-us jobs do; the result doesn't stop a merge.
+
+
+## [3.49.52] - 2026-12-24
+
+### Changed
+
+- Importing policyengine_core.country_template no longer builds its system and dataset, or creates a folder; both happen when `system`, `Simulation`, `Microsimulation` or `DATASETS` is first read. Read them by name: `from policyengine_core.country_template import *` no longer gives them. Moved `eval_expression` and `indent` into a private module; `policyengine_core.tools` still provides both.
+
+
+## [3.49.51] - 2026-12-24
+
+### Changed
+
+- Pull requests now fail when fewer than 80% of the lines they change in policyengine_core are run by the tests; coverage now measures every module in policyengine_core.
+
+
+## [3.49.50] - 2026-12-24
+
+### Changed
+
+- Renamed private names and made private boolean parameters keyword-only, keeping every public name and signature.
+
+
 ## [3.49.49] - 2026-12-23
 
 ### Changed

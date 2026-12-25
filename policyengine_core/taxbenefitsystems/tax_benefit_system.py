@@ -20,6 +20,7 @@ from typing import (
     Optional,
     Type,
     Union,
+    cast,
 )
 
 import yaml
@@ -55,7 +56,7 @@ from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoadi
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from policyengine_core.entities import Entity
+    from policyengine_core.entities import Entity, GroupEntity
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
@@ -317,7 +318,8 @@ class TaxBenefitSystem(_VariableLoading):
         entities: dict[Entity.key, Entity] = {person.key: members}
 
         for entity in self.group_entities:
-            entities[entity.key] = GroupPopulation(entity, members)
+            # Every entity that isn't the person entity is a GroupEntity.
+            entities[entity.key] = GroupPopulation(cast("GroupEntity", entity), members)
 
         return entities
 
@@ -547,7 +549,7 @@ class TaxBenefitSystem(_VariableLoading):
         if _calculation_counts.calculation_count_state.open_blocks:
             _calculation_counts.count_parameter_cache(
                 _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
-                parameters_at_instant is not None,
+                hit=parameters_at_instant is not None,
             )
         if parameters_at_instant is None and self.parameters is not None:
             parameters_at_instant = self.parameters.get_at_instant(str(instant))

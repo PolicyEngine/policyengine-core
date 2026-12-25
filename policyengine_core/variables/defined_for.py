@@ -8,10 +8,10 @@ take arrays of the subset.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from policyengine_core.entities import Entity
 from policyengine_core.populations import GroupPopulation, Population
@@ -90,7 +90,8 @@ class PopulationSubset:
         **kwargs: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
     ) -> ArrayLike:
         """Call the population, as in ``person("age", period)``, for the subset."""
-        return self.population(*args, **kwargs)[self.mask]
+        # The mask is the boolean array of the entities the formula applies to.
+        return self.population(*args, **kwargs)[cast("NDArray[np.bool_]", self.mask)]
 
     def __getattribute__(self, attribute: str) -> Any:  # noqa: ANN401  # any attribute of the population
         """Return the population's attribute, restricted to the mask where needed.

@@ -449,6 +449,7 @@ class _DatasetInputs(_Calculation):
     def _to_person_dataframe(
         self,
         get_periods: Callable[[str], Iterable[Period]],
+        *,
         include_computed_variables: bool = False,
     ) -> pd.DataFrame:
         """Person-level DataFrame of each variable at ``get_periods(variable)``."""

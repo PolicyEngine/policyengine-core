@@ -214,7 +214,7 @@ def _machine_description() -> dict:
     except OSError:
         pass
     try:
-        import psutil  # noqa: PLC0415  # a side may not have psutil
+        import psutil  # a side may not have psutil
 
         memory_bytes = int(psutil.virtual_memory().total)
     except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown

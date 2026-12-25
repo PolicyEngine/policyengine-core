@@ -12,7 +12,9 @@ from policyengine_core.projectors.projector import Projector
 class FirstPersonToEntityProjector(Projector):
     """For instance famille.first_person."""
 
-    def __init__(self, entity: "GroupPopulation", parent: Projector = None) -> None:
+    def __init__(
+        self, entity: "GroupPopulation", parent: Projector | None = None
+    ) -> None:
         """Project values of ``entity``'s members onto ``entity``, by first member.
 
         ``parent`` is the projector this one was reached from, if any, which

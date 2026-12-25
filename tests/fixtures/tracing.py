@@ -7,7 +7,7 @@ from policyengine_core.simulations import SimulationBuilder
 from tests.fixtures.branch_shared_arrays import SITUATION
 
 
-def build_simulation(tax_benefit_system, trace=False):
+def build_simulation(tax_benefit_system, *, trace=False):
     simulation = SimulationBuilder().build_from_entities(
         tax_benefit_system, copy.deepcopy(SITUATION)
     )

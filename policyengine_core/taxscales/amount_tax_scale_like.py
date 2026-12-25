@@ -4,7 +4,7 @@ import abc
 import bisect
 import os
 
-from policyengine_core import tools
+from policyengine_core import _text_helpers
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 
@@ -25,7 +25,7 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
 
     def __repr__(self) -> str:
         """Return the thresholds and amounts as indented YAML-style text."""
-        return tools.indent(
+        return _text_helpers.indent(
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  amount: {amount}"

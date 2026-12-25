@@ -9,8 +9,10 @@ core.distributions.package-builds). It fails unless:
   pyproject.toml's version, and nothing else that the upload would send;
 - the source archive holds only ARCHIVE_CONTENTS, the package and the files
   it is built with (rule core.distributions.archive-holds-only-the-package);
-- the wheel holds WHEEL_FILES, the files core reads once installed (rule
-  core.compatibility.deprecated-names-recorded);
+- the wheel holds WHEEL_FILES, the data files core reads from an installed
+  copy: the record of deprecated names (rule
+  core.compatibility.deprecated-names-recorded) and the snapshot of its
+  public names (rule core.quality.public-names-snapshot);
 - the wheel installs into a new virtual environment in a temporary folder
   outside the checkout, where ``import policyengine_core`` and
   ``policyengine-core --help`` run (rule
@@ -51,9 +53,16 @@ ARCHIVE_CONTENTS = (
     ".gitignore",
     "PKG-INFO",
 )
-# Files core reads once installed, which the wheel must hold: the record of
-# deprecated names, from which warn_deprecated takes each warning's message.
-WHEEL_FILES = ("policyengine_core/_public_names/deprecated_names.toml",)
+# Data files the wheel must hold, because core reads them from an installed
+# copy: warn_deprecated takes each warning's message from the record of
+# deprecated names, and policyengine_core._public_names.read_public_names()
+# reads the snapshot of public names. hatchling includes every file under
+# policyengine_core/ that git doesn't ignore, so a missing one means an ignore
+# pattern or a build setting left it out.
+WHEEL_FILES = (
+    "policyengine_core/_public_names/deprecated_names.toml",
+    "policyengine_core/_public_names/public_names.json",
+)
 # The only variables the install check's commands get from the caller.
 PASSED_VARIABLES = ("PATH", "HOME")
 PASSED_PREFIX = "UV_"
@@ -137,17 +146,17 @@ def unexpected_archive_entries(archive_path: Path) -> list[str]:
 
 
 def missing_wheel_files(wheel_path: Path) -> list[str]:
-    """Return the WHEEL_FILES the wheel doesn't hold.
+    """Return the files of WHEEL_FILES that the wheel doesn't hold, sorted.
 
     Raise DistributionError when the wheel isn't a zip file.
     """
     try:
         with zipfile.ZipFile(wheel_path) as wheel:
-            held = set(wheel.namelist())
+            names = set(wheel.namelist())
     except zipfile.BadZipFile as error:
-        message = f"{wheel_path} is not a zip file: {error}"
+        message = f"{wheel_path.name} is not a zip file: {error}"
         raise DistributionError(message) from error
-    return [name for name in WHEEL_FILES if name not in held]
+    return sorted(set(WHEEL_FILES) - names)
 
 
 def install_check_environment() -> dict[str, str]:
@@ -228,12 +237,14 @@ def main(dist_dir: Path) -> int:
     except DistributionError as error:
         print(f"::error::{error}")
         return 1
-    for name in missing:
-        print(
-            f"::error::{wheel.name} doesn't hold {name}, which core reads once "
-            "installed."
-        )
     if missing:
+        print(
+            f"::error::{wheel.name} lacks these data files, which core reads "
+            "from an installed copy; check that no ignore pattern or build "
+            "setting leaves them out:"
+        )
+        for name in missing:
+            print(f"  {name}")
         return 1
     try:
         check_clean_install(wheel)
@@ -242,7 +253,8 @@ def main(dist_dir: Path) -> int:
         return 1
     print(
         f"{archive.name} holds only the package and its build files, and "
-        f"{wheel.name} installs and runs outside the checkout."
+        f"{wheel.name} holds the files core reads and installs and runs "
+        "outside the checkout."
     )
     return 0
 

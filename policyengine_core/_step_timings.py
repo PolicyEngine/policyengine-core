@@ -203,6 +203,7 @@ class _Recorder:
         step: _OpenStep,
         wall_end: float,
         cpu_end: float,
+        *,
         completed: bool,
         counts: dict[str, int] | None,
     ) -> None:
@@ -272,12 +273,12 @@ def _count_parameter_tree(root: object) -> dict[str, int] | None:
     return {"parameter_nodes": nodes, "parameters": parameters, "values": values}
 
 
-def _returned_tree(arguments: tuple[object, ...], result: object) -> object:
+def _returned_tree(_arguments: tuple[object, ...], result: object) -> object:
     """Return the tree a step returns: its result."""
     return result
 
 
-def _system_tree(arguments: tuple[object, ...], result: object) -> object:
+def _system_tree(arguments: tuple[object, ...], _result: object) -> object:
     """Return the parameters of the system a method step ran on, after the step."""
     return getattr(arguments[0], "parameters", None)
 

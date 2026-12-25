@@ -112,8 +112,9 @@ once a rule registers them.
 
 `blocking` is derived, never declared: a rule is blocking when its status is
 `enforced` or `ratcheted` and its tier is not `judgment`, and a blocking rule's
-violation fails its CI job. `master` requires no status check yet, so a failed
-job doesn't by itself stop a merge. An `advisory` rule
+violation fails its CI job. `master`'s ruleset requires the Required checks
+job, which fails when any job it waits for fails, so a blocking rule's failed
+job stops a merge. An `advisory` rule
 names the CI jobs that run its check, but a finding does not fail the run;
 `core.compatibility.policyengine-us-main-python-tests` is one.
 
@@ -432,6 +433,117 @@ keeps working.
 
 The rule is enforced, with no list of exceptions: a change that takes a file
 past its limit splits it in the same pull request.
+
+## Coverage of changed lines
+
+`core.quality.diff-coverage`: at least 80% of the lines a pull request changes
+in `policyengine_core` must run in the tests. The Changed-line coverage job
+(`diff-coverage`) of `.github/workflows/pr.yaml` runs
+`make changed-line-coverage` on the `coverage.xml` reports of the Test job's
+four Ubuntu runs (Python 3.11 to 3.14), and Required checks waits for it.
+diff-cover compares the pull request with `HEAD^1`, the base branch in the
+merge commit CI checks out, so the base branch's own changes since the pull
+request left it aren't counted.
+
+What counts:
+
+- **Lines coverage.py measures.** `[tool.coverage.run]` in `pyproject.toml`
+  sets `source = ["policyengine_core"]`, so coverage.py measures every module
+  in a package directory under `policyengine_core` (one with an
+  `__init__.py`), whether or not a test imports it, and nothing outside it.
+  A changed line in a module no test imports counts as not run. The one
+  Python file outside a package directory,
+  `policyengine_core/country_template/tests/test_microsimulation.py`, isn't
+  measured (`make test-country-template` runs it, outside `coverage run`),
+  and changes to it aren't counted.
+- **Only files under `policyengine_core`.** coverage.py names each module
+  relative to `policyengine_core`, and diff-cover also looks a changed file
+  up by that name, so the target passes `--include 'policyengine_core/**/*.py'`:
+  a changed `scripts/run_test.py` at the root isn't counted with
+  `policyengine_core/scripts/run_test.py`'s figures.
+- **Not the lines `[tool.coverage.report]` leaves out:** imports under
+  `if TYPE_CHECKING:`, `...` alone on a line (the body of a Protocol method
+  or another stub), and lines marked `# pragma: no cover`, with the other
+  patterns coverage.py leaves out by default.
+- **A line counts as run if any of the four runs ran it.**
+- **Lines that run only on Windows count as not run,** because the job reads
+  only the Ubuntu runs' reports: `atomic_write`'s `win32` branch in
+  `policyengine_core/data/dataset.py`; the methods of
+  `WindowsAtomicFileManager` in `policyengine_core/tools/win_file_manager.py`,
+  which only that branch and `test_atomic_write_windows` (whose body runs only
+  on Windows) call; and `_environment_python`'s `nt` branch in
+  `policyengine_core/tools/_version_comparison/environments.py`.
+- **Code that runs only in a subprocess counts as not run,** because
+  coverage.py measures only the test process: for example `main` in
+  `policyengine_core/tools/_version_comparison/recorder.py`, which
+  `policyengine-core compare-versions` runs as a script in a Python process of
+  its own for each side, and which the tests run only that way (they call the
+  recorder's other functions directly), or package code that only a script the
+  tests start with `python -I` imports.
+- **Lines that only the country template's YAML tests run count as not run,**
+  because `make test-country-template` runs them with `policyengine-core test`
+  outside `coverage run`.
+
+To run it locally, as the job does but with your own report and your branch's
+base:
+
+```bash
+uv run --frozen --all-extras coverage erase   # make test adds to an earlier .coverage file
+make test
+git fetch origin master
+make changed-line-coverage                    # compares coverage.xml with origin/master
+```
+
+`COVERAGE_REPORTS` and `COMPARE_WITH` change the reports and the commit to
+compare with, for example
+`make changed-line-coverage COMPARE_WITH=upstream/master`. diff-cover lists
+each changed file's lines that didn't run.
+
+## Public names
+
+`core.quality.public-names-snapshot`:
+`policyengine_core/_public_names/public_names.json` lists core's public names,
+as the two keys below define them, so a pull request that adds, removes or
+renames one shows it in its diff. `make public-names`
+(`python -m scripts.public_names`) writes it from the code, and
+`tests/core/test_public_names.py::test_public_names_file_matches_the_code`
+fails when the two differ, naming each name that was added or removed. After
+changing a public name on purpose, run `make public-names` and commit the
+file. The file has two keys:
+
+- `modules`: the names of each public module that `PUBLIC_MODULES` in
+  `policyengine_core/_public_names/__init__.py` lists, today
+  `policyengine_core` and `policyengine_core.model_api`. A module's names are
+  its `__all__` when it declares one; otherwise every name it holds that
+  doesn't start with an underscore, apart from core's own submodules. Other
+  libraries' names stay, such as `numpy` imported as `np`, since
+  `from policyengine_core.model_api import *` gives them too.
+- `classes`: for each class among those names that core defines, keyed by
+  its name, its public members: methods, properties, class attributes,
+  annotated attributes and the attributes its methods set on `self` (or a
+  class method on `cls`), inherited ones included. They come from every base
+  class core defines, private ones included, so moving members into a private
+  base class changes nothing, and from no other, so members Python or another
+  library defines, such as `Enum.name`, are left out and the file is the same
+  on every Python version.
+
+A name that starts with an underscore, `__call__` and the other special methods
+included, is never listed. Nor is an attribute that the class's methods never
+set on `self`, but code sets on an instance from outside, such as
+`Parameter.parent`, which `ParameterNode.add_child` sets on each child and
+`Parameter.clone` on its copy, or one whose name comes from data, such as a
+simulation's entity attributes. The file holds names only, not signatures. The
+test collects the names in a new Python process, which imports only the public
+modules, so a change another test makes to a core class can't reach them. The
+collector stops unless it runs from the root of its own checkout and has
+imported that checkout's core, so it can't describe another copy's code. The
+file ships in the wheel, where core's own code reads it with
+`read_public_names()`, and `.github/check_distributions.py` refuses a wheel
+without it.
+
+The file lists what is public today, not what should be: a pull request can
+still add a public name by regenerating the file, and the reviewer sees it in
+the diff.
 
 ## Dependencies
 
@@ -788,14 +900,15 @@ when their credentials have admin rights: don't merge with
 `gh pr merge --admin`, and don't use GitHub's option to bypass rules. If a
 required check or review blocks a merge, report it to a person instead.
 
-Two checks sum up what `master`'s branch rules are to require; until a
-ruleset requires them, a failing check doesn't by itself stop a merge:
+Two checks sum up what `master`'s branch rules require; its ruleset requires
+both, so a merge waits until they pass:
 
 - **Required checks** (`core.ci.required-checks`), the `required` job of
   `.github/workflows/pr.yaml`, needs every other job of that workflow except
-  the six policyengine-us jobs, whose rule is advisory, and passes only when
-  each of them succeeded. It runs even when one failed (`if: always()`),
-  since GitHub counts a skipped required check as passed, and a skipped job
+  the six policyengine-us jobs and the four policyengine-uk jobs, whose rules
+  are advisory, and passes only when each of them succeeded. It runs even
+  when one failed (`if: always()`), since GitHub counts a skipped required
+  check as passed, and a skipped job
   fails it, as a failed or cancelled one does. When you add a job to
   `pr.yaml`, add it to the `required` job's `needs`:
   `tests/core/test_required_checks.py` fails otherwise.

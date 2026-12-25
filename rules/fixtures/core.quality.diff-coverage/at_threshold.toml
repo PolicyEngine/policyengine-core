@@ -1,0 +1,6 @@
+# Proof fixture for core.quality.diff-coverage (at the minimum).
+#
+# As below_threshold.toml, with 800 of the 1,000 changed lines run: 80%, which
+# make changed-line-coverage must accept.
+changed_lines = 1000
+covered_lines = 800

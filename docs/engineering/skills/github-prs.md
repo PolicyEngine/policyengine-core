@@ -96,7 +96,10 @@ archive and then the wheel from it with `python -m build`, and then runs:
    archive to hold only `policyengine_core/`, `pyproject.toml`, `README.md`,
    `LICENSE` and `CHANGELOG.md` (the `only-include` list in `pyproject.toml`'s
    `[tool.hatch.build.targets.sdist]`), plus the `.gitignore` and `PKG-INFO`
-   hatchling adds (rule `core.distributions.archive-holds-only-the-package`);
+   hatchling adds (rule `core.distributions.archive-holds-only-the-package`),
+   and the wheel to hold the data files core reads from an installed copy,
+   today `policyengine_core/_public_names/public_names.json` (rule
+   `core.quality.public-names-snapshot`), before the install check;
 3. an install check in the same script: it installs the wheel with
    `uv pip install`, resolving core's dependencies from PyPI as a user's
    install does, into a new virtual environment in a temporary folder outside
@@ -153,24 +156,42 @@ Keep the description concrete:
 - List the tests or checks run.
 - Call out any commands that were not run and why.
 
-## policyengine-us compatibility
+## Country package compatibility
 
-policyengine-us CI installs each new Core release, so a Core change can break
-policyengine-us right after it is released. On every push to a PR marked ready
-(not a draft), CI runs policyengine-us main's Python tests (not its YAML tests)
-against the PR's Core and compares them with policyengine-us's latest
-successful release run. It takes about 30 minutes. Mark a draft ready to start
-it.
+A new install of policyengine-us or policyengine-uk takes each new Core
+release, so a Core change can break either package right after it is
+released. On every push to a PR that isn't a draft, CI runs each package's
+main-branch tests against the PR's Core, at the commit the package's latest
+successful release run tested, and compares the results with that run's.
+Mark a draft ready to start them.
 
-Before reporting a PR as ready for review or merge, wait for the bot comment
-headed **policyengine-us main against this Core**. The bot keeps one comment
-and edits it on each push, so check that its commit is the PR's head commit.
+| Package | What runs | About |
+| --- | --- | --- |
+| policyengine-us | Its Python tests: the Rest shards, Microsimulation, SPM and the contrib tests. Not its YAML tests. | 30 minutes |
+| policyengine-uk | Its Python tests of shards 1 to 9 of 10, and its YAML policy tests. Shard 10, whose tests need a licensed dataset, is left out, and so is `test_core_version_gate.py::test_the_installed_core_is_qualified`, which passes only with the Core versions policyengine-uk has qualified. Hypothesis doesn't shrink a failing property test's example: when a Core breaks many of them, shrinking them all can run the runner out of memory. | 50 minutes |
 
-- **No policyengine-us test breaks**: the PR does not affect policyengine-us's
-  Python tests.
-- **This Core breaks N policyengine-us tests**: list those tests in your
-  report. The check is neutral, not a failure, because the change may be
-  intended. If it is, policyengine-us needs a fix right after this Core is
-  released.
-- **No comment for the head commit**: a policyengine-us job failed before
-  the comparison. Report the failed job; do not treat it as no effect.
+Before reporting a PR as ready for review or merge, wait for both bot
+comments, headed **policyengine-us main against this Core** and
+**policyengine-uk main against this Core**. The bot keeps one comment per
+package and edits it on each push, so check that each comment's commit is the
+PR's head commit. Neither result stops a merge: the jobs' rules
+(`core.compatibility.policyengine-us-main-python-tests` and
+`core.compatibility.policyengine-uk-main-python-tests`) are advisory, and the
+Required checks job doesn't wait for them.
+
+- **No policyengine-us test breaks** or **No policyengine-uk test breaks**:
+  the PR does not affect the tests that package ran.
+- **This Core breaks N tests** of a package: list those tests in your report.
+  The check is neutral, not a failure, because the change may be intended. If
+  it is, the package needs a fix right after this Core is released. A test
+  file this Core can no longer import is listed by its path. policyengine-uk's
+  release run keeps no record of its YAML tests, so each YAML test case that
+  fails with this Core is listed, by its file and the case's name.
+- **No comment for the head commit**: a job failed before the comparison,
+  policyengine-uk's YAML tests stopped before they all ran, or the
+  comparison failed because a test that passed in the release run did not
+  run or did not finish. Report the failed job; do not treat it as no
+  effect. policyengine-uk's release run keeps its test records for 7 days,
+  so when policyengine-uk has released nothing for longer, its plan job
+  fails with an error saying so, and no comparison runs until its next
+  release.

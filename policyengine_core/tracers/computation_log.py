@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import typing
-from typing import List, Optional
+from typing import Any, List, Optional
 
 import numpy as np
 
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, NDArray
 
     from policyengine_core import tracers
 
@@ -41,7 +41,10 @@ class ComputationLog:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return np.array2string(value, max_line_width=float("inf"))
+        # A traced value is the array a calculation gave.
+        return np.array2string(
+            typing.cast("NDArray[Any]", value), max_line_width=float("inf")
+        )
 
     def lines(
         self,
@@ -58,7 +61,7 @@ class ComputationLog:
         depth = 1
 
         lines_by_tree = [
-            self._get_node_log(node, depth, aggregate, max_depth)
+            self._get_node_log(node, depth, aggregate=aggregate, max_depth=max_depth)
             for node in self._full_tracer.trees
         ]
 
@@ -87,16 +90,19 @@ class ComputationLog:
         self,
         node: tracers.TraceNode,
         depth: int,
+        *,
         aggregate: bool,
         max_depth: int | None,
     ) -> list[str]:
         if max_depth is not None and depth > max_depth:
             return []
 
-        node_log = [self._print_line(depth, node, aggregate, max_depth)]
+        node_log = [self._print_line(depth, node, aggregate=aggregate)]
 
         children_logs = [
-            self._get_node_log(child, depth + 1, aggregate, max_depth)
+            self._get_node_log(
+                child, depth + 1, aggregate=aggregate, max_depth=max_depth
+            )
             for child in node.children
         ]
 
@@ -106,8 +112,8 @@ class ComputationLog:
         self,
         depth: int,
         node: tracers.TraceNode,
+        *,
         aggregate: bool,
-        max_depth: int | None,
     ) -> str:
         indent = "  " * depth
         value = node.value

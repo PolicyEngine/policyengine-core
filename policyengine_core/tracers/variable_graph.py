@@ -9,15 +9,14 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from pyvis.network import Network
-from pyvis.node import Node
 
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
     from typing import Any
 
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, NDArray
+    from pyvis.network import Network
 
     from policyengine_core import tracers
 
@@ -79,7 +78,13 @@ class VariableGraph:
         depth = 1
 
         return [
-            self._get_node(node, depth, aggregate, max_depth, output_vars)
+            self._get_node(
+                node,
+                depth,
+                aggregate=aggregate,
+                max_depth=max_depth,
+                output_vars=output_vars,
+            )
             for node in self._full_tracer.trees
         ]
 
@@ -119,6 +124,8 @@ class VariableGraph:
             os.chdir("..")
 
     def _network(self) -> Network:
+        from pyvis.network import Network
+
         net = Network(
             height="100vh",
             directed=True,
@@ -135,28 +142,28 @@ class VariableGraph:
 
         while len(stack) > 0:
             node = stack.pop()
-            id = node.name
+            node_id = node.name
 
-            net_node = self._get_network_node(net, id)
+            net_node = self._get_network_node(net, node_id)
             if net_node is not None:
                 if node.value not in net_node["title"]:
                     net_node["title"] += "\n" + node.value
 
                 continue
 
-            net.add_node(id, color=node.color(), title=node.value, label=node.name)
+            net.add_node(node_id, color=node.color(), title=node.value, label=node.name)
 
             for child in node.children:
-                edge = (id, child.name)
+                edge = (node_id, child.name)
                 edges.add(edge)
                 stack.append(child)
 
         for parent, child in edges:
             net.add_edge(child, parent)
 
-    def _get_network_node(self, net: Network, id: str) -> dict[str, Any] | None:
+    def _get_network_node(self, net: Network, node_id: str) -> dict[str, Any] | None:
         try:
-            return net.get_node(id)
+            return net.get_node(node_id)
         except KeyError:
             return None
 
@@ -164,6 +171,7 @@ class VariableGraph:
         self,
         node: tracers.TraceNode,
         depth: int,
+        *,
         aggregate: bool,
         max_depth: int | None,
         output_vars: list[str],
@@ -172,7 +180,13 @@ class VariableGraph:
             return []
 
         children = [
-            self._get_node(child, depth + 1, aggregate, max_depth, output_vars)
+            self._get_node(
+                child,
+                depth + 1,
+                aggregate=aggregate,
+                max_depth=max_depth,
+                output_vars=output_vars,
+            )
             for child in node.children
         ]
 
@@ -222,7 +236,7 @@ class VisualizeNode:
         self.children = children
         self.is_leaf = is_leaf
         self.is_root = self.name in output_vars
-        self.value = self._value(aggregate)
+        self.value = self._value(aggregate=aggregate)
 
     def _display(
         self,
@@ -231,9 +245,12 @@ class VisualizeNode:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return np.array2string(value, max_line_width=float("inf"))
+        # A traced value is the array a calculation gave.
+        return np.array2string(
+            typing.cast("NDArray[Any]", value), max_line_width=float("inf")
+        )
 
-    def _value(self, aggregate: bool) -> str:
+    def _value(self, *, aggregate: bool) -> str:
         value = self.node.value
 
         if value is None:

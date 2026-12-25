@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 45 | 28 | 1 | 2 | 76 |
-| metric | 1 | 0 | 0 | 0 | 1 |
+| mechanical | 46 | 28 | 2 | 2 | 78 |
+| metric | 2 | 0 | 0 | 0 | 2 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 74 of 78 rules.
+**Blocking:** 76 of 81 rules.
 
 ## Gaps
 
@@ -24,6 +24,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Advisory (checked but not blocking)
 
+- `core.compatibility.policyengine-uk-main-python-tests`: On every pull request that is not a draft, policyengine-uk's Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.
 - `core.compatibility.policyengine-us-main-python-tests`: On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.
 
 ### Unproven (no proof that the checker rejects a bad example)
@@ -43,6 +44,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.distributions.version-from-fragments`
 - `core.process.rules-registry`
 - `core.quality.make-quality`
+- `core.quality.public-names-snapshot`
 - `core.quality.ruff-baseline-flake8-annotations`
 - `core.quality.ruff-baseline-flake8-bandit`
 - `core.quality.ruff-baseline-flake8-boolean-trap`
@@ -72,13 +74,13 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- `core.quality.inline-suppressions-only-shrink`: 277 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 6239 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.inline-suppressions-only-shrink`: 274 remaining in `rules/baselines/noqa-comments.txt`
+- `core.quality.pyright`: 5780 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 132 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 3 remaining in `rules/baselines/ruff/S.txt`
-- `core.quality.ruff-baseline-flake8-boolean-trap`: 270 remaining in `rules/baselines/ruff/FBT.txt`
+- `core.quality.ruff-baseline-flake8-boolean-trap`: 160 remaining in `rules/baselines/ruff/FBT.txt`
 - `core.quality.ruff-baseline-flake8-bugbear`: 4 remaining in `rules/baselines/ruff/B.txt`
-- `core.quality.ruff-baseline-flake8-builtins`: 14 remaining in `rules/baselines/ruff/A.txt`
+- `core.quality.ruff-baseline-flake8-builtins`: 7 remaining in `rules/baselines/ruff/A.txt`
 - `core.quality.ruff-baseline-flake8-comprehensions`: 8 remaining in `rules/baselines/ruff/C4.txt`
 - `core.quality.ruff-baseline-flake8-errmsg`: 7 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-import-conventions`: 5 remaining in `rules/baselines/ruff/ICN.txt`
@@ -87,14 +89,14 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-return`: 4 remaining in `rules/baselines/ruff/RET.txt`
 - `core.quality.ruff-baseline-flake8-self`: 285 remaining in `rules/baselines/ruff/SLF.txt`
 - `core.quality.ruff-baseline-flake8-simplify`: 2 remaining in `rules/baselines/ruff/SIM.txt`
-- `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`
+- `core.quality.ruff-baseline-flake8-unused-arguments`: 16 remaining in `rules/baselines/ruff/ARG.txt`
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 40 remaining in `rules/baselines/ruff/PTH.txt`
-- `core.quality.ruff-baseline-mccabe`: 6 remaining in `rules/baselines/ruff/C90.txt`
+- `core.quality.ruff-baseline-mccabe`: 5 remaining in `rules/baselines/ruff/C90.txt`
 - `core.quality.ruff-baseline-pandas-vet`: 1 remaining in `rules/baselines/ruff/PD.txt`
-- `core.quality.ruff-baseline-pep8-naming`: 599 remaining in `rules/baselines/ruff/N.txt`
+- `core.quality.ruff-baseline-pep8-naming`: 53 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 17 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pydocstyle`: 64 remaining in `rules/baselines/ruff/D.txt`
-- `core.quality.ruff-baseline-pyflakes`: 387 remaining in `rules/baselines/ruff/F.txt`
+- `core.quality.ruff-baseline-pyflakes`: 386 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pylint`: 45 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 91 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 22 remaining in `rules/baselines/ruff/RUF.txt`
@@ -103,6 +105,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Exceptions and review dates
 
+- `core.dependencies.install-from-lock`: exception for `.github/actions/policyengine-uk-main/action.yaml` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-uk jobs stop testing this core in policyengine-uk's environment (The policyengine-uk jobs install policyengine-uk from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-uk's tests run with this core; core's uv.lock doesn't apply there.)
 - `core.dependencies.install-from-lock`: exception for `.github/check_distributions.py` (`uv pip install --python`); remove when make build stops checking the install a user gets (The install check installs the built wheel as a user would, resolving its dependencies without the lock.)
 - `core.dependencies.install-from-lock`: exception for `.github/install-core-into-policyengine-us.sh` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-us jobs stop testing this core in policyengine-us's environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there.)
 - `core.dependencies.install-from-lock`: exception for `.github/workflows/pr.yaml` (`uv pip install --system . -r .github/requirements/legacy-country-smoke.txt`); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock.)
@@ -114,10 +117,12 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core.quality.ci-cd-scripts-ruff-exemptions` | CI/CD scripts under .github may print their results, run other programs, fetch fixed URLs, have hyphenated file names and import the lazily loaded packages at module level (T201, S603, S607, S310, N999, TID253); every other Ruff rule applies to them. | mechanical | enforced | yes | ruff per-file ignore of N999, S310, S603, S607, T201, TID253 for `.github/**` | `pr.yaml:quality` | — |
 | `core.quality.command-line-scripts-ruff-exemptions` | Command-line scripts under scripts/ may print their output, run other programs, fetch fixed URLs, stamp today's date and pick random samples (T201, S603, S607, S310, DTZ011, S311); every other Ruff rule applies to them. | mechanical | enforced | yes | ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for `scripts/**` | `pr.yaml:quality` | — |
+| `core.quality.diff-coverage` | pr.yaml's Changed-line coverage job (make changed-line-coverage) fails a pull request unless at least 80% of the lines it changes in policyengine_core that coverage.py measures ran in the Test job's four Ubuntu runs, a line counting as run if any of them ran it. coverage.py measures every module in a package directory under policyengine_core (one with an __init__.py), whether or not a test imports it, apart from the lines pyproject.toml's [tool.coverage.report] patterns leave out; policyengine_core/country_template/tests/test_microsimulation.py is not measured, because its folder has no __init__.py and make test runs it only through make test-country-template, outside coverage run. Lines that run only on Windows count as not run, and a changed file outside policyengine_core is never counted. | metric | enforced | yes | CI job `diff-coverage` | `pr.yaml:diff-coverage` | yes |
 | `core.quality.every-package-type-checked` | Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so make quality-check, which pr.yaml's Quality checks job runs, type-checks it. | mechanical | enforced | yes | quality guard `pyright-coverage` | `pr.yaml:quality` | yes |
 | `core.quality.inline-suppressions-only-shrink` | The total number of inline suppressions may not grow, except up to a maximum a person recorded. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch, except up to the `max_count` a person recorded in the rule's `[rule.downgrade]` section on the base branch; otherwise a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment. | mechanical | ratcheted | yes | quality guard `noqa-comments` | `pr.yaml:quality` | yes |
 | `core.quality.make-quality` | make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last four through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target. | mechanical | enforced | yes | pytest `tests/core/test_make_quality.py` | `pr.yaml:Test` | **unproven** |
 | `core.quality.pre-commit-hook` | make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone's own hooks (files or symbolic links), or on Windows, where the Pyright check can't run, which .githooks/turn-on.sh says, always exiting 0, and make install goes on to install where no sh is on PATH. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make's variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff's fixes changed a file; or when make, uv or the dev environment .venv is missing, or UV_PROJECT_ENVIRONMENT names another environment. | mechanical | enforced | yes | pytest `tests/core/test_pre_commit_hook.py` | `pr.yaml:Test` | yes |
+| `core.quality.public-names-snapshot` | policyengine_core/_public_names/public_names.json lists the names of core's public modules, policyengine_core and policyengine_core.model_api, and the public members of each core class among those names, as make public-names (scripts/public_names.py) writes them from the code: a pull request that adds, removes or renames a public name runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py`, `tests/core/test_public_names.py` | `pr.yaml:Test` | **unproven** |
 | `core.quality.pyright` | policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs. | mechanical | ratcheted | yes | pyright in `.` | `pr.yaml:quality` | — |
 | `core.quality.python-file-length` | A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests. | metric | enforced | yes | quality guard `file-length` | `pr.yaml:quality` | yes |
 | `core.quality.ruff-baseline-flake8-annotations` | Ruff's flake8-annotations rules (ANN) are ignored by ruff check only while rules/baselines/ruff/ANN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
@@ -151,8 +156,8 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.rules-tool-tests-pass` | The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH. | mechanical | enforced | yes | CI job `quality` | `pr.yaml:quality` | — |
 | `core.quality.suppressions-explained` | Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists. | mechanical | ratcheted | yes | quality guard `suppressions` | `pr.yaml:quality` | yes |
 | `core.quality.tests-assert` | Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and collects the tests under scripts/rules/tests and scripts/ruff_baselines/tests by unittest's rules. It lists no tolerated tests. | mechanical | enforced | yes | quality guard `asserting-tests` | `pr.yaml:quality` | yes |
-| `core.quality.tests-country-package-conventions` | Test files set list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar`, as country packages do, because core's base classes declare them as instance attributes (RUF012). | mechanical | enforced | yes | ruff per-file ignore of RUF012 for `tests/**` | `pr.yaml:quality` | — |
-| `core.quality.tests-pass` | The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
+| `core.quality.tests-country-package-conventions` | Test files define variables, formulas, reforms, enums and tax-benefit systems as country packages do: classes named after what they define, formulas and reform `apply` functions whose first parameter is what core passes, and list class attributes such as `adds`, `subtracts` and `entities` without `ClassVar` (N801, N805, RUF012). | mechanical | enforced | yes | ruff per-file ignore of N801, N805, RUF012 for `tests/**` | `pr.yaml:quality` | — |
+| `core.quality.tests-pass` | The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; of the smoke tests under tests/smoke, those that need a country package or PyTables skip there, because the job installs neither, and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
 | `core.quality.tests-ruff-exemptions` | Test files may use pytest's bare assert, need no docstrings, annotations or named constants for magic numbers, and may reach into private members, live outside packages and import inside a test (S101, D1, ANN, PLR2004, SLF001, INP001, PLC0415). Their fakes may name methods after the interface they replace (N802). They may also use fake credentials, naive datetimes, subprocess calls to repository scripts, SQL built from strings and prints (S105, S106, DTZ001, DTZ011, S603, S607, S608, T201), may import the lazily loaded packages at module level (TID253), and may leave a stand-in's arguments unused (ARG001, ARG002, ARG005). Every other Ruff rule applies to tests. These are API v1's exemptions. | mechanical | enforced | yes | ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for `**/tests/**` | `pr.yaml:quality` | — |
 | `core.quality.tests-stay-off-the-network` | A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, HUGGING_FACE_HUB_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set. | mechanical | enforced | yes | pytest `tests/core/test_no_network.py` | `pr.yaml:Test` | **unproven** |
 | `core.quality.unittest-ruff-exemptions` | The tests of the tools under scripts/ (the rules tool and the Ruff baseline check) use unittest, because the tools need only the standard library, so Ruff's pytest-style rules (PT) don't apply to them. | mechanical | enforced | yes | ruff per-file ignore of PT for `scripts/*/tests/**` | `pr.yaml:quality` | — |
@@ -164,6 +169,9 @@ flowchart LR
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
   r_core_quality_command_line_scripts_ruff_exemptions("core.quality.command-line-scripts-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___["ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for scripts/**"]
+  r_core_quality_diff_coverage("core.quality.diff-coverage (enforced)")
+  e_CI_job_diff_coverage["CI job diff-coverage"]
+  j_CI_pr_yaml_diff_coverage["CI pr.yaml:diff-coverage"]
   r_core_quality_every_package_type_checked("core.quality.every-package-type-checked (enforced)")
   e_quality_guard_pyright_coverage["quality guard pyright-coverage"]
   r_core_quality_inline_suppressions_only_shrink("core.quality.inline-suppressions-only-shrink (ratcheted)")
@@ -173,6 +181,8 @@ flowchart LR
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_quality_pre_commit_hook("core.quality.pre-commit-hook (enforced)")
   e_pytest_tests_core_test_pre_commit_hook_py["pytest tests/core/test_pre_commit_hook.py"]
+  r_core_quality_public_names_snapshot("core.quality.public-names-snapshot (enforced)")
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_public_names_py["pytest tests/core/test_check_distributions.py, tests/core/test_public_names.py"]
   r_core_quality_pyright("core.quality.pyright (ratcheted)")
   e_pyright_in__["pyright in ."]
   r_core_quality_python_file_length("core.quality.python-file-length (enforced)")
@@ -183,12 +193,12 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_boolean_trap("core.quality.ruff-baseline-flake8-boolean-trap (ratcheted)")
   r_core_quality_ruff_baseline_flake8_bugbear("core.quality.ruff-baseline-flake8-bugbear (ratcheted)")
   r_core_quality_ruff_baseline_flake8_builtins("core.quality.ruff-baseline-flake8-builtins (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_comprehensions("core.quality.ruff-baseline-flake8-comprehensions (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
   r_core_quality_ci_cd_scripts_ruff_exemptions --> e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___
   e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --> j_CI_pr_yaml_quality
   r_core_quality_command_line_scripts_ruff_exemptions --> e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___
   e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___ --> j_CI_pr_yaml_quality
+  r_core_quality_diff_coverage --> e_CI_job_diff_coverage
+  e_CI_job_diff_coverage --> j_CI_pr_yaml_diff_coverage
   r_core_quality_every_package_type_checked --> e_quality_guard_pyright_coverage
   e_quality_guard_pyright_coverage --> j_CI_pr_yaml_quality
   r_core_quality_inline_suppressions_only_shrink --> e_quality_guard_noqa_comments
@@ -197,6 +207,8 @@ flowchart LR
   e_pytest_tests_core_test_make_quality_py --> j_CI_pr_yaml_Test
   r_core_quality_pre_commit_hook --> e_pytest_tests_core_test_pre_commit_hook_py
   e_pytest_tests_core_test_pre_commit_hook_py --> j_CI_pr_yaml_Test
+  r_core_quality_public_names_snapshot --> e_pytest_tests_core_test_check_distributions_py__tests_core_test_public_names_py
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_public_names_py --> j_CI_pr_yaml_Test
   r_core_quality_pyright --> e_pyright_in__
   e_pyright_in__ --> j_CI_pr_yaml_quality
   r_core_quality_python_file_length --> e_quality_guard_file_length
@@ -207,15 +219,15 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_boolean_trap --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_bugbear --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_builtins --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_comprehensions --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_errmsg --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_comprehensions("core.quality.ruff-baseline-flake8-comprehensions (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
   r_core_quality_ruff_baseline_flake8_logging_format("core.quality.ruff-baseline-flake8-logging-format (ratcheted)")
   r_core_quality_ruff_baseline_flake8_pytest_style("core.quality.ruff-baseline-flake8-pytest-style (ratcheted)")
   r_core_quality_ruff_baseline_flake8_return("core.quality.ruff-baseline-flake8-return (ratcheted)")
@@ -228,10 +240,10 @@ flowchart LR
   r_core_quality_ruff_baseline_pep8_naming("core.quality.ruff-baseline-pep8-naming (ratcheted)")
   r_core_quality_ruff_baseline_pycodestyle_errors("core.quality.ruff-baseline-pycodestyle-errors (ratcheted)")
   r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
-  r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
-  r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_import_conventions --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_comprehensions --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
+  r_core_quality_ruff_baseline_flake8_errmsg --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_import_conventions --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_logging_format --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_pytest_style --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_return --> e_quality_guard_ruff_baselines
@@ -244,15 +256,15 @@ flowchart LR
   r_core_quality_ruff_baseline_pep8_naming --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pycodestyle_errors --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pydocstyle --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
+  r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
+  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
   r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
   r_core_quality_ruff_baseline_tryceratops("core.quality.ruff-baseline-tryceratops (ratcheted)")
   r_core_quality_ruff_baselines_tests_pass("core.quality.ruff-baselines-tests-pass (enforced)")
@@ -267,7 +279,7 @@ flowchart LR
   r_core_quality_tests_assert("core.quality.tests-assert (enforced)")
   e_quality_guard_asserting_tests["quality guard asserting-tests"]
   r_core_quality_tests_country_package_conventions("core.quality.tests-country-package-conventions (enforced)")
-  e_ruff_per_file_ignore_of_RUF012_for_tests___["ruff per-file ignore of RUF012 for tests/**"]
+  e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___["ruff per-file ignore of N801, N805, RUF012 for tests/**"]
   r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
   e_CI_job_Test["CI job Test"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
@@ -275,10 +287,10 @@ flowchart LR
   e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
   r_core_quality_tests_stay_off_the_network("core.quality.tests-stay-off-the-network (enforced)")
   e_pytest_tests_core_test_no_network_py["pytest tests/core/test_no_network.py"]
-  r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
-  r_core_quality_ruff_baseline_pyupgrade --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
+  r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pyupgrade --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_ruff_specific_rules --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_tryceratops --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baselines_tests_pass --> e_CI_job_quality
@@ -292,14 +304,21 @@ flowchart LR
   e_quality_guard_suppressions --> j_CI_pr_yaml_quality
   r_core_quality_tests_assert --> e_quality_guard_asserting_tests
   e_quality_guard_asserting_tests --> j_CI_pr_yaml_quality
-  r_core_quality_tests_country_package_conventions --> e_ruff_per_file_ignore_of_RUF012_for_tests___
-  e_ruff_per_file_ignore_of_RUF012_for_tests___ --> j_CI_pr_yaml_quality
+  r_core_quality_tests_country_package_conventions --> e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___
+  e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___ --> j_CI_pr_yaml_quality
   r_core_quality_tests_pass --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
   r_core_quality_tests_ruff_exemptions --> e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___
   e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___ --> j_CI_pr_yaml_quality
   r_core_quality_tests_stay_off_the_network --> e_pytest_tests_core_test_no_network_py
   e_pytest_tests_core_test_no_network_py --> j_CI_pr_yaml_Test
+```
+
+```mermaid
+flowchart LR
+  r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
+  e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
+  j_CI_pr_yaml_quality["CI pr.yaml:quality"]
   r_core_quality_unittest_ruff_exemptions --> e_ruff_per_file_ignore_of_PT_for_scripts___tests___
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___ --> j_CI_pr_yaml_quality
 ```
@@ -311,7 +330,7 @@ flowchart LR
 | `core.ci.composite-action-run-is-one-command` | Every run: step of a composite action under .github/actions is one command: its script, as YAML gives it, is one line of code with no commands chained by &&, \|\| or ;, counted as the ci-scripts check counts a workflow step's, each text line of a folded (>) script included. The ci-scripts check doesn't read composite actions, so a test checks them. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
 | `core.ci.multiline-run-is-script` | Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, \|\| or ;. Longer logic lives in a script directly under .github, which the step calls. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:quality` | yes |
 | `core.ci.python-workflow-scripts-tested` | Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
-| `core.ci.required-checks` | pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it. | mechanical | enforced | yes | pytest `tests/core/test_required_checks.py` | `pr.yaml:Test`, `pr.yaml:required` | **unproven** |
+| `core.ci.required-checks` | pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs and the four policyengine-uk jobs, whose rules are advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it. | mechanical | enforced | yes | pytest `tests/core/test_required_checks.py` | `pr.yaml:Test`, `pr.yaml:required` | **unproven** |
 | `core.ci.shell-scripts-pass-shellcheck` | Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:quality` | yes |
 | `core.ci.test-failures-fail-the-test-job` | push.yaml's Test job, which the Publish job waits for, fails when a test fails: neither the job nor its steps continue on error, the step running the tests runs exactly make test, with no condition, shell, PYTEST_ADDOPTS or MAKEFLAGS of its own, and make test and the targets it depends on each have one single-colon rule line, with no recipe line or Makefile setting that ignores or masks a failing command. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
 | `core.ci.test-job-runs-each-python` | pr.yaml's Test job runs make install and make test with each Python version of its matrix (3.11, 3.12, 3.13 and 3.14): the job sets UV_PYTHON to the matrix's version, since uv would otherwise use .python-version's in every run. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
@@ -436,7 +455,7 @@ flowchart LR
 | `core.distributions.archive-holds-only-the-package` | The source archive holds only policyengine_core/, pyproject.toml, README.md, LICENSE and CHANGELOG.md, the only-include list in pyproject.toml's [tool.hatch.build.targets.sdist], plus the .gitignore and PKG-INFO hatchling adds, and dist/ holds only it and the wheel, both at pyproject.toml's version; .github/check_distributions.py refuses anything else, and fails before it installs the wheel. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py` | `pr.yaml:Test` | **unproven** |
 | `core.distributions.install-check-outside-the-checkout` | make build installs the built wheel with uv pip install into a new virtual environment in a temporary folder outside the checkout, and runs import policyengine_core and policyengine-core --help there, calling that environment's python and policyengine-core by their full paths from the temporary folder; the commands get only the PATH, HOME and UV_* variables of the caller, so a CI job's credentials don't reach them. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py` | `pr.yaml:Test` | **unproven** |
 | `core.distributions.lock-only-merges-release-nothing` | A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and fails every pull request, Dependabot's included, whose changelog.d/ holds anything that isn't a fragment, such as a file in a subdirectory, since the release stops on it (core.distributions.version-from-fragments); with fragments, update-version.sh bumps the version, builds CHANGELOG.md and runs uv lock, so the version commit carries a current uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
-| `core.distributions.package-builds` | Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI. | mechanical | enforced | yes | CI job `build-packages` | `pr.yaml:build-packages` | — |
+| `core.distributions.package-builds` | Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and that the wheel holds the data files core reads from an installed copy, and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI. | mechanical | enforced | yes | CI job `build-packages` | `pr.yaml:build-packages` | — |
 | `core.distributions.release-credentials` | Only push.yaml's Publish job uploads to PyPI, and only it declares the pypi environment or an id-token: write grant, which PyPI trusted publishing needs: no other workflow job, composite action or Makefile recipe runs an upload command, and no job calls a reusable workflow from another repository. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
 | `core.distributions.release-order` | push.yaml's Publish job runs only after the Test job passes, on the same commits, and pushes the release's git tag only after the upload to PyPI succeeds: the tag step follows the upload, neither has a condition or continues on error, the job has contents: write and a full-history checkout, and .github/publish-git-tag.sh tags exactly pyproject.toml's version, does nothing when that tag already names the commit, and fails when it names another commit or the push fails. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
 | `core.distributions.version-from-fragments` | The release raises the version from the changelog fragments' types, read through .github/changelog_fragments.py as the pull-request check reads them: major for any breaking fragment, minor for any added or removed one, else patch, and nothing without a fragment; it stops, naming each file, when changelog.d/ holds anything that isn't a fragment, and the check fails on such a file for every pull request, Dependabot's included, so the check and the release accept the same files. | mechanical | enforced | yes | pytest `tests/core/test_changelog_fragments.py`, `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
@@ -503,8 +522,9 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `core.compatibility.country-smoke-tests` | Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped. | mechanical | enforced | yes | CI job `SmokeTestForMultipleVersions` | `pr.yaml:SmokeTestForMultipleVersions` | — |
+| `core.compatibility.country-smoke-tests` | Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, check that importing core loads none of the libraries it loads only when used, and check that h5py reads a file PyTables has written, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped. | mechanical | enforced | yes | CI job `SmokeTestForMultipleVersions` | `pr.yaml:SmokeTestForMultipleVersions` | — |
 | `core.compatibility.deprecated-names-recorded` | Every deprecated name of policyengine-core has an entry in policyengine_core/_public_names/deprecated_names.toml, which the wheel holds, giving its path (a public name's path in a public module), its kind, its replacement and first_release, the first release that warns (next until the release writes it in; left out for a name whose use core can't detect, which nothing warns about). A name whose entry has a first_release warns with CoreDeprecationWarning and the message deprecation_message builds from that entry: a function, method, property or class through typing_extensions.deprecated, imported from policyengine_core._public_names.deprecation, with that message as a literal string and category=CoreDeprecationWarning, unless its entry names in covered_by an entry with a first_release and without a covered_by of its own, whose warning reaches its users; anything else through warn_deprecated, called with the entry's name as a literal string. pytest.ini turns a CoreDeprecationWarning that core's own code causes into an error, so core uses no deprecated name when its tests run, and core declares no subclass of a deprecated class, whose warning the error filter can miss. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py`, `tests/core/test_deprecation.py` | `pr.yaml:Test` | **unproven** |
+| `core.compatibility.policyengine-uk-main-python-tests` | On every pull request that is not a draft, policyengine-uk's Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork. | mechanical | advisory | no | CI job `PolicyEngineUKPlan`, `PolicyEngineUKPython`, `PolicyEngineUKYAML`, `PolicyEngineUKCompare` | `pr.yaml:PolicyEngineUKPlan`, `pr.yaml:PolicyEngineUKPython`, `pr.yaml:PolicyEngineUKYAML`, `pr.yaml:PolicyEngineUKCompare` | — |
 | `core.compatibility.policyengine-us-main-python-tests` | On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork. | mechanical | advisory | no | CI job `PolicyEngineUSPlan`, `PolicyEngineUSRest`, `PolicyEngineUSMicrosimulation`, `PolicyEngineUSSPM`, `PolicyEngineUSContrib`, `PolicyEngineUSCompare` | `pr.yaml:PolicyEngineUSPlan`, `pr.yaml:PolicyEngineUSRest`, `pr.yaml:PolicyEngineUSMicrosimulation`, `pr.yaml:PolicyEngineUSSPM`, `pr.yaml:PolicyEngineUSContrib`, `pr.yaml:PolicyEngineUSCompare` | — |
 | `core.compatibility.removed-names-waited` | A pull request that removes a public name, one that policyengine_core/_public_names/public_names.json lists at the merge base and not in the pull request (a rename counts as a removal and an addition), fails the check-changelog job unless the record of deprecated names at the merge base has the name's entry with a released first_release whose date in CHANGELOG.md is at least 90 days before the check runs, and the pull request adds a breaking changelog fragment; the failure names the date from which the name may go. An entry whose first_release is next or left out refuses the removal, since nothing has warned yet. The release's version script writes its version into each first_release that says next, and fails if one is left; once the merge base has a record, a pull request that adds an entry, or changes an entry's first_release, fails the check-changelog job unless the new first_release is next or left out. | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
 
@@ -516,6 +536,12 @@ flowchart LR
   r_core_compatibility_deprecated_names_recorded("core.compatibility.deprecated-names-recorded (enforced)")
   e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py["pytest tests/core/test_check_distributions.py, tests/core/test_deprecation.py"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_compatibility_policyengine_uk_main_python_tests("core.compatibility.policyengine-uk-main-python-tests (advisory)")
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare["CI job PolicyEngineUKPlan, PolicyEngineUKPython, PolicyEngineUKYAML, PolicyEngineUKCompare"]
+  j_CI_pr_yaml_PolicyEngineUKPlan["CI pr.yaml:PolicyEngineUKPlan"]
+  j_CI_pr_yaml_PolicyEngineUKPython["CI pr.yaml:PolicyEngineUKPython"]
+  j_CI_pr_yaml_PolicyEngineUKYAML["CI pr.yaml:PolicyEngineUKYAML"]
+  j_CI_pr_yaml_PolicyEngineUKCompare["CI pr.yaml:PolicyEngineUKCompare"]
   r_core_compatibility_policyengine_us_main_python_tests("core.compatibility.policyengine-us-main-python-tests (advisory)")
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare["CI job PolicyEngineUSPlan, PolicyEngineUSRest, PolicyEngineUSMicrosimulation, PolicyEngineUSSPM, PolicyEngineUSContrib, PolicyEngineUSCompare"]
   j_CI_pr_yaml_PolicyEngineUSPlan["CI pr.yaml:PolicyEngineUSPlan"]
@@ -531,6 +557,11 @@ flowchart LR
   e_CI_job_SmokeTestForMultipleVersions --> j_CI_pr_yaml_SmokeTestForMultipleVersions
   r_core_compatibility_deprecated_names_recorded --> e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py
   e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py --> j_CI_pr_yaml_Test
+  r_core_compatibility_policyengine_uk_main_python_tests --> e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKPlan
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKPython
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKYAML
+  e_CI_job_PolicyEngineUKPlan__PolicyEngineUKPython__PolicyEngineUKYAML__PolicyEngineUKCompare --> j_CI_pr_yaml_PolicyEngineUKCompare
   r_core_compatibility_policyengine_us_main_python_tests --> e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSPlan
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSRest

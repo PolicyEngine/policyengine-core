@@ -305,7 +305,7 @@ class _Branches(_DatasetInputs):
             recorder._branch_created(
                 self,
                 branch,
-                clone_system,
+                clone_system=clone_system,
                 current_law_copy=name == "baseline"
                 and getattr(current_law, "building", False),
             )

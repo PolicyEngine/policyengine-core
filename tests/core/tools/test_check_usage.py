@@ -1,4 +1,4 @@
-"""Tests for ``policyengine-core check-usage``.
+"""Tests for what ``policyengine-core check-usage`` reports.
 
 ``tests/fixtures/usage_check`` holds two small country packages: one that uses core
 in each way that core doesn't support, and one that uses only what it supports. The
@@ -7,78 +7,33 @@ and never imports them, so none of these packages can run.
 """
 
 import shutil
-import sys
-from pathlib import Path
 
 import pytest
 
-from policyengine_core.scripts import policyengine_command
-
-EXAMPLES = Path(__file__).parents[2] / "fixtures" / "usage_check"
-CORE = Path(policyengine_command.__file__).parents[1]
-NO_FINDING = 0
-FINDINGS = 1
-USAGE_ERROR = 2
-
-
-@pytest.fixture
-def check_usage(monkeypatch, capsys):
-    """Run the command as a shell does, and return its exit code and its output."""
-
-    def run(folder, *options):
-        arguments = ["policyengine-core", "check-usage", str(folder), *options]
-        monkeypatch.setattr(sys, "argv", arguments)
-        with pytest.raises(SystemExit) as stopped:
-            policyengine_command.main()
-        return stopped.value.code, capsys.readouterr()
-
-    return run
+from tests.fixtures.check_usage_command import (
+    EXAMPLES,
+    FINDINGS,
+    NO_FINDING,
+    check_usage,
+    write_package,
+)
 
 
-@pytest.fixture
-def entries(tmp_path, check_usage):
+def entries(tmp_path, kind, files):
     """Write a package of the files given, and return what is reported for a kind."""
-
-    def report(kind, files):
-        folder = write_package(tmp_path / "country", files)
-        exit_code, output = check_usage(folder)
-        assert output.err == ""
-        found = entries_by_kind(output.out)
-        assert exit_code == (FINDINGS if any(found.values()) else NO_FINDING)
-        return found[kind]
-
-    return report
-
-
-def write_package(folder, files):
-    """Write a package's files, given by path."""
-    for name, text in {"__init__.py": "", **files}.items():
-        file = folder / name
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(text, encoding="utf-8")
-    return folder
-
-
-def entries_by_kind(output):
-    """Return the rows under each heading, and check the number that it gives."""
-    found = {}
-    for section in output.strip().split("\n\n"):
-        heading, *rows = section.splitlines()
-        kind, count = heading.split(": ")
-        assert count == f"{len(rows)} finding{'' if len(rows) == 1 else 's'}"
-        assert rows == sorted(rows)
-        found[kind] = rows
-    return found
+    result = check_usage(write_package(tmp_path / "country", files))
+    assert result.err == ""
+    return result.entries[kind]
 
 
 # --- the two example packages -----------------------------------------------
 
 
-def test_private_names_are_reported(check_usage):
-    exit_code, output = check_usage(EXAMPLES / "with_findings")
+def test_private_names_are_reported():
+    result = check_usage(EXAMPLES / "with_findings")
 
-    assert exit_code == FINDINGS
-    assert entries_by_kind(output.out)["private-names"] == [
+    assert result.exit_code == FINDINGS
+    assert result.entries["private-names"] == [
         (
             "with_findings/saved_values.py :: <module> :: "
             "from policyengine_core.simulations.simulation import _latest_input_key"
@@ -87,20 +42,20 @@ def test_private_names_are_reported(check_usage):
     ]
 
 
-def test_assignments_are_reported(check_usage):
-    exit_code, output = check_usage(EXAMPLES / "with_findings")
+def test_assignments_are_reported():
+    result = check_usage(EXAMPLES / "with_findings")
 
-    assert exit_code == FINDINGS
-    assert entries_by_kind(output.out)["assignments"] == [
+    assert result.exit_code == FINDINGS
+    assert result.entries["assignments"] == [
         "with_findings/start_up.py :: install :: Simulation.default_input_period"
     ]
 
 
-def test_overrides_are_reported(check_usage):
-    exit_code, output = check_usage(EXAMPLES / "with_findings")
+def test_overrides_are_reported():
+    result = check_usage(EXAMPLES / "with_findings")
 
-    assert exit_code == FINDINGS
-    assert entries_by_kind(output.out)["overrides"] == [
+    assert result.exit_code == FINDINGS
+    assert result.entries["overrides"] == [
         (
             "with_findings/simulation.py :: CountrySimulation.set_input :: "
             "Simulation.set_input"
@@ -108,27 +63,27 @@ def test_overrides_are_reported(check_usage):
     ]
 
 
-def test_supported_use_is_not_reported(check_usage):
-    exit_code, output = check_usage(EXAMPLES / "without_findings")
+def test_supported_use_is_not_reported():
+    result = check_usage(EXAMPLES / "without_findings")
 
-    assert exit_code == NO_FINDING
-    assert output.out == (
+    assert result.exit_code == NO_FINDING
+    assert result.out == (
         "private-names: 0 findings\n\nassignments: 0 findings\n\n"
         "overrides: 0 findings\n"
     )
 
 
-def test_tests_are_reported_only_when_included(check_usage):
+def test_tests_are_reported_only_when_included():
     entry = "with_findings/tests/helpers.py :: stored_values :: simulation._fast_cache"
 
-    _, without_tests = check_usage(EXAMPLES / "with_findings")
-    _, with_tests = check_usage(EXAMPLES / "with_findings", "--include-tests")
+    without_tests = check_usage(EXAMPLES / "with_findings")
+    with_tests = check_usage(EXAMPLES / "with_findings", "--include-tests")
 
     assert entry not in without_tests.out
-    assert entry in entries_by_kind(with_tests.out)["private-names"]
+    assert entry in with_tests.entries["private-names"]
 
 
-def test_entries_do_not_change_when_lines_move(tmp_path, check_usage):
+def test_entries_do_not_change_when_lines_move(tmp_path):
     moved = tmp_path / "with_findings"
     shutil.copytree(EXAMPLES / "with_findings", moved)
     for file in moved.rglob("*.py"):
@@ -138,8 +93,8 @@ def test_entries_do_not_change_when_lines_move(tmp_path, check_usage):
             encoding="utf-8",
         )
 
-    _, before = check_usage(EXAMPLES / "with_findings")
-    _, after = check_usage(moved)
+    before = check_usage(EXAMPLES / "with_findings")
+    after = check_usage(moved)
 
     assert before.out.startswith("private-names: 2 findings\n")
     assert after.out == before.out
@@ -270,16 +225,105 @@ SIMULATION_IMPORT = "from policyengine_core.simulations import Simulation\n"
             [],
             id="method-of-the-packages-own-base",
         ),
+        pytest.param(
+            "def contexts(simulation):\n    return simulation._user_input_contexts\n",
+            ["contexts :: simulation._user_input_contexts"],
+            id="attribute-that-core-sets-from-another-class",
+        ),
+        pytest.param(
+            "from policyengine_core.model_api import Variable\n"
+            "class income(Variable):\n"
+            "    def formula(person, period, parameters):\n"
+            "        person._holders = {}\n"
+            "def saved(population):\n"
+            "    return population._holders\n",
+            ["income.formula :: person._holders", "saved :: population._holders"],
+            id="population-that-a-formula-is-given",
+        ),
+        pytest.param(
+            "def layers(model):\n    return model._modules, model._lookup_orders\n",
+            [],
+            id="attribute-of-the-commands-own-code",
+        ),
+        pytest.param(
+            "import typing\n" + SIMULATION_IMPORT + "class Table:\n"
+            "    _fast_cache = {}\n"
+            "def optional(simulation: typing.Optional[Simulation]):\n"
+            "    return simulation._fast_cache\n"
+            "def union(simulation: 'typing.Union[Simulation, None]'):\n"
+            "    return simulation._fast_cache\n"
+            "def variable(make):\n"
+            "    simulation: Simulation = make()\n"
+            "    return simulation._fast_cache\n",
+            [
+                "optional :: simulation._fast_cache",
+                "union :: simulation._fast_cache",
+                "variable :: simulation._fast_cache",
+            ],
+            id="other-annotations",
+        ),
+        pytest.param(
+            "def cached(build):\n"
+            "    simulation = None\n"
+            "    def load():\n"
+            "        nonlocal simulation\n"
+            "        simulation = build()\n"
+            "    return lambda: simulation._fast_cache\n",
+            ["cached :: simulation._fast_cache"],
+            id="name-set-by-an-inner-function",
+        ),
+        pytest.param(
+            "NAMES = {'_fast_cache'}\n"
+            "def empty(simulation):\n"
+            "    for name in (*NAMES, 'trace'):\n"
+            "        delattr(simulation, name)\n"
+            "def reset(simulation):\n"
+            "    for name, value in (('trace', 1), ('_fast_cache', {})):\n"
+            "        setattr(simulation, name, value)\n"
+            "def fill(simulation):\n"
+            "    for name, value in {'_fast_cache': {}}.items():\n"
+            "        setattr(simulation, name, value)\n",
+            [
+                "empty :: delattr(simulation, name)",
+                "fill :: setattr(simulation, name, ...)",
+                "reset :: setattr(simulation, name, ...)",
+            ],
+            id="names-from-sets-pairs-and-dictionaries",
+        ),
+        pytest.param(
+            "class Mixin:\n"
+            "    def _calculate(self, name):\n"
+            "        return super()._calculate(name)\n"
+            "def value(simulation):\n"
+            "    return simulation._calculate('income')\n",
+            [
+                "Mixin._calculate :: super()._calculate",
+                "value :: simulation._calculate",
+            ],
+            id="method-that-calls-cores-next",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "class CountrySimulation(Simulation):\n"
+            "    @classmethod\n"
+            "    def start(cls):\n"
+            "        return cls._calculate\n"
+            "    @staticmethod\n"
+            "    def first(rows):\n"
+            "        return rows._first_row\n",
+            ["CountrySimulation.start :: cls._calculate"],
+            id="class-method",
+        ),
     ],
 )
-def test_private_names(entries, source, expected):
-    found = entries("private-names", {"module.py": source})
+def test_private_names(tmp_path, source, expected):
+    found = entries(tmp_path, "private-names", {"module.py": source})
 
     assert found == [f"country/module.py :: {entry}" for entry in expected]
 
 
-def test_core_class_is_followed_across_files(entries):
+def test_core_class_is_followed_across_files(tmp_path):
     found = entries(
+        tmp_path,
         "private-names",
         {
             "base.py": "from policyengine_core.simulations import Simulation as Core\n"
@@ -350,6 +394,52 @@ def test_core_class_is_followed_across_files(entries):
         pytest.param(
             SIMULATION_IMPORT + "class CountrySimulation(Simulation):\n"
             "    pass\n"
+            "def install(simulation_class, function):\n"
+            "    simulation_class.clone = function\n"
+            "def install_all(function):\n"
+            "    install(CountrySimulation, function)\n"
+            "    install(Simulation, function)\n"
+            "    for each in (CountrySimulation, Simulation):\n"
+            "        each.trace = True\n",
+            ["install :: simulation_class.clone", "install_all :: each.trace"],
+            id="cores-class-after-the-packages",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT
+            + "def install(simulation_class: type[Simulation], function):\n"
+            "    simulation_class.clone = function\n",
+            ["install :: simulation_class.clone"],
+            id="class-by-its-annotation",
+        ),
+        pytest.param(
+            "CORE = None\n"
+            "def load():\n"
+            "    global CORE\n"
+            "    from policyengine_core.simulations import Simulation\n"
+            "    CORE = Simulation\n"
+            "def install(function):\n"
+            "    CORE.clone = function\n",
+            ["install :: CORE.clone"],
+            id="global-name-set-by-a-function",
+        ),
+        pytest.param(
+            "from policyengine_core.tools.simulation_dumper import dump_simulation\n"
+            "def install(function):\n"
+            "    dump_simulation.__code__ = function.__code__\n",
+            ["install :: dump_simulation.__code__"],
+            id="code-of-a-core-function",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "class Simulation(Simulation):\n"
+            "    names = Simulation.names\n"
+            "Simulation.trace = True\n"
+            "Simulation.names.first = 'income'\n",
+            [],
+            id="class-with-the-name-of-cores",
+        ),
+        pytest.param(
+            SIMULATION_IMPORT + "class CountrySimulation(Simulation):\n"
+            "    pass\n"
             "def install(simulation, function):\n"
             "    CountrySimulation.rate = 1\n"
             "    simulation.trace = True\n"
@@ -359,8 +449,8 @@ def test_core_class_is_followed_across_files(entries):
         ),
     ],
 )
-def test_assignments(entries, source, expected):
-    found = entries("assignments", {"module.py": source})
+def test_assignments(tmp_path, source, expected):
+    found = entries(tmp_path, "assignments", {"module.py": source})
 
     assert found == [f"country/module.py :: {entry}" for entry in expected]
 
@@ -422,6 +512,48 @@ SYSTEM_IMPORT = "from policyengine_core.taxbenefitsystems import TaxBenefitSyste
             id="method-that-is-a-lambda",
         ),
         pytest.param(
+            SIMULATION_IMPORT + "class Clones:\n"
+            "    def slower(self):\n"
+            "        return self\n"
+            "class CountrySimulation(Simulation):\n"
+            "    clone = Clones.slower\n"
+            "    calculate = Simulation.calculate_add\n",
+            [
+                "CountrySimulation.calculate :: Simulation.calculate",
+                "CountrySimulation.clone :: Simulation.clone",
+            ],
+            id="method-of-another-class",
+        ),
+        pytest.param(
+            "from policyengine_core.simulations import Microsimulation\n"
+            "from policyengine_core.reforms import Reform\n"
+            "class CountryMicrosimulation(Microsimulation):\n"
+            "    def calculate(self):\n"
+            "        return 1\n"
+            "    def clone(self):\n"
+            "        return self\n"
+            "class CountryReform(Reform):\n"
+            "    def modify_parameters(self):\n"
+            "        return None\n",
+            [
+                "CountryMicrosimulation.calculate :: Microsimulation.calculate",
+                "CountryMicrosimulation.clone :: Simulation.clone",
+                "CountryReform.modify_parameters :: Reform.modify_parameters",
+            ],
+            id="nearest-of-cores-classes",
+        ),
+        pytest.param(
+            "class Logged:\n"
+            "    def update(self, *rows):\n"
+            "        super().update(*rows)\n"
+            "    def clone(self):\n"
+            "        return self\n"
+            "class Rows(Logged, dict):\n"
+            "    pass\n",
+            [],
+            id="class-listed-before-another-librarys",
+        ),
+        pytest.param(
             SYSTEM_IMPORT + "class CountryTaxBenefitSystem(TaxBenefitSystem):\n"
             "    variables_dir = 'variables'\n"
             "    def preprocess_situation(self, situation):\n"
@@ -441,90 +573,7 @@ SYSTEM_IMPORT = "from policyengine_core.taxbenefitsystems import TaxBenefitSyste
         ),
     ],
 )
-def test_overrides(entries, source, expected):
-    found = entries("overrides", {"module.py": source})
+def test_overrides(tmp_path, source, expected):
+    found = entries(tmp_path, "overrides", {"module.py": source})
 
     assert found == [f"country/module.py :: {entry}" for entry in expected]
-
-
-# --- what is read -----------------------------------------------------------
-
-
-def test_the_package_is_not_imported(entries):
-    found = entries("private-names", {"__init__.py": "raise SystemExit(5)\n"})
-
-    assert found == []
-
-
-def test_relative_folder_is_printed_as_given(tmp_path, monkeypatch, check_usage):
-    write_package(
-        tmp_path / "models" / "country",
-        {"module.py": "def saved(simulation):\n    simulation._fast_cache\n"},
-    )
-    monkeypatch.chdir(tmp_path)
-
-    _, output = check_usage("models/country")
-
-    assert entries_by_kind(output.out)["private-names"] == [
-        "models/country/module.py :: saved :: simulation._fast_cache"
-    ]
-
-
-def test_file_ending_in_test_is_not_a_test(entries):
-    found = entries(
-        "private-names",
-        {
-            "income_test.py": "def meets(simulation):\n    simulation._fast_cache\n",
-            "test_income.py": "def meets(simulation):\n    simulation._fast_cache\n",
-        },
-    )
-
-    assert found == ["country/income_test.py :: meets :: simulation._fast_cache"]
-
-
-@pytest.mark.parametrize(
-    ("files", "folder", "message"),
-    [
-        pytest.param({}, "missing", "missing isn't a folder", id="no-folder"),
-        pytest.param(
-            {"module.py": ""},
-            "country/module.py",
-            "module.py isn't a folder",
-            id="a-file",
-        ),
-        pytest.param(
-            {"data/rates.txt": ""},
-            "country/data",
-            "data holds no Python file to check",
-            id="no-python-file",
-        ),
-        pytest.param(
-            {"module.py": "def broken(:\n"},
-            "country",
-            "can't read country/module.py: ",
-            id="a-file-that-is-not-python",
-        ),
-        pytest.param(
-            {"module.py": "rows = table" + ".next()" * 500 + "._fast_cache\n"},
-            "country",
-            "maximum recursion depth exceeded",
-            id="an-expression-too-deep-to-follow",
-        ),
-    ],
-)
-def test_usage_errors(tmp_path, check_usage, files, folder, message):
-    write_package(tmp_path / "country", files)
-
-    exit_code, output = check_usage(tmp_path / folder)
-
-    assert exit_code == USAGE_ERROR
-    assert output.err.startswith("policyengine-core check-usage: ")
-    assert message in output.err
-    assert output.out == ""
-
-
-def test_cores_own_code_is_a_usage_error(check_usage):
-    exit_code, output = check_usage(CORE / "simulations")
-
-    assert exit_code == USAGE_ERROR
-    assert "simulations is policyengine_core's own code" in output.err

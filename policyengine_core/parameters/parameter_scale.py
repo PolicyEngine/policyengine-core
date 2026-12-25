@@ -346,18 +346,20 @@ class ParameterScale(AtInstantLike):
         return sorted(order, key=loaded_threshold)
 
     def _get_at_instant(self, instant: Instant) -> TaxScaleLike:
-        brackets = [bracket.get_at_instant(instant) for bracket in self.brackets]
-        rows = [b._children for b in brackets]
-        brackets = [brackets[i] for i in self._order(rows, instant)]
+        declared = [bracket.get_at_instant(instant) for bracket in self.brackets]
+        rows = [b._children for b in declared]
+        brackets = [declared[i] for i in self._order(rows, instant)]
 
         if self.metadata.get("type") == "single_amount":
             scale = SingleAmountTaxScale()
             _add_amount_brackets(scale, brackets)
-            return scale
-        if any("amount" in row for row in rows):
+        elif any("amount" in row for row in rows):
             scale = MarginalAmountTaxScale()
             _add_amount_brackets(scale, brackets)
-            return scale
-        if any("average_rate" in bracket._children for bracket in brackets):
-            return _linear_average_rate_scale(brackets)
-        return _marginal_rate_scale(brackets)
+        elif any("average_rate" in row for row in rows):
+            scale = _linear_average_rate_scale(brackets)
+        else:
+            scale = _marginal_rate_scale(brackets)
+        # Keep the original nodes even when calculation combines thresholds.
+        scale.__dict__["brackets"] = declared
+        return scale

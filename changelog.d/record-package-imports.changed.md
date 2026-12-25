@@ -1,0 +1,1 @@
+Listed which of core's packages import which others in an Import Linter contract in `pyproject.toml`: `make quality-check` now fails on a new import between two packages until the pull request adds an entry for it with its reason, and on an entry that matches no import.

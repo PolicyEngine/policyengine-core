@@ -89,7 +89,7 @@ def test_rule_proof_package_imports(tmp_path: Path):
         "policyengine_core.periods is not allowed to import "
         "policyengine_core.simulations: "
         "- policyengine_core.periods.default_period -> "
-        "policyengine_core.simulations.simulation (l.2)"
+        "policyengine_core.simulations.simulation (l.1)"
     ) in rejected
     assert "add an entry" in rejected
     assert accepted_code == 0, accepted

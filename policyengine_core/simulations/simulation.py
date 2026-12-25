@@ -46,6 +46,7 @@ from policyengine_core.simulations._frames import (
     _note_unrecorded_simulation,
     _restricted_frames,
     _taint_waiting_frames,
+    _track,
 )
 from policyengine_core.simulations._input_periods import (
     _end_order,
@@ -696,9 +697,11 @@ class Simulation(_Construction):
         frames = _calculation_frames.get()
         if not frames:
             _note_unobserved_activity()
-        for frame in frames:
-            frame.attempt_cache.clear()
-            frame.created_branches[branch] = (self, name)
+        else:
+            child, parent = _track(branch), _track(self)
+            for frame in frames:
+                frame.attempt_cache.clear()
+                frame.created_branches[child] = (parent, name)
         self._share_tracers_and_counts(branch, name, clone_system=clone_system)
         return branch
 

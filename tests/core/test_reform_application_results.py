@@ -225,7 +225,8 @@ def test_invalidating_marks_the_running_calculations_as_changed():
         _calculation_frames.reset(token)
 
     assert frame.untracked_changes is True
-    assert frame.drop_epochs == {simulation: {simulation._input_epoch}}
+    drops = {track.simulation(): epochs for track, epochs in frame.drop_epochs.items()}
+    assert drops == {simulation: {simulation._input_epoch}}
 
 
 # _bind_to_tax_benefit_system

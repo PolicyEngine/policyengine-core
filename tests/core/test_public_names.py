@@ -244,39 +244,20 @@ def test_members_of_private_bases_are_listed(write_package):
     ]
 
 
-def test_names_without_all_leave_out_submodules(write_package):
+def test_a_public_module_without_all_is_refused(write_package):
     package = write_package(
-        "sample_names",
+        "sample_undeclared",
         {
             "__init__.py": """
                 import json
 
-                import sample_names.formulas
-                from sample_names import formulas as formula_module
-                from sample_names._helpers import _hidden, Visible
-                from sample_names.formulas import where
-
                 LIMIT = 3
-            """,
-            "_helpers.py": """
-                class Visible:
-                    pass
-
-
-                def _hidden():
-                    pass
-            """,
-            "formulas.py": """
-                def where(condition):
-                    return condition
             """,
         },
     )
 
-    names = public_names.module_names(package, package="sample_names")
-
-    # json is another library's module, which from sample_names import * gives.
-    assert names == ["LIMIT", "Visible", "json", "where"]
+    with pytest.raises(ValueError, match=r"sample_undeclared must declare __all__"):
+        public_names.module_names(package)
 
 
 def test_names_with_all_are_its_names(write_package):
@@ -298,7 +279,7 @@ def test_names_with_all_are_its_names(write_package):
         },
     )
 
-    assert public_names.module_names(package, package="sample_declared") == [
+    assert public_names.module_names(package) == [
         "LIMIT",
         "where",
     ]

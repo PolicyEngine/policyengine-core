@@ -377,6 +377,18 @@ def test_model_api_binds_the_objects_commons_formulas_binds():
     assert different_objects == []
 
 
+def test_the_snapshot_lists_each_public_modules_names():
+    snapshot = importlib.import_module("policyengine_core._public_names")
+    recorded_modules = snapshot.read_public_names()["modules"]
+
+    assert snapshot.PUBLIC_MODULES == PUBLIC_MODULE_NAMES
+    assert recorded_modules == {
+        "policyengine_core": sorted(TOP_LEVEL_NAMES),
+        "policyengine_core.country_api": sorted(COUNTRY_MODULE_NAMES),
+        "policyengine_core.model_api": sorted(MODEL_API_STAR_NAMES),
+    }
+
+
 def test_top_level_import_loads_no_further_module():
     modules_before_all = loaded_modules(
         "--without-package-init", *TOP_LEVEL_IMPORTS_BEFORE_ALL

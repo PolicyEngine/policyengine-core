@@ -30,6 +30,9 @@ jobs:
   unit:
     steps:
       - run: python -m unittest discover -s tools/tests -t .
+  unit-pattern:
+    steps:
+      - run: python -m unittest discover -s tools/tests -p 'test_release_*.py'
   unit-default:
     steps:
       - run: python -m unittest discover
@@ -53,7 +56,7 @@ MAKEFILE = (
     "\tpython -m pytest tests/unit tests/contract/test_a.py --disable-pytest-warnings\n"
 )
 MAKE_TEST = "'make test' (collects ['tests/unit', 'tests/contract/test_a.py'])"
-UNITTEST = "'unittest discover -s tools/tests' (collects ['tools/tests'])"
+UNITTEST = "'unittest discover -s tools/tests' (collects test*.py in ['tools/tests'])"
 
 
 def make_rule(
@@ -183,6 +186,32 @@ class TestCoverageTest(unittest.TestCase):
             ],
         )
 
+    def test_unittest_pattern_must_match_every_file(self) -> None:
+        # The invocation may leave out the pattern that the job's command has.
+        for invocation in (
+            "unittest discover -s tools/tests -p 'test_release_*.py'",
+            "unittest discover -s tools/tests",
+        ):
+            rule = make_rule(
+                {"nodes": ["tools/tests/test_release_a.py", "tools/tests/test_b.py"]},
+                (CiRef(PR_WORKFLOW, "unit-pattern", invocation),),
+            )
+            command = f"'{invocation}' (collects test_release_*.py in ['tools/tests'])"
+            self.assertEqual(
+                self.ci_messages(rule),
+                [not_collected("ci", "tools/tests/test_b.py", command)],
+            )
+
+    def test_unittest_collects_only_test_files_without_a_pattern(self) -> None:
+        rule = make_rule(
+            {"nodes": ["tools/tests/checks.py"]},
+            (CiRef(PR_WORKFLOW, "unit", "unittest discover -s tools/tests"),),
+        )
+        self.assertEqual(
+            self.ci_messages(rule),
+            [not_collected("ci", "tools/tests/checks.py", UNITTEST)],
+        )
+
     def test_other_commands_are_trusted(self) -> None:
         default_discovery = make_rule(
             {"nodes": ["other/test_c.py"]},
@@ -296,6 +325,25 @@ class TestServices:
     messages = messages_for(nested, tests)
     assert len(messages) == 1
     assert f"guard test {BOUNDARIES}::test_on_windows is not" in messages[0]
+
+
+def test_a_test_file_that_does_not_parse_is_reported() -> None:
+    problem = f"{BOUNDARIES} is not valid Python"
+    fix = "Fix: point enforcer.nodes at an existing test, or restore the test."
+    assert messages_for(REGISTRY, "def test_routes_have_no_sql(:\n") == [
+        f"[ex.layers.no-sql-in-routes] enforcer: {problem}. {fix}",
+        f"[ex.layers.services-no-http] enforcer: {problem}. {fix}",
+        (
+            f"[registry] hidden-rule: guard test file {problem}, so its tests can't "
+            "be read. Fix: correct its syntax."
+        ),
+    ]
+
+
+def test_a_test_file_may_start_with_a_byte_order_mark() -> None:
+    tests = "\ufeffdef test_routes_have_no_sql(): pass\n\n"
+    tests += "class TestServices:\n    def test_no_http(self): pass\n"
+    assert messages_for(REGISTRY, tests) == []
 
 
 def test_a_whole_file_without_a_test_is_reported() -> None:

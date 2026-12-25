@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
-from typing import TYPE_CHECKING
+from importlib import resources
+from pathlib import Path
 
 import pytest
 
+from policyengine_core.tools import _rules
 from policyengine_core.tools._rules import baseline, include, load, render, shared
 from tests.core.tools.rules.support import REGISTRY, WORKFLOW, Repo
 
-if TYPE_CHECKING:
-    from pathlib import Path
+SKILLS = Path(__file__).parents[4] / "docs" / "engineering" / "skills"
+GUIDE = SKILLS / "rules-registry.md"
 
 CURRENT_LAW = "core.formulas.current-law"
 BRANCHES = "core.formulas.branches"
@@ -460,6 +463,7 @@ def test_the_base_branchs_exceptions_are_taken_out_of_its_count() -> None:
 def test_removing_a_row_whose_finding_stays_fails() -> None:
     messages, _ = compare([finding()], [finding()], base_tables=(EXCEPTION,))
     assert len(messages) == 1
+    assert "simulation.baseline is no longer excepted" in messages[0]
     assert "1 finding, up from 0" in messages[0]
     assert "pkg/formulas.py, in income_tax.formula" in messages[0]
 
@@ -507,6 +511,28 @@ def test_each_new_finding_needs_its_own_row() -> None:
     messages, _ = compare([old, old, new], [old], tables=(EXCEPTION,))
     assert len(messages) == 1
     assert f"{new} is new" in messages[0]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "removed"),
+    [
+        (INCLUDE, "", [CURRENT_LAW, BRANCHES]),
+        (f'"{CURRENT_LAW}", ', "", [CURRENT_LAW]),
+        ('package = "pkg"', 'package = "./pkg/"', []),
+        ('package = "pkg"', 'package = "other"', [CURRENT_LAW, BRANCHES]),
+    ],
+    ids=["the table", "one rule", "the same folder", "another folder"],
+)
+def test_a_shared_rule_that_is_no_longer_included_is_noted(
+    old: str, new: str, removed: list[str]
+) -> None:
+    base, _ = load.load_text(REGISTRY + INCLUDE)
+    current, _ = load.load_text((REGISTRY + INCLUDE).replace(old, new))
+    assert base is not None
+    assert current is not None
+    violations, notes = baseline.check_baselines(current, base)
+    assert violations == []
+    assert notes == [f"pkg no longer includes core's rule {rule}" for rule in removed]
 
 
 # The base branch's files
@@ -578,6 +604,30 @@ def test_base_files_need_a_base_that_exists() -> None:
 # The rules core declares
 
 
+def test_the_example_in_the_shared_rules_file_can_be_added_to_it() -> None:
+    text = (resources.files(_rules) / shared.SHARED_RULES_FILE).read_text("utf-8")
+    example = "\n".join(
+        line.removeprefix("#") for line in text.splitlines() if line.startswith("#   ")
+    )
+    # Names of its own, since the file may come to hold the rule that it shows.
+    example = example.replace('"check-formulas"', '"check-example"')
+    example = example.replace('"core.formulas.current-law"', '"core.example"')
+    added = shared.parse_shared_rules(f"{text}\n{example}\n")
+    assert list(added.rules_of("check-example")) == ["core.example"]
+
+
+def test_the_guides_examples_load() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    _, _, sections = guide.partition("\n## Including core's shared rules\n")
+    include_example, registry_example = re.findall(
+        r"```toml\n(.*?)```", sections, re.DOTALL
+    )
+    registry, violations = load.load_text(registry_example + include_example)
+    assert violations == []
+    assert registry is not None
+    assert [included.package for included in registry.includes] == ["policyengine_uk"]
+
+
 def test_the_rules_core_ships_load(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.undo()
     rules = shared.load_shared_rules()
@@ -614,6 +664,16 @@ def test_the_rules_core_ships_load(monkeypatch: pytest.MonkeyPatch) -> None:
             'category = "parameters"\ntier = "mechanical"',
             'category = "parameters"\ntier = "strict"',
             "strict",
+        ),
+        (
+            'category = "parameters"\ntier = "mechanical"',
+            'category = "parameters"\ntier = "judgment"',
+            f"{UNITS}'s tier is 'judgment', but a check enforces it",
+        ),
+        (
+            '[[rule]]\nid = "core.parameters.units"',
+            '[[rules]]\nid = "core.parameters.units"',
+            "unknown tables ['rules']",
         ),
         (
             'rationale = "docs/engineering/skills/parameters.md"',

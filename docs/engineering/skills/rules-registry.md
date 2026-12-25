@@ -566,12 +566,18 @@ without a change to the contract. `make quality-check` runs
 
   First see whether the code can go where the import isn't needed, for example
   into the package it imports from. If it can't, add an entry, with a comment
-  above it that gives the reason, beside the importing package's other entries.
-  An agent may add one too, and says so in the pull request's description.
+  above it that gives the reason. The list is in alphabetical order, by importing
+  package and then by imported package. An agent may add an entry too, and says
+  so in the pull request's description.
 - **An entry matches no import** (`No matches for ignored import ...`): the pull
   request ended the last import it stood for, so remove the entry. Import Linter
-  stops at the first such entry, before it looks for new imports, so run it again
-  afterwards.
+  names every such entry, and doesn't look for new imports until they are gone,
+  so run it again afterwards.
+
+Two pull requests can each pass and fail once both are merged: one ends the last
+import an entry stands for and removes the entry, while the other adds an import
+that the entry allowed. The next pull request that merges `master` then fails on
+an import it didn't add: put the entry back, with its reason.
 
 In an entry, `policyengine_core.holders` is the package's own `__init__.py`, and
 `policyengine_core.holders.**` the modules inside it, at any depth. A single

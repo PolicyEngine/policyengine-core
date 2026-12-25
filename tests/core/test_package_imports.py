@@ -28,8 +28,10 @@ REPO = Path(__file__).resolve().parents[2]
 PYPROJECT = REPO / "pyproject.toml"
 MAKEFILE = REPO / "Makefile"
 FIXTURES = REPO / "rules" / "fixtures" / "core.quality.package-imports"
+CONTRACT = "package-imports"
 IGNORED_IMPORTS = re.compile(
-    r"^ignored_imports = \[\n.*?^\]\n", re.DOTALL | re.MULTILINE
+    rf'^(id = "{CONTRACT}"\n.*?)^ignored_imports = \[\n.*?^\]\n',
+    re.DOTALL | re.MULTILINE,
 )
 LINT_IMPORTS = re.compile(
     r"^\tuv run --frozen --all-extras lint-imports (.+)$", re.MULTILINE
@@ -50,9 +52,10 @@ def _lint_imports(
 ) -> tuple[int, str]:
     """Add ``modules`` to ``directory`` and run lint-imports there.
 
-    The arguments are the Makefile's. The contract is pyproject.toml's, with
-    ``ignored_imports`` in place of its entries. Returns the exit code and the
-    output, its rows joined, because lint-imports wraps them.
+    The arguments are the Makefile's, and only the package-imports contract is
+    checked: pyproject.toml's, with ``ignored_imports`` in place of its entries.
+    Returns the exit code and the output, its rows joined, because lint-imports
+    wraps them.
     """
     arguments = LINT_IMPORTS.findall(MAKEFILE.read_text(encoding="utf-8"))
     assert len(arguments) == 1, "the Makefile runs lint-imports once"
@@ -61,20 +64,27 @@ def _lint_imports(
         module.parent.mkdir(parents=True, exist_ok=True)
         module.write_text(source, encoding="utf-8")
     settings, contracts = IGNORED_IMPORTS.subn(
-        lambda _entries: f"ignored_imports = {json.dumps(ignored_imports)}\n",
+        lambda contract: (
+            f"{contract[1]}ignored_imports = {json.dumps(ignored_imports)}\n"
+        ),
         PYPROJECT.read_text(encoding="utf-8"),
     )
-    assert contracts == 1, "pyproject.toml has no Import Linter contract, or several"
+    assert contracts == 1, f"pyproject.toml has no contract {CONTRACT}, or several"
     (directory / "pyproject.toml").write_text(settings, encoding="utf-8")
     command = shutil.which("lint-imports", path=str(Path(sys.executable).parent))
     assert command, "the dev environment has no lint-imports"
     result = subprocess.run(
-        [command, *shlex.split(arguments[0])],
+        [command, *shlex.split(arguments[0]), "--contract", CONTRACT],
         cwd=directory,
-        # Windows would write the output in a code page that lacks the
-        # characters of the tool's logo. TTY_COMPATIBLE=0 keeps colour codes
-        # out of it, whatever FORCE_COLOR says.
-        env={**os.environ, "PYTHONUTF8": "1", "TTY_COMPATIBLE": "0"},
+        # The output is read as UTF-8, which Windows doesn't write by default.
+        # TTY_COMPATIBLE=0 keeps colour codes out of it, whatever FORCE_COLOR
+        # says, and COLUMNS keeps a module's name on one row.
+        env={
+            **os.environ,
+            "PYTHONUTF8": "1",
+            "TTY_COMPATIBLE": "0",
+            "COLUMNS": "200",
+        },
         check=False,
         capture_output=True,
         encoding="utf-8",

@@ -12,6 +12,9 @@ run `python -m scripts.rules render`.
 
 Current skills:
 
+- `deprecations.md`: how to deprecate a name with the deprecation helper and
+  the record of deprecated names, and when a deprecated public name may be
+  removed.
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head

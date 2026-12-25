@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.51.0"
+version = "3.52.0"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -34,6 +34,8 @@ dependencies = [
     "pyyaml>=5.1",
     "requests>=2,<3",
     "sortedcontainers<3",
+    # 4.5 is the first release whose deprecated decorator takes category.
+    "typing-extensions>=4.5",
 ]
 
 [project.optional-dependencies]
@@ -241,6 +243,7 @@ ignored_imports = [
     "policyengine_core.commons.** -> policyengine_core.projectors.**",
     "policyengine_core.commons.** -> policyengine_core.types",
     "policyengine_core.commons.** -> policyengine_core.variables.**",
+    "policyengine_core.country_api -> policyengine_core._public_names.**",
     "policyengine_core.country_api -> policyengine_core.build_metadata",
     "policyengine_core.country_api -> policyengine_core.data",
     "policyengine_core.country_api -> policyengine_core.entities",
@@ -390,6 +393,7 @@ ignored_imports = [
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.tools.**",
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.variables",
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.variables.**",
+    "policyengine_core.taxscales.** -> policyengine_core._public_names.**",
     "policyengine_core.taxscales.** -> policyengine_core._text_helpers",
     "policyengine_core.taxscales.** -> policyengine_core.commons",
     "policyengine_core.taxscales -> policyengine_core.errors",

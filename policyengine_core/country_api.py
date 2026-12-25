@@ -8,6 +8,7 @@ only re-exported, so it is the same object as at its other import paths.
 See docs/usage/public_modules.md.
 """
 
+from policyengine_core._public_names.deprecation import CoreDeprecationWarning
 from policyengine_core.build_metadata import get_runtime_metadata
 from policyengine_core.data import Dataset
 from policyengine_core.entities import build_entity
@@ -73,6 +74,7 @@ __all__ = [
     "MONTH",
     "YEAR",
     "ArrayLike",
+    "CoreDeprecationWarning",
     "CurrentLawValuesMismatchError",
     "CycleError",
     "Dataset",

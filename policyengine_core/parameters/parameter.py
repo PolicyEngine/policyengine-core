@@ -2,6 +2,7 @@
 
 import copy
 import os
+import warnings
 from collections.abc import Iterator
 from typing import Dict, List, Never, Optional, Self
 
@@ -22,10 +23,18 @@ def _history_date(key: str) -> str:
     return key if key == "0000-01-01" else str(_instant_from_string(key))
 
 
+def _warn_period_bound(bound: str) -> None:
+    warnings.warn(
+        f"Parameter.update received a Period for {bound}. "
+        f"Use period= for the whole period or an instant such as period.{bound}.",
+        stacklevel=4,
+    )
+
+
 def _update_bounds(
     period: str | Period | None,
-    start: str | Instant | None,
-    stop: Instant | None,
+    start: str | Instant | Period | None,
+    stop: Instant | Period | None,
 ) -> tuple[str, str | None]:
     """Return the first date ``update`` changes and the day after its last.
 
@@ -43,15 +52,26 @@ def _update_bounds(
             raise TypeError(msg)
         if isinstance(period, str):
             period = get_period(period)
-        start = period.start
+        start_str = str(period.start)
         stop = period.stop
-    if start is None:
-        start = "0000-01-01"
-    start_str = _history_date(start) if isinstance(start, str) else str(start)
-    if isinstance(stop, Instant) and stop == Instant((9999, 12, 31)):
-        stop = None  # There is no next day to restore the old value.
-    stop_str = str(stop.offset(1, "day")) if stop else None
-    return start_str, stop_str
+    elif isinstance(start, str):
+        start_str = _history_date(start)
+    elif start is None:
+        start_str = "0000-01-01"
+    elif isinstance(start, Period):
+        _warn_period_bound("start")
+        start_str = str(start.start)
+    else:
+        start_str = str(start)
+
+    if not stop:
+        return start_str, None
+    if isinstance(stop, Period):
+        _warn_period_bound("stop")
+        stop = stop.stop
+    if stop == Instant((9999, 12, 31)) and isinstance(stop, Instant):
+        return start_str, None  # There is no next day to restore the old value.
+    return start_str, str(stop.offset(1, "day"))
 
 
 class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values, so unhashable on purpose
@@ -208,6 +228,9 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         remove_after: bool = False,
     ) -> Self:
         """Change the value for a given period.
+
+        Passing a period as `start` or `stop` warns and uses its first or
+        last day, respectively.
 
         :param period: Period where the value is modified. If set, `start` and `stop`
             should be `None`.

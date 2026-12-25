@@ -8,6 +8,7 @@ import itertools
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters._reform_record import leaving_out_reform_values
+from policyengine_core.parameters._tree_state import raise_tree_version
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
@@ -48,6 +49,8 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
             # and every parameter under a propagating node share that dict,
             # and propagating metadata again replaces this parameter's.
             parameter.interpolated = True
+    # The values were added to the lists in place.
+    raise_tree_version(root)
     return root
 
 

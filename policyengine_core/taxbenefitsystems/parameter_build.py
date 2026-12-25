@@ -23,6 +23,7 @@ from policyengine_core.parameters import (
     uprate_parameters,
 )
 from policyengine_core.parameters._dated_values import (
+    as_written,
     same_values,
     without_copied_values,
 )
@@ -58,11 +59,12 @@ class ParameterStep:
             country step declared earlier. Steps that follow the same one run
             in the order they are declared.
         runs_again_after_changes: Whether the step runs again after a reform's
-            changes. Its function is then called with the system and the list
-            of the paths whose values changed, or ``None`` when the system is
-            built. The build keeps each parameter's values from before the
-            step (see ``Parameter.values_before_steps``), and the changes apply
-            to those.
+            changes. Such a step follows ``backdate`` or a later step. Its
+            function is called with the system and the list of the paths whose
+            values changed, or ``None`` when the system is built. The build
+            keeps each parameter's values from before the step (see
+            ``Parameter.values_before_steps``), and the changes apply to those.
+            No step that runs once may change those parameters after it.
 
     """
 
@@ -135,8 +137,8 @@ def parameter_steps_of(system: TaxBenefitSystem) -> list[ParameterStep]:
 
     Raises ``ValueError`` for a country step with another step's name, one that
     follows a step that doesn't exist or is declared later, one that would run
-    again after changes but comes before ``grow``, and for a skipped step that
-    isn't one of core's.
+    again after changes but comes before ``backdate``, and for a skipped step
+    that isn't one of core's.
     """
     core_names = [step.name for step in PARAMETER_BUILD_STEPS]
     for name in system.skipped_parameter_steps:
@@ -161,10 +163,10 @@ def parameter_steps_of(system: TaxBenefitSystem) -> list[ParameterStep]:
             )
             raise ValueError(message)
         position = _position_after(steps, step.after)
-        if step.runs_again_after_changes and position <= names.index("grow"):
+        if step.runs_again_after_changes and position <= names.index("backdate"):
             message = (
                 f"Parameter step '{step.name}' runs again after changes, so it "
-                "has to follow 'grow' or a later step."
+                "has to follow 'backdate' or a later step."
             )
             raise ValueError(message)
         steps.insert(position, step)
@@ -191,11 +193,17 @@ def build_parameters(system: TaxBenefitSystem) -> None:
 
     No reform is applied here: see :func:`apply_parameter_changes`.
     """
+    may_undo_a_step = False
     for step in parameter_steps_of(system):
         if step.runs_again_after_changes:
             _run_repeated_step(system, step, None)
+            may_undo_a_step = True
+        elif may_undo_a_step:
+            _run_step_after_repeated_ones(system, step)
         else:
             step.function(system)
+        # A step can read the tree through its caches before a later one writes.
+        raise_tree_version(_tree(system))
 
 
 def _run_repeated_step(
@@ -215,6 +223,32 @@ def _run_repeated_step(
     for path, parameter in _parameters_by_path(_tree(system)).items():
         if path in before:
             _reform_record.record_step_values(parameter, before[path])
+
+
+def _run_step_after_repeated_ones(
+    system: TaxBenefitSystem, step: ParameterStep
+) -> None:
+    """Run a step once, and refuse a change that a reform would take back.
+
+    A reform's changes apply to the values from before the steps that run again,
+    which don't have what a later step wrote.
+    """
+    written = {
+        path: as_written(parameter.values_list)
+        for path, parameter in _parameters_by_path(_tree(system)).items()
+        if _reform_record.is_changed_by_steps(parameter)
+    }
+    step.function(system)
+    parameters = _parameters_by_path(_tree(system))
+    for path, earlier in written.items():
+        if path in parameters and as_written(parameters[path].values_list) != earlier:
+            message = (
+                f"Parameter step '{step.name}' changes '{path}' after a step that "
+                "runs again after changes did, so a reform would take its change "
+                "back. Declare it before that step, or with "
+                "runs_again_after_changes=True."
+            )
+            raise ValueError(message)
 
 
 def _parameters_by_path(root: ParameterNode) -> dict[str, Parameter]:
@@ -298,13 +332,38 @@ def apply_parameter_changes(
     for path, parameter in _parameters_by_path(reformed_tree).items():
         if path in law_parameters:
             _direct_edits.record_edits(parameter, law_parameters[path])
-    for name in ("match_variable_structure", "propagate_metadata"):
-        if name in steps:
-            steps[name].function(system)
+    if "match_variable_structure" in steps:
+        steps["match_variable_structure"].function(system)
+    if "propagate_metadata" in steps:
+        _take_back_growth_settings(law, reformed_tree)
+        steps["propagate_metadata"].function(system)
     _work_out_changed_values(system, law_parameters, steps)
     if "add_abolition_switches" in steps:
         _add_missing_abolition_switches(system)
     raise_tree_version(system.parameters)
+
+
+def _take_back_growth_settings(law: ParameterNode, reformed: ParameterNode) -> None:
+    """Take the settings that a node no longer passes on from its members.
+
+    The build gave them to the members. Propagating the metadata again only
+    adds and replaces settings.
+    """
+    for node in law.get_descendants():
+        if not node.metadata.get("propagate_metadata_to_children"):
+            continue
+        try:
+            reformed_node = reformed.get_child(node.name)
+        except ValueError:
+            continue
+        metadata = reformed_node.metadata
+        passes_on = metadata.get("propagate_metadata_to_children")
+        for setting in _direct_edits.GROWTH_SETTINGS:
+            if setting not in node.metadata or (passes_on and setting in metadata):
+                continue
+            for member in reformed_node.get_descendants():
+                if member.metadata.get(setting) == node.metadata[setting]:
+                    del member.metadata[setting]
 
 
 def _work_out_changed_values(
@@ -325,6 +384,8 @@ def _work_out_changed_values(
         if (values := _reform_record.go_back_before_steps(parameter)) is not None
     }
     _interpolate_again(system, law_edited, earlier_parameters, steps)
+    # An index's own values can have changed with its metadata only now.
+    value_changed |= law_edited
     to_copy_back = set(law_edited)
     if "grow" in steps:
         grown, copies_dropped = grow_again(_tree(system), law_edited, value_changed)
@@ -336,14 +397,14 @@ def _work_out_changed_values(
         _copy_first_values_back(
             system, (parameters[path] for path in sorted(to_copy_back))
         )
-    changed_paths = value_changed | law_edited
     for path, values in values_after_steps.items():
-        if path not in changed_paths:
+        if path not in value_changed:
             _reform_record.go_forward_after_steps(parameters[path], values)
-    if changed_paths:
+    if value_changed:
         for step in steps.values():
             if step.runs_again_after_changes:
-                _run_repeated_step(system, step, sorted(changed_paths))
+                raise_tree_version(_tree(system))
+                _run_repeated_step(system, step, sorted(value_changed))
 
 
 def _interpolate_again(
@@ -356,15 +417,14 @@ def _interpolate_again(
 
     Those are taken out only where core's own steps can add them again.
     """
-    if "interpolate" not in steps:
-        return
     if "grow" in steps:
         parameters = _parameters_by_path(_tree(system))
         for path in law_edited.intersection(earlier_parameters):
             _direct_edits.drop_outdated_values(
                 parameters[path], earlier_parameters[path]
             )
-    steps["interpolate"].function(system)
+    if "interpolate" in steps:
+        steps["interpolate"].function(system)
 
 
 def _changed_paths(
@@ -388,10 +448,7 @@ def _changed_paths(
         if not same_values(
             _reform_record.values_without_reform(parameter),
             _reform_record.values_without_reform(earlier),
-        ) or any(
-            parameter.metadata.get(setting) != earlier.metadata.get(setting)
-            for setting in ("interpolation", "uprating")
-        ):
+        ) or _direct_edits.settings_differ(parameter, earlier):
             law_edited.add(path)
     return law_edited, value_changed
 

@@ -175,7 +175,7 @@ def test_assigning_the_list_makes_its_values_the_laws():
     assert [value.value for value in amount.stated_values] == [8]
 
 
-def test_changing_the_list_in_place_drops_the_recorded_changes():
+def test_changing_a_reforms_value_in_place_is_recorded_as_a_change():
     """What the record says must be what the parameter reads."""
     amount = reformed_tree().amount
     amount.update(start="2021-01-01", value=5)
@@ -183,7 +183,11 @@ def test_changing_the_list_in_place_drops_the_recorded_changes():
     amount.values_list[0].value = 9
 
     assert amount("2021-01-01") == 9
-    assert amount.reform_values == ()
+    assert amount.reform_values == (
+        ParameterChange("amount", "2021-01-01", value=5),
+        ParameterChange("amount", "2021-01-01", value=9),
+    )
+    assert [value.value for value in amount.stated_values] == [100]
 
 
 def test_assigning_an_equal_list_keeps_the_recorded_changes():

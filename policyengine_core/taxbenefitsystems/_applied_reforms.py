@@ -7,11 +7,13 @@ system has applied already, except for:
 - a reform that reads the system's ``simulation``, as one that changes inputs
   does. It applies to each simulation, once there is one.
 - a reform applied to other parameters than the system has now.
+- a reform dictionary whose content has changed since.
 """
 
 from __future__ import annotations
 
 import contextlib
+import copy
 import dataclasses
 import itertools
 from typing import TYPE_CHECKING
@@ -42,10 +44,29 @@ _application_numbers = itertools.count(1)
 
 @dataclasses.dataclass(frozen=True)
 class AppliedReform:
-    """One reform a system applied, and whether it read the simulation."""
+    """One reform a system applied.
+
+    Attributes:
+        reform: The reform.
+        dictionary: A copy of the dictionary it is, or was made from, as it was
+            then. ``None`` for another reform.
+        reads_simulation: Whether it read the system's simulation.
+
+    """
 
     reform: object
+    dictionary: dict | None
     reads_simulation: bool
+
+    def is_same_as(self, reform: object) -> bool:
+        """Whether ``reform`` is this one, and would do the same now."""
+        return reform is self.reform and _dictionary_of(reform) == self.dictionary
+
+
+def _dictionary_of(reform: object) -> dict | None:
+    if isinstance(reform, dict):
+        return reform
+    return getattr(reform, "parameter_values", None)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -96,7 +117,9 @@ def recorded_application(system: object, reform: object) -> Iterator[None]:
     if tree is not None:
         number = vars(tree)[_LAST_CHANGE] = next(_application_numbers)
     entry = AppliedReform(
-        reform, reads_simulation=attributes.get(_SIMULATION_READS, 0) != reads_before
+        reform,
+        copy.deepcopy(_dictionary_of(reform)),
+        reads_simulation=attributes.get(_SIMULATION_READS, 0) != reads_before,
     )
     attributes[_RECORD] = AppliedReforms((*_record_of(system).entries, entry), number)
 
@@ -123,8 +146,9 @@ def _members(reform: object) -> tuple[object, ...]:
 def _position_in_record(system: object, members: tuple[object, ...]) -> int | None:
     """Return where the record has ``members`` one after another, or ``None``.
 
-    Two reforms are the same when they are one object. ``None`` too when the
-    system has other parameters now than those the recorded reforms changed.
+    Two reforms are the same when they are one object, with the same dictionary
+    if it was made from one. ``None`` too when the system has other parameters
+    now than those the recorded reforms changed.
     """
     record = _record_of(system)
     tree = vars(system).get("parameters")
@@ -134,11 +158,10 @@ def _position_in_record(system: object, members: tuple[object, ...]) -> int | No
         and vars(tree).get(_LAST_CHANGE) != record.last_change
     ):
         return None
-    applied = [entry.reform for entry in record.entries]
-    for position in range(len(applied) - len(members), -1, -1):
+    for position in range(len(record.entries) - len(members), -1, -1):
         if all(
-            given is recorded
-            for given, recorded in zip(members, applied[position:], strict=False)
+            entry.is_same_as(member)
+            for entry, member in zip(record.entries[position:], members, strict=False)
         ):
             return position
     return None

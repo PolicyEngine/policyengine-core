@@ -3,12 +3,8 @@
 A reform given to a system's constructor applies to a clone of parameters that
 have been interpolated, grown and copied to earlier dates. It can still set a
 dated value in place, assign ``values_list`` or change the metadata. These
-functions let the steps after it see such a change:
-
-- A value of the law's that the reform replaced stays the law's. What is worked
-  out from the law's values is worked out again.
-- A value that was calculated, or copied to its date, counts as the reform's
-  once the reform sets it, from its date to the next dated value.
+functions let the steps after it see such a change. ``_edited_values.py`` says
+which edits count as the law's and which as the reform's.
 """
 
 from __future__ import annotations
@@ -16,85 +12,60 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from policyengine_core.parameters._dated_values import (
+    ValueRecord,
+    as_written,
     is_stated,
     same_values,
     values_after_reform,
 )
+from policyengine_core.parameters._edited_values import law_and_changes
 from policyengine_core.parameters._reform_record import (
-    has_values_before_steps,
-    keep_values_before_steps,
     leaving_out_reform_values,
-    reformed_values,
-    values_before_steps,
+    record_of,
     values_without_reform,
     write_reform,
 )
-from policyengine_core.parameters.parameter_change import ParameterChange
-from policyengine_core.periods.helpers import _instant_from_string
 
 if TYPE_CHECKING:
-    from policyengine_core.parameters._dated_values import DatedValues
     from policyengine_core.parameters.parameter import Parameter
+
+GROWTH_SETTINGS = ("interpolation", "uprating")
+"""The metadata that says how values are worked out from the law's."""
 
 
 def record_edits(parameter: Parameter, earlier: Parameter) -> None:
-    """Count a value the reform set in place as the reform's, unless it is the law's.
+    """Tell the law's values from the reform's, where the reform set them directly.
 
-    Where a country's build steps changed the parameter, each value set in place
-    counts, and the change applies to the values from before those steps.
+    An edit made after ``Parameter.update`` is in the parameter's record. One
+    made before it, or without it, shows in the law's values.
 
     :param parameter: The parameter after the reform.
     :param earlier: The parameter before the reform, in the law's tree.
     """
-    if same_values(parameter.values_list, earlier.values_list):
+    record = record_of(parameter)
+    law = values_without_reform(parameter)
+    earlier_law = values_without_reform(earlier)
+    if same_values(law, earlier_law):
         return
-    reformed = reformed_values(parameter)
-    after_steps = has_values_before_steps(parameter)
-    if after_steps and reformed is not None:
-        return
-    edited_values = (
-        parameter.values_list if after_steps else values_without_reform(parameter)
-    )
-    earlier_by_date = {value.instant_str: value for value in earlier.values_list}
-    law: DatedValues = []
-    edits: list[ParameterChange] = []
-    day_before_next: str | None = None
-    for value in edited_values:
-        date = value.instant_str
-        before = earlier_by_date.get(date)
-        if (
-            before is not None
-            and before.source is value.source
-            and (after_steps or not is_stated(value))
-            and not same_values([before], [value])
-        ):
-            edits.append(
-                ParameterChange(
-                    parameter.name, date, day_before_next, value=value.value
-                )
-            )
-            law.append(before.clone())
-        else:
-            law.append(value)
-        day_before_next = str(_instant_from_string(date).offset(-1, "day"))
-    if not edits:
-        return
-    changes = (*reversed(edits), *(() if reformed is None else reformed.changes))
-    if after_steps:
-        law = values_before_steps(parameter)
-        keep_values_before_steps(
-            parameter, values_after_reform(law, changes, parameter_name=parameter.name)
-        )
-    write_reform(
-        parameter,
-        values_after_reform(
-            earlier.values_list if after_steps else law,
-            changes,
-            parameter_name=parameter.name,
-        ),
+    law, edits = law_and_changes(
+        parameter.name,
         law,
-        changes,
+        ValueRecord(
+            without_reform=[value.clone() for value in earlier_law],
+            changes=(),
+            changed_by_steps=False,
+            written=as_written(earlier_law),
+        ),
     )
+    changes = edits if record is None else (*edits, *record.changes)
+    if changes:
+        write_reform(
+            parameter,
+            values_after_reform(law, changes, parameter_name=parameter.name),
+            law,
+            changes,
+            changed_by_steps=record is not None and record.changed_by_steps,
+        )
 
 
 def drop_outdated_values(parameter: Parameter, earlier: Parameter) -> None:
@@ -107,9 +78,8 @@ def drop_outdated_values(parameter: Parameter, earlier: Parameter) -> None:
     :param earlier: The parameter before the reform, in the law's tree.
     """
     law = values_without_reform(parameter)
-    if same_values(law, values_without_reform(earlier)) and all(
-        parameter.metadata.get(setting) == earlier.metadata.get(setting)
-        for setting in ("interpolation", "uprating")
+    if same_values(law, values_without_reform(earlier)) and not settings_differ(
+        parameter, earlier
     ):
         return
     parameter.interpolated = False
@@ -119,3 +89,11 @@ def drop_outdated_values(parameter: Parameter, earlier: Parameter) -> None:
         parameter.values_list = [
             value for value in parameter.values_list if is_stated(value)
         ]
+
+
+def settings_differ(parameter: Parameter, earlier: Parameter) -> bool:
+    """Whether the metadata asks for other growth or interpolation than before."""
+    return any(
+        parameter.metadata.get(setting) != earlier.metadata.get(setting)
+        for setting in GROWTH_SETTINGS
+    )

@@ -154,6 +154,19 @@ def test_reforms_applied_in_turn_to_one_system(system):
     assert amounts == [1, 2, 1]
 
 
+@pytest.mark.parametrize("as_reform", [dict, Reform.from_dict])
+def test_dictionary_changed_since_it_was_applied(system, as_reform):
+    """A loop can try several values in one dictionary."""
+    values: dict = {"flat": {"2020-01-01": 1}}
+    reform = values if as_reform is dict else as_reform(values)
+    amounts = []
+    for value in (1, 2, 3):
+        values["flat"]["2020-01-01"] = value
+        amounts.append(flat_amount_with(system, reform))
+
+    assert amounts == [1, 2, 3]
+
+
 def test_tuple_in_another_order_applies(system):
     """The later member of the tuple sets the value."""
     system.apply_reform_set((SETS_TWO, SETS_ONE))

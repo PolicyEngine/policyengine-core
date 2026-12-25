@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 DatedValues = list[ParameterAtInstant]
+WrittenValues = tuple[tuple[str, Any, ValueSource], ...]
 
 
 def _dated_value(
@@ -29,6 +30,16 @@ def _dated_value(
     if source is not ValueSource.LAW:
         dated_value.source = source
     return dated_value
+
+
+def day_before(date: str | None) -> str | None:
+    """Return the day before ``date``, or ``None`` for ``None``."""
+    return None if date is None else str(_instant_from_string(date).offset(-1, "day"))
+
+
+def day_after(date: str | None) -> str | None:
+    """Return the day after ``date``, or ``None`` for ``None``."""
+    return None if date is None else str(_instant_from_string(date).offset(1, "day"))
 
 
 @dataclass(slots=True)
@@ -55,12 +66,9 @@ class NewValue:
 
     def as_changes(self) -> tuple[ParameterChange, ...]:
         """Return the change to record, or none for a period of no days."""
-        if self.day_after is None:
-            last_day = None
-        else:
-            last_day = str(_instant_from_string(self.day_after).offset(-1, "day"))
-            if last_day < self.start:
-                return ()
+        last_day = day_before(self.day_after)
+        if last_day is not None and last_day < self.start:
+            return ()
         return (
             ParameterChange(
                 self.parameter_name, self.start, last_day, value=self.value
@@ -99,13 +107,6 @@ def values_after(values: DatedValues, new: NewValue) -> DatedValues:
     return changed
 
 
-def day_after_end(change: ParameterChange) -> str | None:
-    """Return the first day after a change, or ``None`` when it has no end date."""
-    if change.end is None:
-        return None
-    return str(_instant_from_string(change.end).offset(1, "day"))
-
-
 def values_after_reform(
     values: DatedValues, changes: Iterable[ParameterChange], *, parameter_name: str
 ) -> DatedValues:
@@ -117,7 +118,7 @@ def values_after_reform(
         new_value = NewValue(
             parameter_name=parameter_name,
             start=change.start,
-            day_after=day_after_end(change),
+            day_after=day_after(change.end),
             value=change.value,
             source=ValueSource.REFORM,
         )
@@ -125,9 +126,9 @@ def values_after_reform(
     return values
 
 
-def dates_and_values(values: DatedValues) -> tuple[tuple[str, Any], ...]:
-    """Return each dated value's date and value."""
-    return tuple((value.instant_str, value.value) for value in values)
+def as_written(values: DatedValues) -> WrittenValues:
+    """Return each dated value's date, value and source."""
+    return tuple((value.instant_str, value.value, value.source) for value in values)
 
 
 def same_values(first: DatedValues, second: DatedValues) -> bool:
@@ -206,22 +207,26 @@ class KeptValues:
 
 
 @dataclass(frozen=True)
-class ReformedValues:
-    """What a parameter keeps once a reform has changed it.
+class ValueRecord:
+    """What a parameter's ``values_list`` was made from.
+
+    A parameter has one once a reform, or a build step that runs again after
+    changes, has changed it.
 
     Attributes:
-        without_reform: The dated values with none of the reform's changes, from
-            before the build steps that run again after changes, if there are any.
-            Never changed in place.
+        without_reform: The law's dated values: those with none of the reform's
+            changes, from before such steps.
         changes: The reform's changes, in the order they were applied.
-        written: The dates and values core last wrote to the parameter's
-            ``values_list``, which show when other code has changed that list.
+        changed_by_steps: Whether such a step has changed the parameter.
+        written: The dated values core last wrote to ``values_list``, which show
+            what other code has changed in that list.
 
     """
 
     without_reform: DatedValues
     changes: tuple[ParameterChange, ...]
-    written: tuple[tuple[str, Any], ...]
+    changed_by_steps: bool
+    written: WrittenValues
 
 
 @dataclass(frozen=True)
@@ -230,14 +235,14 @@ class RecordedValues:
 
     Attributes:
         values: Its dated values.
+        without_reform: The law's dated values, from before the steps that run
+            again after changes.
         changes: The changes a reform had made.
-        without_reform: Its dated values without those changes, if there are any.
-        before_steps: Its values from before the steps that run again after
-            changes, if one of them had changed it already.
+        changed_by_steps: Whether one of those steps had changed it already.
 
     """
 
     values: KeptValues
+    without_reform: KeptValues
     changes: tuple[ParameterChange, ...]
-    without_reform: KeptValues | None
-    before_steps: KeptValues | None
+    changed_by_steps: bool

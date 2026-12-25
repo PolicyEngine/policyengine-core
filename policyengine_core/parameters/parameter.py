@@ -12,7 +12,7 @@ from policyengine_core.periods import period as get_period
 from policyengine_core.periods.helpers import _instant_from_string
 
 from . import _reform_record
-from ._dated_values import NewValue, dates_and_values, is_stated, values_after
+from ._dated_values import NewValue, is_stated, values_after
 from ._tree_state import raise_own_tree_version
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS
@@ -174,8 +174,10 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
     def values_list(self) -> list[ParameterAtInstant]:
         """The parameter's dated values, newest first, a reform's included.
 
-        A list assigned here counts as the law's, with the sources its values
-        have, and replaces any change a reform made before.
+        A dated value set in place, or a new one in a list assigned here, counts
+        as the law's. One set in place of a value a reform gave, or of a
+        calculated one, counts as the reform's until the next dated value. A
+        list that lacks a date the parameter had replaces everything it held.
         """
         try:
             return self.__dict__["values_list"]
@@ -185,12 +187,6 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
 
     @values_list.setter
     def values_list(self, values: list[ParameterAtInstant]) -> None:
-        # The same values in another list, as in a copy made attribute by
-        # attribute, are still what a reform or a build step left.
-        if _reform_record.has_record(self) and dates_and_values(
-            values
-        ) != dates_and_values(self.values_list):
-            _reform_record.forget_reform(self)
         _reform_record.write_values(self, values)
         raise_own_tree_version(self)
 
@@ -215,8 +211,8 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         Each has the dates the reform gave it. Where two cover the same day,
         the later one applies. Empty when no reform changed the parameter.
         """
-        reformed = _reform_record.reformed_values(self)
-        return () if reformed is None else reformed.changes
+        record = _reform_record.record_of(self)
+        return () if record is None else record.changes
 
     @property
     def values_before_steps(self) -> list[ParameterAtInstant]:
@@ -299,16 +295,16 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         )
         values = values_after(self.values_list, new_value)
         if is_reform:
-            without_reform = _reform_record.values_without_reform(self)
-            changes = (*self.reform_values, *new_value.as_changes())
-            if _reform_record.has_values_before_steps(self):
-                _reform_record.keep_values_before_steps(
-                    self, values_after(self.values_before_steps, new_value)
-                )
-            _reform_record.write_reform(self, values, without_reform, changes)
+            record = _reform_record.record_of(self)
+            _reform_record.write_reform(
+                self,
+                values,
+                self.values_list if record is None else record.without_reform,
+                (*(() if record is None else record.changes), *new_value.as_changes()),
+                changed_by_steps=record is not None and record.changed_by_steps,
+            )
         else:
             _reform_record.write_values(self, values)
-            _reform_record.forget_reform(self)
 
         self.mark_as_modified()
 

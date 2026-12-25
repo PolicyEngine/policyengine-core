@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from policyengine_core.parameters import Parameter, ParameterAtInstant, ValueSource
+from policyengine_core.parameters import (
+    Parameter,
+    ParameterAtInstant,
+    ParameterChange,
+    ValueSource,
+)
 from policyengine_core.periods import instant
 from policyengine_core.reforms import Reform
 from tests.fixtures.small_parameter_system import (
@@ -68,6 +73,131 @@ def test_value_set_in_place_is_read(tmp_path: Path, change, expected):
     system = small_system_class(tmp_path)(reform=reform_that(change))
 
     assert list(yearly_values(system, "amount").values()) == expected
+
+
+FIVE_IN_2022 = {"amount": {"2022-01-01.2022-12-31": 5}}
+
+
+def set_the_laws_value_to_200(parameters: Any) -> None:
+    parameters.amount.values_list[-1].value = 200
+
+
+def add_a_law_value(parameters: Any) -> None:
+    amount = parameters.amount
+    amount.values_list = sorted(
+        [
+            *amount.values_list,
+            ParameterAtInstant("amount", "2020-07-01", {"value": 200}),
+        ],
+        key=lambda dated_value: dated_value.instant_str,
+        reverse=True,
+    )
+
+
+@pytest.mark.parametrize("change", [set_the_laws_value_to_200, add_a_law_value])
+@pytest.mark.parametrize("edits_first", [True, False])
+def test_edit_of_the_law_beside_an_update(tmp_path: Path, change, edits_first):
+    """The update stays the reform's: it ends, and nothing grows from it."""
+    reforms = (reform_that(change), FIVE_IN_2022)
+    system = small_system_class(tmp_path)(
+        reform=reforms if edits_first else reforms[::-1]
+    )
+    amount = parameters_of(system).amount
+
+    assert [amount(f"{year}-12-31") for year in range(2020, 2025)] == [
+        200,
+        400,
+        5,
+        1600,
+        3200,
+    ]
+    assert amount.reform_values == (
+        ParameterChange("amount", "2022-01-01", "2022-12-31", value=5),
+    )
+
+
+def test_edit_of_a_value_the_reform_gave(tmp_path: Path):
+    """The new value holds for the dates of the one it takes the place of."""
+    system = small_system_class(tmp_path)(
+        reform=(FIVE_IN_2022, reform_that(set_value_of_2022_to_7))
+    )
+
+    assert list(yearly_values(system, "amount").values()) == [
+        100,
+        200,
+        7,
+        800,
+        1600,
+        1600,
+    ]
+
+
+def set_value_of_2022_to_7(parameters: Any) -> None:
+    for dated_value in parameters.amount.values_list:
+        if dated_value.instant_str == "2022-01-01":
+            dated_value.value = 7
+
+
+def test_list_without_the_reforms_value_replaces_it(tmp_path: Path):
+    """Nothing the parameter held before comes back under an assigned list."""
+
+    def assign_one_value(parameters: Any) -> None:
+        parameters.amount.values_list = [
+            ParameterAtInstant("amount", "2020-01-01", {"value": 1})
+        ]
+
+    system = small_system_class(tmp_path)(
+        reform=(FIVE_IN_2022, reform_that(assign_one_value))
+    )
+
+    assert list(yearly_values(system, "amount").values()) == [1, 2, 4, 8, 16, 16]
+    assert parameters_of(system).amount.reform_values == ()
+
+
+def test_list_that_keeps_only_the_reforms_value_and_the_laws(tmp_path: Path):
+    """Without the value that ended the change, the change has no end."""
+
+    def leave_out_the_end(parameters: Any) -> None:
+        flat = parameters.flat
+        flat.values_list = [
+            dated_value
+            for dated_value in flat.values_list
+            if dated_value.instant_str != "2023-01-01"
+        ]
+
+    system = small_system_class(tmp_path)(
+        reform=(
+            {"flat": {"2022-01-01.2022-12-31": 5}},
+            reform_that(leave_out_the_end),
+        )
+    )
+
+    assert list(yearly_values(system, "flat").values()) == [10, 10, 5, 5, 5, 5]
+    assert parameters_of(system).flat.reform_values == (
+        ParameterChange("flat", "2022-01-01", value=5),
+    )
+
+
+@pytest.mark.parametrize("first_date", ["0000-01-01", "0001-01-01"])
+@pytest.mark.parametrize(
+    "reform",
+    [
+        {"switch": {"2022-01-01": True}},
+        {"switch": {"2022-01-01.2022-12-31": True}},
+        {"switch": True},
+        reform_that(
+            lambda parameters: parameters.switch.update(period="2022", value=True)
+        ),
+    ],
+)
+def test_parameter_dated_from_the_first_years(tmp_path: Path, first_date, reform):
+    """Core dates its own abolition switches ``0000-01-01``."""
+    system_class = small_system_class(
+        tmp_path, {"switch": f"values:\n  {first_date}: false\n"}
+    )
+    system = system_class(reform=reform)
+
+    assert parameters_of(system).switch("2022-06-01") is True
 
 
 # ----- Growth settings ----- #
@@ -128,6 +258,94 @@ values:
         600,
         600,
     ]
+
+
+CHAIN_FILE = """
+metadata:
+  uprating: price_index
+values:
+  2020-01-01: 10
+"""
+GROWS_WITH_CHAIN_FILE = """
+metadata:
+  uprating: chain
+values:
+  2020-01-01: 100
+"""
+
+
+@pytest.mark.parametrize("skipped", [(), ("interpolate",)])
+def test_index_that_no_longer_grows(tmp_path: Path, skipped):
+    """What grows with the index follows it, when only its settings changed."""
+
+    class Skipping(
+        small_system_class(
+            tmp_path, {"chain": CHAIN_FILE, "dependent": GROWS_WITH_CHAIN_FILE}
+        )
+    ):
+        skipped_parameter_steps = skipped
+
+    def stop_the_growth(parameters: Any) -> None:
+        del parameters.chain.metadata["uprating"]
+
+    system = Skipping(reform=reform_that(stop_the_growth))
+
+    assert yearly_values(Skipping(), "dependent")[2024] == 1600
+    assert set(yearly_values(system, "chain").values()) == {10}
+    assert set(yearly_values(system, "dependent").values()) == {100}
+
+
+STEPS_INDEX = """
+{metadata}values:
+  2020-01-01: 1
+  2024-01-01: 5
+"""
+INTERPOLATION = "metadata:\n  interpolation:\n    interval: year\n"
+
+
+@pytest.mark.parametrize(
+    ("metadata", "settings", "expected"),
+    [
+        ("", {"interpolation": {"interval": "year"}}, [100, 200, 300, 400, 500]),
+        (INTERPOLATION, {}, [100, 100, 100, 100, 500]),
+    ],
+)
+def test_index_that_is_interpolated_otherwise(
+    tmp_path: Path, metadata, settings, expected
+):
+    """Interpolation added to an index, or taken from it, reaches what grows with it."""
+    system_class = small_system_class(
+        tmp_path,
+        {
+            "chain": STEPS_INDEX.format(metadata=metadata),
+            "dependent": GROWS_WITH_CHAIN_FILE,
+        },
+    )
+
+    def change_the_settings(parameters: Any) -> None:
+        parameters.chain.metadata = settings
+
+    system = system_class(reform=reform_that(change_the_settings))
+
+    assert list(yearly_values(system, "dependent").values())[:5] == expected
+
+
+def test_node_that_no_longer_passes_growth_on(tmp_path: Path):
+    """Its members stop growing, as they do when their own setting goes."""
+    (tmp_path / "group").mkdir()
+    (tmp_path / "group" / "index.yaml").write_text(
+        "metadata:\n  propagate_metadata_to_children: true\n  uprating: price_index\n"
+    )
+    (tmp_path / "group" / "member.yaml").write_text("values:\n  2020-01-01: 100\n")
+    system_class = small_system_class(tmp_path)
+
+    def stop_the_growth(parameters: Any) -> None:
+        del parameters.group.metadata["uprating"]
+
+    system = system_class(reform=reform_that(stop_the_growth))
+
+    assert yearly_values(system_class(), "group.member")[2024] == 1600
+    assert set(yearly_values(system, "group.member").values()) == {100}
 
 
 # ----- Interpolated parameters ----- #

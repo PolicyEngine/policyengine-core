@@ -510,7 +510,10 @@ class ParameterNode(AtInstantLike):
         A child named ``baseline``, which a country package can add, comes
         first, then what a country package assigned here. Without either, the
         top node of a tree makes a copy of its law the first time this is read,
-        and keeps it. Read the parameters of the current-law system instead.
+        and keeps it. Where a reform is applied to a system that is built
+        already, the copy leaves out what ``Parameter.update`` changed and keeps
+        what the reform changed directly. Read the parameters of the current-law
+        system instead.
         """
         child = self.children.get("baseline")
         if child is not None:

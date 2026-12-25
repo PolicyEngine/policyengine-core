@@ -105,7 +105,7 @@ A step's function is called with the system. It changes `system.parameters` or r
 
 A reform given to the constructor is applied once, to a clone of the built parameters. Then only what follows from its changes is worked out again: parameters grow again where the values they grow from changed, or where the index did.
 
-A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `grow` or a later step. Its function takes the system and the paths of the parameters whose values changed, or `None` when the system is built:
+A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `backdate` or a later step. A step that runs once can't change the same parameters after it: the build raises `ValueError`, since a reform would take that change back. The function takes the system and the paths of the parameters whose values changed, or `None` when the system is built:
 
 ```python
 def annualise(system, changed_paths):
@@ -118,9 +118,13 @@ ParameterStep("annualise", annualise, after="backdate", runs_again_after_changes
 
 The function can write in any way: assign `values_list`, change a dated value in place, or call `Parameter.update`. What it writes counts as calculated. A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives, so the function always gets values it hasn't changed yet.
 
-A reform can also change parameters without `Parameter.update`. Setting a law value in place, assigning `values_list` or changing the `uprating` or `interpolation` metadata counts as a change to the law's values, and what follows from them is worked out again. Setting a calculated value in place counts as a reform's change, from its date to the next dated value.
+A reform can also change parameters without `Parameter.update`. Its edits are read date by date, whether it makes them before or after a call of `update`:
 
-A simulation given the reformed system and the same reform doesn't apply it again. The exception is a reform that reads `self.simulation`, which applies to each simulation as well (see [the reforms notebook](reforms.ipynb)).
+- Setting a law value in place, adding a dated value to `values_list`, and changing the `uprating` or `interpolation` metadata change the law's values. What follows from them is worked out again.
+- Setting a calculated value, or a value the reform gave, in place is a reform's change, from its date to the next dated value.
+- Assigning a `values_list` that lacks a date the parameter had replaces all its values.
+
+A simulation given the reformed system and the same reform doesn't apply it again. There are two exceptions. A reform that reads `self.simulation` applies to each simulation as well (see [the reforms notebook](reforms.ipynb)), and so do the reforms after it in a tuple, so that they still apply last. A reform dictionary whose content has changed since applies again.
 
 ### Where a value comes from
 

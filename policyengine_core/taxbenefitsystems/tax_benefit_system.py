@@ -36,6 +36,7 @@ from policyengine_core.parameters import (
     ParameterNodeAtInstant,
     ParameterScale,
 )
+from policyengine_core.parameters._paths import _install_paths
 from policyengine_core.parameters.operations.homogenize_parameters import (
     homogenize_parameter_structures,
 )
@@ -48,7 +49,7 @@ from policyengine_core.parameters.operations.propagate_parameter_metadata import
 from policyengine_core.parameters.operations.uprate_parameters import (
     uprate_parameters,
 )
-from policyengine_core.parameters.parameter_node import change_counting_nodes
+from policyengine_core.parameters.parameter_node import _PathNode, change_counting_nodes
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
@@ -97,6 +98,10 @@ class TaxBenefitSystem(_VariableLoading):
     """Directory containing the Python files defining the variables of the tax and
     benefit system.
     """
+    parameter_aliases: dict[str, str] | None = None
+    """Former parameter paths mapped to current paths."""
+    removed_parameters: dict[str, str] | None = None
+    """Retired parameter paths mapped to explanations."""
     parameters_dir: str = None
     """Directory containing the YAML parameter tree."""
     auto_carry_over_input_variables: bool = False
@@ -519,6 +524,13 @@ class TaxBenefitSystem(_VariableLoading):
         if self.preprocess_parameters is not None:
             parameters = self.preprocess_parameters(parameters)
 
+        if self.parameter_aliases or self.removed_parameters:
+            _install_paths(
+                parameters,
+                self.parameter_aliases or {},
+                self.removed_parameters or {},
+                _PathNode,
+            )
         self.parameters = parameters
 
     def _get_baseline_parameters_at_instant(

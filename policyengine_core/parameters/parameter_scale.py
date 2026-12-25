@@ -356,10 +356,10 @@ class ParameterScale(AtInstantLike):
         elif any("amount" in row for row in rows):
             scale = MarginalAmountTaxScale()
             _add_amount_brackets(scale, brackets)
-        elif any("average_rate" in row for row in rows):
+        elif any("average_rate" in bracket._children for bracket in brackets):
             scale = _linear_average_rate_scale(brackets)
         else:
             scale = _marginal_rate_scale(brackets)
         # Keep the original nodes even when calculation combines thresholds.
-        scale.__dict__["brackets"] = declared
+        vars(scale)["brackets"] = declared
         return scale

@@ -1,10 +1,9 @@
 """Dotted parameter lookup on the country template."""
 
-from typing import Any
-
 import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
+from policyengine_core.errors import ParameterPathError
 from policyengine_core.parameters import get_parameter
 
 
@@ -26,13 +25,13 @@ def tree():
 )
 def test_path_error(tree, part, suggestion, detail):
     path = "taxes." + part
-    with pytest.raises(ValueError) as first:
+    with pytest.raises(ValueError, match="taxes") as first:
         tree.get_child(path)
-    with pytest.raises(ValueError) as second:
+    with pytest.raises(ValueError, match="taxes") as second:
         get_parameter(tree, path)
-    errors: tuple[Any, Any] = (first.value, second.value)
+    errors = (first.value, second.value)
     for error in errors:
-        assert type(error).__name__ == "ParameterPathError"
+        assert isinstance(error, ParameterPathError)
         assert error.path == path
         assert error.segment == part
         assert error.suggestion == suggestion
@@ -41,7 +40,9 @@ def test_path_error(tree, part, suggestion, detail):
         if suggestion:
             assert suggestion in str(error)
     assert str(first.value) == str(second.value)
-    assert errors[0].message == errors[1].message
+    assert isinstance(first.value, ParameterPathError)
+    assert isinstance(second.value, ParameterPathError)
+    assert first.value.message == second.value.message
 
 
 def test_valid_paths(tree):

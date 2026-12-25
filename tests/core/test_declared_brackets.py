@@ -8,7 +8,8 @@ from policyengine_core.reforms import Reform
 
 def test_reformed_scale_preserves_brackets():
     path = "taxes.social_security_contribution"
-    reform: Any = Reform.from_dict({f"{path}[{i}].threshold": {"2020": 0} for i in (0, 1)})
+    changes = {f"{path}[{i}].threshold": {"2020": 0} for i in (0, 1)}
+    reform: Any = Reform.from_dict(changes)
     tree = reform(CountryTaxBenefitSystem()).parameters
     scale = tree(2020).taxes.social_security_contribution
     assert scale.thresholds == [0, 0, 12400]

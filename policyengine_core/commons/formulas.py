@@ -180,7 +180,7 @@ def switch(
     return np.select(condlist, value_by_condition.values())
 
 
-def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
+def _no_variables(entity: Population, agg_func: str) -> np.typing.NDArray[Any]:
     """Aggregate an empty list of variables: zeros to add, ones to multiply."""
     if agg_func == "add":
         identity = entity.empty_array()
@@ -192,8 +192,9 @@ def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
     if isinstance(entity, Projector):
         # One value per person for ``person.household``, as for its variables.
         identity = entity.transform_and_bubble_up(identity)
-    # ArrayLike is Sequence[T], which NumPy arrays do not satisfy.
-    return cast("ArrayLike", identity)
+    # Each projector transforms with a population method, which gives an
+    # array.
+    return cast("np.typing.NDArray[Any]", identity)
 
 
 def for_each_variable(
@@ -203,7 +204,7 @@ def for_each_variable(
     agg_func: str = "add",
     group_agg_func: str = "add",
     options: list[str] | None = None,
-) -> ArrayLike:
+) -> np.typing.NDArray[Any]:
     """Apply operations to lists of variables.
 
     Args:
@@ -226,21 +227,22 @@ def for_each_variable(
             among its group's persons, then summed in each target group.
 
     Returns:
-        ArrayLike: The result of the operation.  With an empty list of variables,
+        NDArray: The result of the operation.  With an empty list of variables,
         this is zeros for ``add`` and ones for ``multiply``.
 
     """
     if not variables:
         return _no_variables(entity, agg_func)
     result = None
-    agg_func = {
+    combine = {
         "add": lambda x, y: x + y,
         "multiply": lambda x, y: x * y,
         "max": max_,
         "min": min_,
     }[agg_func]
+    aggregate_members = None
     if not entity.entity.is_person:
-        group_agg_func = {
+        aggregate_members = {
             "add": entity.sum,
             "all": entity.all,
             "max": entity.max,
@@ -251,7 +253,10 @@ def for_each_variable(
         if variable_entity.key == entity.entity.key:
             values = entity(variable, period, options=options)
         elif variable_entity.is_person:
-            values = group_agg_func(entity.members(variable, period, options=options))
+            # A person's variable reaches here only for a group entity, which
+            # chose how to aggregate its members' values above.
+            aggregate = cast("Callable[..., np.typing.NDArray[Any]]", aggregate_members)
+            values = aggregate(entity.members(variable, period, options=options))
         elif entity.entity.is_person:
             msg = (
                 f"You requested to aggregate {variable} (defined for "
@@ -265,8 +270,9 @@ def for_each_variable(
                 variable_population(variable, period)
             ) / variable_population.project(variable_population.nb_persons())
             values = entity.sum(person_shares)
-        result = values if result is None else agg_func(result, values)
-    return result
+        result = values if result is None else combine(result, values)
+    # ``variables`` isn't empty, so the loop has set the result.
+    return cast("np.typing.NDArray[Any]", result)
 
 
 def add(
@@ -274,7 +280,7 @@ def add(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> ArrayLike:
+) -> np.typing.NDArray[Any]:
     """Sum a list of variables.
 
     Args:
@@ -293,7 +299,7 @@ def add(
             then summed in each target group.
 
     Returns:
-        ArrayLike: The result of the operation.
+        NDArray: The result of the operation.
 
     """
     return for_each_variable(entity, period, variables, agg_func="add", options=options)
@@ -304,7 +310,7 @@ def and_(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> ArrayLike:
+) -> np.typing.NDArray[Any]:
     """Perform a logical and operation on a list of variables.
 
     Args:
@@ -323,7 +329,7 @@ def and_(
             equally among its group's persons, then summed in each target group.
 
     Returns:
-        ArrayLike: The result of the operation.
+        NDArray: The result of the operation.
 
     """
     return for_each_variable(
@@ -339,7 +345,7 @@ def or_(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> ArrayLike:
+) -> np.typing.NDArray[Any]:
     """Sum a list of variables, exactly as ``add`` does."""
     return add(entity, period, variables, options=options)
 
@@ -349,7 +355,7 @@ def multiply(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> ArrayLike:
+) -> np.typing.NDArray[Any]:
     """Multiply a list of variables, exactly as ``and_`` does."""
     return and_(entity, period, variables, options=options)
 
@@ -411,7 +417,7 @@ def random(population: Population) -> Never:
     raise RuntimeError(msg)
 
 
-def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
+def is_in(values: np.typing.ArrayLike, *targets: object) -> np.typing.NDArray[np.bool_]:
     """Return true if the value is in the list of targets.
 
     Args:
@@ -420,12 +426,13 @@ def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
             only target is read as the list of targets.
 
     Returns:
-        ArrayLike: True if the value is in the list of targets.
+        NDArray[bool]: True if the value is in the list of targets.
 
     """
+    candidates: Sequence[object] = targets
     if (len(targets) == 1) and isinstance(targets[0], list):
-        targets = targets[0]
-    return np.any([values == target for target in targets], axis=0)
+        candidates = targets[0]
+    return np.any([values == candidate for candidate in candidates], axis=0)
 
 
 def between(
@@ -550,7 +557,7 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
         entity: Population,
         period: Period,
         parameters: Callable[[Period], Any],
-    ) -> ArrayLike:
+    ) -> np.typing.NDArray[Any]:
         if isinstance(variables, str):
             # A string parameter name is passed
             node = parameters(period)

@@ -20,6 +20,7 @@ from typing import (
     Optional,
     Type,
     Union,
+    cast,
 )
 
 import yaml
@@ -55,7 +56,7 @@ from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoadi
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from policyengine_core.entities import Entity
+    from policyengine_core.entities import Entity, GroupEntity
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
@@ -317,7 +318,8 @@ class TaxBenefitSystem(_VariableLoading):
         entities: dict[Entity.key, Entity] = {person.key: members}
 
         for entity in self.group_entities:
-            entities[entity.key] = GroupPopulation(entity, members)
+            # Every entity that isn't the person entity is a GroupEntity.
+            entities[entity.key] = GroupPopulation(cast("GroupEntity", entity), members)
 
         return entities
 

@@ -5,12 +5,15 @@ from __future__ import annotations
 import enum
 import logging
 from functools import cache, lru_cache
-from typing import Tuple, Union
+from typing import TYPE_CHECKING, Tuple, Union, cast
 
 import numpy as np
 
 from .config import ENUM_ARRAY_DTYPE
 from .enum_array import EnumArray
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +48,7 @@ class Enum(enum.Enum):
         return sorted_names_arr, sorted_indices
 
     @classmethod
-    def encode(cls, array: EnumArray | np.ndarray) -> EnumArray:
+    def encode(cls, array: EnumArray | np.ndarray | pd.Series) -> EnumArray:
         """Encode an array of enum items or string identifiers into an EnumArray.
 
         Args:
@@ -75,7 +78,10 @@ class Enum(enum.Enum):
         # (pandas 3.0 uses StringDtype by default, causing array[0] to do
         # label-based lookup instead of positional access)
         if len(array) > 0:
-            first_elem = array.iloc[0] if hasattr(array, "iloc") else array[0]
+            first_elem = (
+                # Of the types accepted, only a Series has ``iloc``.
+                cast("pd.Series", array).iloc[0] if hasattr(array, "iloc") else array[0]
+            )
         else:
             first_elem = None
         if first_elem is not None and isinstance(first_elem, Enum):

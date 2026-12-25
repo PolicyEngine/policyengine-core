@@ -14,6 +14,7 @@ from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
 
+from ._paths import _bracket, _declared, _missing
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS, FILE_EXTENSIONS
 from .helpers import (
@@ -558,34 +559,37 @@ class ParameterNode(AtInstantLike):
             self.parent.mark_as_modified()
 
     def get_child(self, path: str) -> "ParameterNode":
-        """Return the descendant at ``path``, such as ``tax.brackets[3].rate``.
+        """Return the descendant at ``path``, such as ``tax.scale[3].rate``.
 
         Raises ``ValueError`` when no descendant has that path, or when a bracket
         index is malformed.
         """
-        node = self
-        for path_part in path.split("."):
-            # The error below names the part without its index once that has
-            # been split off.
-            name = path_part
-            if "[" in name and not name.endswith("]"):
-                message = f"Missing closing bracket in parameter path '{path}'."
-                raise ValueError(message)
+        node: typing.Any = self
+        for part in path.split("."):
+            if "[" in part:
+                node = _bracket(node, path, part)
+                continue
             try:
-                if "[" not in name:
-                    node = node.children[name]
-                else:
-                    try:
-                        name, index = name.split("[")
-                        index = int(index[:-1])
-                        node = node.children[name].brackets[index]
-                    except Exception as error:
-                        msg = (
-                            "Invalid bracket syntax (should be e.g. "
-                            "tax.brackets[3].rate"
-                        )
-                        raise ValueError(msg) from error
-            except Exception as error:
-                msg = f"Could not find the parameter {path} (failed at {name})."
-                raise ValueError(msg) from error
+                node = node.children[part]
+            except (KeyError, AttributeError) as error:
+                if part not in node.__dict__.get("_parameter_paths", ()):
+                    raise _missing(node, path, part) from error
+                node = _declared(node, part)
         return node
+
+
+class _PathNode(ParameterNode):
+    """A node on the way to a declared former name."""
+
+    def __getattr__(self, name: str) -> object:
+        if name in self.__dict__.get("_parameter_paths", ()):
+            return _declared(self, name)
+        raise AttributeError(name)
+
+    def __getitem__(self, name: str) -> object:
+        try:
+            return self.children[name]
+        except KeyError:
+            if name in self.__dict__.get("_parameter_paths", ()):
+                return _declared(self, name)
+            raise

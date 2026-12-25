@@ -27,7 +27,7 @@ from policyengine_core.projectors.projector import Projector
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
-# Underscored, so that model_api's star import doesn't pass it on.
+# Underscored, as a private name, which model_api neither imports nor passes on.
 _log = logging.getLogger(__name__)
 
 T = TypeVar("T")

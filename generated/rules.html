@@ -173,6 +173,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../usage/simulation.html">Simulating policy</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/branches.html">Branches</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/country.html">Creating a country package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/public_modules.html">Public modules</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/parameters.html">Writing parameters</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/datasets.html">Writing datasets</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/reforms.html">Reforms</a></li>
@@ -182,6 +183,7 @@
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../python_api/commons.html">Commons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/country_api.html">Country-package module</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../python_api/country_template.html">Country template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../python_api/data.html">Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../python_api/data_storage.html">Data storage</a></li>
@@ -372,7 +374,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code>: 53 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/N.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code>: 17 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/E.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code>: 64 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/D.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code>: 386 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/F.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code>: 352 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/F.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pylint</span></code>: 45 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/PL.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code>: 91 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/UP.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code>: 22 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/RUF.txt</span></code></p></li>
@@ -471,7 +473,7 @@
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.public-names-snapshot</span></code></p></td>
-<td><p>policyengine_core/_public_names/public_names.json lists the names of core’s public modules, policyengine_core and policyengine_core.model_api, and the public members of each core class among those names, as make public-names (scripts/public_names.py) writes them from the code: a pull request that adds, removes or renames a public name runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it.</p></td>
+<td><p>policyengine_core/_public_names/public_names.json lists the names of core’s public modules, policyengine_core, policyengine_core.country_api and policyengine_core.model_api, each the names in the module’s <strong>all</strong>, which make public-names refuses a public module without, and the public members of each core class among those names, as make public-names (scripts/public_names.py) writes them from the code: a pull request that adds, removes or renames a public name runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>

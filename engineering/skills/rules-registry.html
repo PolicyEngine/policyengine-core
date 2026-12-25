@@ -173,6 +173,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../usage/simulation.html">Simulating policy</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../usage/branches.html">Branches</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../usage/country.html">Creating a country package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/public_modules.html">Public modules</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../usage/parameters.html">Writing parameters</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../usage/datasets.html">Writing datasets</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../usage/reforms.html">Reforms</a></li>
@@ -182,6 +183,7 @@
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../../python_api/commons.html">Commons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/country_api.html">Country-package module</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../python_api/country_template.html">Country template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../python_api/data.html">Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../python_api/data_storage.html">Data storage</a></li>
@@ -874,11 +876,9 @@ file. The file has two keys:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">modules</span></code>: the names of each public module that <code class="docutils literal notranslate"><span class="pre">PUBLIC_MODULES</span></code> in
 <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/__init__.py</span></code> lists, today
-<code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> and <code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api</span></code>. A module’s names are
-its <code class="docutils literal notranslate"><span class="pre">__all__</span></code> when it declares one; otherwise every name it holds that
-doesn’t start with an underscore, apart from core’s own submodules. Other
-libraries’ names stay, such as <code class="docutils literal notranslate"><span class="pre">numpy</span></code> imported as <code class="docutils literal notranslate"><span class="pre">np</span></code>, since
-<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_core.model_api</span> <span class="pre">import</span> <span class="pre">*</span></code> gives them too.</p></li>
+<code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>, <code class="docutils literal notranslate"><span class="pre">policyengine_core.country_api</span></code> and
+<code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api</span></code>. A module’s names are its <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, which
+every public module must declare: the collector stops at one without it.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">classes</span></code>: for each class among those names that core defines, keyed by
 its name, its public members: methods, properties, class attributes,
 annotated attributes and the attributes its methods set on <code class="docutils literal notranslate"><span class="pre">self</span></code> (or a

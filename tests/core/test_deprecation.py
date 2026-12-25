@@ -868,12 +868,12 @@ def test_both_public_modules_export_core_deprecation_warning():
 
 
 def read_snapshot() -> dict:
-    """Return the snapshot of public names that 2.1 · 2 adds."""
+    """Return the snapshot of public names, public_names.json."""
     return json.loads(SNAPSHOT.read_text(encoding="utf-8"))
 
 
 def test_snapshot_lists_the_recorded_names_that_are_still_public():
-    """Waits for 2.1 · 2, which adds the snapshot of public names."""
+    """The snapshot's deprecated key lists the record's names that are still public."""
     snapshot = read_snapshot()
     record = deprecation.deprecated_names()
     assert snapshot["deprecated"] == still_public(record, snapshot), (
@@ -894,7 +894,7 @@ def test_the_collector_lists_the_recorded_names_that_are_still_public(monkeypatc
         "policyengine_core.Simulation.calculate": None,
         "policyengine_core.taxscales.AbstractTaxScale": None,
     }
-    monkeypatch.setattr(public_names, "deprecated_names", lambda: record)
+    monkeypatch.setattr(deprecation, "deprecated_names", lambda: record)
 
     collected = public_names.collect(("policyengine_core",))
 
@@ -908,8 +908,9 @@ def public_objects(snapshot: dict) -> dict[int, str]:
     """Return the identity of each public module name's object, and that name.
 
     Classes' members are included as <module>.<Class>.<member>, read without
-    calling descriptors. The snapshot also lists the attributes a class's
-    methods set on ``self``, which only its instances hold: those are left out.
+    calling descriptors. The snapshot also lists attributes the class itself
+    doesn't hold: those its methods set on ``self``, which only its instances
+    hold, and those its body only annotates. Those are left out.
     """
     found = {}
     not_on_the_class = object()
@@ -932,7 +933,7 @@ def test_recorded_public_names_use_their_public_path():
     """A recorded name that a public module reaches is named by its public path.
 
     The removal check matches names as text, so an entry under another path
-    would leave the name's removal without an entry. Waits for 2.1 · 2.
+    would leave the name's removal without an entry.
     """
     snapshot = read_snapshot()
     public = public_objects(snapshot)

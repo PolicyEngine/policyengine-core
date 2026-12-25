@@ -15,6 +15,7 @@ EXAMPLES = Path(__file__).parent / "usage_check"
 NO_FINDING = 0
 FINDINGS = 1
 USAGE_ERROR = 2
+SIMULATION_IMPORT = "from policyengine_core.simulations import Simulation\n"
 
 
 class Result(NamedTuple):
@@ -59,3 +60,10 @@ def write_package(folder, files):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
     return folder
+
+
+def entries(tmp_path, kind, files):
+    """Write a package of the files given, and return what is reported for a kind."""
+    result = check_usage(write_package(tmp_path / "country", files))
+    assert result.err == ""
+    return result.entries[kind]

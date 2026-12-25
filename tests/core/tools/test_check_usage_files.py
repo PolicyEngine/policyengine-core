@@ -18,13 +18,13 @@ from policyengine_core.tools._usage_check.package import Package
 from tests.fixtures.check_usage_command import (
     FINDINGS,
     NO_FINDING,
+    SIMULATION_IMPORT,
     USAGE_ERROR,
     check_usage,
     write_package,
 )
 
 CORE = Path(policyengine_core.__file__).parent
-SIMULATION_IMPORT = "from policyengine_core.simulations import Simulation\n"
 READ = "def saved(simulation):\n    return simulation._fast_cache\n"
 STAND_IN = (
     "class StandIn:\n"
@@ -161,6 +161,79 @@ def test_repository_is_not_a_package(tmp_path):
     assert result.entries["assignments"] == [
         "country/reforms/rate/rate.py :: <module> :: Simulation.clone"
     ]
+
+
+def test_module_named_setup_does_not_make_a_repository(tmp_path):
+    folder = write_package(
+        tmp_path / "country",
+        {**PACKAGE_WITH_A_REFORM, "setup.py": "", "reforms/rate/setup.py": ""},
+    )
+
+    whole = check_usage(folder)
+    inside = check_usage(folder / "reforms" / "rate")
+
+    assert whole.entries["assignments"] == [
+        "country/reforms/rate/rate.py :: <module> :: Simulation.clone"
+    ]
+    assert inside.entries["assignments"] == [
+        "rate/rate.py :: <module> :: Simulation.clone"
+    ]
+
+
+def test_installed_package_is_found(tmp_path):
+    libraries = write_package(
+        tmp_path / "site-packages", {"other/template.py": "not Python"}
+    )
+    folder = write_package(libraries / "country", PACKAGE_WITH_A_REFORM)
+
+    result = check_usage(folder)
+
+    assert result.entries["assignments"] == [
+        "country/reforms/rate/rate.py :: <module> :: Simulation.clone"
+    ]
+
+
+def test_package_inside_a_tests_package_is_found(tmp_path):
+    tests = write_package(tmp_path / "tests", {})
+    folder = write_package(
+        tests / "country",
+        {
+            "api.py": SIMULATION_IMPORT,
+            "variables/__init__.py": "",
+            "variables/income.py": "from ..api import Simulation\n"
+            "Simulation.clone = 3\n",
+        },
+    )
+
+    result = check_usage(folder / "variables")
+
+    assert result.entries["assignments"] == [
+        "variables/income.py :: <module> :: Simulation.clone"
+    ]
+
+
+def test_class_that_is_imported_from_the_tests_is_followed(tmp_path):
+    folder = write_package(
+        tmp_path / "country",
+        {
+            "module.py": READ,
+            "demo.py": "from country.tests.small import SmallSimulation\n"
+            "def demo():\n"
+            "    simulation = SmallSimulation()\n"
+            "    simulation._fast_cache = {}\n",
+            "tests/small.py": SIMULATION_IMPORT + "class SmallSimulation(Simulation):\n"
+            "    pass\n",
+        },
+    )
+
+    without_tests = check_usage(folder)
+    with_tests = check_usage(folder, "--include-tests")
+
+    assert without_tests.entries["private-names"] == [
+        "country/demo.py :: demo :: simulation._fast_cache",
+        "country/module.py :: saved :: simulation._fast_cache",
+    ]
+    assert with_tests.out == without_tests.out
 
 
 def test_cores_own_classes_hide_nothing_in_the_example_country():

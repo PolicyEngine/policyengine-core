@@ -3,7 +3,7 @@
 The snapshot, ``policyengine_core/_public_names/public_names.json``, lists the
 names a country package or an application can reach through core's public
 modules (``PUBLIC_MODULES`` in ``policyengine_core/_public_names``), so a pull
-request that adds, removes or renames one shows it in its diff. It has two
+request that adds, removes or renames one shows it in its diff. It has three
 keys:
 
 - ``modules``: for each public module, its names: its ``__all__`` when it
@@ -17,6 +17,11 @@ keys:
   from no other: a member Python or another library defines, such as
   ``Enum.name``, is left out, so the file is the same on every Python
   version.
+- ``deprecated``: the names in the record of deprecated names
+  (``policyengine_core/_public_names/deprecated_names.toml``) that the two
+  other keys still list, as the record writes them, sorted
+  (``deprecated_names.still_public``). A pull request that deprecates a
+  public name, or removes one, changes it.
 
 A name that starts with an underscore is never public, so special methods
 such as ``__call__`` are left out too. Names only, without signatures.
@@ -49,6 +54,8 @@ from pathlib import Path
 
 import policyengine_core
 from policyengine_core._public_names import PUBLIC_MODULES, PUBLIC_NAMES_FILE
+from policyengine_core._public_names.deprecated_names import still_public
+from policyengine_core._public_names.deprecation import deprecated_names
 
 CORE_PACKAGE = "policyengine_core"
 REGENERATE_COMMAND = "make public-names"
@@ -205,7 +212,8 @@ def collect(modules: tuple[str, ...] = PUBLIC_MODULES) -> dict:
 
     A class two modules hold under one name is listed once. Two different
     classes under one name stop the collection, since the file keys classes
-    by name.
+    by name. ``deprecated`` lists the recorded deprecated names that the
+    collected names still hold.
     """
     module_entries: dict[str, list[str]] = {}
     classes: dict[str, type] = {}
@@ -225,10 +233,11 @@ def collect(modules: tuple[str, ...] = PUBLIC_MODULES) -> dict:
                     f"is {known.__module__}.{known.__qualname__}."
                 )
                 raise ValueError(message)
-    return {
+    public = {
         "modules": module_entries,
         "classes": {name: class_members(classes[name]) for name in sorted(classes)},
     }
+    return {**public, "deprecated": still_public(deprecated_names(), public)}
 
 
 def to_text(names: dict) -> str:

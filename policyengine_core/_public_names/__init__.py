@@ -1,7 +1,8 @@
 """The snapshot of core's public names, and the record of the ones that are deprecated.
 
 ``public_names.json``, beside this file, lists the names of core's public
-modules and the public members of the classes among them. ``make public-names``
+modules, the public members of the classes among them, and which of the
+deprecated names recorded below are still public. ``make public-names``
 writes it from the code (``scripts/public_names.py``), and
 ``tests/core/test_public_names.py`` fails when the two differ (rule
 core.quality.public-names-snapshot). It ships in the wheel, so core's own
@@ -28,5 +29,9 @@ PUBLIC_NAMES_FILE = Path(__file__).resolve().parent / "public_names.json"
 
 
 def read_public_names() -> dict:
-    """Return the snapshot: ``modules`` and ``classes``, each a name to its names."""
+    """Return the snapshot.
+
+    ``modules`` and ``classes`` map each module or class to its names, and
+    ``deprecated`` lists the recorded deprecated names that are still public.
+    """
     return json.loads(PUBLIC_NAMES_FILE.read_text(encoding="utf-8"))

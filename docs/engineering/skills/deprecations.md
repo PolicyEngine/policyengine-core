@@ -51,7 +51,11 @@ uv run --frozen --all-extras python -c "from policyengine_core._public_names.dep
 
 ## Deprecating a name
 
-Add the record entry with `first_release = "next"`, then make the name warn.
+Add the record entry with `first_release = "next"`, then make the name warn,
+then run `make public-names`: the snapshot's `deprecated` key lists the
+record's names that are still public, and
+`test_snapshot_lists_the_recorded_names_that_are_still_public` fails until
+it holds the new one.
 Import the helper from `policyengine_core._public_names.deprecation`. It isn't
 public: country packages deprecate their own names with their own tools.
 `CoreDeprecationWarning` is public, from `policyengine_core`, so that code
@@ -156,4 +160,4 @@ The check compares the snapshot at the merge base with the pull request's. A
 class that leaves the snapshot counts as one removed name, the class's own;
 its members don't need entries of their own. In the pull request's
 description, name the release that first warned. Remove the record entry in
-the same pull request.
+the same pull request, and run `make public-names`.

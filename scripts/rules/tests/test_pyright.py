@@ -975,7 +975,7 @@ class PyrightCommandTest(FakeUvTestCase):
             contextlib.redirect_stderr(io.StringIO()) as error_output,
             self.assertRaises(SystemExit) as raised,
         ):
-            main(["validate", "libs/alpha", "--root", str(self.root)])
+            main(["ci-scripts", "libs/alpha", "--root", str(self.root)])
 
         self.assertEqual(raised.exception.code, 2)
         self.assertIn("apply only to pyright", error_output.getvalue())

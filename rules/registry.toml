@@ -843,7 +843,7 @@ invocation = "make quality-check"
 [[rule]]
 id = "core.quality.tests-pass"
 category = "quality"
-statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; of the smoke tests under tests/smoke, those that need a country package or PyTables skip there, because the job installs neither, and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; of the smoke tests under tests/smoke, those that need a country package skip there, because the job installs none, the one that needs PyTables runs, because the dev extra installs it, and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
 rationale = "docs/engineering/skills/testing.md#commands"
 scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
 tier = "mechanical"

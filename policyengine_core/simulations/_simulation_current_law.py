@@ -9,6 +9,7 @@ from policyengine_core.errors import UndeclaredCurrentLawReadError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY
+from policyengine_core.simulations._parameter_trees import compare_parameter_trees
 from policyengine_core.simulations._simulation_measurements import _Measurements
 from policyengine_core.simulations.current_law_values import (
     LOGGER as CURRENT_LAW_VALUES_LOGGER,
@@ -22,6 +23,7 @@ from policyengine_core.simulations.current_law_values import (
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from policyengine_core.parameters import ParameterNode
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
@@ -54,6 +56,25 @@ class _CurrentLawSource:
         self.simulation = simulation
         self.assigned = assigned
         self.building = False
+
+    def system(self) -> TaxBenefitSystem:
+        """Return the system of current law for a simulation that compares with it.
+
+        That is the system of the simulation that calculates current-law
+        values, once built or assigned, and before that the owner's
+        ``default_tax_benefit_system_instance``.
+        """
+        if self.simulation is not None:
+            return self.simulation.tax_benefit_system
+        return self.owner.default_tax_benefit_system_instance
+
+    def has_parameters_of(self, system: TaxBenefitSystem) -> bool:
+        """Return whether current law's parameters equal ``system``'s at every date."""
+        changes = compare_parameter_trees(
+            cast("ParameterNode", system.parameters),
+            cast("ParameterNode", self.system().parameters),
+        )
+        return not changes.changed_paths
 
     def get(self, make_read_only: bool) -> Simulation:
         """Return the current-law copy, building it first if there is none yet.
@@ -214,11 +235,7 @@ class _CurrentLawReads(_Measurements):
 
     def _current_law_system(self) -> TaxBenefitSystem:
         source = self._current_law_source()
-        if not source.compares:
-            return self.tax_benefit_system
-        if source.simulation is not None:
-            return source.simulation.tax_benefit_system
-        return source.owner.default_tax_benefit_system_instance
+        return source.system() if source.compares else self.tax_benefit_system
 
     def current_law_simulation(self) -> Simulation:
         """Return the simulation that calculates this simulation's current-law values.

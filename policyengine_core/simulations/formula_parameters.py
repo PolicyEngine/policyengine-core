@@ -15,8 +15,8 @@ if TYPE_CHECKING:
 
 
 def _given(
-    tree: ParameterNode | TracingParameterNode,
-) -> ParameterNode | TracingParameterNode:
+    tree: ParameterNode | TracingParameterNode | None,
+) -> ParameterNode | TracingParameterNode | None:
     return tree
 
 
@@ -42,13 +42,13 @@ class FormulaParameters:
     def __init__(
         self,
         tree: ParameterNode | TracingParameterNode,
-        current_law_tree: Callable[[], ParameterNode | TracingParameterNode],
+        current_law_tree: Callable[[], ParameterNode | TracingParameterNode | None],
     ) -> None:
         """Give a formula the parameters of ``tree``, and current law's.
 
-        ``current_law_tree`` returns current law's parameter tree. It is
-        called each time a formula asks for current law's values, and not
-        before.
+        ``current_law_tree`` returns current law's parameter tree, or
+        ``None`` if there is none. It is called each time a formula asks for
+        current law's values, or copies this object, and not before.
         """
         self._tree = tree
         self._current_law_tree = current_law_tree
@@ -78,11 +78,21 @@ class FormulaParameters:
         ``KeyRecord.current_law_parameter_paths``). It is not a declared
         current-law call: a reform that changes a parameter leaves current
         law's value of it unchanged, so a value calculated from it can be
-        reused. A dependency record notes the read as such a call only on a
-        branch with a tax-benefit system or ``baseline`` of its own (see
-        ``KeyRecord``).
+        reused. A dependency record notes the read as such a call only where
+        it can give something else in a reform run (see ``KeyRecord``).
+
+        Raises ``ValueError`` if the simulation compares with current law and
+        there is no current-law system, or it has no parameters.
         """
-        return self._current_law_tree()(period)
+        current_law_tree = self._current_law_tree()
+        if current_law_tree is None:
+            msg = (
+                "There are no current-law parameters to read: this simulation "
+                "compares with current law, and its class has no "
+                "default_tax_benefit_system_instance with parameters."
+            )
+            raise ValueError(msg)
+        return current_law_tree(period)
 
     def get_child(self, path: str) -> object:
         """Return the parameter or node at ``path`` in the simulation's own tree."""

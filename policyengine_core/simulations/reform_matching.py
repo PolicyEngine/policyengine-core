@@ -10,15 +10,19 @@ recorded keys into:
   date, or depends, directly or through other keys, on a key that did;
 - **flagged:** the key's formula made a declared current-law call
   (``current_law_simulation``, ``compares_with_current_law``,
-  ``current_law_system`` or the deprecated ``baseline``), or read current
-  law's parameters on a branch with a tax-benefit system or ``baseline`` of its
-  own, so its value may differ in a run that compares with current law even
-  when nothing it read changed;
+  ``current_law_system`` or the deprecated ``baseline``), or a read of
+  current law's parameters that can give something else in a reform run
+  (``CURRENT_LAW_PARAMETERS`` in ``dependency_record``), so its value may
+  differ in a run that compares with current law even when nothing it read
+  changed; so may a key on a branch whose tax-benefit system was built after
+  such a call;
 - **reusable:** a key the reform cannot change, whose value a seeded reform
   run may take from the baseline run;
 - **conditional:** the reusable keys that depend on flagged keys, each with
   those flagged keys: reusable only if the flagged keys' values turn out
-  unchanged.
+  unchanged. A key that depends on a flagged key with more than one value
+  (stored twice, or on a branch made more than once) is not reusable, since
+  comparing the last value says nothing of the others.
 
 When it cannot compare the reform this way, it refuses: every set is empty
 and ``refusal`` says why. The reform then runs without seeds.
@@ -48,6 +52,7 @@ from typing import (
     Dict,
     FrozenSet,
     List,
+    NamedTuple,
     Optional,
     Set,
     Tuple,
@@ -66,6 +71,7 @@ from policyengine_core.simulations.dependency_record import (
     DependencyKey,
     DependencyRecord,
     KeyRecord,
+    SystemChange,
 )
 
 if TYPE_CHECKING:
@@ -276,7 +282,8 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     Besides the recomputed and flagged keys, these keys are never reusable:
     keys on a branch path created more than once while recording, or under
     one; keys stored twice; keys on a branch path whose tax-benefit system
-    a formula replaced, or under one; and keys with no stored value. A key
+    a formula replaced, or under one; keys with no stored value; and keys
+    that depend on a flagged key with more than one value. A key
     whose calculation read values from an unknown source (a macro-cache
     read) is recomputed whenever the reform changes any parameter path.
 
@@ -319,21 +326,30 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
         return _refuse(refusal)
 
     changed = _PathMatcher(changes.changed_paths)
-    under_changed_systems, system_edges, affected_by_systems = _system_change_effects(
-        record, changed
-    )
-    affected = affected_by_systems | _affected_keys(
+    systems = _system_change_effects(record, changed, compares=compares)
+    affected = systems.affected | _affected_keys(
         record, changes, changed, compares=compares
     )
     dependents = record.dependents()
 
     def readers(key: DependencyKey) -> Iterable[DependencyKey]:
         yield from dependents.get(key, ())
-        yield from system_edges.get(key, ())
+        yield from systems.edges.get(key, ())
 
     recomputed = _recomputed_keys(affected, readers)
-    flagged = record.flagged_keys()
-    reusable = _reusable_keys(record, recomputed | flagged | under_changed_systems)
+    flagged = record.flagged_keys() | systems.flagged
+    with_several_values = _keys_with_several_values(record)
+    depend_on_several_values = _recomputed_keys(
+        (with_several_values & flagged) - recomputed, readers
+    )
+    reusable = _reusable_keys(
+        record,
+        recomputed
+        | flagged
+        | systems.under_changed_systems
+        | with_several_values
+        | depend_on_several_values,
+    )
     conditional = _conditional_keys(flagged, recomputed, reusable, readers)
 
     return KeyClassification(
@@ -450,6 +466,21 @@ def _comparison_refusal(
     return None
 
 
+def _paths_to_match(
+    read: KeyRecord | SystemChange, *, compares: bool
+) -> tuple[str, ...]:
+    """Return the parameter paths of ``read`` that a reform's changes can reach.
+
+    Paths read in current law's parameters (``current_law_parameter_paths``)
+    are left out for a reform run that ``compares`` with current law: the
+    reform leaves current law's values as they are. In a run that does not
+    compare with it, those are the run's own parameters.
+    """
+    if compares:
+        return read.parameter_paths
+    return read.parameter_paths + read.current_law_parameter_paths
+
+
 def _affected_keys(
     record: DependencyRecord,
     changes: ParameterChanges,
@@ -460,26 +491,18 @@ def _affected_keys(
     """Return the recorded keys the reform's changes reach directly.
 
     A key is reached when its variable's abolition switch changed, it read
-    a changed parameter path, or, when any path changed, its calculation
-    read values from an unknown source.
-
-    Paths read in current law's parameters (``current_law_parameter_paths``)
-    are left out for a reform run that ``compares`` with current law: the
-    reform leaves current law's values as they are. In a run that does not
-    compare with it, those are the run's own parameters.
+    a changed parameter path (see ``_paths_to_match``), or, when any path
+    changed, its calculation read values from an unknown source.
     """
-
-    def paths_read(key_record: KeyRecord) -> tuple[str, ...]:
-        if compares:
-            return key_record.parameter_paths
-        return key_record.parameter_paths + key_record.current_law_parameter_paths
-
     return {
         key
         for key, key_record in record.keys.items()
         if (
             key.variable in changes.abolished_variables
-            or any(changed.matches(path) for path in paths_read(key_record))
+            or any(
+                changed.matches(path)
+                for path in _paths_to_match(key_record, compares=compares)
+            )
             or (
                 changed
                 and any(mark.kind == UNKNOWN_SOURCES for mark in key_record.store_marks)
@@ -488,26 +511,35 @@ def _affected_keys(
     }
 
 
+class _SystemChangeEffects(NamedTuple):
+    """What the replaced tax-benefit systems of branches change.
+
+    ``under_changed_systems`` are the keys on such branches. ``edges`` gives,
+    for each key a formula that replaced a system had read, or that replaced
+    one, the keys on the branch. ``affected`` are the keys on a branch whose
+    system was built from a changed parameter path, and ``flagged`` those on
+    a branch whose system was built after a current-law call.
+    """
+
+    under_changed_systems: set[DependencyKey]
+    edges: dict[DependencyKey, set[DependencyKey]]
+    affected: set[DependencyKey]
+    flagged: set[DependencyKey]
+
+
 def _system_change_effects(
-    record: DependencyRecord, changed: _PathMatcher
-) -> tuple[
-    set[DependencyKey], dict[DependencyKey, set[DependencyKey]], set[DependencyKey]
-]:
+    record: DependencyRecord, changed: _PathMatcher, *, compares: bool
+) -> _SystemChangeEffects:
     """Return what the replaced tax-benefit systems of branches change.
 
     A formula that replaced a branch's system built it from what it had
     read then: when any of that changes, every key on the branch, or on a
-    branch under it, may change. Returns the keys on such branches; for
-    each key such a formula read, or that replaced a system, the keys on
-    the branch; and the keys on a branch whose system was built from a
-    changed parameter path.
+    branch under it, may change.
     """
     keys_by_branch_path: dict[BranchPath, list[DependencyKey]] = {}
     for key in record.keys:
         keys_by_branch_path.setdefault(key.branch_path, []).append(key)
-    under_changed_systems: set[DependencyKey] = set()
-    system_edges: dict[DependencyKey, set[DependencyKey]] = {}
-    affected: set[DependencyKey] = set()
+    effects = _SystemChangeEffects(set(), {}, set(), set())
     for changed_branch_path, change in record.system_changes.items():
         keys_on_branch = [
             key
@@ -515,12 +547,16 @@ def _system_change_effects(
             if branch_path[: len(changed_branch_path)] == changed_branch_path
             for key in keys
         ]
-        under_changed_systems.update(keys_on_branch)
+        effects.under_changed_systems.update(keys_on_branch)
         for source in (*change.reads, *change.changed_by):
-            system_edges.setdefault(source, set()).update(keys_on_branch)
-        if any(changed.matches(path) for path in change.parameter_paths):
-            affected.update(keys_on_branch)
-    return under_changed_systems, system_edges, affected
+            effects.edges.setdefault(source, set()).update(keys_on_branch)
+        if any(
+            changed.matches(path) for path in _paths_to_match(change, compares=compares)
+        ):
+            effects.affected.update(keys_on_branch)
+        if change.current_law_calls:
+            effects.flagged.update(keys_on_branch)
+    return effects
 
 
 def _recomputed_keys(
@@ -538,34 +574,40 @@ def _recomputed_keys(
     return recomputed
 
 
-def _reusable_keys(
-    record: DependencyRecord, excluded: set[DependencyKey]
-) -> set[DependencyKey]:
-    """Return the recorded keys a reform run may take from the baseline run.
+def _keys_with_several_values(record: DependencyRecord) -> set[DependencyKey]:
+    """Return the keys that may have had more than one value while recording.
 
-    Left out are the ``excluded`` keys, keys stored twice or with no stored
-    value, and keys on a branch path created more than once while
-    recording, or under one.
+    They are the keys stored twice, and those on a branch path created more
+    than once, or under one.
     """
     recreated_branch_paths = {
         branch_path
         for branch_path, creations in record.branch_creations.items()
         if creations > 1
     }
-    reusable = set()
-    for key, key_record in record.keys.items():
-        if (
-            key in excluded
-            or key_record.stored_twice
-            or not key_record.stored
-            or any(
-                branch_path in recreated_branch_paths
-                for branch_path in _branch_paths_and_ancestors(key.branch_path)
-            )
-        ):
-            continue
-        reusable.add(key)
-    return reusable
+    return {
+        key
+        for key, key_record in record.keys.items()
+        if key_record.stored_twice
+        or any(
+            branch_path in recreated_branch_paths
+            for branch_path in _branch_paths_and_ancestors(key.branch_path)
+        )
+    }
+
+
+def _reusable_keys(
+    record: DependencyRecord, excluded: set[DependencyKey]
+) -> set[DependencyKey]:
+    """Return the recorded keys a reform run may take from the baseline run.
+
+    Left out are the ``excluded`` keys, and keys with no stored value.
+    """
+    return {
+        key
+        for key, key_record in record.keys.items()
+        if key not in excluded and key_record.stored
+    }
 
 
 def _conditional_keys(

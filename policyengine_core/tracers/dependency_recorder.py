@@ -64,6 +64,7 @@ from policyengine_core.simulations.dependency_record import (
     StoreMark,
     SystemChange,
 )
+from policyengine_core.tracers._recorder_current_law import RecordedCurrentLaw
 from policyengine_core.tracers._recorder_finish import pass_to_caller
 from policyengine_core.tracers._recorder_records import (
     _Frame,
@@ -150,16 +151,6 @@ def _stop_recording(recorder: DependencyRecorder) -> None:
         _open_recorders.remove(recorder)
     if not _open_recorders:
         store_history_module._mark_listener = None
-
-
-def _current_law_basis(simulation: Simulation) -> tuple[object, object]:
-    """Return what decides the current-law parameters ``simulation`` reads.
-
-    That is its record of where its current-law values come from, which it
-    shares with its branches until ``baseline`` is assigned on one, and its
-    own tax-benefit system, which it reads if it compares with nothing.
-    """
-    return simulation.__dict__.get("_current_law"), simulation.tax_benefit_system
 
 
 def _storing_path(simulation: Simulation, branch_name: str) -> BranchPath:
@@ -300,9 +291,8 @@ class DependencyRecorder:
         # The recording tracer that stands in for each tracer a recorded
         # simulation had, so simulations sharing one share a stack.
         self._stand_ins: dict[int, tuple[Any, RecordingTracer]] = {}
-        # The ``_current_law_basis`` of the simulation ``record_dependencies``
-        # was called on, when the block began. Dropped when it ends.
-        self._recorded_basis: tuple[object, object] | None = None
+        # Whose current-law parameters a read has to give not to be flagged.
+        self._recorded_current_law: RecordedCurrentLaw | None = None
 
     # ----- What recorded simulations' tracers pass on ----- #
 
@@ -327,20 +317,16 @@ class DependencyRecorder:
         That is a read made with ``parameters.current_law(period)``. Only the
         parameter's path is kept. Nothing is noted outside a calculation.
 
-        On a simulation whose tax-benefit system or ``baseline`` isn't the one
-        the recorded simulation had when the block began, the read is noted as
-        a declared call too. Whether such a simulation compares with current
-        law can decide what it reads, and that can differ in a reform run.
+        A read that can give something else in a reform run, though no
+        parameter it read changed, is noted as a current-law call too (see
+        ``RecordedCurrentLaw``).
         """
         if not self._frames:
             return
         frame = self._frames[-1]
         frame.data.current_law_parameter_paths[parameter] = None
-        basis = _current_law_basis(frame.simulation)
-        recorded = self._recorded_basis
-        if recorded is None or any(
-            own is not first for own, first in zip(basis, recorded, strict=True)
-        ):
+        recorded = self._recorded_current_law
+        if recorded is None or not recorded.is_read_by(frame.simulation):
             call = CurrentLawCallRecord(CURRENT_LAW_PARAMETERS)
             frame.data.current_law_calls[call] = None
 
@@ -398,6 +384,10 @@ class DependencyRecorder:
                     changed_by=tuple(change.changed_by),
                     reads=tuple(change.data.reads),
                     parameter_paths=tuple(change.data.parameter_paths),
+                    current_law_parameter_paths=tuple(
+                        change.data.current_law_parameter_paths
+                    ),
+                    current_law_calls=tuple(change.data.current_law_calls),
                 )
                 for path, change in self._system_changes.items()
             },
@@ -680,9 +670,9 @@ class DependencyRecorder:
         Also remember whether it was traced before, and the tracer it had
         (``None`` for a branch made while recording).
         """
-        if self._recorded_basis is None:
+        if self._recorded_current_law is None:
             # The first is the one ``record_dependencies`` was called on.
-            self._recorded_basis = _current_law_basis(simulation)
+            self._recorded_current_law = RecordedCurrentLaw(simulation)
         # Last in order (a simulation freed earlier may have had its id).
         self._recorded.pop(id(simulation), None)
         self._recorded[id(simulation)] = (weakref.ref(simulation), traced, tracer)
@@ -729,7 +719,7 @@ class DependencyRecorder:
         self._recorded.clear()
         self._stand_ins.clear()
         self._current_law_copies.clear()
-        self._recorded_basis = None
+        self._recorded_current_law = None
         self._setting = None
 
     def _note_outside_simulation(self) -> None:

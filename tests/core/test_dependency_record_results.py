@@ -77,6 +77,8 @@ RECORD = DependencyRecord(
             changed_by=(CHANGER,),
             reads=(SYSTEM_READ, SALARY_2022),
             parameter_paths=("system.switch",),
+            current_law_parameter_paths=("zones.amount",),
+            current_law_calls=(CurrentLawCallRecord("baseline"),),
         ),
         SYSTEM_ONLY: SystemChange(),
     },
@@ -157,7 +159,16 @@ EXPECTED_JSON = {
     ],
     "branch_creations": [[1, 2], [2, 1]],
     "system_changes": [
-        {"branch_path": 1, "changed_by": [1], "reads": [8, 7], "parameter_paths": [1]},
+        {
+            "branch_path": 1,
+            "changed_by": [1],
+            "reads": [8, 7],
+            "parameter_paths": [1],
+            "current_law_parameter_paths": [3],
+            "current_law_calls": [
+                {"call": "baseline", "variable": None, "period": None}
+            ],
+        },
         {"branch_path": 5, "changed_by": [], "reads": [], "parameter_paths": []},
     ],
 }

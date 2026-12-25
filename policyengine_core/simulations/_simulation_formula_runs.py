@@ -181,10 +181,11 @@ class _FormulaRuns(_ReformApplication):
 
         # Defined here, not as a method: a country package's tests can run
         # this on a stand-in simulation that has only some of core's methods.
-        def current_law_parameters() -> ParameterNode | TracingParameterNode:
+        def current_law_parameters() -> ParameterNode | TracingParameterNode | None:
+            # There is no system if the simulation's class has no default one.
             system = self._current_law_system()
-            current_law_tree = cast("ParameterNode", system.parameters)
-            if not self.trace:
+            current_law_tree = getattr(system, "parameters", None)
+            if current_law_tree is None or not self.trace:
                 return current_law_tree
             # A tracing view only calls its tracer's record_parameter_access.
             reads = cast("FullTracer", CurrentLawParameterReads(self.tracer))

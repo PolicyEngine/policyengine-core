@@ -92,8 +92,8 @@ class _Data:
         """Add what a value stored by ``other``'s calculation was calculated from.
 
         That is ``other``'s reads so far, leaving out reads of ``key``, with
-        its parameter paths, current law's among them, and its reads of known
-        periods.
+        its parameter paths, current law's among them, its reads of known
+        periods and its current-law calls.
         """
         for read in other.reads:
             if read != key:
@@ -101,6 +101,7 @@ class _Data:
         self.parameter_paths.update(other.parameter_paths)
         self.current_law_parameter_paths.update(other.current_law_parameter_paths)
         self.known_periods_reads.update(other.known_periods_reads)
+        self.current_law_calls.update(other.current_law_calls)
 
 
 class _Frame:

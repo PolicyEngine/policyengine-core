@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -382,7 +383,8 @@ class Package:
         self._files = {
             _module_name(import_name, file.relative_to(folder)): file
             for file in sorted(folder.rglob("*.py"))
-            if _TESTS_FOLDER not in file.relative_to(folder).parts
+            # An editor's lock file can be a link that leads to no file.
+            if _TESTS_FOLDER not in file.relative_to(folder).parts and file.is_file()
         }
         self._folder = folder
         self._path = path
@@ -473,7 +475,11 @@ class Package:
             for owner in self.origins(expression.value, scope):
                 if isinstance(owner, Module):
                     found.extend(self.member(owner, expression.attr))
-                elif isinstance(owner, Scope) and expression.attr in owner.values:
+                elif (
+                    isinstance(owner, Scope)
+                    and owner.is_class
+                    and expression.attr in owner.values
+                ):
                     found.extend(self._bound_in(owner, expression.attr))
                 elif isinstance(owner, str):
                     found.append(f"{owner}.{expression.attr}")
@@ -631,6 +637,19 @@ class FormulaFunction:
     call_sites: list[CallSite] = field(default_factory=list)
 
 
+@contextmanager
+def naming_the_function(scope: Scope) -> Iterator[None]:
+    """Say which function's names lead further than Python's recursion limit."""
+    try:
+        yield
+    except RecursionError as error:
+        message = (
+            f"{scope.module.path}: following the names in {scope.dotted_name} passes "
+            "Python's recursion limit"
+        )
+        raise PackageError(message) from error
+
+
 class FormulaCode:
     """Every function that runs when the package's formulas run."""
 
@@ -646,7 +665,9 @@ class FormulaCode:
                 self._reach(formula, is_formula=True)
                 self.formula_modules[formula.module] = None
         while self._waiting:
-            self._read(self._waiting.pop())
+            scope = self._waiting.pop()
+            with naming_the_function(scope):
+                self._read(scope)
 
     def _formulas(self, module: Module) -> Iterator[Scope]:
         waiting = [module.scope]
@@ -699,7 +720,8 @@ class FormulaCode:
         """Reach the functions that a name stands for, or that its value holds.
 
         A module can keep its helpers in a dictionary, or one with some of its
-        arguments filled in.
+        arguments filled in. A function that the module calls for the value itself
+        runs when the module is imported, not in a formula.
         """
         for named in self._formula_helpers(expression, scope):
             self._reach(named)
@@ -712,8 +734,13 @@ class FormulaCode:
                 and not self.own_system.holds(origin)
             ):
                 self._followed.add(origin.value)
-                for part in ast.walk(origin.value):
-                    if isinstance(part, (ast.Name, ast.Attribute, ast.Lambda)):
+                parts = list(ast.walk(origin.value))
+                called = {part.func for part in parts if isinstance(part, ast.Call)}
+                for part in parts:
+                    if (
+                        isinstance(part, (ast.Name, ast.Attribute, ast.Lambda))
+                        and part not in called
+                    ):
                         self._read_name(part, origin.scope)
 
     def _formula_helpers(self, expression: ast.expr, scope: Scope) -> Iterator[Scope]:

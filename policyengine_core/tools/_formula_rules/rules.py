@@ -8,13 +8,14 @@ from typing import TYPE_CHECKING
 from policyengine_core.tools._formula_rules.expressions import (
     ENUMERATIONS,
     HISTORY,
+    OTHERS,
     PARAMETER_KINDS,
     SYSTEMS,
-    UNDATED,
     Kind,
     attribute_read,
 )
 from policyengine_core.tools._formula_rules.function_code import Finding
+from policyengine_core.tools._formula_rules.growth import GROWTH
 from policyengine_core.tools._formula_rules.modules import (
     ImportedName,
     Module,
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from policyengine_core.tools._formula_rules.modules import (
         CallSite,
         FormulaCode,
+        Value,
     )
 
     Finder = Callable[[FunctionCode], Iterable[Finding]]
@@ -45,7 +47,6 @@ FORMULA_FUNCTIONS = "core.formulas.formula-functions"
 VARIABLE_DEFINITIONS = "core.formulas.variable-definitions"
 OUTSIDE_DATA = "core.formulas.outside-data"
 STORES_VALUES = "core.formulas.stores-values"
-GROWTH = "core.formulas.growth"
 SUPPLIED_INPUTS = "core.formulas.supplied-inputs"
 SURVEY_DATA = "core.formulas.survey-data"
 RULES = (
@@ -83,6 +84,8 @@ _CALCULATIONS = frozenset(
         "map_result",
     }
 )
+# A tax scale has a ``calc`` too, so these count on a simulation only.
+_SHORT_NAMES_OF_CALCULATIONS = frozenset({"calc", "df"})
 _BRANCH_READS = frozenset(
     {"branches", "get_branch", "parent_branch", "temporary_branch"}
 )
@@ -175,23 +178,20 @@ _FILE_READERS = frozenset(
     {
         "open",
         "io.open",
+        "h5py.File",
         "json.load",
         "numpy.genfromtxt",
         "numpy.load",
         "numpy.loadtxt",
         "pandas.HDFStore",
-        "pandas.read_csv",
-        "pandas.read_excel",
-        "pandas.read_hdf",
-        "pandas.read_json",
-        "pandas.read_parquet",
         "pickle.load",
+        "tomllib.load",
         "yaml.load",
         "yaml.safe_load",
     }
 )
+_FAMILIES_OF_FILE_READERS = ("importlib.resources.", "pandas.read_")
 _FILE_METHODS = frozenset({"open", "read_bytes", "read_text"})
-_GROWTH_READERS = frozenset({"_latest_input_key", "_uprating_index_value"})
 _SUPPLIED = frozenset(
     {
         "get_input_periods",
@@ -215,6 +215,7 @@ def _is_current_law_read(function: FunctionCode, read: Read) -> bool:
         Kind.PARAMETER,
         Kind.DATED_PARAMETER,
         Kind.POPULATION,
+        *OTHERS,
     }
 
 
@@ -269,7 +270,8 @@ def find_own_system_imports(code: FormulaCode) -> Iterator[Finding]:
         for name in _names_read(scope.nodes):
             for found in _imports_around(code, scope, name, followed):
                 shared[found] = None
-    for scope, imported in [*imports, *shared]:
+    outside = [each for each in shared if each[0] not in code.functions]
+    for scope, imported in [*imports, *outside]:
         if code.own_system.holds_import(imported):
             yield Finding(
                 CURRENT_LAW,
@@ -312,10 +314,16 @@ def _imports_around(
 
 def find_population_calls(function: FunctionCode) -> Iterator[Finding]:
     """Find calculations asked of a simulation in place of the population."""
-    for read in function.reads_of(_CALCULATIONS):
+    for read in function.reads_of(_CALCULATIONS | _SHORT_NAMES_OF_CALCULATIONS):
         call = function.with_call(read.node)
         kind = function.kind(read.owner)
-        if kind is Kind.SIMULATION or (kind is None and call is not read.node):
+        can_be_a_simulation = (
+            kind is None
+            and call is not read.node
+            and read.name in _CALCULATIONS
+            and _is_an_object(function, read.owner)
+        )
+        if kind is Kind.SIMULATION or can_be_a_simulation:
             yield function.finding(POPULATION_CALLS, call)
 
 
@@ -348,7 +356,7 @@ def _compares_branch_name(function: FunctionCode, read: Read) -> bool:
 def find_builds_simulations(function: FunctionCode) -> Iterator[Finding]:
     """Find a simulation or a tax-benefit system built by formula code."""
     for call in function.calls:
-        if function.instance_of(call.func) is not None:
+        if function.instance_of(call.func) in {Kind.SIMULATION, *SYSTEMS}:
             yield function.finding(BRANCHES, call)
 
 
@@ -401,22 +409,23 @@ def _members(node: ast.expr) -> Iterator[tuple[ast.expr, str]]:
         node = member[0]
 
 
-def _attached_to(function: FunctionCode, node: ast.expr) -> bool:
+def _attached_to(function: FunctionCode, node: ast.expr, scope: Scope) -> bool:
     """Whether an expression is a simulation's or system's attribute, or part of it.
 
     A simulation's branches have a rule of their own.
     """
     members = list(_members(node))
     return all(name != "branches" for _, name in members) and any(
-        function.kind(owner) in {Kind.SIMULATION, *SYSTEMS} for owner, _ in members
+        function.kind(owner, scope) in {Kind.SIMULATION, *SYSTEMS}
+        for owner, _ in members
     )
 
 
 def _is_an_object(function: FunctionCode, owner: ast.expr) -> bool:
-    """Whether a call such as ``x.append(...)`` can change ``x``.
+    """Whether ``x`` in ``x.append(...)`` is an object, whose method can change it.
 
-    It can't when ``x`` is a module or a class, or comes from outside the package,
-    as in ``np.append(...)``.
+    It isn't when ``x`` is a module or a class, or comes from outside the package, as
+    in ``np.append(...)``.
     """
     return any(
         origin.startswith("os.environ")
@@ -440,6 +449,51 @@ def _is_module_variable(function: FunctionCode, node: ast.expr) -> bool:
         return False
     visible = function.scope.visible(node.id)
     return visible is not None and visible[0].outer is None
+
+
+def _is_kept(function: FunctionCode, node: ast.expr) -> bool:
+    """Whether an expression is a part of a simulation, a system or a module.
+
+    It can have a local name first: ``cache = simulation.cache; cache[period] = 1``.
+    """
+    waiting = [(node, function.scope)]
+    followed: set[ast.expr] = set()
+    while waiting:
+        node, scope = waiting.pop()
+        if node in followed:
+            continue
+        followed.add(node)
+        if _attached_to(function, node, scope):
+            return True
+        for place in _behind_first_name(function, node, scope):
+            if not place.scope.is_function:
+                return True
+            held = _object_itself(place.value)
+            if held is not None:
+                waiting.append((held, place.scope))
+    return False
+
+
+def _behind_first_name(
+    function: FunctionCode, node: ast.expr, scope: Scope
+) -> Iterator[Place]:
+    """Yield what ``name`` stands for in ``name.first[...]``."""
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        node = node.value
+    if isinstance(node, ast.Name):
+        for origin in function.code.package.origins(node, scope):
+            if isinstance(origin, Place):
+                yield origin
+
+
+def _object_itself(value: Value) -> ast.expr | None:
+    """Return the expression whose object a value is, and not a copy or a part of."""
+    if isinstance(value, ast.Attribute):
+        return value
+    if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute):
+        # It gives the value that the dictionary holds from now on.
+        return value.func.value if value.func.attr == "setdefault" else None
+    return None
 
 
 def _changed_in_place(function: FunctionCode) -> Iterator[tuple[ast.expr, ast.AST]]:
@@ -468,7 +522,7 @@ def _changed_in_place(function: FunctionCode) -> Iterator[tuple[ast.expr, ast.AS
 def find_state_outside_values(function: FunctionCode) -> Iterator[Finding]:
     """Find writes to a simulation's attributes or to a module's own variables."""
     for changed, change in _changed_in_place(function):
-        if _attached_to(function, changed) or _is_module_variable(function, changed):
+        if _is_module_variable(function, changed) or _is_kept(function, changed):
             yield function.finding(STATE_OUTSIDE_VALUES, change)
 
 
@@ -606,7 +660,10 @@ def find_system_objects(function: FunctionCode) -> Iterator[Finding]:
 def find_dataset(function: FunctionCode) -> Iterator[Finding]:
     """Find reads of the simulation's dataset."""
     for read in function.reads_of(frozenset({"dataset"})):
-        if function.kind(read.owner) in {Kind.SIMULATION, None}:
+        kind = function.kind(read.owner)
+        if kind is Kind.SIMULATION or (
+            kind is None and _is_an_object(function, read.owner)
+        ):
             yield function.finding(OUTSIDE_DATA, read.node)
 
 
@@ -615,7 +672,7 @@ def find_data_files(function: FunctionCode) -> Iterator[Finding]:
     for call in function.calls:
         read = attribute_read(call.func)
         if (read is not None and read[1] in _FILE_METHODS) or any(
-            name in _FILE_READERS or name.startswith("importlib.resources.")
+            name in _FILE_READERS or name.startswith(_FAMILIES_OF_FILE_READERS)
             for name in function.called_names(call)
         ):
             yield function.finding(OUTSIDE_DATA, call)
@@ -625,71 +682,6 @@ def find_stores_values(function: FunctionCode) -> Iterator[Finding]:
     """Find values stored or deleted by formula code."""
     for read in function.reads_of(_STORES):
         yield function.finding(STORES_VALUES, function.with_call(read.node))
-
-
-def find_growth(function: FunctionCode) -> Iterator[Finding]:
-    """Find a value grown by one parameter's values at two dates."""
-    for node in function.nodes:
-        if _is_product(node) and not _is_product(function.parent(node)):
-            above, below = _factors(function, node)
-            if any(
-                path == other_path and date != other_date
-                for path, date in above
-                for other_path, other_date in below
-            ):
-                yield function.finding(GROWTH, node)
-    for call in function.calls:
-        read = attribute_read(call.func)
-        names = {read[1]} if read else set()
-        names |= {name.rpartition(".")[2] for name in function.called_names(call)}
-        if names & _GROWTH_READERS:
-            yield function.finding(GROWTH, call)
-
-
-def _is_product(node: ast.AST | None) -> bool:
-    return isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mult, ast.Div))
-
-
-def _factors(
-    function: FunctionCode, node: ast.AST
-) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-    """Return the dated parameters that a product multiplies and divides by."""
-    if isinstance(node, ast.BinOp) and _is_product(node):
-        above, below = _factors(function, node.left)
-        above_right, below_right = _factors(function, node.right)
-        if isinstance(node.op, ast.Div):
-            above_right, below_right = below_right, above_right
-        return above + above_right, below + below_right
-    found = _dated_parameter(function, node) if isinstance(node, ast.expr) else None
-    return ([found] if found else []), []
-
-
-def _dated_parameter(function: FunctionCode, node: ast.expr) -> tuple[str, str] | None:
-    """Return a dated parameter's path, and the text of the date it's read at."""
-    if isinstance(node, ast.Name):
-        found = {
-            _dated_parameter(function, origin.value)
-            for origin in function.origins(node)
-            if isinstance(origin, Place)
-            and isinstance(origin.value, ast.expr)
-            and not isinstance(origin.value, ast.Name)
-        }
-        return found.pop() if len(found) == 1 else None
-    if function.kind(node) is not Kind.DATED_PARAMETER:
-        return None
-    path: list[str] = []
-    while isinstance(node, ast.Attribute):
-        path.insert(0, node.attr)
-        node = node.value
-    if isinstance(node, ast.Call):
-        date = ", ".join(map(ast.unparse, node.args))
-        if function.kind(node.func) in UNDATED:
-            return ".".join([ast.unparse(node.func), *path]), date
-    if isinstance(node, ast.Name):
-        start = _dated_parameter(function, node)
-        if start is not None:
-            return ".".join([start[0], *path]), start[1]
-    return None
 
 
 def find_supplied_inputs(function: FunctionCode) -> Iterator[Finding]:

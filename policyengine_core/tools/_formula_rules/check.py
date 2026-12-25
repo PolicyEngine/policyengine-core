@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from policyengine_core.tools._formula_rules import rules
+from policyengine_core.tools._formula_rules import growth, rules
 from policyengine_core.tools._formula_rules.expressions import Kinds
 from policyengine_core.tools._formula_rules.function_code import FunctionCode
 from policyengine_core.tools._formula_rules.modules import (
     PackageError,
     formula_code,
     load_package,
+    naming_the_function,
 )
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ FINDERS = {
     "dataset": rules.find_dataset,
     "data-files": rules.find_data_files,
     "stores-values": rules.find_stores_values,
-    "growth": rules.find_growth,
+    "growth": growth.find_growth,
     "supplied-inputs": rules.find_supplied_inputs,
     "survey-data": rules.find_survey_data,
 }
@@ -57,7 +58,7 @@ def check_package(
     try:
         found = _findings(formula_code(load_package(folder, path, import_name)))
     except RecursionError as error:
-        message = f"following the names in {folder} passed Python's recursion limit"
+        message = f"following the names in {folder} passes Python's recursion limit"
         raise PackageError(message) from error
     return sorted(
         found,
@@ -73,7 +74,8 @@ def _findings(code: FormulaCode) -> list[Finding]:
     ]
     for scope in code.functions:
         function = FunctionCode(code, kinds, scope)
-        for find in FINDERS.values():
-            found.extend(find(function))
+        with naming_the_function(scope):
+            for find in FINDERS.values():
+                found.extend(find(function))
     found.extend(rules.find_helper_calls(code, tuple(found)))
     return found

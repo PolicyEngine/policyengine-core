@@ -8,6 +8,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING
 
 from policyengine_core.tools._formula_rules.expressions import (
+    OTHERS,
     PARAMETER_KINDS,
     Kind,
     attribute_read,
@@ -72,12 +73,14 @@ class FunctionCode:
 
     @cached_property
     def member_reads(self) -> list[Read]:
-        """The attributes read from anything but a parameter.
+        """The attributes read from what can be a simulation, a system or a part of one.
 
-        A parameter's own parts can have any name, such as ``formula``.
+        A parameter's own parts can have any name, such as ``formula``, and so can
+        those of an object that is known to be something else.
         """
+        named_freely = PARAMETER_KINDS | OTHERS
         return [
-            read for read in self.reads if self.kind(read.owner) not in PARAMETER_KINDS
+            read for read in self.reads if self.kind(read.owner) not in named_freely
         ]
 
     @cached_property
@@ -89,12 +92,12 @@ class FunctionCode:
         """Yield the reads of an attribute with one of these names."""
         return (read for read in self.member_reads if read.name in names)
 
-    def kind(self, expression: ast.expr) -> Kind | None:
-        """Return what an expression of the function is."""
-        return self._kinds.of(expression, self.scope)
+    def kind(self, expression: ast.expr, scope: Scope | None = None) -> Kind | None:
+        """Return what an expression of the function, or of another scope, is."""
+        return self._kinds.of(expression, scope or self.scope)
 
     def instance_of(self, called: ast.expr) -> Kind | None:
-        """Return what calling an expression builds, if a simulation or a system."""
+        """Return what calling a class gives."""
         return self._kinds.instance_of(called, self.scope)
 
     def origins(self, expression: ast.expr) -> tuple[Origin, ...]:

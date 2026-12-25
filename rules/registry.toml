@@ -53,10 +53,6 @@ id = "docs"
 title = "Documentation"
 
 [[category]]
-id = "formulas"
-title = "Formulas"
-
-[[category]]
 id = "compatibility"
 title = "Country package compatibility"
 
@@ -1697,20 +1693,33 @@ workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
-# --- Formulas --------------------------------------------------------------------
+# --- Core's shared formula rules -------------------------------------------------
 
-# No command checks this rule yet: the guide says so, and how to follow it.
-[[rule]]
-id = "core.formulas.current-law"
-category = "formulas"
-statement = "A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls."
-rationale = "docs/engineering/skills/rules-registry.md#one-way-to-read-current-law"
-scope = ["policyengine_core/country_template/variables/*.py", "policyengine_core/country_template/reforms/*.py", "policyengine_core/extension_template/*.py"]
-tier = "mechanical"
-status = "doc-only"
-autofix = false
-[rule.enforcer]
-kind = "none"
+# Core's template follows every rule that core declares for country packages in
+# policyengine_core/tools/_rules/shared_rules.toml.
+[[include]]
+package = "policyengine_core/country_template"
+check = "check-formulas"
+rules = [
+    "core.formulas.current-law",
+    "core.formulas.population-calls",
+    "core.formulas.branches",
+    "core.formulas.stored-values",
+    "core.formulas.state-outside-values",
+    "core.formulas.parameters-argument",
+    "core.formulas.dated-parameters",
+    "core.formulas.formula-functions",
+    "core.formulas.variable-definitions",
+    "core.formulas.outside-data",
+    "core.formulas.stores-values",
+    "core.formulas.growth",
+    "core.formulas.supplied-inputs",
+    "core.formulas.survey-data",
+]
+[[include.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
 
 # --- Distributions and releases --------------------------------------------------
 

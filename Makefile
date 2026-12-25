@@ -59,19 +59,21 @@ quality:
 	uv run --frozen --all-extras ruff format .
 	$(MAKE) quality-check
 
-# Every check, changing no tracked file: the lock, Ruff, Pyright, Import Linter
-# and every quality guard in scripts/run_quality_guards.py. Pyright's --sync
-# first makes .venv match uv.lock exactly, removing any package the lock doesn't
-# list, whose imports would change which listed errors occur (make pyright
-# leaves it). lint-imports checks the imports between core's packages against
-# the contract in pyproject.toml (core.quality.package-imports), without its
-# cache, which misses what adding or removing a module changes for a file that
-# imports it. The guards compare baselines and rule statuses with the base
-# branch only when GITHUB_BASE_REF names it, as it does in CI. Outside GitHub
-# Actions they run with GH_TOKEN and GITHUB_TOKEN empty, so they only note each
-# downgraded rule's tracking issue instead of looking it up on GitHub, one call
-# per rule, which would slow every commit and stop one made offline; CI looks
-# them up.
+# Every check, changing no tracked file: the lock, Ruff, Pyright, Import Linter,
+# every quality guard in scripts/run_quality_guards.py, and check-formulas.
+# Pyright's --sync first makes .venv match uv.lock exactly, removing any package
+# the lock doesn't list, whose imports would change which listed errors occur
+# (make pyright leaves it). lint-imports checks the imports between core's
+# packages against the contract in pyproject.toml
+# (core.quality.package-imports), without its cache, which misses what adding or
+# removing a module changes for a file that imports it. The guards compare
+# baselines and rule statuses with the base branch only when GITHUB_BASE_REF
+# names it, as it does in CI. Outside GitHub Actions they run with GH_TOKEN and
+# GITHUB_TOKEN empty, so they only note each downgraded rule's tracking issue
+# instead of looking it up on GitHub, one call per rule, which would slow every
+# commit and stop one made offline; CI looks them up. check-formulas compares
+# the country template's formulas with the base branch when GITHUB_BASE_REF
+# names it, and otherwise with the last commit.
 quality-check:
 	uv lock --check
 	uv run --frozen --all-extras ruff check .
@@ -79,6 +81,7 @@ quality-check:
 	uv run --frozen --all-extras python -m scripts.rules pyright --sync
 	uv run --frozen --all-extras lint-imports --no-cache pyproject.toml
 	$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) uv run --frozen --all-extras python scripts/run_quality_guards.py
+	uv run --frozen --all-extras policyengine-core check-formulas --base-ref $(if $(GITHUB_BASE_REF),origin/$(GITHUB_BASE_REF),HEAD)
 
 # Compare the country template's calculated values between a base version of
 # core (BASE, by default where this branch left origin/master) and this working

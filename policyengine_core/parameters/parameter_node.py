@@ -572,7 +572,9 @@ class ParameterNode(AtInstantLike):
         version = state.version
         hand_state_down(self.children.values(), self)
         node_at_instant = ParameterNodeAtInstant(self.name, self, instant)
-        record_tree_version(node_at_instant, state, version, self._law_without_reform)
+        # Only the top node gives the law. The others would keep the tree in memory.
+        read_law = self._law_without_reform if self.parent is None else None
+        record_tree_version(node_at_instant, state, version, read_law)
         # Building the node can read code that replaces this node's cache, so
         # store into the cache the node holds now.
         cache = self._at_instant_cache

@@ -393,7 +393,7 @@ def record_tree_version(
     node_at_instant: ParameterNodeAtInstant,
     tree: "TreeState",
     version: int,
-    read_law: "Callable[..., ParameterNode | None]",
+    read_law: "Callable[..., ParameterNode | None] | None",
 ) -> None:
     """Record the state and version of the tree a node at instant was read from.
 

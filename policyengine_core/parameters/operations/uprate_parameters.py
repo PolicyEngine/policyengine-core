@@ -602,9 +602,12 @@ def _add_index_projections(
 
     values_list = parameter.values_list
     occupied = {v.instant_str for v in values_list}
+    index_values = uprating_parameter.values_list
+    # The first value listed for a date is the one that applies on it.
+    index_on_date = {entry.instant_str: entry.value for entry in index_values[::-1]}
 
     # For each defined instant in the uprating parameter
-    for entry in uprating_parameter.values_list[::-1]:
+    for entry in index_values[::-1]:
         if history[0].value is None and entry.instant_str >= history[0].instant_str:
             break
         if entry.instant_str in occupied or entry.value is None:
@@ -613,9 +616,11 @@ def _add_index_projections(
         # If the uprater instant is defined after the last parameter instant
         if entry_instant > last_instant:
             # Apply the uprater and add to the parameter
-            uprater_at_entry = uprating_parameter(entry_instant)
             uprated_value = _project(
-                value_at_start, uprater_at_start, uprater_at_entry, meta
+                value_at_start,
+                uprater_at_start,
+                index_on_date[entry.instant_str],
+                meta,
             )
             values_list.append(
                 _calculated_value(parameter, entry.instant_str, uprated_value)

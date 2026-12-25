@@ -68,7 +68,7 @@ def test_merged_children_are_in_nodes_requested_afterwards():
     assert tree(INSTANT).gov.tax.allowance == 500
 
 
-def test_add_child_leaves_other_branches_cached():
+def test_add_child_keeps_what_other_branches_give():
     tree = ParameterNode(
         "",
         data={
@@ -80,7 +80,9 @@ def test_add_child_leaves_other_branches_cached():
 
     tree.gov.tax.add_child("allowance", leaf("gov.tax.allowance", 500))
 
-    assert tree(INSTANT).other is other_at_instant
+    # A tree has one version, so its other branches are read again too.
+    assert tree(INSTANT).other is not other_at_instant
+    assert tree(INSTANT).other.amount == other_at_instant.amount == 3
 
 
 def test_a_node_held_from_before_add_child_keeps_the_children_it_had():

@@ -145,7 +145,7 @@ repository, or one from a second checkout, as `pr.yaml`'s
 
 | Kind | Fields | Resolved by the guard |
 | --- | --- | --- |
-| `pytest` | `nodes` (`path::test`, `path::Class::test`, or `path` alone for every test in the file), optional `project` (sub-project directory the paths are relative to) | Each test exists, a file named alone holds at least one, and the CI job's command collects it |
+| `pytest` | `nodes` (`path::test`, `path::Class::test`, or `path` alone for every test in the file), optional `project` (sub-project directory the paths are relative to) | Each test exists, a file named alone holds at least one, and the CI job's command collects it when that is a `make` target or `unittest discover`. That any other command, such as `pytest`, collects it is for the reviewer |
 | `quality-guard` | `name`, optional `runner` | The name is in `GUARDS` in `scripts/run_quality_guards.py` |
 | `ruff` | `mode` = `format`, `lint` (with `codes`) or `per-file-ignore` (with `pattern`, `codes`) | Codes are selected / the ignore entry exists and covers only [files allowed file-level exceptions](#file-level-exceptions) |
 | `mypy` | `paths` | Each path is in `[tool.mypy].files` |
@@ -988,9 +988,10 @@ until = "The formula reads parameters.current_law(period) (link to the issue)"
 
 `policyengine-core rules guard` checks that everything an include names exists:
 the package, the check and the rules in the installed core, a job that runs the
-`invocation` given for it, and each exception's file and function. A rule of the same check that
-the registry doesn't include is a note, not a violation, so a later core that
-adds one fails nothing.
+`invocation` given for it, and each exception's file and function. A rule of the
+same check that the registry doesn't include is a note, not a violation, so a
+later core that adds one fails nothing. A rule that the base branch's registry
+includes and this one doesn't is a note too, for the reviewer.
 
 The check itself finds the expressions that break the rules, in the working
 tree and in the package as it was where the branch left the base branch. It
@@ -1024,8 +1025,36 @@ library, but the command needs core's own dependencies, as any
 `policyengine-core` command does. The folder's name starts with `_` because other
 repositories use the command, not its modules, which may change in any release.
 
+A registry starts with these tables, followed by its rules, as
+[Fields](#fields) describes them, and its includes:
+
+```toml
+schema_version = 1
+repo = "policyengine-uk"
+issue_repository = "PolicyEngine/policyengine-uk"
+
+[repository]
+rule_prefix = "uk"
+pr_workflow = ".github/workflows/pr_code_changes.yaml"
+script_directories = [".github"]
+test_directories = ["policyengine_uk/tests"]
+packages = ["."]
+file_exception_directories = ["policyengine_uk/tests"]
+generated_docs = false
+
+[discovery]
+workflows = [".github/workflows/pr_code_changes.yaml"]
+guard_test_globs = ["policyengine_uk/tests/test_source_*.py"]
+ignore_jobs = [{ job = "Publish", reason = "It checks nothing." }]
+ignore_tests = [{ node = "policyengine_uk/tests/test_source_x.py", reason = "..." }]
+
+[[category]]
+id = "source"
+title = "Source checks"
+```
+
 A repository that reads its rules from the registry file alone sets
-`generated_docs = false` ([Repository settings](#repository-settings)). A
+`generated_docs = false`, as here ([Repository settings](#repository-settings)). A
 workflow checks out the base branch's commit too, with `fetch-depth: 0`, or
 `fetch-depth: 2` and `--base-ref HEAD^1` for a pull request's merge commit.
 

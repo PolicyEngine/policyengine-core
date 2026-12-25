@@ -290,8 +290,8 @@ def compare_with_base(
     ``base_include`` is None when the base branch has no such include. A
     finding of the base branch that ``include`` excepts isn't counted there
     either, so a new row for an old finding makes no room for a new finding.
-    An exception that matches no finding fails
-    too, unless the base branch already has the same one matching none there.
+    An exception that matches no finding fails too, unless the base branch
+    already has the same one matching none there.
 
     Return (violations, notes); the notes give each rule's count on both sides.
     """
@@ -315,8 +315,9 @@ def compare_with_base(
             Violation(
                 rule_id,
                 include.check,
-                f"{finding} is new. {include.package} now has {_count(head)}, up "
-                f"from {len(base)} in the base branch",
+                f"{finding} is {_change(finding, base_exceptions)}. "
+                f"{include.package} now has {_count(head)}, up from {len(base)} in "
+                "the base branch",
                 "write it without breaking the rule, or accept it by adding this "
                 f"row to the [[include]] for {include.package} in {REGISTRY_PATH}",
                 example=exception_row(finding),
@@ -324,6 +325,12 @@ def compare_with_base(
             for finding in _added(head, base)
         )
     return violations, notes
+
+
+def _change(finding: Finding, base_exceptions: Sequence[IncludeException]) -> str:
+    """Say why a finding counts now: it is new, or its row is gone."""
+    excepted = any(_accepts(exception, finding) for exception in base_exceptions)
+    return "no longer excepted" if excepted else "new"
 
 
 def _count(findings: Sequence[Finding]) -> str:

@@ -78,6 +78,10 @@ def load_shared_rules() -> SharedRules:
 def parse_shared_rules(text: str) -> SharedRules:
     """Read the file's text, and raise SharedRulesError if it is not well formed."""
     raw = tomllib.loads(text)
+    unknown = sorted(set(raw) - {"check", "rule"})
+    if unknown:
+        message = f"unknown tables {unknown}"
+        raise SharedRulesError(message)
     checks = _entries(raw, "check", SharedCheck)
     rules = _entries(raw, "rule", SharedRule)
     check_ids = {check.id for check in checks}
@@ -121,7 +125,12 @@ def _entries(
 
 def _tier(label: str, value: str) -> Tier:
     try:
-        return Tier(value)
+        tier = Tier(value)
     except ValueError:
         message = f"{label}'s tier is '{value}', not one of {[str(t) for t in Tier]}"
         raise SharedRulesError(message) from None
+    if tier is Tier.JUDGMENT:
+        # Such a rule never blocks, but a repository's check fails on a shared one.
+        message = f"{label}'s tier is '{value}', but a check enforces it"
+        raise SharedRulesError(message)
+    return tier

@@ -11,7 +11,9 @@ import ast
 import re
 import tomllib
 from dataclasses import dataclass, replace
+from fnmatch import fnmatchcase
 from functools import cache
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from policyengine_core.tools._rules.file_exceptions import (
@@ -134,19 +136,23 @@ def test_names(path: Path) -> frozenset[str] | None:
     """Pytest-collectable names in a file: ``func`` and ``Class::method``.
 
     Pytest collects a class named ``Test...``, and a unittest class whatever
-    its name. A file that is missing or isn't Python gives None.
+    its name. A file that is missing or isn't valid Python gives None.
     """
     text = _read(path) if path.suffix == ".py" else None
     if text is None:
         return None
-    return frozenset(_tests_in(ast.parse(text).body))
+    try:
+        tree = ast.parse(text.removeprefix("\ufeff"))
+    except (SyntaxError, ValueError):
+        return None
+    return frozenset(_tests_in(tree.body))
 
 
 def _tests_in(statements: list[ast.stmt], prefix: str = "") -> Iterator[str]:
     """Yield the test functions and methods that ``statements`` define.
 
     Those in an ``if``, ``try`` or ``with`` block and in a nested class count
-    too. A test that a class inherits from another file isn't seen.
+    too. A test that a class inherits isn't seen as that class's.
     """
     for node in statements:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -205,7 +211,9 @@ def node_exists(root: Path, node: str) -> str | None:
         return f"{path} is not a Python file"
     names = test_names(root / path)
     if names is None:
-        return f"test file {path} does not exist"
+        is_file = (root / path).is_file()
+        problem = f"{path} is not valid Python"
+        return problem if is_file else f"test file {path} does not exist"
     if not name:
         return None if names else f"{path} has no test"
     if name not in names:
@@ -702,31 +710,38 @@ def _test_coverage(
     """Check that the job's test command collects the required test nodes.
 
     Only ``make`` targets and ``unittest discover`` commands are inspected; any
-    other command is trusted.
+    other command, such as ``pytest``, is trusted.
     """
     violations = []
     collected: list[str] | None = None
+    pattern = "*"
     described = ""
     if invocation.startswith("make "):
         target = invocation.split()[1]
         collected = make_target_paths(root, target)
-        described = f"'make {target}'"
+        described = f"'make {target}' (collects {collected})"
     elif "unittest discover" in invocation:
-        match = re.search(r"(?:-s|--start-directory)\s+(\S+)", invocation)
-        collected = [match.group(1)] if match else None
-        described = f"'{invocation}'"
+        # The invocation may be only the start of the command that the job runs.
+        command = next(
+            (line for line in job.run_text.splitlines() if invocation in line),
+            invocation,
+        )
+        folder = _option(command, "-s", "--start-directory")
+        collected = [folder] if folder else None
+        pattern = _option(command, "-p", "--pattern") or "test*.py"
+        described = f"'{invocation}' (collects {pattern} in {collected})"
     if collected:
         for node in required.nodes:
             path = split_node(node)[0]
-            if not any(
+            in_folder = any(
                 path == p or path.startswith(p.rstrip("/") + "/") for p in collected
-            ):
+            )
+            if not in_folder or not fnmatchcase(PurePosixPath(path).name, pattern):
                 violations.append(
                     Violation(
                         required.rule_id,
                         required.check,
-                        f"{path} is not collected by {described} "
-                        f"(collects {collected})",
+                        f"{path} is not collected by {described}",
                         "add it to what the job runs, or move the test",
                     )
                 )
@@ -735,6 +750,12 @@ def _test_coverage(
             required.rule_id, required.check, required.project, job
         )
     return violations
+
+
+def _option(command: str, short: str, long: str) -> str | None:
+    """Return the value a command gives an option, without quotation marks."""
+    match = re.search(rf"\s(?:{short}|{long})[\s=]+(\S+)", command)
+    return match.group(1).strip("'\"") if match else None
 
 
 def _matrix_violations(

@@ -145,7 +145,8 @@ def _compare_with_base(
                     None,
                     "baseline",
                     f"base ref {ref} is not available",
-                    "check out with fetch-depth: 0",
+                    "check out with fetch-depth: 0, or with fetch-depth: 2 when the "
+                    "ref is HEAD^1",
                 )
             )
         else:

@@ -152,7 +152,22 @@ def check_baselines(
         new_violations, new_notes = _check_new_rule(current.rule(rule_id))
         violations += new_violations
         notes += new_notes
+    included = _included(current)
+    notes += [
+        f"{package} no longer includes core's rule {rule_id}"
+        for package, rule_id in _included(base)
+        if (package, rule_id) not in included
+    ]
     return violations, notes
+
+
+def _included(registry: Registry) -> dict[tuple[str, str], None]:
+    """Return each package with each of core's rules it includes, in order, once."""
+    return dict.fromkeys(
+        (normalized_package(include.package), rule_id)
+        for include in registry.includes
+        for rule_id in include.rules
+    )
 
 
 def baseline_lines(text: str) -> list[str]:

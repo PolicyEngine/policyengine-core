@@ -20,6 +20,3 @@
 #   tier = "mechanical"
 #   statement = "A formula reads current law in one way."
 #   rationale = "docs/engineering/skills/formulas.md#current-law"
-
-check = []
-rule = []

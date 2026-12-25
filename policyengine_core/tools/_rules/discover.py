@@ -80,6 +80,23 @@ def _unnamed_tests(registry: Registry, root: Path) -> list[Violation]:
     return violations
 
 
+def _unreadable_tests(registry: Registry, root: Path) -> list[Violation]:
+    """Report each guard test file that Python can't parse."""
+    files = {
+        path.relative_to(root).as_posix()
+        for pattern in registry.discovery.guard_test_globs
+        for path in root.glob(pattern)
+        if path.suffix == ".py" and path.is_file() and test_names(path) is None
+    }
+    return [
+        _hidden(
+            f"guard test file {file} is not valid Python, so its tests can't be read",
+            "correct its syntax",
+        )
+        for file in sorted(files)
+    ]
+
+
 def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
     """Return a hidden-rule violation for each check no rule references or ignores."""
     violations: list[Violation] = []
@@ -160,6 +177,7 @@ def discover_hidden(registry: Registry, root: Path) -> list[Violation]:
 
     # Guard-style tests.
     violations.extend(_unnamed_tests(registry, root))
+    violations.extend(_unreadable_tests(registry, root))
     registered_nodes = _registered_nodes(registry, root)
     ignored_tests = {
         test

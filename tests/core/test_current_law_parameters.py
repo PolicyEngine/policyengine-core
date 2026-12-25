@@ -9,6 +9,7 @@ parameter's value does not change current law's value of it.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import functools
 import pickle
@@ -23,6 +24,11 @@ from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import MONTH
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import DependencyKey, DependencyRecord
+from policyengine_core.simulations import Simulation as CoreSimulation
+from policyengine_core.simulations.dependency_record import (
+    CURRENT_LAW_PARAMETERS,
+    CurrentLawCallRecord,
+)
 from policyengine_core.simulations.reform_matching import classify_keys
 from policyengine_core.taxscales import TaxScaleLike
 from policyengine_core.tools.dependency_map import collect_edges
@@ -108,6 +114,11 @@ def simulation_with(formulas, reform_values=None, *, trace=False) -> Any:
     simulation_class: Any = SimulationWithFormulas
     reform = None if reform_values is None else Reform.from_dict(reform_values)
     return simulation_class(situation=SITUATION, reform=reform, trace=trace)
+
+
+def reform_run_of(simulation, reform_values):
+    """Return a reform run of ``simulation``'s class, whose variables are the same."""
+    return type(simulation)(situation=SITUATION, reform=Reform.from_dict(reform_values))
 
 
 def key(variable, *branch_names):
@@ -313,13 +324,39 @@ def test_parameters_take_the_date_as_instant_and_can_be_copied(trace):
     )
 
 
+def test_parameters_can_be_copied_when_there_is_no_current_law_system():
+    """Core's own class has no default system to compare a reform with."""
+
+    def reads_a_copy(person, period, parameters):
+        with pytest.raises(ValueError, match="no current-law parameters to read"):
+            parameters.current_law(period)
+        copied = copy.deepcopy(parameters)
+        with pytest.raises(ValueError, match="no current-law parameters to read"):
+            copied.current_law(period)
+        return person("salary", period) * copied(period).taxes.income_tax_rate
+
+    system = zones_simulation_class().default_tax_benefit_system_instance.clone()
+    system.add_variable(person_variable("reads_a_copy", reads_a_copy))
+    core_simulation_class: Any = CoreSimulation
+    simulation = core_simulation_class(
+        tax_benefit_system=system,
+        situation=SITUATION,
+        reform=Reform.from_dict(RATE_REFORM),
+    )
+
+    np.testing.assert_allclose(
+        simulation.calculate("reads_a_copy", PERIOD),
+        np.array(SALARIES) * REFORM_RATE,
+        rtol=1e-6,
+    )
+
+
 # ----- Records of reads ----- #
 
 
 def test_current_law_parameter_reads_are_recorded_apart(tmp_path):
     simulation = simulation_with(
-        {"reader": own_and_current_law_reader, "current_law_tax": current_law_tax},
-        RATE_REFORM,
+        {"reader": own_and_current_law_reader, "current_law_tax": current_law_tax}
     )
     with simulation.record_dependencies() as recorder:
         simulation.calculate("reader", PERIOD)
@@ -412,10 +449,7 @@ def test_reform_matching_ignores_current_law_parameter_reads():
     with current_law_run.record_dependencies() as recorder:
         for variable in formulas:
             current_law_run.calculate(variable, PERIOD)
-    # Both runs' variables have to be defined in the same place.
-    reform_run = type(current_law_run)(
-        situation=SITUATION, reform=Reform.from_dict(RATE_REFORM)
-    )
+    reform_run = reform_run_of(current_law_run, RATE_REFORM)
 
     classification = classify_keys(recorder.record(), reform_run)
 
@@ -443,14 +477,15 @@ def test_reform_matching_flags_current_law_reads_on_a_branch_with_its_own_system
     with current_law_run.record_dependencies() as recorder:
         recorded_values = current_law_run.calculate("branching", PERIOD)
     # The reform changes a parameter none of these formulas reads.
-    reform_run = type(current_law_run)(
-        situation=SITUATION, reform=Reform.from_dict(AGE_REFORM)
-    )
+    reform_run = reform_run_of(current_law_run, AGE_REFORM)
 
     classification = classify_keys(recorder.record(), reform_run)
 
     # The value calculated from it is reusable only if the branch's is unchanged.
     branch_key = key("current_law_tax", "changed")
+    assert recorder.record().keys[branch_key].current_law_calls == (
+        CurrentLawCallRecord(CURRENT_LAW_PARAMETERS),
+    )
     assert branch_key in classification.flagged
     assert classification.conditional[key("branching")] == {branch_key}
     np.testing.assert_allclose(
@@ -493,9 +528,7 @@ def test_reform_matching_flags_current_law_reads_on_a_branch_the_caller_changed(
     else:
         with current_law_run.record_dependencies() as recorder:
             make_branch(current_law_run).calculate("current_law_tax", PERIOD)
-    reform_run = type(current_law_run)(
-        situation=SITUATION, reform=Reform.from_dict(AGE_REFORM)
-    )
+    reform_run = reform_run_of(current_law_run, AGE_REFORM)
 
     classification = classify_keys(recorder.record(), reform_run)
 
@@ -525,9 +558,7 @@ def test_reform_matching_flags_current_law_reads_after_a_formula_sets_baseline(f
     )
     with current_law_run.record_dependencies() as recorder:
         recorded_values = current_law_run.calculate("branching", PERIOD)
-    reform_run = type(current_law_run)(
-        situation=SITUATION, reform=Reform.from_dict(RATE_REFORM)
-    )
+    reform_run = reform_run_of(current_law_run, RATE_REFORM)
 
     classification = classify_keys(recorder.record(), reform_run)
 
@@ -563,9 +594,7 @@ def test_reform_matching_flags_a_current_law_read_that_an_error_left_unfinished(
     )
     with current_law_run.record_dependencies() as recorder:
         current_law_run.calculate("catches_the_error", PERIOD)
-    reform_run = type(current_law_run)(
-        situation=SITUATION, reform=Reform.from_dict(AGE_REFORM)
-    )
+    reform_run = reform_run_of(current_law_run, AGE_REFORM)
 
     classification = classify_keys(recorder.record(), reform_run)
 
@@ -573,6 +602,210 @@ def test_reform_matching_flags_a_current_law_read_that_an_error_left_unfinished(
     np.testing.assert_allclose(
         reform_run.calculate("catches_the_error", PERIOD), SALARIES, rtol=1e-6
     )
+
+
+def calculates_on_a_plain_branch(person, period, parameters):
+    branch = person.simulation.get_branch("plain")
+    return branch.calculate("current_law_tax", period)
+
+
+def compares_with_nothing(simulation):
+    """Leave ``simulation`` as a run without a reform is."""
+
+
+def compares_with_its_clone(simulation):
+    """Assign ``baseline`` as policyengine-uk does in every run."""
+    simulation.baseline = simulation.clone()
+
+
+def loses_its_current_law_record(simulation):
+    """Leave ``simulation`` as one that core's constructor did not build."""
+    del simulation.__dict__["_current_law"]
+
+
+@pytest.mark.parametrize(
+    "prepare",
+    [compares_with_nothing, compares_with_its_clone, loses_its_current_law_record],
+)
+def test_reform_matching_reuses_current_law_reads_of_a_run_under_current_law(prepare):
+    current_law_run = simulation_with(
+        {
+            "current_law_tax": current_law_tax,
+            "branching": calculates_on_a_plain_branch,
+        }
+    )
+    prepare(current_law_run)
+    with current_law_run.record_dependencies() as recorder:
+        # The branch would read the simulation's own value if it had one.
+        current_law_run.calculate("branching", PERIOD)
+        current_law_run.calculate("current_law_tax", PERIOD)
+
+    classification = classify_keys(
+        recorder.record(), reform_run_of(current_law_run, RATE_REFORM)
+    )
+
+    reused = {
+        key("current_law_tax"),
+        key("branching"),
+        key("current_law_tax", "plain"),
+    }
+    assert reused <= classification.reusable
+    assert not reused & classification.conditional.keys()
+
+
+def test_reform_matching_flags_current_law_reads_of_a_run_with_a_reform():
+    """Its current law isn't the system it ran under, which the record stands for."""
+    recorded_run = simulation_with({"current_law_tax": current_law_tax}, RATE_REFORM)
+    with recorded_run.record_dependencies() as recorder:
+        recorded_values = recorded_run.calculate("current_law_tax", PERIOD)
+    second_reform = reform_run_of(recorded_run, {**RATE_REFORM, **AGE_REFORM})
+    second_reform.baseline = recorded_run
+
+    classification = classify_keys(recorder.record(), second_reform)
+
+    assert classification.refusal is None
+    assert key("current_law_tax") in classification.flagged
+    assert not np.array_equal(
+        second_reform.calculate("current_law_tax", PERIOD), recorded_values
+    )
+
+
+def test_reform_matching_flags_current_law_reads_recorded_on_a_changed_branch():
+    current_law_run = simulation_with({"current_law_tax": current_law_tax})
+    branch = branch_with_cloned_system(current_law_run)
+    with branch.record_dependencies() as recorder:
+        branch.calculate("current_law_tax", PERIOD)
+
+    classification = classify_keys(
+        recorder.record(), reform_run_of(current_law_run, AGE_REFORM)
+    )
+
+    assert key("current_law_tax", "changed") in classification.flagged
+
+
+def raises_salary_on_a_branch(person, period, parameters):
+    rate = parameters.current_law(period).taxes.income_tax_rate
+    branch = person.simulation.get_branch("target")
+    branch.set_input("salary", period, person("salary", period) * (1 + rate))
+    return person.empty_array()
+
+
+def raises_salary_on_a_branch_and_stops(person, period, parameters):
+    raises_salary_on_a_branch(person, period, parameters)
+    msg = "Stopped."
+    raise ValueError(msg)
+
+
+def doubles_the_rate_on_a_branch(person, period, parameters):
+    rate = parameters.current_law(period).taxes.income_tax_rate
+    branch = person.simulation.get_branch("target", clone_system=True)
+    set_income_tax_rate(branch.tax_benefit_system, float(rate) * 2)
+    return person.empty_array()
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        raises_salary_on_a_branch,
+        raises_salary_on_a_branch_and_stops,
+        doubles_the_rate_on_a_branch,
+    ],
+)
+def test_reform_matching_flags_what_a_flagged_read_was_used_for(formula):
+    """The formula's own value is 0 in both runs; what it left on the branch isn't."""
+
+    def tax_on_target(simulation):
+        branch = branch_with_cloned_system(simulation)
+        with contextlib.suppress(ValueError):
+            branch.calculate("prepares", PERIOD)
+        return branch.calculate("reads_the_target", PERIOD)
+
+    def reads_the_target(person, period, parameters):
+        return person.simulation.get_branch("target").calculate("income_tax", period)
+
+    current_law_run = simulation_with(
+        {"prepares": formula, "reads_the_target": reads_the_target}
+    )
+    with current_law_run.record_dependencies() as recorder:
+        recorded_values = tax_on_target(current_law_run)
+    reform_run = reform_run_of(current_law_run, AGE_REFORM)
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    reader = key("reads_the_target", "changed")
+    on_target = {
+        flagged for flagged in classification.flagged if "target" in flagged.branch_path
+    }
+    assert on_target
+    assert classification.conditional[reader] & on_target
+    assert not np.array_equal(tax_on_target(reform_run), recorded_values)
+
+
+def test_reform_matching_follows_current_law_reads_into_a_system_built_from_them():
+    """A reform run without a comparison reads its own values as current law's."""
+
+    def sets_the_rate_and_stops(person, period, parameters):
+        age = parameters.current_law(period).general.age_of_majority
+        branch = person.simulation.get_branch("target", clone_system=True)
+        set_income_tax_rate(branch.tax_benefit_system, float(age) / 100)
+        msg = "Stopped."
+        raise ValueError(msg)
+
+    def reads_the_target(person, period, parameters):
+        return person.simulation.get_branch("target").calculate("income_tax", period)
+
+    current_law_run = simulation_with(
+        {
+            "sets_the_rate_and_stops": sets_the_rate_and_stops,
+            "reads_the_target": reads_the_target,
+        }
+    )
+    with current_law_run.record_dependencies() as recorder:
+        with contextlib.suppress(ValueError):
+            current_law_run.calculate("sets_the_rate_and_stops", PERIOD)
+        current_law_run.calculate("reads_the_target", PERIOD)
+    record = recorder.record()
+    change = record.system_changes["default", "target"]
+    assert change.current_law_parameter_paths == ("general.age_of_majority",)
+    system = current_law_run.default_tax_benefit_system_instance.clone()
+    system.parameters.general.age_of_majority.update(start="2015-01-01", value=21)
+    reform_run = type(current_law_run)(tax_benefit_system=system, situation=SITUATION)
+
+    classification = classify_keys(record, reform_run)
+
+    assert key("reads_the_target") in classification.recomputed
+
+
+def test_no_value_is_conditional_on_a_flagged_key_with_two_values():
+    """Comparing the key's value in the two runs would compare only the last one."""
+
+    def on_a_changed_branch(person, period, parameters):
+        with person.simulation.temporary_branch("trial", clone_system=True) as branch:
+            set_income_tax_rate(branch.tax_benefit_system, REFORM_RATE)
+            return branch.calculate("current_law_tax", period)
+
+    def on_an_unchanged_branch(person, period, parameters):
+        with person.simulation.temporary_branch("trial", clone_system=True) as branch:
+            return branch.calculate("current_law_tax", period)
+
+    formulas = {
+        "current_law_tax": current_law_tax,
+        "on_a_changed_branch": on_a_changed_branch,
+        "on_an_unchanged_branch": on_an_unchanged_branch,
+    }
+    current_law_run = simulation_with(formulas)
+    with current_law_run.record_dependencies() as recorder:
+        current_law_run.calculate("on_a_changed_branch", PERIOD)
+        current_law_run.calculate("on_an_unchanged_branch", PERIOD)
+
+    classification = classify_keys(
+        recorder.record(), reform_run_of(current_law_run, AGE_REFORM)
+    )
+
+    assert key("current_law_tax", "trial") in classification.flagged
+    readers = {key("on_a_changed_branch"), key("on_an_unchanged_branch")}
+    assert not readers & classification.reusable
+    assert not readers & classification.conditional.keys()
 
 
 def test_reform_matching_recomputes_current_law_reads_without_a_comparison():

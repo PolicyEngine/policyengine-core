@@ -326,6 +326,28 @@ def test_save_names_the_tables_below_a_key_that_it_would_lose(
     _assert_unchanged(dataset.file_path, before)
 
 
+def test_save_names_a_users_table_under_meta_that_it_would_lose(
+    dataset: Dataset,
+) -> None:
+    people = pd.DataFrame({"id": [1]})
+    for key in ("people", "people/meta/notes"):
+        dataset.save(key, people)
+    before = _digest(dataset.file_path)
+    with pytest.raises(ValueError, match="lose /people/meta/notes, so"):
+        dataset.save("people", pd.DataFrame({"id": [2]}))
+    _assert_unchanged(dataset.file_path, before)
+
+
+def test_save_dataset_requires_a_saved_table_named_like_metadata(
+    dataset: Dataset,
+) -> None:
+    people = pd.DataFrame({"id": [1]})
+    # Writing people second deletes the first table, which this call also saves.
+    with pytest.raises(ValueError, match="lose /people/meta/notes/meta, so"):
+        dataset.save_dataset({"people/meta/notes/meta": people, "people": people})
+    assert not dataset.exists
+
+
 def test_text_file_path_set_later_saves_and_loads(
     dataset: Dataset, monkeypatch: pytest.MonkeyPatch
 ) -> None:

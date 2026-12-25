@@ -517,12 +517,16 @@ def open_hdf_store(path: str | Path, mode: str = "r") -> pd.HDFStore:
 def _require_keys(found: set[str], expected: set[str], saved: Collection[str]) -> None:
     """Require exactly the expected keys, apart from the saved tables' metadata.
 
-    pandas keeps the categories of a table's columns in tables of their own under
-    ``<key>/meta/``. Saving over the table replaces them too, so those of a saved
-    key may come or go.
+    pandas keeps the categories of a table's columns in tables of their own, named
+    ``<key>/meta/<column>/meta``. Saving over the table replaces them too, so those
+    of a saved key may come or go. Any other table under ``<key>/meta/`` must stay.
     """
     metadata = tuple(f"{key}/meta/" for key in saved)
-    ignored = {key for key in found | expected if key.startswith(metadata)} - {*saved}
+    ignored = {
+        key
+        for key in found | expected
+        if key.startswith(metadata) and key.endswith("/meta")
+    } - {*saved}
     found, expected = found - ignored, expected - ignored
     below = tuple(f"{key}/" for key in saved)
     lost = sorted(key for key in expected - found if key.startswith(below))

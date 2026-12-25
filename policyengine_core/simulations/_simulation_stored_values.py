@@ -394,12 +394,24 @@ class _StoredValues(_SimulationState):
             requested = self._requested_variables = set()
         return requested
 
+    def _merge_history_into(self, caller: Simulation) -> None:
+        """Skip the snapshot that a branch's inputs cannot change."""
+        # Only inspect an existing copy. A history merge must never build one.
+        source = caller.__dict__.get("_current_law")
+        if source is not None and source.simulation is not None:
+            ancestor = self
+            while ancestor is not None:
+                if ancestor is source.simulation:
+                    return
+                ancestor = getattr(ancestor, "parent_branch", None)
+        caller._get_store_history().merge(self._get_store_history())
+
     def _share_store_history_with_caller(self) -> None:
         """Merge this simulation's store history into that of a formula calling it."""
         caller = _formula_simulation.get()
         if caller is not None:
             if caller is not self:
-                caller._get_store_history().merge(self._get_store_history())
+                self._merge_history_into(caller)
             return
         # No formula is visible here: the call comes from code outside any
         # formula, or from a thread a formula started without copying its
@@ -409,7 +421,7 @@ class _StoredValues(_SimulationState):
         ancestor = getattr(self, "parent_branch", None)
         while ancestor is not None:
             if ancestor._calculations_in_flight:
-                ancestor._get_store_history().merge(self._get_store_history())
+                self._merge_history_into(ancestor)
             ancestor = getattr(ancestor, "parent_branch", None)
 
     def _drop_values_that_may_depend_on(

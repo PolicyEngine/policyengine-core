@@ -1,12 +1,14 @@
 """The snapshot of core's public names: scripts/public_names.py.
 
 ``policyengine_core/_public_names/public_names.json`` lists the names of core's
-public modules and the public members of their classes. The first test fails
-when the file and the code differ (rule core.quality.public-names-snapshot).
-The next three check that the names come from this checkout's code: the
-environment the first test gives the collector, and the collector's refusal
-to run from another checkout or folder. The others test the collector on
-small packages written for the test, and how a difference is named.
+public modules, the public members of their classes, and the recorded
+deprecated names that are still public. The first test fails when the file
+and the code differ (rule core.quality.public-names-snapshot). The next four
+check that the names come from this checkout's code: the environment the
+first test gives the collector, and the collector's refusal to run from
+another checkout or folder, which it explains also for a copy of core older
+than the record of deprecated names. The others test the collector on small
+packages written for the test, and how a difference is named.
 """
 
 from __future__ import annotations
@@ -116,7 +118,11 @@ def test_the_check_collects_the_checkouts_names(tmp_path, safe_path):
     """
     elsewhere = tmp_path / "policyengine_core"
     (elsewhere / "_public_names").mkdir(parents=True)
-    (elsewhere / "__init__.py").write_text("Elsewhere = 1\n", encoding="utf-8")
+    # It declares __all__, as a public module must, so the collector would
+    # list Elsewhere if it read this copy.
+    (elsewhere / "__init__.py").write_text(
+        '__all__ = ["Elsewhere"]\nElsewhere = 1\n', encoding="utf-8"
+    )
     (elsewhere / "_public_names" / "__init__.py").write_text(
         textwrap.dedent(
             """
@@ -175,6 +181,49 @@ def test_the_collector_refuses_to_run_outside_its_checkout(
     error = capsys.readouterr().err
     assert str(Path.cwd().resolve()) in error
     assert str(ROOT) in error
+
+
+def test_the_collector_explains_a_copy_of_core_without_the_record(tmp_path):
+    """It names the other copy of core it imported, even one without the record.
+
+    A copy of core from before the record of deprecated names has the
+    snapshot but not the record's modules. The collector reads the record
+    only when it collects, so it still says which copy it imported and stops
+    with exit status 2, rather than with an ImportError when it loads.
+    """
+    other_core = tmp_path / "policyengine_core"
+    (other_core / "_public_names").mkdir(parents=True)
+    (other_core / "__init__.py").write_text("", encoding="utf-8")
+    (other_core / "_public_names" / "__init__.py").write_text(
+        textwrap.dedent(
+            """
+            from pathlib import Path
+
+            PUBLIC_MODULES = ("policyengine_core",)
+            PUBLIC_NAMES_FILE = Path(__file__).parent / "public_names.json"
+            """
+        ),
+        encoding="utf-8",
+    )
+    # PYTHONSAFEPATH keeps the checkout's root off sys.path, so the other
+    # copy comes first and this checkout's scripts come from PYTHONPATH.
+    environment = {
+        **os.environ,
+        "PYTHONSAFEPATH": "1",
+        "PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)]),
+    }
+
+    collected = subprocess.run(
+        [sys.executable, "-m", "scripts.public_names", "--print"],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=ROOT,
+        env=environment,
+    )
+
+    assert collected.returncode == 2, collected.stderr
+    assert str(other_core.resolve()) in collected.stderr
 
 
 def test_members_of_private_bases_are_listed(write_package):
@@ -244,39 +293,20 @@ def test_members_of_private_bases_are_listed(write_package):
     ]
 
 
-def test_names_without_all_leave_out_submodules(write_package):
+def test_a_public_module_without_all_is_refused(write_package):
     package = write_package(
-        "sample_names",
+        "sample_undeclared",
         {
             "__init__.py": """
                 import json
 
-                import sample_names.formulas
-                from sample_names import formulas as formula_module
-                from sample_names._helpers import _hidden, Visible
-                from sample_names.formulas import where
-
                 LIMIT = 3
-            """,
-            "_helpers.py": """
-                class Visible:
-                    pass
-
-
-                def _hidden():
-                    pass
-            """,
-            "formulas.py": """
-                def where(condition):
-                    return condition
             """,
         },
     )
 
-    names = public_names.module_names(package, package="sample_names")
-
-    # json is another library's module, which from sample_names import * gives.
-    assert names == ["LIMIT", "Visible", "json", "where"]
+    with pytest.raises(ValueError, match=r"sample_undeclared must declare __all__"):
+        public_names.module_names(package)
 
 
 def test_names_with_all_are_its_names(write_package):
@@ -298,7 +328,7 @@ def test_names_with_all_are_its_names(write_package):
         },
     )
 
-    assert public_names.module_names(package, package="sample_declared") == [
+    assert public_names.module_names(package) == [
         "LIMIT",
         "where",
     ]
@@ -333,5 +363,24 @@ def test_difference_names_the_class_and_member():
         "added: Simulation.calculate_add",
         "removed: Simulation.populations",
         "added class: Variable",
+    ]
+    assert public_names.differences(current, current) == []
+
+
+def test_difference_names_the_deprecated_names():
+    """A recorded deprecated name that the file adds or drops is named."""
+    recorded = {
+        "modules": {"policyengine_core": ["Simulation"]},
+        "classes": {"Simulation": ["calc", "df"]},
+        "deprecated": ["policyengine_core.Simulation.calc"],
+    }
+    current = {
+        **recorded,
+        "deprecated": ["policyengine_core.Simulation.df"],
+    }
+
+    assert public_names.differences(recorded, current) == [
+        "added deprecated: policyengine_core.Simulation.df",
+        "removed deprecated: policyengine_core.Simulation.calc",
     ]
     assert public_names.differences(current, current) == []

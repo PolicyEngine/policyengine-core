@@ -133,7 +133,7 @@ Each dated value in `Parameter.values_list` has a `source`, a `ValueSource`. On 
 
 So a reform value for 2028 doesn't stop 2026 and 2027 from growing, and after a range ends the parameter reads what it would have read without the reform. `Parameter.stated_values` gives the law's own values, and `Parameter.reform_values` the reform's changes.
 
-`parameters.baseline` is deprecated. Without a child of that name, core makes a copy of the law's parameters when it is read. Read `system.parameters` of the system without the reform instead.
+`parameters.baseline` is deprecated, and warns with `CoreDeprecationWarning`. Without a child of that name, core makes a copy of the law's parameters when it is read. Read `system.parameters` of the system without the reform instead.
 
 ### Parameter changes
 

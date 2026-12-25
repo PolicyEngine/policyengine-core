@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from policyengine_core import CoreDeprecationWarning
 from policyengine_core.country_template import entities
 from policyengine_core.country_template.variables.taxes import income_tax
 from policyengine_core.parameters import (
@@ -609,9 +610,9 @@ def test_baseline_without_a_child_is_a_copy_of_the_law(system_class):
     parameters = parameters_of(system)
 
     assert "baseline" not in parameters.children
-    with pytest.warns(DeprecationWarning, match="baseline"):
+    with pytest.warns(CoreDeprecationWarning, match="baseline"):
         baseline = parameters.baseline
-    with pytest.warns(DeprecationWarning, match="baseline"):
+    with pytest.warns(CoreDeprecationWarning, match="baseline"):
         assert parameters.baseline is baseline
 
     assert baseline.flat("2020-01-01") == 10
@@ -619,7 +620,7 @@ def test_baseline_without_a_child_is_a_copy_of_the_law(system_class):
     assert parameters.flat("2020-01-01") == 99
     # Formulas could read it at a date too.
     at_date = parameters("2022-01-01")
-    with pytest.warns(DeprecationWarning, match="baseline") as warnings_given:
+    with pytest.warns(CoreDeprecationWarning, match="baseline") as warnings_given:
         assert at_date.baseline.amount == 400
     assert warnings_given[0].filename == __file__
     # Only the top node of a tree has one.

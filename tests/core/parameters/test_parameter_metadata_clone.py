@@ -139,7 +139,7 @@ def test_interpolating_a_tree_interpolates_the_clone_it_holds():
         assert amount.interpolated
 
 
-@pytest.mark.filterwarnings("ignore:`parameters.baseline`:DeprecationWarning")
+@pytest.mark.filterwarnings("ignore::policyengine_core.CoreDeprecationWarning")
 def test_a_tax_benefit_systems_baseline_copy_is_interpolated(tmp_path):
     (tmp_path / "amount.yaml").write_text(
         "description: An interpolated amount.\n"
@@ -161,7 +161,7 @@ def test_a_tax_benefit_systems_baseline_copy_is_interpolated(tmp_path):
     assert system.parameters.baseline.amount("2016-06-01") == 110
 
 
-@pytest.mark.filterwarnings("ignore:`parameters.baseline`:DeprecationWarning")
+@pytest.mark.filterwarnings("ignore::policyengine_core.CoreDeprecationWarning")
 def test_a_tax_benefit_system_interpolates_each_parameter_once(tmp_path):
     """``TaxBenefitSystem.__init__`` propagates metadata again after interpolating.
 

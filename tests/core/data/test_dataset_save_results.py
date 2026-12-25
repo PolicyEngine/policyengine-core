@@ -108,19 +108,17 @@ def test_array_that_cannot_be_stored_raises_after_earlier_arrays_are_saved(
     assert stored_arrays(file_path) == {"w": [1]}
 
 
-def test_tables_are_saved_one_by_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_tables_replace_the_whole_file(tmp_path: Path):
     dataset = make_dataset(Dataset.TABLES, tmp_path / "data.h5")
-    saved = []
-    monkeypatch.setattr(
-        dataset, "save", lambda key, values: saved.append((key, values))
-    )
     people = pd.DataFrame({"a": [1, 2]})
     homes = pd.DataFrame({"b": [3]})
+    dataset.save_dataset({"old": homes})
 
     dataset.save_dataset({"people": people, "homes": homes})
 
-    assert saved == [("people", people), ("homes", homes)]
-    assert not (tmp_path / "data.h5").exists()
+    assert sorted(dataset.variables) == ["/homes", "/people"]
+    pd.testing.assert_frame_equal(dataset.load("people"), people)
+    pd.testing.assert_frame_equal(dataset.load("homes"), homes)
 
 
 def test_flat_file_is_written_as_csv(tmp_path: Path):

@@ -503,21 +503,20 @@ each changed file's lines that didn't run.
 
 `core.quality.public-names-snapshot`:
 `policyengine_core/_public_names/public_names.json` lists core's public names,
-as the two keys below define them, so a pull request that adds, removes or
+as the keys below define them, so a pull request that adds, removes or
 renames one shows it in its diff. `make public-names`
 (`python -m scripts.public_names`) writes it from the code, and
 `tests/core/test_public_names.py::test_public_names_file_matches_the_code`
 fails when the two differ, naming each name that was added or removed. After
-changing a public name on purpose, run `make public-names` and commit the
-file. The file has two keys:
+changing a public name on purpose, or adding or removing the record entry of
+a deprecated public name, run `make public-names` and commit the file. The
+file has three keys:
 
 - `modules`: the names of each public module that `PUBLIC_MODULES` in
   `policyengine_core/_public_names/__init__.py` lists, today
-  `policyengine_core` and `policyengine_core.model_api`. A module's names are
-  its `__all__` when it declares one; otherwise every name it holds that
-  doesn't start with an underscore, apart from core's own submodules. Other
-  libraries' names stay, such as `numpy` imported as `np`, since
-  `from policyengine_core.model_api import *` gives them too.
+  `policyengine_core`, `policyengine_core.country_api` and
+  `policyengine_core.model_api`. A module's names are its `__all__`, which
+  every public module must declare: the collector stops at one without it.
 - `classes`: for each class among those names that core defines, keyed by
   its name, its public members: methods, properties, class attributes,
   annotated attributes and the attributes its methods set on `self` (or a
@@ -526,6 +525,10 @@ file. The file has two keys:
   base class changes nothing, and from no other, so members Python or another
   library defines, such as `Enum.name`, are left out and the file is the same
   on every Python version.
+- `deprecated`: the names in the record of deprecated names,
+  `policyengine_core/_public_names/deprecated_names.toml`, that the two other
+  keys still list, as the record writes them (see
+  `docs/engineering/skills/deprecations.md`).
 
 A name that starts with an underscore, `__call__` and the other special methods
 included, is never listed. Nor is an attribute that the class's methods never
@@ -536,10 +539,12 @@ simulation's entity attributes. The file holds names only, not signatures. The
 test collects the names in a new Python process, which imports only the public
 modules, so a change another test makes to a core class can't reach them. The
 collector stops unless it runs from the root of its own checkout and has
-imported that checkout's core, so it can't describe another copy's code. The
-file ships in the wheel, where core's own code reads it with
-`read_public_names()`, and `.github/check_distributions.py` refuses a wheel
-without it.
+imported that checkout's core, so it can't describe another copy's code. It
+imports the record of deprecated names only when it collects, after that
+check, so it also names a copy of core older than the record, rather than
+stopping with an ImportError. The file ships in the wheel, where core's own
+code reads it with `read_public_names()`, and
+`.github/check_distributions.py` refuses a wheel without it.
 
 The file lists what is public today, not what should be: a pull request can
 still add a public name by regenerating the file, and the reviewer sees it in

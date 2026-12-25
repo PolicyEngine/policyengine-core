@@ -4,12 +4,12 @@ import copy
 import functools
 import os
 import typing
-import warnings
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, List, SupportsIndex, Type, Union
 
 from policyengine_core import _calculation_counts, _text_helpers, commons, parameters
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
@@ -537,11 +537,8 @@ class ParameterNode(AtInstantLike):
         """
         if self.parent is not None:
             return None
-        warnings.warn(
-            "`parameters.baseline` is deprecated. Read the parameters of the "
-            "current-law tax-benefit system instead.",
-            DeprecationWarning,
-            stacklevel=stacklevel,
+        warn_deprecated(
+            "policyengine_core.ParameterNode.baseline", stacklevel=stacklevel
         )
         if _BASELINE_COPY not in self.__dict__:
             vars(self)[_BASELINE_COPY] = copy_without_reform(self)

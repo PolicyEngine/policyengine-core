@@ -178,10 +178,15 @@ class Population:
     def get_index(self, id: str) -> int:
         """Return the position of the member ``id`` in ``ids``.
 
-        This calls ``ids.index``, so it works only when ``ids`` is a list: a
-        NumPy array of IDs, as ``build_default_simulation`` stores, raises
-        ``AttributeError``.
+        Return the first match for both lists and NumPy arrays. Raise
+        ``ValueError`` if the ID is missing.
         """
+        if isinstance(self.ids, np.ndarray):
+            matches = np.flatnonzero(self.ids == id)
+            if not matches.size:
+                msg = f"{id!r} is not in list"
+                raise ValueError(msg)
+            return int(matches[0])
         return self.ids.index(id)
 
     # Calculations

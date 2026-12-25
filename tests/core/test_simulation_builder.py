@@ -1423,3 +1423,17 @@ def test_inconsistent_input(tax_benefit_system):
         SimulationBuilder().build_from_dict(
             tax_benefit_system, test_runner.yaml.safe_load(input_yaml)
         )
+
+
+def test_index_default_simulation(tax_benefit_system):
+    persons = (
+        SimulationBuilder().build_default_simulation(tax_benefit_system, 3).persons
+    )
+    assert persons.get_index(2) == 2
+    with pytest.raises(ValueError):
+        persons.get_index(3)
+    for ids in (["b", "a", "a"], np.array(["b", "a", "a"])):
+        persons.ids = ids
+        assert persons.get_index("a") == 1
+        with pytest.raises(ValueError):
+            persons.get_index("missing")

@@ -2,22 +2,16 @@
 
 from __future__ import annotations
 
-import importlib
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 
+from policyengine_core.tools._rules import baseline, include, load, render, shared
 from tests.core.tools.rules.support import REGISTRY, WORKFLOW, Repo
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-baseline = importlib.import_module("policyengine_core.tools._rules.baseline")
-include = importlib.import_module("policyengine_core.tools._rules.include")
-load = importlib.import_module("policyengine_core.tools._rules.load")
-render = importlib.import_module("policyengine_core.tools._rules.render")
-shared = importlib.import_module("policyengine_core.tools._rules.shared")
 
 CURRENT_LAW = "core.formulas.current-law"
 BRANCHES = "core.formulas.branches"
@@ -325,6 +319,7 @@ def test_guard_checks_the_includes() -> None:
 
 def test_the_rendered_views_list_the_included_rules() -> None:
     registry, _ = load.load_text(FILES["rules/registry.toml"])
+    assert registry is not None
     guide = (
         "https://github.com/PolicyEngine/policyengine-core/blob/master/"
         "docs/engineering/skills/formulas.md#branches"
@@ -342,6 +337,7 @@ def test_the_rendered_views_list_the_included_rules() -> None:
 
 def test_a_registry_without_an_include_has_no_section_for_one() -> None:
     registry, _ = load.load_text(REGISTRY)
+    assert registry is not None
     assert "included from" not in render.render_rules_md(registry)
     assert "included from" not in render.render_agents_block(registry)
 

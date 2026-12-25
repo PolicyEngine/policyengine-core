@@ -119,7 +119,7 @@ class TestViolations(unittest.TestCase):
 
 
 class TestLineLimit(unittest.TestCase):
-    """Test code is under a test directory or the rules tool's own tests.
+    """Test code is under a test directory or the tests of core's own checks.
 
     A test directory is a path from the repository root; nothing else gets the
     test-code limit.

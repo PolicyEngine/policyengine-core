@@ -31,7 +31,7 @@ list fails, and so does a listed one that is gone or now explained, so the
 baseline only shrinks.
 
 The rule: docs/engineering/skills/rules-registry.md#inline-suppressions.
-Standard library only.
+It imports only the standard library and the rules tool.
 
 Copied from PolicyEngine/policyengine-api at 7dfc9029923a
 (scripts/rules/suppressions.py and scripts/rules/tests/test_suppressions.py),

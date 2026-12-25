@@ -99,12 +99,14 @@ archive and then the wheel from it with `python -m build`, and then runs:
    hatchling adds (rule `core.distributions.archive-holds-only-the-package`),
    and the wheel to hold the data files core reads from an installed copy,
    today `policyengine_core/_public_names/public_names.json` (rule
-   `core.quality.public-names-snapshot`), before the install check;
+   `core.quality.public-names-snapshot`) and
+   `policyengine_core/tools/_rules/shared_rules.toml` (the rules core declares
+   for other repositories), before the install check;
 3. an install check in the same script: it installs the wheel with
    `uv pip install`, resolving core's dependencies from PyPI as a user's
    install does, into a new virtual environment in a temporary folder outside
-   the checkout, and runs `import policyengine_core` and
-   `policyengine-core --help` there. Those commands get only the `PATH`,
+   the checkout, and runs `import policyengine_core`,
+   `policyengine-core --help` and `policyengine-core rules --help` there. Those commands get only the `PATH`,
    `HOME` and `UV_*` variables, so no credential reaches them unless a `UV_*`
    variable holds it, such as uv's `UV_INDEX_<name>_PASSWORD`, which no
    workflow sets; the OpenID Connect token variables that `Publish`'s steps

@@ -66,7 +66,7 @@ def load_base_registry(root: Path, ref: str) -> Registry | None:
         ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
         cwd=root,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     if verify.returncode != 0:
@@ -75,7 +75,7 @@ def load_base_registry(root: Path, ref: str) -> Registry | None:
         ["git", "show", f"{ref}:{REGISTRY_PATH.as_posix()}"],
         cwd=root,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     if shown.returncode != 0:
@@ -195,7 +195,7 @@ def check_ci_scripts_baselines(
             ["git", "show", f"{ref}:{path}"],
             cwd=root,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         base_count = _entries(shown.stdout) if shown.returncode == 0 else 0

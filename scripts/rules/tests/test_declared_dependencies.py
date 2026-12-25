@@ -715,7 +715,8 @@ class TestWorkflows(unittest.TestCase):
         guard_jobs = []
         for workflow in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yaml")):
             workflow_text = workflow.read_text()
-            for job in workflow_jobs(workflow)[0].values():
+            relative = workflow.relative_to(REPO_ROOT).as_posix()
+            for job in workflow_jobs(REPO_ROOT, relative)[0].values():
                 # make quality-check runs the guards, so follow make targets.
                 executed = executed_text(REPO_ROOT, job.run_text, [".github"])
                 commands = [

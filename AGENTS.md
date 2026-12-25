@@ -60,7 +60,7 @@ you report the PR. See the country package compatibility section of
 
 ## Rules
 
-<!-- BEGIN GENERATED: rules (python -m scripts.rules render) -->
+<!-- BEGIN GENERATED: rules (policyengine-core rules render) -->
 
 Every rule for this repository lives in `rules/registry.toml` and is rendered,
 with its enforcement and gaps, in `docs/generated/rules.md`. Blocking rules

@@ -2,8 +2,8 @@
 
 A tracked Python file may have at most 800 lines, or at most 1,500 when it is
 test code: a file under one of the registry's ``[repository].test_directories``,
-each a path from the repository root, or under the rules tool's own tests and
-their fixtures (``scripts/rules/tests``). Nothing else is test code: a
+each a path from the repository root, or under the tests of core's own checks
+and their fixtures (``scripts/rules/tests``). Nothing else is test code: a
 ``fixtures`` or ``tests`` directory inside a package ships in its wheel, and a
 ``conftest.py`` elsewhere is source code too.
 
@@ -37,7 +37,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 GUARD_NAME = "file-length"
 SOURCE_LINE_LIMIT = 800
 TEST_LINE_LIMIT = 1500
-# The rules tool's own tests and their fixtures, as a path from the root.
+# The tests of core's own checks and their fixtures, as a path from the root.
 RULES_TOOL_TESTS = (
     (Path(__file__).resolve().parent / "tests").relative_to(REPO_ROOT).as_posix()
 )
@@ -68,7 +68,7 @@ def is_test_code(path: str, test_directories: Iterable[str]) -> bool:
     """Whether the repository-relative ``path`` holds tests or test support.
 
     It does when it is under one of ``test_directories``, paths from the
-    repository root, or under the rules tool's own tests.
+    repository root, or under the tests of core's own checks.
     """
     directories = (*test_directories, RULES_TOOL_TESTS)
     parent = PurePosixPath(path).parent

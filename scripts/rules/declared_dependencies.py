@@ -38,8 +38,9 @@ guard also fails when anything else would hide a finding from deptry:
   The guard reads the files deptry scanned from its verbose log.
 
 The rule: docs/engineering/skills/rules-registry.md#declared-dependencies.
-Standard library only; it runs deptry through ``uv run --frozen --all-extras``,
-so uv first syncs .venv to uv.lock with every extra, on the Python uv picks:
+It imports only the standard library and the rules tool. It runs deptry through
+``uv run --frozen --all-extras``, so uv first syncs .venv to uv.lock with every
+extra, on the Python uv picks:
 ``UV_PYTHON`` when it is set, otherwise .python-version, as in the Quality
 checks job.
 

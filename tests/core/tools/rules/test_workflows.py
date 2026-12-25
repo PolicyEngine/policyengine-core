@@ -455,7 +455,12 @@ def test_an_action_the_reader_cannot_read_is_reported() -> None:
     action = ACTION.replace("name: Lint", "name: &name Lint\nalias: *name")
     with Repo(files_with_action(".github/actions/lint/action.yaml", action)) as repo:
         (message,) = repo.messages()
-    assert ".github/actions/lint/action.yaml: line 3: YAML anchors/aliases" in message
+    assert message == (
+        "[registry] ci: job 'lint' in .github/workflows/pr.yml uses "
+        ".github/actions/lint/action.yaml, which can't be read: line 3: YAML "
+        "anchors/aliases/merge keys are not supported. "
+        "Fix: keep workflows and actions within the supported YAML subset."
+    )
 
 
 @pytest.mark.parametrize(

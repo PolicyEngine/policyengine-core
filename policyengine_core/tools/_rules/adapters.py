@@ -28,7 +28,7 @@ def check_adapters(agents: Agents, root: Path) -> list[Violation]:
         path = root / adapter
         if not path.is_file():
             continue
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
 
         def v(message: str, fix: str, adapter: str = adapter) -> None:
             violations.append(Violation(None, "adapters", f"{adapter} {message}", fix))

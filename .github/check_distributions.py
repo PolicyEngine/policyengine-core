@@ -11,11 +11,12 @@ core.distributions.package-builds). It fails unless:
   it is built with (rule core.distributions.archive-holds-only-the-package);
 - the wheel holds WHEEL_FILES, the data files core reads from an installed
   copy: the snapshot of its public names (rule
-  core.quality.public-names-snapshot);
+  core.quality.public-names-snapshot) and the rules it declares for other
+  repositories;
 - the wheel installs into a new virtual environment in a temporary folder
-  outside the checkout, where ``import policyengine_core`` and
-  ``policyengine-core --help`` run (rule
-  core.distributions.install-check-outside-the-checkout).
+  outside the checkout, where ``import policyengine_core``,
+  ``policyengine-core --help`` and ``policyengine-core rules --help`` run
+  (rule core.distributions.install-check-outside-the-checkout).
 
 The install check resolves core's dependencies from PyPI, as a user's install
 does, not from uv.lock. The commands it runs get only PATH, HOME and the
@@ -54,10 +55,14 @@ ARCHIVE_CONTENTS = (
 )
 # Data files the wheel must hold, because core reads them from an installed
 # copy: policyengine_core._public_names.read_public_names() reads the snapshot
-# of public names. hatchling includes every file under policyengine_core/ that
-# git doesn't ignore, so a missing one means an ignore pattern or a build
-# setting left it out.
-WHEEL_FILES = ("policyengine_core/_public_names/public_names.json",)
+# of public names, and policyengine-core rules reads the shared rules.
+# hatchling includes every file under policyengine_core/ that git doesn't
+# ignore, so a missing one means an ignore pattern or a build setting left it
+# out.
+WHEEL_FILES = (
+    "policyengine_core/_public_names/public_names.json",
+    "policyengine_core/tools/_rules/shared_rules.toml",
+)
 # The only variables the install check's commands get from the caller.
 PASSED_VARIABLES = ("PATH", "HOME")
 PASSED_PREFIX = "UV_"
@@ -206,6 +211,8 @@ def check_clean_install(wheel_path: Path) -> None:
         )
         _run([python, "-c", "import policyengine_core"], working_directory, environment)
         _run([command, "--help"], working_directory, environment)
+        # Loads the rules tool, which importing policyengine_core doesn't.
+        _run([command, "rules", "--help"], working_directory, environment)
 
 
 def main(dist_dir: Path) -> int:

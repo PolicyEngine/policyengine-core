@@ -19,7 +19,7 @@ class BrokenRegistryTest(unittest.TestCase):
         files = {
             "rules/registry.toml": REGISTRY
             + "\n"
-            + (FIXTURES / "broken_rules.toml").read_text(),
+            + (FIXTURES / "broken_rules.toml").read_text(encoding="utf-8"),
             "CLAUDE.md": "Read AGENTS.md.\n",
             "rules/baselines/ci-multiline-run.txt": "",
             "rules/baselines/ruff.txt": (
@@ -32,7 +32,9 @@ class BrokenRegistryTest(unittest.TestCase):
             assert registry is not None
             self.assertEqual(
                 [str(violation) for violation in validate(registry, repo.root, TODAY)],
-                (FIXTURES / "broken_rules_violations.txt").read_text().splitlines(),
+                (FIXTURES / "broken_rules_violations.txt")
+                .read_text(encoding="utf-8")
+                .splitlines(),
             )
 
 

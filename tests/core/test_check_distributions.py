@@ -38,9 +38,10 @@ PACKAGE_ONLY = [
     f"{FOLDER}/pyproject.toml",
 ]
 PUBLIC_NAMES_FILE = "policyengine_core/_public_names/public_names.json"
+SHARED_RULES_FILE = "policyengine_core/tools/_rules/shared_rules.toml"
 # What the wheel holds in these tests: a module, and the files core reads once
 # installed.
-WHEEL_ENTRIES = ["policyengine_core/__init__.py", PUBLIC_NAMES_FILE]
+WHEEL_ENTRIES = ["policyengine_core/__init__.py", PUBLIC_NAMES_FILE, SHARED_RULES_FILE]
 
 
 def load_script():
@@ -211,6 +212,7 @@ def test_the_install_check_runs_the_wheel_outside_the_checkout(tmp_path, monkeyp
         # first on PATH under uv run.
         [str(scripts / f"python{suffix}"), "-c", "import policyengine_core"],
         [str(scripts / f"policyengine-core{suffix}"), "--help"],
+        [str(scripts / f"policyengine-core{suffix}"), "rules", "--help"],
     ]
     # python -c puts its working directory first on sys.path, so each command
     # runs from a temporary directory outside the checkout.
@@ -267,18 +269,21 @@ def test_the_check_installs_only_a_package_only_archive_and_fails_on_errors(
     assert len(errors) == exit_status
 
 
-def test_a_wheel_without_the_public_names_file_is_refused(
-    tmp_path, monkeypatch, capsys
+@pytest.mark.parametrize("data_file", [PUBLIC_NAMES_FILE, SHARED_RULES_FILE])
+def test_a_wheel_without_a_data_file_is_refused(
+    tmp_path, monkeypatch, capsys, data_file
 ):
-    """The wheel holds the snapshot of public names, which core reads once installed.
+    """The wheel holds each data file that core reads once installed.
 
-    The check refuses a wheel without it, before the install.
+    The check refuses a wheel without one, before the install.
     """
     distributions = load_script()
     dist = tmp_path / "dist"
     dist.mkdir()
     write_archive(dist / ARCHIVE_NAME, PACKAGE_ONLY)
-    write_wheel(dist / WHEEL_NAME, ["policyengine_core/__init__.py"])
+    write_wheel(
+        dist / WHEEL_NAME, [entry for entry in WHEEL_ENTRIES if entry != data_file]
+    )
     installs = []
     monkeypatch.setattr(distributions, "project_version", lambda: VERSION)
     monkeypatch.setattr(distributions, "check_clean_install", installs.append)
@@ -287,7 +292,7 @@ def test_a_wheel_without_the_public_names_file_is_refused(
 
     assert exit_status == 1
     assert installs == []
-    assert PUBLIC_NAMES_FILE in capsys.readouterr().out
+    assert f"  {data_file}\n" in capsys.readouterr().out
 
     write_wheel(dist / WHEEL_NAME, WHEEL_ENTRIES)
     assert distributions.main(dist) == 0

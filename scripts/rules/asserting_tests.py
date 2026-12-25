@@ -47,7 +47,7 @@ test the baseline doesn't list fails, and so does a listed one that is gone or
 now checks something, so the baseline only shrinks.
 
 The rule: docs/engineering/skills/testing.md#every-test-checks-something.
-Standard library only.
+It imports only the standard library and the rules tool.
 
 Copied from API v1 (PolicyEngine/policyengine-api) at commit 0a2e518, with
 check_index.py, check_modules.py and check_bodies.py, and changed only where

@@ -296,6 +296,8 @@ def _validate_proof(rule: Rule, root: Path) -> list[Violation]:
             else ""
         )
         problem = node_exists(root, prefix + test)
+        if problem is None and "::" not in test:
+            problem = f"proof.test {test} names a whole file"
         if problem:
             violations.append(
                 Violation(

@@ -10,7 +10,7 @@ import re
 import tomllib
 from datetime import date
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, TypeVar
 
 from policyengine_core.tools._rules.model import (
@@ -23,6 +23,8 @@ from policyengine_core.tools._rules.model import (
     Downgrade,
     Enforcer,
     Ignored,
+    Include,
+    IncludeException,
     Kind,
     Proof,
     Registry,
@@ -36,7 +38,8 @@ from policyengine_core.tools._rules.model import (
 
 _EnumT = TypeVar("_EnumT", bound=Enum)
 
-REGISTRY_PATH = Path("rules/registry.toml")
+# Printed with / on every system, as the registry writes paths.
+REGISTRY_PATH = PurePosixPath("rules/registry.toml")
 
 _TOP_KEYS = {
     "schema_version",
@@ -48,6 +51,7 @@ _TOP_KEYS = {
     "ci_scripts",
     "issue_repository",
     "repository",
+    "include",
 }
 _REPOSITORY_KEYS = {
     "rule_prefix",
@@ -56,6 +60,7 @@ _REPOSITORY_KEYS = {
     "test_directories",
     "packages",
     "file_exception_directories",
+    "generated_docs",
 }
 # The first part of every rule id: one lowercase word.
 _RULE_PREFIX = re.compile(r"[a-z][a-z0-9]*")
@@ -94,6 +99,8 @@ DOWNGRADE_MAX_COUNT_FIX = (
     "write max_count = <the highest count a pull request may raise the "
     "rule's count to>, or remove it"
 )
+_INCLUDE_KEYS = {"package", "check", "rules", "ci", "exception"}
+_INCLUDE_EXCEPTION_KEYS = {"rule", "path", "function", "finding", "reason", "until"}
 _DISCOVERY_KEYS = {
     "workflows",
     "guard_test_globs",
@@ -228,7 +235,22 @@ def _repository(c: _Collector, raw: object) -> Repository:
         file_exception_directories=c.string_list(
             None, raw, "file_exception_directories", where
         ),
+        generated_docs=_generated_docs(c, raw),
     )
+
+
+def _generated_docs(c: _Collector, raw: dict[str, Any]) -> bool:
+    """Read ``generated_docs``, which is optional and true by default."""
+    value = raw.get("generated_docs", True)
+    if isinstance(value, bool):
+        return value
+    c.add(
+        None,
+        "repository.generated_docs must be true or false",
+        "set generated_docs = false, or remove it to have rules.md and the "
+        "AGENTS.md block generated",
+    )
+    return True
 
 
 def _discovery(c: _Collector, raw: object, repository: Repository) -> Discovery:
@@ -553,6 +575,52 @@ def _rule(c: _Collector, raw: object, index: int) -> Rule | None:
     )
 
 
+def _includes(c: _Collector, raw: object) -> tuple[Include, ...]:
+    """Read the ``[[include]]`` tables; a lone ``[include]`` stands for one."""
+    includes = []
+    for number, entry in enumerate(raw if isinstance(raw, list) else [raw], 1):
+        label = f"include #{number}"
+        if not isinstance(entry, dict):
+            c.add(None, f"{label} must be a table", "write [[include]]")
+            continue
+        c.unknown_keys(None, entry, _INCLUDE_KEYS, label)
+        includes.append(
+            Include(
+                package=c.string(None, entry, "package", label),
+                check=c.string(None, entry, "check", label),
+                rules=c.string_list(None, entry, "rules", label),
+                ci=_ci_refs(c, None, entry, label),
+                exceptions=_include_exceptions(c, entry, label),
+            )
+        )
+    return tuple(includes)
+
+
+def _include_exceptions(
+    c: _Collector, raw: dict[str, Any], label: str
+) -> tuple[IncludeException, ...]:
+    """Read the ``[[include.exception]]`` rows of one include."""
+    exceptions = []
+    where = f"{label}.exception"
+    entries = raw.get("exception", [])
+    for entry in entries if isinstance(entries, list) else [entries]:
+        if not isinstance(entry, dict):
+            c.add(None, f"{where} must be a table", "write [[include.exception]]")
+            continue
+        c.unknown_keys(None, entry, _INCLUDE_EXCEPTION_KEYS, where)
+        required = {
+            key: c.string(None, entry, key, where)
+            for key in ("rule", "path", "finding", "reason")
+        }
+        optional = {
+            key: c.string(None, entry, key, where)
+            for key in ("function", "until")
+            if key in entry
+        }
+        exceptions.append(IncludeException(**required, **optional))
+    return tuple(exceptions)
+
+
 def _issue_repository(c: _Collector, raw: dict[str, Any]) -> str:
     """Read ``issue_repository``, which is optional but must be owner/name."""
     value = raw.get("issue_repository")
@@ -605,6 +673,7 @@ def parse(raw: dict[str, Any]) -> tuple[Registry | None, list[Violation]]:
         ci_scripts=_ci_scripts(c, raw.get("ci_scripts"), repository),
         issue_repository=_issue_repository(c, raw),
         repository=repository,
+        includes=_includes(c, raw.get("include", [])),
     )
     return registry, c.violations
 
@@ -625,6 +694,14 @@ def load_text(text: str) -> tuple[Registry | None, list[Violation]]:
     return parse(raw)
 
 
+def find_root(start: Path) -> Path | None:
+    """Return the closest folder that holds a registry: ``start`` or one above it."""
+    for folder in (start, *start.parents):
+        if (folder / REGISTRY_PATH).is_file():
+            return folder
+    return None
+
+
 def load_registry(root: Path) -> tuple[Registry | None, list[Violation]]:
     """Load the registry under ``root``, or return None and a violation if missing."""
     path = root / REGISTRY_PATH
@@ -634,4 +711,4 @@ def load_registry(root: Path) -> tuple[Registry | None, list[Violation]]:
                 None, "schema", f"{REGISTRY_PATH} is missing", f"create {REGISTRY_PATH}"
             )
         ]
-    return load_text(path.read_text())
+    return load_text(path.read_text(encoding="utf-8"))

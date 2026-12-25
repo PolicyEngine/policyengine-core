@@ -2,8 +2,8 @@
 #
 # Every rule that governs this repository is declared here: what it says, how
 # mechanically it is enforced, where it runs in CI, and whether a checker has
-# been proven to reject a bad example. `python -m scripts.rules guard` keeps this
-# file honest; `python -m scripts.rules render` regenerates
+# been proven to reject a bad example. `policyengine-core rules guard` keeps this
+# file honest; `policyengine-core rules render` regenerates
 # docs/generated/rules.md and the Rules section in AGENTS.md.
 #
 # How to add or change a rule: docs/engineering/skills/rules-registry.md
@@ -19,8 +19,8 @@ rule_prefix = "core"
 pr_workflow = ".github/workflows/pr.yaml"
 # Where the scripts the workflows call live: .github/bump_version.py,
 # .github/country_main_tests.py (with country_packages.py, which it imports)
-# and the .github/*.sh scripts. The rules tool's runner,
-# scripts/run_quality_guards.py, is left out, as in the emitter.
+# and the .github/*.sh scripts. scripts/run_quality_guards.py, which runs the
+# quality guards, is left out.
 script_directories = [".github"]
 test_directories = ["tests"]
 packages = ["."]
@@ -185,7 +185,7 @@ invocation = "make quality-check"
 [[rule]]
 id = "core.quality.unittest-ruff-exemptions"
 category = "quality"
-statement = "The tests of the tools under scripts/ (the rules tool and the Ruff baseline check) use unittest, because the tools need only the standard library, so Ruff's pytest-style rules (PT) don't apply to them."
+statement = "The tests of the tools under scripts/ (the checks that only core runs and the Ruff baseline check) use unittest, because the tools need no test library, so Ruff's pytest-style rules (PT) don't apply to them."
 rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
 scope = ["scripts/*/tests/**/*.py"]
 tier = "mechanical"
@@ -1031,7 +1031,7 @@ nodes = [
   "tests/core/test_public_names.py::test_the_check_collects_the_checkouts_names",
   "tests/core/test_public_names.py::test_the_collector_refuses_another_copy_of_core",
   "tests/core/test_public_names.py::test_the_collector_refuses_to_run_outside_its_checkout",
-  "tests/core/test_check_distributions.py::test_a_wheel_without_the_public_names_file_is_refused",
+  "tests/core/test_check_distributions.py::test_a_wheel_without_a_data_file_is_refused",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
@@ -1725,7 +1725,7 @@ invocation = "make test"
 [[rule]]
 id = "core.distributions.install-check-outside-the-checkout"
 category = "distributions"
-statement = "make build installs the built wheel with uv pip install into a new virtual environment in a temporary folder outside the checkout, and runs import policyengine_core and policyengine-core --help there, calling that environment's python and policyengine-core by their full paths from the temporary folder; the commands get only the PATH, HOME and UV_* variables of the caller, so a CI job's credentials don't reach them."
+statement = "make build installs the built wheel with uv pip install into a new virtual environment in a temporary folder outside the checkout, and runs import policyengine_core, policyengine-core --help and policyengine-core rules --help there, calling that environment's python and policyengine-core by their full paths from the temporary folder; the commands get only the PATH, HOME and UV_* variables of the caller, so a CI job's credentials don't reach them."
 rationale = "docs/engineering/skills/github-prs.md#releases"
 scope = [".github/check_distributions.py"]
 tier = "mechanical"

@@ -9,6 +9,7 @@ through a fake ``gh``.
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,11 +73,14 @@ class CheckIssueTest(unittest.TestCase):
             check_issue(REPOSITORY, 912, answer(912, repository_url=None))
 
 
+@unittest.skipIf(
+    sys.platform == "win32", "the fake gh is a shell script, which Windows can't run"
+)
 class RequireOpenIssueTest(unittest.TestCase):
     def test_an_answer_that_is_not_json_fails_the_lookup(self) -> None:
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         fake_gh = directory / "gh"
-        fake_gh.write_text(FAKE_GH_PRINTING_TEXT)
+        fake_gh.write_text(FAKE_GH_PRINTING_TEXT, encoding="utf-8")
         fake_gh.chmod(0o755)
 
         with (

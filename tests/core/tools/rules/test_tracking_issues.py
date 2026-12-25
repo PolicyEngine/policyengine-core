@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,6 +83,9 @@ def issue_answer(
     }
 
 
+@unittest.skipIf(
+    sys.platform == "win32", "the fake gh is a shell script, which Windows can't run"
+)
 class TrackingIssueTestCase(unittest.TestCase):
     """Puts the fake gh first on PATH, outside CI and without a token.
 
@@ -98,7 +102,7 @@ class TrackingIssueTestCase(unittest.TestCase):
         self.bin_directory.mkdir()
         self.answers.mkdir()
         fake_gh = self.bin_directory / "gh"
-        fake_gh.write_text(FAKE_GH)
+        fake_gh.write_text(FAKE_GH, encoding="utf-8")
         fake_gh.chmod(0o755)
         self.calls_file = self.fake_root / "calls.txt"
         environment = mock.patch.dict(
@@ -116,17 +120,19 @@ class TrackingIssueTestCase(unittest.TestCase):
 
     def answer(self, number: int, issue: dict[str, object]) -> None:
         """Make the fake gh print ``issue`` for ``number`` and succeed."""
-        (self.answers / f"{number}.json").write_text(json.dumps(issue))
+        (self.answers / f"{number}.json").write_text(
+            json.dumps(issue), encoding="utf-8"
+        )
 
     def fail_lookup(self, number: int, stderr: str) -> None:
         """Make the fake gh print ``stderr`` for ``number`` and fail."""
-        (self.answers / f"{number}.stderr").write_text(stderr)
+        (self.answers / f"{number}.stderr").write_text(stderr, encoding="utf-8")
 
     def gh_calls(self) -> list[str]:
         """Return the arguments of each gh call, one string per call."""
         if not self.calls_file.exists():
             return []
-        return self.calls_file.read_text().splitlines()
+        return self.calls_file.read_text(encoding="utf-8").splitlines()
 
     def check(self, rules: str) -> tuple[list[str], list[str]]:
         """Check the registry with ``rules`` added; return violations and notes."""

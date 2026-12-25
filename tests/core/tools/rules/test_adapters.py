@@ -18,15 +18,15 @@ AGENTS = Agents(instructions="AGENTS.md", adapters=("CLAUDE.md",), max_adapter_l
 def violations_for(adapter_text: str) -> list[str]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        (root / "AGENTS.md").write_text("# Agent Instructions\n")
-        (root / "CLAUDE.md").write_text(adapter_text)
+        (root / "AGENTS.md").write_text("# Agent Instructions\n", encoding="utf-8")
+        (root / "CLAUDE.md").write_text(adapter_text, encoding="utf-8")
         return [str(v) for v in check_adapters(AGENTS, root)]
 
 
 class TestAdaptersProof(unittest.TestCase):
     def test_rule_proof_adapters(self) -> None:
-        bad = (FIXTURES / "bad_CLAUDE.md").read_text()
-        good = (FIXTURES / "good_CLAUDE.md").read_text()
+        bad = (FIXTURES / "bad_CLAUDE.md").read_text(encoding="utf-8")
+        good = (FIXTURES / "good_CLAUDE.md").read_text(encoding="utf-8")
         self.assertTrue(violations_for(bad))
         self.assertEqual(violations_for(good), [])
 

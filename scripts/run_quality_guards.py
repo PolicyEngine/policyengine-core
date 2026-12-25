@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 from policyengine_core.tools._rules import guard
@@ -29,7 +30,7 @@ Guard = tuple[str, Callable[[], list[str]]]
 
 # Each guard needs a quality-guard rule in rules/registry.toml.
 GUARDS: tuple[Guard, ...] = (
-    ("rules-registry", guard.check),
+    ("rules-registry", partial(guard.check, REPO_ROOT)),
     ("ruff-baselines", ruff_baselines.check),
     ("noqa-comments", noqa_comments.check),
     ("suppressions", suppressions.check),

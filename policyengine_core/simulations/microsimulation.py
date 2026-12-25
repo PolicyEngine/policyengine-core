@@ -6,6 +6,7 @@ with entity weights (a weighted ``MicroSeries``) to a caller outside a calculati
 from, unless ``use_weights`` is false.
 """
 
+import sys as _sys
 from contextvars import ContextVar, Token
 from typing import Dict, Optional, Tuple, Type
 
@@ -20,6 +21,18 @@ from policyengine_core.periods import period as get_period
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations.simulation import Simulation
 from policyengine_core.types import ArrayLike
+
+if _sys.version_info < (3, 12):
+    from typing import TypeVar as _TypeVar
+
+    _Method = _TypeVar("_Method")
+
+    def _override(method: _Method) -> _Method:
+        """Leave the method unchanged on Python 3.11, which lacks typing.override."""
+        return method
+
+else:
+    from typing import override as _override
 
 
 class _RunningCall:
@@ -155,6 +168,7 @@ class Microsimulation(Simulation):
 
         return self.populations[entity_key].value_from_first_person(person_weights)
 
+    @_override
     def calculate(
         self,
         variable_name: str,
@@ -162,12 +176,17 @@ class Microsimulation(Simulation):
         map_to: str | None = None,
         use_weights: bool | None = None,
         decode_enums: bool | None = None,
+        *,
+        safe: bool = False,
     ) -> MicroSeries:
         """Calculate ``variable_name`` for ``period``.
 
         ``use_weights`` and ``decode_enums`` default to ``True`` for a call
         from outside a calculation and to ``False`` for a call made inside one
         (see ``Microsimulation``).
+
+        With ``safe=True``, a missing variable requires ``map_to`` and returns
+        zeros with the same weighting defaults as any other variable.
         """
         if use_weights is None or decode_enums is None:
             outside = not _inside_a_calculation()
@@ -181,11 +200,16 @@ class Microsimulation(Simulation):
             period = get_period(self.default_calculation_period)
         started = _start_call()
         try:
-            values = super().calculate(variable_name, period, map_to, decode_enums)
+            values = super().calculate(
+                variable_name, period, map_to, decode_enums, safe=safe
+            )
         finally:
             _end_call(started)
         if not use_weights:
             return values
+        if safe and self.tax_benefit_system.get_variable(variable_name) is None:
+            # get_weights validates the source name even with an explicit target.
+            variable_name = "household_weight"
         weights = self.get_weights(variable_name, period, map_to)
         return MicroSeries(np.array(values), weights=weights)
 

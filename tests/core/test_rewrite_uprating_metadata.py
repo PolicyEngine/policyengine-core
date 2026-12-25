@@ -381,6 +381,22 @@ amount:
 """,
         "another block takes its place",
     ),
+    "a folder that doesn't pass its growth on": (
+        """\
+metadata:
+  uprating: {parameter: index, start_instant: 2022-01-01}
+amount: {2020-01-01: 100}
+""",
+        "core gives it to no parameter",
+    ),
+    "a folder of other files": (
+        """\
+metadata:
+  propagate_metadata_to_children: true
+  uprating: {parameter: index, start_instant: 2022-01-01}
+""",
+        "the values it grows from are in other files",
+    ),
     "a file that core can't read": (
         """\
 brackets: 5
@@ -398,6 +414,18 @@ def test_form_that_the_structure_lacks_is_listed(script, text, reason):
     assert new_text == text
     assert len(unchanged) == 1
     assert reason in unchanged[0][1]
+
+
+def test_shared_block_leaves_the_others_to_be_rewritten(script):
+    alone = "a:\n  values: {2024-01-01: 1}\n  metadata:\n    uprating: BLOCK\n"
+    shared = SHARED["a block"][0].replace("a:\n  v", "c:\n  v")
+
+    new_text, unchanged = script.rewritten(
+        alone.replace("BLOCK", "{parameter: index}") + shared
+    )
+
+    assert new_text == alone.replace("BLOCK", "index") + shared
+    assert [position for position, _ in unchanged] == [8, 14]
 
 
 def test_override_of_one_component_is_rewritten(script):

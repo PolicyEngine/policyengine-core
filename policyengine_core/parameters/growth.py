@@ -45,7 +45,11 @@ from policyengine_core.parameters._uprating_rule import (
     period_date,
     refuse,
 )
-from policyengine_core.parameters.calculated import CalculatedParameter, DatedValue
+from policyengine_core.parameters.calculated import (
+    NOT_WITH_CALCULATED,
+    CalculatedParameter,
+    DatedValue,
+)
 from policyengine_core.parameters.operations._base_mode_uprating import (
     exact_decimal,
     get_base_value,
@@ -553,8 +557,9 @@ def read_calculated(parameter: Parameter) -> CalculatedParameter | None:
     if metadata is None:
         return None
     with named_failure("calculate", parameter):
-        if parameter.metadata.get("uprating") is not None:
-            refuse("it has both `calculated` and `uprating` metadata")
+        for key in NOT_WITH_CALCULATED:
+            if parameter.metadata.get(key) is not None:
+                refuse(f"it has both `calculated` and `{key}` metadata")
         return CalculatedParameter.from_dict(metadata)
 
 

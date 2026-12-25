@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, TypeGuard
 
+from dateutil.parser import parse
 from dateutil.relativedelta import relativedelta
 
 from policyengine_core.parameters._checked_values import (
@@ -383,6 +384,8 @@ def _base_mapping(
     if rounding.pop("halves", "up") == "even":
         _refuse("the increase over a base amount rounded with a half to even")
     if "limits" in structure:
+        if base.get("value", 0) < 0:
+            _refuse("a minimum of a base amount below 0")
         base["floor"] = True
     block = {"parameter": index["parameter"], "base": base}
     return block | ({"rounding": rounding} if rounding else {})
@@ -410,11 +413,17 @@ def _cadence_mapping(index: Mapping[str, Any]) -> dict[str, str]:
     )
     if enactment <= end:
         _refuse("a value that starts on or before the day its index is read")
-    return {
+    cadence = {
         "start": f"0001-{read['month']:02}-{read['day']:02}",
         "end": end,
         "enactment": enactment,
     }
+    if not _keeps_its_days(*(parse(date) for date in cadence.values())):
+        _refuse(
+            "a yearly reading whose dates move because the months between its dates "
+            "have different lengths"
+        )
+    return cadence
 
 
 def _refuse(rule: str) -> NoReturn:

@@ -13,6 +13,8 @@ from policyengine_core.parameters import (
     ParameterNode,
     ParameterParsingError,
     ParameterScale,
+    interpolate_parameters,
+    propagate_parameter_metadata,
     uprate_parameters,
 )
 from policyengine_core.periods import instant
@@ -359,6 +361,20 @@ def test_growth_at_its_own_rate_is_refused(arguments, message):
     assert "Failed to calculate amount" in str(refusal.value)
 
 
+def test_last_value_of_0_grows_with_no_earlier_value_for_its_rate():
+    function = "policyengine_core.parameters.calculations:grow_at_own_rate"
+    calculated = {"function": function, "arguments": {"number": 2}}
+    root = tree(
+        amount={"values": {"2025-01-01": 0}, "metadata": {"calculated": calculated}}
+    )
+
+    uprate_parameters(root)
+
+    assert values_of(root, "amount") == dict.fromkeys(
+        ("2025-01-01", "2026-01-01", "2027-01-01"), 0
+    )
+
+
 def test_component_with_its_own_function_takes_no_growth_from_its_scale():
     """The scale's rule is a default, which a component's own metadata replaces."""
     levels = {"2020-01-01": 1, "2021-01-01": 2, "2022-01-01": 3}
@@ -394,6 +410,36 @@ def test_component_with_its_own_function_takes_no_growth_from_its_scale():
     threshold = parameters["scale[0].threshold"]
     assert [threshold(date) for date in levels] == [10, 20, 30]
     assert parameters["scale[0].amount"]("2022-01-01") == pytest.approx(121)
+
+
+def test_parameter_with_its_own_function_takes_no_growth_from_its_folder():
+    """A function takes the place of the growth that a folder gives its parameters."""
+    grow_at_own_rate = "policyengine_core.parameters.calculations:grow_at_own_rate"
+    calculated = {"function": grow_at_own_rate, "arguments": {"number": 1}}
+    values = {"2020-01-01": 100, "2021-01-01": 110}
+    folder = {
+        "metadata": {
+            "propagate_metadata_to_children": True,
+            "interpolation": {"interval": "year"},
+            "uprating": "index",
+            "unit": "year",
+        },
+        "calculated": {"values": values, "metadata": {"calculated": calculated}},
+        "grown": {"values": values},
+    }
+    index = {"values": {"2021-01-01": 1, "2022-01-01": 2}}
+    root = ParameterNode(data={"index": index, "folder": folder})
+
+    uprate_parameters(interpolate_parameters(propagate_parameter_metadata(root)))
+
+    parameters = {
+        parameter.name: parameter
+        for parameter in root.get_descendants()
+        if isinstance(parameter, Parameter)
+    }
+    assert parameters["folder.calculated"]("2022-01-01") == pytest.approx(121)
+    assert parameters["folder.calculated"].metadata["unit"] == "year"
+    assert parameters["folder.grown"]("2022-01-01") == 220
 
 
 @pytest.mark.parametrize("holder", ["the scale", "a bracket", "a bracket's override"])

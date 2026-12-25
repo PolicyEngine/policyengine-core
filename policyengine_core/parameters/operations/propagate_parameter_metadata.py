@@ -1,6 +1,7 @@
 """Copying a parameter node's metadata to its descendants, when the node asks."""
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
+from policyengine_core.parameters.calculated import NOT_WITH_CALCULATED
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
 
@@ -12,7 +13,9 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
     A node passes its metadata on when it has a true
     ``propagate_metadata_to_children`` key. Only ``root``'s descendants are
     checked: ``root`` itself never passes its metadata on. The ``breakdown``,
-    ``label``, ``name`` and ``description`` metadata are not passed on.
+    ``label``, ``name`` and ``description`` metadata are not passed on. Nor are
+    ``uprating`` and ``interpolation`` to a parameter with ``calculated`` metadata,
+    whose function gives it its values.
 
     Args:
         root (ParameterNode): The root node.
@@ -26,11 +29,14 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
     for parameter in root.get_descendants():
         if parameter.metadata.get("propagate_metadata_to_children"):
             for descendant in parameter.get_descendants():
+                kept = (
+                    NOT_WITH_CALCULATED if "calculated" in descendant.metadata else ()
+                )
                 descendant.metadata.update(
                     {
                         key: value
                         for key, value in parameter.metadata.items()
-                        if key not in unpropagated_metadata
+                        if key not in unpropagated_metadata and key not in kept
                     }
                 )
 

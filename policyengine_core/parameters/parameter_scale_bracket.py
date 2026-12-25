@@ -69,7 +69,8 @@ class ParameterScaleBracket(ParameterNode):
         Resolution order for a component (highest priority first):
 
         1. the component leaf's own ``metadata.uprating`` (per-leaf form, e.g.
-           ``brackets[i].threshold.metadata.uprating``);
+           ``brackets[i].threshold.metadata.uprating``), or its ``calculated``
+           metadata, whose function takes the place of any uprating;
         2. a bracket-level per-component override
            (``brackets[i].metadata.threshold.uprating``);
         3. a bracket-level default: ``brackets[i].metadata.uprating`` for the
@@ -102,6 +103,8 @@ class ParameterScaleBracket(ParameterNode):
             if key not in self.children:
                 continue
             child = self.children[key]
+            if "calculated" in child.metadata:
+                continue
 
             # (2) bracket-level per-component override, e.g. metadata.threshold.
             component_override = None

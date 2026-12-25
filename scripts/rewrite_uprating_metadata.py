@@ -21,6 +21,7 @@ import argparse
 import math
 import re
 import sys
+import warnings
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,12 +29,18 @@ from typing import Any, NamedTuple, cast
 
 import yaml
 
-from policyengine_core.parameters import Parameter
+from policyengine_core.errors import ParameterParsingError
+from policyengine_core.parameters import (
+    Parameter,
+    ParameterNode,
+    propagate_parameter_metadata,
+)
 from policyengine_core.parameters._todays_uprating_forms import (
     is_todays_form,
     read_todays_form,
 )
 from policyengine_core.parameters.config import FILE_EXTENSIONS, Loader
+from policyengine_core.warnings import ParameterBracketWarning
 
 KeyPath = tuple[str, ...]
 
@@ -63,10 +70,8 @@ NEW_PATHS: dict[KeyPath, KeyPath] = {
 }
 
 
-#: The keys of a scale or a bracket, besides its thresholds, that aren't its values.
-_NOT_VALUES = {"metadata", "description", "documentation", "reference", "unit"}
-
-_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+#: What a bracket has. Its metadata can hold an uprating block for each of them.
+COMPONENTS = ("threshold", "amount", "rate", "average_rate", "base")
 
 
 class CannotRewriteError(Exception):
@@ -81,8 +86,24 @@ class Block(NamedTuple):
     in_braces: bool
     """Whether the key's mapping, or the value, is written in braces."""
 
+    holder: yaml.MappingNode
+    """The mapping that has the key."""
+
     container: Mapping[str, Any]
     """The parameter, bracket, scale or folder whose metadata has the key."""
+
+    is_parameters_own: bool
+    """Whether it is a parameter's own block, which nothing else takes."""
+
+    @property
+    def position(self) -> int:
+        """Where the key starts in the file's text, which tells blocks apart."""
+        return self.key.start_mark.index
+
+    @property
+    def line_number(self) -> int:
+        """Which text line of the file the key is on, counted from 1."""
+        return self.key.start_mark.line + 1
 
 
 @dataclass
@@ -101,7 +122,7 @@ def main(paths: Iterable[Path | str], *, check: bool = False) -> int:
     """
     changed = 0
     for file in _parameter_files(paths):
-        text = file.read_text(encoding="utf-8")
+        text = file.read_bytes().decode("utf-8")  # with the newlines it has
         new_text, unchanged = rewritten(text)
         for position, reason in unchanged:
             print(f"{file}:{position}: left as it is: {reason}", file=sys.stderr)
@@ -109,7 +130,7 @@ def main(paths: Iterable[Path | str], *, check: bool = False) -> int:
             changed += 1
             print(file)
             if not check:
-                file.write_text(new_text, encoding="utf-8")
+                file.write_bytes(new_text.encode("utf-8"))
     return int(check and changed > 0)
 
 
@@ -131,26 +152,29 @@ def rewritten(text: str) -> tuple[str, list[tuple[int, str]]]:
     root = yaml.compose(text, Loader=Loader)
     if root is None or not any(key in text for key in BLOCK_KEYS):
         return text, []
-    unchanged = []
     # Reading the values puts what a merge key (`<<`) names among a mapping's own keys.
     _constructed(root)
     blocks: dict[int, Block] = {}
     shared = set()
     for block in _blocks(root):
-        position = block.key.start_mark.index
-        if blocks.setdefault(position, block).container != block.container:
-            shared.add(position)
+        if blocks.setdefault(block.position, block).container != block.container:
+            shared.add(block.position)
+    try:
+        parameters = _parameters_of_blocks(root)
+    except ParameterParsingError as error:
+        reason = f"core can't read the file: {error}"
+        return text, [(blocks[key].line_number, reason) for key in sorted(blocks)]
+    unchanged = []
     # From the last block to the first, so that each block's position still holds.
     for position, block in sorted(blocks.items(), reverse=True):
-        line_number = block.key.start_mark.line + 1
         if position in shared or _has_anchor(text, block):
             reason = "a YAML anchor shares its text with another place"
-            unchanged.append((line_number, reason))
+            unchanged.append((block.line_number, reason))
             continue
         try:
-            text = _with_block_rewritten(text, block)
+            text = _with_block_rewritten(text, block, parameters.get(position, []))
         except CannotRewriteError as error:
-            unchanged.append((line_number, str(error)))
+            unchanged.append((block.line_number, str(error)))
     return text, unchanged[::-1]
 
 
@@ -165,14 +189,50 @@ def _blocks(node: yaml.Node | None) -> Iterator[Block]:
         if key.value != "metadata" or not isinstance(value, yaml.MappingNode):
             yield from _blocks(value)
             continue
-        for name, block in value.value:
-            if name.value in BLOCK_KEYS and is_todays_form(_constructed(block)):
-                in_braces = bool(
-                    value.flow_style
-                    or (isinstance(block, yaml.MappingNode) and block.flow_style)
-                )
-                container = cast("Mapping[str, Any]", _constructed(node))
-                yield Block(name, block, in_braces, container)
+        overrides = [
+            override
+            for name, override in value.value
+            if name.value in COMPONENTS and isinstance(override, yaml.MappingNode)
+        ]
+        for holder in (value, *overrides):
+            for name, block in holder.value:
+                if name.value in BLOCK_KEYS and is_todays_form(_constructed(block)):
+                    in_braces = bool(
+                        holder.flow_style
+                        or (isinstance(block, yaml.MappingNode) and block.flow_style)
+                    )
+                    container = cast("Mapping[str, Any]", _constructed(node))
+                    is_own = holder is value and "values" in container
+                    yield Block(name, block, in_braces, holder, container, is_own)
+
+
+def _parameters_of_blocks(root: yaml.Node) -> dict[int, list[Parameter]]:
+    """Return the parameters that take their uprating from each block, by position.
+
+    Core's own classes pass the metadata of a scale, a bracket or a folder on, with
+    each block's position in the place of the block. This changes ``root``.
+
+    Raises:
+        ParameterParsingError: The file isn't one that core can read.
+
+    """
+    for block in list(_blocks(root)):
+        mark = yaml.ScalarNode("tag:yaml.org,2002:int", str(block.position))
+        block.holder.value = [
+            (key, mark if key is block.key else value)
+            for key, value in block.holder.value
+        ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ParameterBracketWarning)
+        tree = ParameterNode(data={"file": _constructed(root)})
+    propagate_parameter_metadata(tree)
+    parameters: dict[int, list[Parameter]] = {}
+    for parameter in tree.get_descendants():
+        position = parameter.metadata.get("uprating")
+        if isinstance(parameter, Parameter) and isinstance(position, int):
+            parameter.name = "the parameter"
+            parameters.setdefault(position, []).append(parameter)
+    return parameters
 
 
 def _has_anchor(text: str, block: Block) -> bool:
@@ -192,12 +252,15 @@ def _constructed(node: yaml.Node) -> object:
     return Loader("").construct_document(node)
 
 
-def _with_block_rewritten(text: str, block: Block) -> str:
-    """Return ``text`` with one block in the structure, or raise if it has none."""
-    structure = _structure(block)
+def _with_block_rewritten(text: str, block: Block, parameters: list[Parameter]) -> str:
+    """Return ``text`` with one block in the structure, or raise if it has none.
+
+    ``parameters`` are those that take their uprating from the block.
+    """
+    structure = _structure(block, parameters)
     key = block.key.value
     if "calculated" in structure:
-        if "values" not in block.container:
+        if not block.is_parameters_own:
             message = "`self` becomes `calculated`, which only a parameter itself has"
             raise CannotRewriteError(message)
         key, structure = "calculated", structure["calculated"]
@@ -221,18 +284,25 @@ def _with_block_rewritten(text: str, block: Block) -> str:
     else:
         between = ":\n"
         new_value = _block_text(settings, block.key.start_mark.column + 2)
-    return f"{text[: block.key.start_mark.index]}{key}{between}{new_value}{text[end:]}"
+    replacement = f"{key}{between}{new_value}"
+    if "\r\n" in text:
+        replacement = re.sub(r"\r?\n", "\r\n", replacement)
+    return text[: block.position] + replacement + text[end:]
 
 
-def _structure(block: Block) -> dict[str, Any]:
+def _structure(block: Block, parameters: list[Parameter]) -> dict[str, Any]:
     """Return the structure that gives every parameter under a block its values."""
+    values = [block.value, *(value for _, _, value in _entries(block.value))]
+    if any(getattr(value, "style", None) in {"|", ">"} for value in values):
+        message = "a setting is written as a block of text (`|` or `>`)"
+        raise CannotRewriteError(message)
+    if block.is_parameters_own and not parameters:
+        message = "another block takes its place, from the scale or folder it is in"
+        raise CannotRewriteError(message)
     metadata = cast("str | dict[str, Any]", _constructed(block.value))
-    histories = list(_histories(block.container, block.key.value))
     try:
-        forms = [
-            read_todays_form(metadata, Parameter("the parameter", history))
-            for history in histories
-        ] or [read_todays_form(metadata)]
+        forms = [read_todays_form(metadata, parameter) for parameter in parameters]
+        forms = forms or [read_todays_form(metadata)]
     except ValueError as error:
         raise CannotRewriteError(str(error)) from error
     for form in forms:
@@ -244,40 +314,16 @@ def _structure(block: Block) -> dict[str, Any]:
         raise CannotRewriteError(message)
     grow_from = structure.get("grow_from")
     states_no_amount = isinstance(grow_from, dict) and "value" not in grow_from["base"]
-    if states_no_amount and not histories:
-        message = "the values it grows from are in other files"
+    if states_no_amount and not parameters:
+        if block.container["metadata"].get("propagate_metadata_to_children"):
+            message = "the values it grows from are in other files"
+        else:
+            message = (
+                "core gives it to no parameter, since the folder doesn't have "
+                "`propagate_metadata_to_children`"
+            )
         raise CannotRewriteError(message)
     return structure
-
-
-def _histories(container: Mapping[str, Any], key: str) -> Iterator[dict[str, Any]]:
-    """Yield the data of each parameter that a container's block applies to.
-
-    That is its dated values and its ``interpolation`` metadata.
-    """
-    metadata = container.get("metadata") or {}
-    if "values" in container:
-        if container["values"]:
-            interpolation = metadata.get("interpolation")
-            yield {
-                "values": container["values"],
-                "metadata": {"interpolation": interpolation} if interpolation else {},
-            }
-        return
-    if container and all(_DATE.fullmatch(str(name)) for name in container):
-        yield {"values": container}
-        return
-    for name, child in container.items():
-        if name in _NOT_VALUES:
-            continue
-        if name == "threshold":
-            applies = key == "threshold_uprating" or metadata.get("uprate_thresholds")
-        else:
-            applies = key == "uprating" or name == "brackets"
-        children = child if isinstance(child, list) else [child]
-        for item in children if applies else ():
-            if isinstance(item, dict) and key not in (item.get("metadata") or {}):
-                yield from _histories(item, key)
 
 
 def _settings(structure: Mapping[str, Any], block: Block) -> dict[KeyPath, Setting]:

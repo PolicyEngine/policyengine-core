@@ -29,6 +29,10 @@ if TYPE_CHECKING:
 #: Core's own functions that any parameter may name.
 CORE_CALCULATIONS = "policyengine_core.parameters.calculations"
 
+#: Metadata that a parameter with ``calculated`` can't have too: the function gives the
+#: values that these would.
+NOT_WITH_CALCULATED = ("uprating", "interpolation")
+
 _CALCULATED_KEYS = ("function", "inputs", "arguments")
 
 

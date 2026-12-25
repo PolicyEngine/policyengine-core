@@ -20,8 +20,7 @@ from policyengine_core.parameters._todays_uprating_forms import (
     is_todays_form,
     todays_mapping,
 )
-from policyengine_core.parameters._uprating_rule import UpratingRule
-from policyengine_core.parameters.calculated import CalculatedParameter
+from policyengine_core.parameters._uprating_rule import UpratingRule, refuse
 from policyengine_core.parameters.growth import (
     get_uprating_dependency_name,
     grow_values,
@@ -210,10 +209,11 @@ def calculate_parameter(
         return
     with named_failure("calculate", parameter):
         inputs = {
-            path: get_uprating_parameter(root, parameter, path, parameter_paths or {})
+            path: _index_parameter(root, parameter, path, parameter_paths or {})
             for path in calculated.inputs
         }
         values = calculated.calculate(parameter, inputs)
+    values = _with_law_none_filled(parameter, values)
     _fill_values(parameter, values)
 
 
@@ -240,19 +240,14 @@ def uprate_parameter(
     if parameter_paths is None:
         parameter_paths = {}
     rule, form = read_uprating(parameter.metadata["uprating"], system, parameter)
-    grows_at_own_rate = isinstance(rule, CalculatedParameter)
-    if form is not None and (form.unstated is not None or not grows_at_own_rate):
+    if form is not None:
         entries = _todays_entries(form, parameter, root, parameter_paths)
         _add_entries(parameter, entries)
-    elif _last_law_value(parameter) is None:
-        return
-    elif grows_at_own_rate:
-        _fill_values(parameter, rule.calculate(parameter, {}))
-    else:
+    elif _last_law_value(parameter) is not None and isinstance(rule, UpratingRule):
         # The error for a plain path that names no parameter keeps its text.
         is_plain_path = isinstance(parameter.metadata["uprating"], str)
         with nullcontext() if is_plain_path else named_failure("uprate", parameter):
-            index = get_uprating_parameter(
+            index = _index_parameter(
                 root, parameter, rule.index.parameter, parameter_paths
             )
         with named_failure("uprate", parameter):
@@ -282,10 +277,49 @@ def _todays_entries(
     if meta["parameter"] == "self":
         index = construct_uprater_self(parameter, meta, last.instant_str)
     else:
-        index = get_uprating_parameter(
-            root, parameter, meta["parameter"], parameter_paths
-        )
-    return grow_todays_form(form, parameter, index)
+        index = _index_parameter(root, parameter, meta["parameter"], parameter_paths)
+    with named_failure("uprate", parameter):
+        return grow_todays_form(form, parameter, index)
+
+
+def _index_parameter(
+    root: ParameterNode,
+    parameter: Parameter,
+    name: str,
+    parameter_paths: dict[int, str],
+) -> Parameter:
+    """Return the index or input ``name`` that ``parameter``'s metadata names.
+
+    Raises:
+        ValueError: The tree has nothing of that name, or a folder or a scale.
+
+    """
+    index = get_uprating_parameter(root, parameter, name, parameter_paths)
+    if not isinstance(index, Parameter):
+        refuse(f"{parameter.name} uses {name}, and {name} is not a parameter.")
+    return index
+
+
+def _with_law_none_filled(
+    parameter: Parameter, values: "Mapping[str, Any]"
+) -> dict[str, Any]:
+    """Return a function's values, and one on each date where the law has ``None``.
+
+    Such a date counts as one with no law value, so where the function gives none for
+    it either, the value in effect before it goes on.
+    """
+    law = law_values(parameter)
+    in_effect = {**values}
+    in_effect.update(
+        (entry.instant_str, entry.value) for entry in law if entry.value is not None
+    )
+    filled = {**values}
+    for entry in law:
+        if entry.value is None and entry.instant_str not in values:
+            earlier = [date for date in in_effect if date < entry.instant_str]
+            if earlier:
+                filled[entry.instant_str] = in_effect[max(earlier)]
+    return filled
 
 
 def _add_entries(parameter: Parameter, entries: "list[ParameterAtInstant]") -> None:
@@ -336,9 +370,7 @@ def _base_mode_index(
 ) -> Parameter:
     """Return the index of a base-mode block, or raise base mode's error."""
     try:
-        return get_uprating_parameter(
-            root, parameter, meta["parameter"], parameter_paths
-        )
+        return _index_parameter(root, parameter, meta["parameter"], parameter_paths)
     except ValueError as error:
         raise base_mode_error(parameter, f"its index: {error}") from error
 

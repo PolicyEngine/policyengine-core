@@ -204,14 +204,16 @@ def average_of(inputs: CalculationInputs) -> dict[str, float]:
     }
 ```
 
-Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none. The function can read:
+Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. The function can read:
 
 - `inputs(path, instant)`: the value of a declared input on a date.
 - `inputs.input_values(path)`: every dated value of a declared input, newest first, each with its `date`, `value` and `metadata`.
 - `inputs.own_values`: the parameter's own law values, in the same form.
 - `inputs.arguments`: the settings under `arguments`.
 
-The function must be in the country package that owns the parameter's file, or in core's own `policyengine_core.parameters.calculations`, so that loading a parameter file can't run other code. Core has one, `grow_at_own_rate`, which keeps a parameter growing at its own last yearly rate:
+The function must be in the country package that owns the parameter's file, or in core's own `policyengine_core.parameters.calculations`, so that loading a parameter file can't run other code. A parameter can't have `calculated` together with `uprating` or `interpolation` of its own, and its function takes the place of either one that its scale, bracket or folder gives it.
+
+Core has one function, `grow_at_own_rate`, which keeps a parameter growing at its own last yearly rate:
 
 ```yaml
 metadata:
@@ -243,7 +245,7 @@ The script leaves a block as it is, and gives the reason, where the four parts w
 - `parameter: self` with `at_defined_interval` or `start_instant`, or beside `interpolation`
 - `base.floor` with a base amount below 0
 
-It also leaves a block in braces that has a comment inside them, and a block that shares its text with another through a YAML anchor.
+It also leaves a block in braces that has a comment inside them, a block with a setting written as a block of text (`|` or `>`), a block that shares its text with another through a YAML anchor, and a block of growth from a base or a `start_instant` that no parameter of its file takes.
 
 An older form without `base` multiplies floats and then rounds, except where its interval is a fraction. A product a little above or below an exact multiple of the interval can then round to another multiple than the four parts give.
 

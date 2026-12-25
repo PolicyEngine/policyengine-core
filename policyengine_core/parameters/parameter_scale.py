@@ -194,7 +194,11 @@ class ParameterScale(AtInstantLike):
             brackets.append(bracket)
         self.brackets: list[parameters.ParameterScaleBracket] = brackets
         for holder in (self, *brackets):
-            if "calculated" in holder.metadata:
+            overrides = (holder.metadata.get(key) for key in ("threshold", *_VALUES))
+            if any(
+                isinstance(metadata, dict) and "calculated" in metadata
+                for metadata in (holder.metadata, *overrides)
+            ):
                 msg = (
                     f"`calculated` metadata on {holder.name} gives no parameter its "
                     "values. A function calculates one parameter: state it on the "

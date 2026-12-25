@@ -1,3 +1,16 @@
+## [3.50.3] - 2026-12-25
+
+### Changed
+
+- For table datasets, `Dataset.load()` now returns a read-only store. It previously ignored `mode` and returned a writable store. Any mode other than `"r"` now raises `ValueError`, even when loading a single key. Missing files raise `FileNotFoundError`, and cached tables are reloaded when the file changes.
+
+  Use `Dataset.save()` to update one key or `Dataset.save_dataset()` to replace the complete set of tables. Core checks all keys, data and metadata in a temporary file before replacing the original. On Windows, close open readers before saving. On systems that allow replacement with an open reader, reopen it to see the new data.
+
+### Fixed
+
+- Open .h5 table stores without running code that the file carries (CVE-2026-134019).
+
+
 ## [3.50.2] - 2026-12-25
 
 ### Changed

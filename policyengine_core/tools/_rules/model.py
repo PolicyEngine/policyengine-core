@@ -88,17 +88,23 @@ def normalized_package(package: str) -> str:
 
 @dataclass(frozen=True)
 class Violation:
-    """One guard failure. ``fix`` always tells the reader what to do next."""
+    """One guard failure. ``fix`` always tells the reader what to do next.
+
+    ``example``, when set, is text the fix refers to, such as a registry row to
+    copy. It is printed on lines of its own, after the fix.
+    """
 
     rule_id: str | None
     check: str
     message: str
     fix: str
+    example: str = ""
 
     def __str__(self) -> str:
         """Format as ``[rule] check: message. Fix: fix.``; rule defaults to registry."""
         subject = self.rule_id or "registry"
-        return f"[{subject}] {self.check}: {self.message}. Fix: {self.fix}."
+        text = f"[{subject}] {self.check}: {self.message}. Fix: {self.fix}."
+        return f"{text}\n{self.example}" if self.example else text
 
 
 @dataclass(frozen=True)
@@ -127,6 +133,8 @@ class Repository:
     the repository root), ``test_directories`` are the directory names that
     hold tests and their support code, and ``file_exception_directories`` are
     the directory names under which a ruff per-file ignore may switch rules off.
+    ``generated_docs`` is whether the repository keeps the rendered views,
+    ``docs/generated/rules.md`` and the block in ``AGENTS.md``.
     """
 
     rule_prefix: str = ""
@@ -135,6 +143,7 @@ class Repository:
     test_directories: tuple[str, ...] = ()
     packages: tuple[str, ...] = ()
     file_exception_directories: tuple[str, ...] = ()
+    generated_docs: bool = True
 
     def rule_id(self, name: str) -> str:
         """Return the id of this repository's rule ``name``, such as ``ci.x``."""
@@ -306,6 +315,39 @@ class Rule:
 
 
 @dataclass(frozen=True)
+class IncludeException:
+    """An ``[[include.exception]]``: a finding of an included rule that may stay.
+
+    It covers one expression, ``finding``, as the check prints it, in one
+    ``function`` of the file, or anywhere in the file when ``function`` is
+    empty. ``until`` says in words what ends the exception, with its issue.
+    """
+
+    rule: str
+    path: str
+    finding: str
+    reason: str
+    function: str = ""
+    until: str = ""
+
+
+@dataclass(frozen=True)
+class Include:
+    """An ``[[include]]``: rules core declares that this repository follows.
+
+    ``check`` is the id of one of core's shared checks, which reads ``package``,
+    a folder of this repository, and ``rules`` are the ids of that check's
+    rules that apply. ``ci`` names each job that runs the check.
+    """
+
+    package: str
+    check: str
+    rules: tuple[str, ...]
+    ci: tuple[CiRef, ...] = ()
+    exceptions: tuple[IncludeException, ...] = ()
+
+
+@dataclass(frozen=True)
 class Registry:
     """The parsed contents of rules/registry.toml."""
 
@@ -319,6 +361,7 @@ class Registry:
     # The GitHub repository, as owner/name, whose issues downgrades name.
     issue_repository: str = ""
     repository: Repository = field(default_factory=Repository)
+    includes: tuple[Include, ...] = ()
 
     def rule(self, rule_id: str) -> Rule | None:
         """Return the rule with ``rule_id``, or None if the registry has none."""

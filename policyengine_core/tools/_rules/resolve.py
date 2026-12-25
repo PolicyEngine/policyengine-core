@@ -10,16 +10,17 @@ from __future__ import annotations
 import ast
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
-from scripts.rules.file_exceptions import (
+from policyengine_core.tools._rules.file_exceptions import (
     linted_files,
     matching_files,
     out_of_scope_files,
 )
-from scripts.rules.model import (
+from policyengine_core.tools._rules.model import (
     CiRef,
     Kind,
     Repository,
@@ -27,15 +28,25 @@ from scripts.rules.model import (
     Violation,
     normalized_package,
 )
-from scripts.rules.workflows import JobBlock, parse_jobs
+from policyengine_core.tools._rules.unittest_commands import DISCOVER, discoveries
+from policyengine_core.tools._rules.workflows import (
+    JobBlock,
+    local_action,
+    parse_action,
+    parse_jobs,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
+
+    from policyengine_core.tools._rules.model import Registry
 
 DEFAULT_RUNNER = "scripts/run_quality_guards.py"
 RUFF_DEFAULT_SELECT = ("E4", "E7", "E9", "F")
 PROOF_CI_FIELDS = ("workflow", "job", "invocation")
+ACTION_FILES = ("action.yml", "action.yaml")
+YAML_FIX = "keep workflows and actions within the supported YAML subset"
 # How many offending files a file-level exception violation names.
 SHOWN_OUT_OF_SCOPE_FILES = 3
 
@@ -45,7 +56,7 @@ SHOWN_OUT_OF_SCOPE_FILES = 3
 
 @cache
 def _read(path: Path) -> str | None:
-    return path.read_text() if path.is_file() else None
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def clear_caches() -> None:
@@ -57,40 +68,127 @@ def clear_caches() -> None:
 
 
 @cache
-def workflow_jobs(path: Path) -> tuple[dict[str, JobBlock], tuple[str, ...]]:
-    """Return a workflow's jobs by id and its parse problems; cached per path."""
-    text = _read(path)
+def workflow_jobs(
+    root: Path, workflow: str
+) -> tuple[dict[str, JobBlock], tuple[str, ...]]:
+    """Return a workflow's jobs by id and its parse problems; cached per path.
+
+    ``workflow`` is the file's path from ``root``. A job's commands, step names
+    and actions include those of each of the repository's own actions it runs.
+    """
+    text = _read(root / workflow)
     if text is None:
-        return {}, (f"{path.name} is missing",)
+        return {}, (f"{workflow} is missing",)
     jobs, problems = parse_jobs(text)
-    return jobs, tuple(problems)
+    return {
+        job_id: _with_local_actions(root, job) for job_id, job in jobs.items()
+    }, tuple(problems)
+
+
+def _with_local_actions(root: Path, job: JobBlock) -> JobBlock:
+    """Return ``job`` with the steps of the repository's own actions it runs.
+
+    An action that another one runs counts too, and each is read once.
+    """
+    run_text, names, uses = [job.run_text], [*job.step_names], [*job.step_uses]
+    problems: list[tuple[str, str]] = []
+    read: set[str] = set()
+    to_read = [*job.step_uses]
+    while to_read:
+        folder = local_action(to_read.pop(0))
+        if folder is None or folder in read:
+            continue
+        read.add(folder)
+        file = next(
+            (name for name in ACTION_FILES if (root / folder / name).is_file()), None
+        )
+        if file is None and (root / folder / "Dockerfile").is_file():
+            # GitHub runs a folder that holds only a Dockerfile: it has no steps.
+            continue
+        if file is None:
+            problems.append(
+                (
+                    f"uses ./{folder}, which holds no {' or '.join(ACTION_FILES)}",
+                    "add the action file, or correct the step's uses",
+                )
+            )
+            continue
+        steps, found = parse_action(_read(root / folder / file) or "")
+        problems += [
+            (f"uses {folder}/{file}, which can't be read: {problem}", YAML_FIX)
+            for problem in found
+        ]
+        run_text.append(steps.run_text)
+        names += steps.step_names
+        uses += steps.step_uses
+        to_read += steps.step_uses
+    return replace(
+        job,
+        run_text="\n".join(run_text),
+        step_names=tuple(names),
+        step_uses=tuple(uses),
+        action_problems=tuple(problems),
+    )
 
 
 @cache
 def test_names(path: Path) -> frozenset[str] | None:
-    """Pytest-collectable names in a file: ``func`` and ``Class::method``."""
-    text = _read(path)
-    if text is None:
+    """Pytest-collectable names in a file: ``func`` and ``Class::method``.
+
+    Pytest collects a class named ``Test...``, and a unittest class whatever
+    its name. A file that is missing or isn't valid Python gives None.
+    """
+    if path.suffix != ".py" or not path.is_file():
         return None
-    names = set()
-    for node in ast.parse(text).body:
-        if isinstance(
-            node, (ast.FunctionDef, ast.AsyncFunctionDef)
-        ) and node.name.startswith("test"):
-            names.add(node.name)
-        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
-            for item in node.body:
-                if isinstance(
-                    item, (ast.FunctionDef, ast.AsyncFunctionDef)
-                ) and item.name.startswith("test"):
-                    names.add(f"{node.name}::{item.name}")
-    return frozenset(names)
+    try:
+        # From its bytes, so that Python reads the file's own encoding.
+        tree = ast.parse(path.read_bytes())
+    except (SyntaxError, ValueError):
+        return None
+    return frozenset(_tests_in(tree.body))
+
+
+def _tests_in(statements: list[ast.stmt], prefix: str = "") -> Iterator[str]:
+    """Yield the test functions and methods that ``statements`` define.
+
+    Those in an ``if``, ``try`` or ``with`` block and in a nested class count
+    too. A test that a class inherits isn't seen as that class's.
+    """
+    for node in statements:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test"):
+                yield prefix + node.name
+        elif isinstance(node, ast.ClassDef):
+            if node.name.startswith("Test") or _is_unittest_class(node):
+                yield from _tests_in(node.body, f"{prefix}{node.name}::")
+        elif isinstance(node, (ast.If, ast.Try, ast.With)):
+            for field in ("body", "orelse", "finalbody"):
+                yield from _tests_in(getattr(node, field, []), prefix)
+            for handler in getattr(node, "handlers", []):
+                yield from _tests_in(handler.body, prefix)
+
+
+def _is_unittest_class(node: ast.ClassDef) -> bool:
+    """Whether a class names a unittest test case as a base, such as ``TestCase``."""
+    names = [
+        base.attr if isinstance(base, ast.Attribute) else getattr(base, "id", "")
+        for base in node.bases
+    ]
+    return any(name.endswith("TestCase") for name in names)
 
 
 def split_node(node: str) -> tuple[str, str]:
-    """``path::name[param]`` -> (``path``, ``name``)."""
+    """``path::name[param]`` -> (``path``, ``name``); a whole file has no name."""
     path, _, name = node.partition("::")
     return path, re.sub(r"\[.*\]$", "", name)
+
+
+def node_tests(root: Path, node: str) -> set[str]:
+    """Return the tests a node stands for: itself, or every test of a whole file."""
+    path, name = split_node(node)
+    if "::" in node:
+        return {f"{path}::{name}"} if name else set()
+    return {f"{path}::{test}" for test in test_names(root / path) or ()}
 
 
 def root_relative_nodes(rule: Rule) -> list[str]:
@@ -102,13 +200,22 @@ def root_relative_nodes(rule: Rule) -> list[str]:
 
 
 def node_exists(root: Path, node: str) -> str | None:
-    """Return a problem description, or None if the node resolves."""
+    """Return a problem description, or None if the node resolves.
+
+    A node without ``::`` names a whole file, which must hold a test.
+    """
     path, name = split_node(node)
-    if not name:
-        return f"'{node}' has no '::test_name' part"
+    if "::" in node and not name:
+        return f"'{node}' names no test after '::'"
+    if not path.endswith(".py"):
+        return f"{path} is not a Python file"
     names = test_names(root / path)
     if names is None:
-        return f"test file {path} does not exist"
+        is_file = (root / path).is_file()
+        problem = f"{path} is not valid Python"
+        return problem if is_file else f"test file {path} does not exist"
+    if not name:
+        return None if names else f"{path} has no test"
     if name not in names:
         return f"{path} has no test '{name}'"
     return None
@@ -123,7 +230,7 @@ def guard_names(root: Path, runner: str = DEFAULT_RUNNER) -> list[str] | None:
     if text is None:
         return None
     for node in ast.parse(text).body:
-        target = None
+        target, value = None, None
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             target, value = node.targets[0], node.value
         elif isinstance(node, ast.AnnAssign):
@@ -423,7 +530,7 @@ def _resolve_workflow_job(
         return []
     violations = []
     for ref in rule.ci:
-        job = workflow_jobs(root / ref.workflow)[0].get(ref.job)
+        job = workflow_jobs(root, ref.workflow)[0].get(ref.job)
         if job and not any(step in name for name in job.step_names):
             violations.append(
                 _v(
@@ -458,7 +565,7 @@ def resolve_enforcer(rule: Rule, root: Path, repository: Repository) -> list[Vio
 # --- CI wiring ------------------------------------------------------------
 
 
-def _job_for(
+def job_for(
     rule_id: str, ref: CiRef, root: Path, check: str, field: str
 ) -> tuple[JobBlock | None, list[Violation]]:
     """Return the job a CI reference names if it runs the invocation, plus problems."""
@@ -470,11 +577,11 @@ def _job_for(
         return None, [
             v(f"workflow {ref.workflow} does not exist", f"fix {field}.workflow")
         ]
-    jobs, problems = workflow_jobs(root / ref.workflow)
+    jobs, problems = workflow_jobs(root, ref.workflow)
     violations = [
         v(
             f"{ref.workflow}: {problem}",
-            "keep workflows within the supported YAML subset",
+            YAML_FIX,
         )
         for problem in problems
     ]
@@ -495,11 +602,40 @@ def _job_for(
     return job, violations
 
 
+def check_local_actions(registry: Registry, root: Path) -> list[Violation]:
+    """Report each action file that a job uses and the guard can't read, once.
+
+    It reads the workflows that the registry names: those it looks for
+    unregistered checks in, and those its rules, proofs and includes run in.
+    """
+    references = [ref for rule in registry.rules for ref in rule.ci]
+    references += [ref for include in registry.includes for ref in include.ci]
+    proofs = [
+        rule.proof.fields.get("workflow") for rule in registry.rules if rule.proof
+    ]
+    workflows = {
+        *registry.discovery.workflows,
+        *(ref.workflow for ref in references),
+        *(workflow for workflow in proofs if isinstance(workflow, str)),
+    }
+    return [
+        Violation(
+            None,
+            "ci",
+            f"job '{job.id}' in {workflow} {problem}",
+            fix,
+        )
+        for workflow in sorted(workflows)
+        for job in workflow_jobs(root, workflow)[0].values()
+        for problem, fix in job.action_problems
+    ]
+
+
 def resolve_ci(rule: Rule, root: Path) -> list[Violation]:
     """Each CI reference names a real job that really runs the enforcer."""
     violations = []
     for ref in rule.ci:
-        job, problems = _job_for(rule.id, ref, root, "ci", "rule.ci")
+        job, problems = job_for(rule.id, ref, root, "ci", "rule.ci")
         violations += problems
         if job is not None and rule.enforcer.kind is Kind.PYTEST:
             required = _RequiredTests(
@@ -548,7 +684,7 @@ def resolve_proof_ci(rule: Rule, root: Path) -> list[Violation]:
         ]
     violations = []
     for ref in refs:
-        job, problems = _job_for(rule.id, ref, root, "proof", "proof")
+        job, problems = job_for(rule.id, ref, root, "proof", "proof")
         violations += problems
         if job is not None:
             required = _RequiredTests(
@@ -571,42 +707,51 @@ class _RequiredTests:
 def _test_coverage(
     required: _RequiredTests, invocation: str, job: JobBlock, root: Path
 ) -> list[Violation]:
-    """Check that the job's test command collects the required test nodes.
-
-    Only ``make`` targets and ``unittest discover`` commands are inspected; any
-    other command is trusted.
-    """
-    violations = []
-    collected: list[str] | None = None
-    described = ""
-    if invocation.startswith("make "):
-        target = invocation.split()[1]
-        collected = make_target_paths(root, target)
-        described = f"'make {target}'"
-    elif "unittest discover" in invocation:
-        match = re.search(r"(?:-s|--start-directory)\s+(\S+)", invocation)
-        collected = [match.group(1)] if match else None
-        described = f"'{invocation}'"
-    if collected:
-        for node in required.nodes:
-            path = split_node(node)[0]
-            if not any(
-                path == p or path.startswith(p.rstrip("/") + "/") for p in collected
-            ):
-                violations.append(
-                    Violation(
-                        required.rule_id,
-                        required.check,
-                        f"{path} is not collected by {described} "
-                        f"(collects {collected})",
-                        "add it to what the job runs, or move the test",
-                    )
-                )
+    """Check that the job's test command collects the required test nodes."""
+    paths = [split_node(node)[0] for node in required.nodes]
+    left_out, described = _left_out(paths, invocation, job, root)
+    violations = [
+        Violation(
+            required.rule_id,
+            required.check,
+            f"{path} is not collected by {described}",
+            "add it to what the job runs, or move the test",
+        )
+        for path in left_out
+    ]
     if required.project:
         violations += _matrix_violations(
             required.rule_id, required.check, required.project, job
         )
     return violations
+
+
+def _left_out(
+    paths: list[str], invocation: str, job: JobBlock, root: Path
+) -> tuple[list[str], str]:
+    """Return the test files a command doesn't collect, and what it collects.
+
+    Only ``make`` targets and ``unittest discover`` commands are inspected; any
+    other command, such as ``pytest``, is trusted.
+    """
+    if invocation.startswith("make "):
+        target = invocation.split()[1]
+        folders = make_target_paths(root, target)
+        left_out = [
+            path
+            for path in paths
+            if folders and not any(map(PurePosixPath(path).is_relative_to, folders))
+        ]
+        return left_out, f"'make {target}' (collects {folders})"
+    if DISCOVER in invocation:
+        commands = discoveries(job.run_text, invocation) or []
+        left_out = [
+            path
+            for path in paths
+            if commands and not any(command.collects(path) for command in commands)
+        ]
+        return left_out, f"'{invocation}' (collects {', '.join(map(str, commands))})"
+    return [], ""
 
 
 def _matrix_violations(

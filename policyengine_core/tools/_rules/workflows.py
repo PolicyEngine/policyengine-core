@@ -19,24 +19,39 @@ from dataclasses import dataclass, field
 from itertools import product
 from typing import NamedTuple
 
-from scripts.rules.model import normalized_package
+from policyengine_core.tools._rules.model import normalized_package
 
 _KEY = re.compile(r"^(\s*)(-\s+)?([A-Za-z0-9_-]+):\s*(.*)$")
 _LIST_ITEM = re.compile(r"^(\s*)-\s+(.*)$")
 _UNSUPPORTED = re.compile(r"(<<:|:\s*[&*][A-Za-z0-9_-]+\s*$)")
 # A quoted scalar is at least its opening and closing quote.
 _QUOTE_PAIR_LENGTH = 2
-# How a job calls a reusable workflow of the same repository.
-_LOCAL_WORKFLOW_PREFIX = "./"
+# How a job calls a reusable workflow, or a step an action, of the same repository.
+_LOCAL_PREFIX = "./"
+# Where a repository keeps its own actions, one folder each.
+_ACTIONS_FOLDER = ".github/actions/"
 # Matrix keys that list combinations to drop or add, not values of a variable.
 _MATRIX_COMBINATION_KEYS = ("include", "exclude")
 
 
 def called_workflow(uses: str) -> str | None:
     """Return the repository path of a local reusable workflow ``uses:`` calls."""
-    if not uses.startswith(_LOCAL_WORKFLOW_PREFIX):
+    if not uses.startswith(_LOCAL_PREFIX):
         return None
     return normalized_package(uses)
+
+
+def local_action(uses: str) -> str | None:
+    """Return the folder of the repository's own action that ``uses:`` runs.
+
+    Any other action returns None: one from another repository, or one in a
+    second checkout, such as ``./core/.github/actions/x``, whose files aren't
+    this repository's.
+    """
+    if not uses.startswith(_LOCAL_PREFIX):
+        return None
+    folder = normalized_package(uses)
+    return folder if folder.startswith(_ACTIONS_FOLDER) else None
 
 
 @dataclass(frozen=True)
@@ -56,7 +71,14 @@ class RunBlock:
 
 @dataclass(frozen=True)
 class JobBlock:
-    """One workflow job: its run text, step names, ``uses:`` references and matrix."""
+    """One workflow job: its run text, step names, ``uses:`` references and matrix.
+
+    ``run_blocks`` are the scripts written in the workflow itself. As
+    ``parse_jobs`` returns it, so is the rest; ``resolve.workflow_jobs`` adds
+    the steps of the repository's own actions to ``run_text``, ``step_names``
+    and ``step_uses``, and lists in ``action_problems`` what is wrong with the
+    files of those it couldn't read, each with its fix.
+    """
 
     id: str
     name: str
@@ -66,6 +88,7 @@ class JobBlock:
     step_uses: tuple[str, ...] = ()
     matrix: dict[str, tuple[str, ...]] = field(default_factory=dict)
     run_blocks: tuple[RunBlock, ...] = ()
+    action_problems: tuple[tuple[str, str], ...] = ()
 
     def invokes(self, invocation: str) -> bool:
         """Whether the job's commands or actions mention ``invocation``."""
@@ -423,8 +446,8 @@ def _parse_job(job_id: str, lines: list[str]) -> tuple[JobBlock, list[str]]:
     ]
 
 
-def _jobs_body(lines: list[str], start: int) -> list[str]:
-    """Return the lines after ``jobs:`` up to the next top-level key."""
+def _table_body(lines: list[str], start: int) -> list[str]:
+    """Return the lines after the top-level key at ``start``, up to the next one."""
     body: list[str] = []
     for line in lines[start + 1 :]:
         if line.strip() and _indent(line) == 0:
@@ -457,22 +480,43 @@ def _split_jobs(body: list[str]) -> tuple[dict[str, JobBlock], list[str]]:
     return jobs, problems
 
 
-def parse_jobs(text: str) -> tuple[dict[str, JobBlock], list[str]]:
-    """Return the jobs in a workflow, plus descriptions of unsupported constructs."""
+def _read_lines(text: str) -> tuple[list[str], list[str]]:
+    """Return a file's lines without comments, and its unsupported constructs."""
     lines = [_strip_comment(line) for line in text.splitlines()]
-    problems = [
+    return lines, [
         f"line {number}: YAML anchors/aliases/merge keys are not supported"
         for number, line in enumerate(lines, 1)
         if _UNSUPPORTED.search(line)
     ]
 
-    start = next(
-        (i for i, line in enumerate(lines) if re.match(r"^jobs:\s*$", line)), None
-    )
+
+def _find_key(lines: list[str], key: str) -> int | None:
+    """Return the index of the line that starts the top-level table ``key``."""
+    pattern = re.compile(rf"^{key}:\s*$")
+    return next((i for i, line in enumerate(lines) if pattern.match(line)), None)
+
+
+def parse_jobs(text: str) -> tuple[dict[str, JobBlock], list[str]]:
+    """Return the jobs in a workflow, plus descriptions of unsupported constructs."""
+    lines, problems = _read_lines(text)
+    start = _find_key(lines, "jobs")
     if start is None:
         if any(re.match(r"^jobs:\s*\S", line) for line in lines):
             problems.append("flow-style 'jobs:' mapping is not supported")
         return {}, problems
 
-    jobs, job_problems = _split_jobs(_jobs_body(lines, start))
+    jobs, job_problems = _split_jobs(_table_body(lines, start))
     return jobs, problems + job_problems
+
+
+def parse_action(text: str) -> tuple[JobBlock, list[str]]:
+    """Return an action file's steps, read as a job's, and what it can't read.
+
+    Only a composite action has steps; any other gives a job without one.
+    """
+    lines, problems = _read_lines(text)
+    start = _find_key(lines, "runs")
+    if start is None:
+        return _parse_job("runs", [])[0], [*problems, "it has no 'runs:' table"]
+    steps, step_problems = _parse_job("runs", _table_body(lines, start))
+    return steps, problems + step_problems

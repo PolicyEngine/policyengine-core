@@ -71,10 +71,10 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from scripts.rules.baseline import baseline_lines
-from scripts.rules.load import load_registry
+from policyengine_core.tools._rules.baseline import baseline_lines
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import Kind, Registry, Rule, Violation
 from scripts.rules.locked_installs import tracked_files
-from scripts.rules.model import Kind, Registry, Rule, Violation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

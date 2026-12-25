@@ -36,7 +36,7 @@ QUALITY_CHECK_COMMANDS = [
     # looking up each downgraded rule's tracking issue on GitHub.
     (
         "$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) "
-        f"{LOCKED} python -S scripts/run_quality_guards.py"
+        f"{LOCKED} python scripts/run_quality_guards.py"
     ),
 ]
 QUALITY_COMMANDS = [

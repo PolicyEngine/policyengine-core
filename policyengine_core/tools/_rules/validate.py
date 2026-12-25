@@ -6,8 +6,8 @@ import re
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from scripts.rules.baseline import baseline_lines
-from scripts.rules.model import (
+from policyengine_core.tools._rules.baseline import baseline_lines
+from policyengine_core.tools._rules.model import (
     Kind,
     Registry,
     Rule,
@@ -16,7 +16,11 @@ from scripts.rules.model import (
     Violation,
     normalized_package,
 )
-from scripts.rules.resolve import PROOF_CI_FIELDS, node_exists, package_directories
+from policyengine_core.tools._rules.resolve import (
+    PROOF_CI_FIELDS,
+    node_exists,
+    package_directories,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -292,6 +296,8 @@ def _validate_proof(rule: Rule, root: Path) -> list[Violation]:
             else ""
         )
         problem = node_exists(root, prefix + test)
+        if problem is None and "::" not in test:
+            problem = f"proof.test {test} names a whole file"
         if problem:
             violations.append(
                 Violation(

@@ -40,11 +40,12 @@ jobs:
         with:
           version-file: .github/uv-version.txt
       # Each step runs in the locked environment, so the locked Ruff and
-      # shellcheck come first on PATH, and python -S leaves site-packages out,
-      # so the tools' tests import only the standard library. make
-      # quality-check doesn't run these two, so the pre-commit hook doesn't.
-      - name: Test the rules tool
-        run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/rules/tests -t .
+      # shellcheck come first on PATH. make quality-check doesn't run the
+      # first two, so the pre-commit hook doesn't.
+      - name: Test core's own checks
+        run: uv run --frozen --all-extras python -m unittest discover -s scripts/rules/tests -t .
+      # python -S leaves site-packages out, so these import only the standard
+      # library.
       - name: Test the Ruff baseline check
         run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .
       # uv lock --check, Ruff, Pyright, Import Linter and every quality guard,

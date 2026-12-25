@@ -824,3 +824,32 @@ def test_variable_graph_draws_with_a_pyvis_network():
     assert isinstance(network, Network)
     assert network.directed
     assert network.height == "100vh"
+
+
+def _basic_income_graph(*months):
+    from policyengine_core.country_template import CountryTaxBenefitSystem
+    from policyengine_core.simulations import SimulationBuilder
+    from policyengine_core.tracers.variable_graph import VariableGraph
+
+    simulation = SimulationBuilder().build_default_simulation(CountryTaxBenefitSystem())
+    simulation.set_input("birth", "2017", ["1980-01-01"])
+    simulation.trace = True
+    for month in months:
+        simulation.calculate("basic_income", month)
+    return VariableGraph(simulation.tracer)
+
+
+def test_graph_periods_include_later_dependencies():
+    graph = _basic_income_graph("2017-01", "2016-01")
+    network = graph._network()
+    for root in graph.tree():
+        graph._add_nodes_and_edges(network, root)
+
+    assert "salary" in network.get_nodes()
+    edges = [(edge["from"], edge["to"]) for edge in network.get_edges()]
+    assert ("salary", "basic_income") in edges
+    assert edges.count(("age", "basic_income")) == 1
+    assert network.get_node("age")["title"].splitlines() == [
+        "2017-01: [37]",
+        "2016-01: [36]",
+    ]

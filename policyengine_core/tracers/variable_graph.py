@@ -29,11 +29,8 @@ class VariableGraph:
     ``visualize`` writes it as an HTML page with pyvis. Each variable is a
     graph node, and each edge points from a variable read to the variable
     whose calculation read it. A node's hover text lists, by period, the
-    values of the variable's calculations the drawing reaches. Only the first
-    calculation of a variable it reaches has its reads followed: a later one
-    adds its value to the hover text, but the calculations it read get no
-    values or edges from it, and are missing unless another calculation
-    reached reads them.
+    values of all its traced calculations. Each calculation contributes
+    its dependencies, even when the variable already has a node.
     """
 
     _full_tracer: tracers.FullTracer
@@ -109,8 +106,9 @@ class VariableGraph:
         try:
             net = self._network()
 
+            edges: set[tuple[str, str]] = set()
             for root_node in self.tree(aggregate, max_depth, output_vars):
-                self._add_nodes_and_edges(net, root_node)
+                self._add_nodes_and_edges(net, root_node, edges)
 
             file_name = f"{self._to_snake_case(name)}.html"
 
@@ -136,9 +134,16 @@ class VariableGraph:
 
         return net
 
-    def _add_nodes_and_edges(self, net: Network, root_node: VisualizeNode) -> None:
+    def _add_nodes_and_edges(
+        self,
+        net: Network,
+        root_node: VisualizeNode,
+        edges: set[tuple[str, str]] | None = None,
+    ) -> None:
+        if edges is None:
+            edges = {(edge["to"], edge["from"]) for edge in net.get_edges()}
+        pending = []
         stack = [root_node]
-        edges: set[tuple[str, str]] = set()
 
         while len(stack) > 0:
             node = stack.pop()
@@ -149,16 +154,19 @@ class VariableGraph:
                 if node.value not in net_node["title"]:
                     net_node["title"] += "\n" + node.value
 
-                continue
-
-            net.add_node(node_id, color=node.color(), title=node.value, label=node.name)
+            else:
+                net.add_node(
+                    node_id, color=node.color(), title=node.value, label=node.name
+                )
 
             for child in node.children:
                 edge = (node_id, child.name)
-                edges.add(edge)
+                if edge not in edges:
+                    edges.add(edge)
+                    pending.append(edge)
                 stack.append(child)
 
-        for parent, child in edges:
+        for parent, child in pending:
             net.add_edge(child, parent)
 
     def _get_network_node(self, net: Network, node_id: str) -> dict[str, Any] | None:

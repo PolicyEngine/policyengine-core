@@ -353,6 +353,8 @@ def _project(value: float | Fraction, start: float, end: float, meta: dict) -> f
 
 
 def round_uprated_value(meta: dict, uprated_value: float) -> float:
+    if not math.isfinite(uprated_value):
+        return uprated_value
     rounding_config = meta["rounding"]
     if isinstance(rounding_config, float):
         interval = rounding_config

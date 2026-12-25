@@ -12,8 +12,8 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from scripts.rules.baseline import check_baselines
-from scripts.rules.load import load_text
+from policyengine_core.tools._rules.baseline import check_baselines
+from policyengine_core.tools._rules.load import load_text
 from scripts.rules.noqa_comments import (
     REPO_ROOT,
     comment_entries,
@@ -22,10 +22,10 @@ from scripts.rules.noqa_comments import (
     noqa_rule,
     run_check,
 )
-from scripts.rules.tests.support import REPOSITORY_TABLE
+from tests.core.tools.rules.support import REPOSITORY_TABLE
 
 if TYPE_CHECKING:
-    from scripts.rules.model import Registry, Rule
+    from policyengine_core.tools._rules.model import Registry, Rule
 
 FIXTURES = Path(__file__).parent / "fixtures" / "noqa_comments"
 BASELINE_FILE = "rules/baselines/noqa-comments.txt"

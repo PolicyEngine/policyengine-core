@@ -18,15 +18,15 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
-from scripts.rules.issues import (
+from policyengine_core.tools._rules.issues import (
     IssueLookupError,
     NotAnOpenIssueError,
     require_open_issue,
 )
-from scripts.rules.model import Violation
+from policyengine_core.tools._rules.model import Violation
 
 if TYPE_CHECKING:
-    from scripts.rules.model import Registry, Rule
+    from policyengine_core.tools._rules.model import Registry, Rule
 
 # gh reads its token from the first of these that is set.
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN")

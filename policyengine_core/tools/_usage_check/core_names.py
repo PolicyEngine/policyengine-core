@@ -17,8 +17,8 @@ from policyengine_core.tools._usage_check.source import (
 )
 
 CORE_PACKAGE = "policyengine_core"
-# This command's own code, whose private names no package can use by accident.
-THIS_COMMAND = f"{CORE_PACKAGE}.tools._usage_check"
+# The code of core's commands, such as this one. A package is never given its objects.
+COMMANDS = f"{CORE_PACKAGE}.tools._"
 # Core's example country and its extension use core as any country package does.
 EXAMPLE_PACKAGES = (
     f"{CORE_PACKAGE}.country_template",
@@ -62,7 +62,7 @@ class CoreNames:
         for file in python_files(folder):
             name = module_name(file, folder.parent)
             sources.add(name, file, file.relative_to(folder.parent).as_posix())
-            if in_core(name) and not _is_inside(name, THIS_COMMAND):
+            if in_core(name) and not name.startswith(COMMANDS):
                 modules.append(name)
         return cls(
             sources,

@@ -5,10 +5,10 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from scripts.rules.adapters import check_adapters
-from scripts.rules.baseline import (
+from policyengine_core.tools._rules.adapters import check_adapters
+from policyengine_core.tools._rules.baseline import (
     BaseUnavailableError,
     check_baselines,
     check_ci_scripts_baselines,
@@ -16,27 +16,31 @@ from scripts.rules.baseline import (
     default_base_ref,
     load_base_registry,
 )
-from scripts.rules.discover import discover_hidden
-from scripts.rules.load import load_registry
-from scripts.rules.model import Registry, Violation
-from scripts.rules.render import (
+from policyengine_core.tools._rules.discover import discover_hidden
+from policyengine_core.tools._rules.include import validate_includes
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import Registry, Violation
+from policyengine_core.tools._rules.render import (
     AGENTS_MD,
     RULES_MD,
     extract_block,
     render_agents_block,
     render_rules_md,
 )
-from scripts.rules.resolve import (
+from policyengine_core.tools._rules.resolve import (
+    check_local_actions,
     clear_caches,
     resolve_ci,
     resolve_enforcer,
     resolve_proof_ci,
 )
-from scripts.rules.tracking_issues import check_tracking_issues
-from scripts.rules.validate import validate
+from policyengine_core.tools._rules.tracking_issues import check_tracking_issues
+from policyengine_core.tools._rules.validate import validate
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-RENDER_FIX = "run python -m scripts.rules render and commit the result"
+if TYPE_CHECKING:
+    from pathlib import Path
+
+RENDER_FIX = "run policyengine-core rules render and commit the result"
 
 
 @dataclass
@@ -48,16 +52,21 @@ class GuardResult:
 
 
 def _stale_outputs(registry: Registry, root: Path) -> list[Violation]:
+    """Report each rendered view that isn't current, if the repository keeps them."""
+    if not registry.repository.generated_docs:
+        return []
     violations = []
     rules_md = root / RULES_MD
     if not rules_md.exists():
         violations.append(
             Violation(None, "render", f"{RULES_MD} is missing", RENDER_FIX)
         )
-    elif rules_md.read_text() != render_rules_md(registry):
+    elif rules_md.read_text(encoding="utf-8") != render_rules_md(registry):
         violations.append(Violation(None, "render", f"{RULES_MD} is stale", RENDER_FIX))
     agents = root / AGENTS_MD
-    block = extract_block(agents.read_text()) if agents.exists() else None
+    block = None
+    if agents.exists():
+        block = extract_block(agents.read_text(encoding="utf-8"))
     if block is None:
         violations.append(
             Violation(
@@ -74,7 +83,7 @@ def _stale_outputs(registry: Registry, root: Path) -> list[Violation]:
 
 
 def run_guard(
-    root: Path = REPO_ROOT,
+    root: Path,
     *,
     base_ref: str | None = None,
     today: date | None = None,
@@ -96,6 +105,10 @@ def run_guard(
         result.violations += resolve_enforcer(rule, root, registry.repository)
         result.violations += resolve_ci(rule, root)
         result.violations += resolve_proof_ci(rule, root)
+    result.violations += check_local_actions(registry, root)
+    violations, notes = validate_includes(registry, root)
+    result.violations += violations
+    result.notes += notes
     result.violations += discover_hidden(registry, root)
     if registry.agents is not None:
         result.violations += check_adapters(registry.agents, root)
@@ -132,7 +145,8 @@ def _compare_with_base(
                     None,
                     "baseline",
                     f"base ref {ref} is not available",
-                    "check out with fetch-depth: 0",
+                    "check out with fetch-depth: 0, or with fetch-depth: 2 when the "
+                    "ref is HEAD^1",
                 )
             )
         else:
@@ -152,8 +166,8 @@ def _compare_with_base(
     result.violations += check_ci_scripts_baselines(registry, root, ref)
 
 
-def check(root: Path = REPO_ROOT) -> list[str]:
-    """Adapter for scripts/run_quality_guards.py: print the notes, return failures.
+def check(root: Path) -> list[str]:
+    """Print the notes and return the failures, as a repository's runner expects.
 
     The notes say what the guard didn't check, such as a tracking issue it
     had no token to look up.

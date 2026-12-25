@@ -57,7 +57,7 @@ def fetch_issue(repository: str, number: int) -> dict[str, object]:
     completed = subprocess.run(
         ["gh", "api", f"repos/{repository}/issues/{number}"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     if completed.returncode != 0:

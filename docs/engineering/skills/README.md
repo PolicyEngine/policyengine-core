@@ -8,7 +8,7 @@ in this repository. The rules, each with the check that enforces it, live in
 guidance. Tool-specific instruction files such as `CLAUDE.md` only point to
 `AGENTS.md` (rule `core.agents.adapters-point-to-agents-md`). When guidance
 changes, update the skill here; when a rule changes, change the registry and
-run `python -m scripts.rules render`.
+run `policyengine-core rules render`.
 
 Current skills:
 

@@ -4,8 +4,8 @@ Its subcommands are ``test`` (run YAML tests), ``data`` (manage a country
 package's datasets), ``dependency-map`` (trace which variables read each
 parameter and which variables feed which), ``compare-versions`` (compare a
 country package's parameters, variables and calculated values under two
-environments) and ``check-usage`` (list where a package uses core in a way that core
-doesn't support).
+environments), ``rules`` (check a repository's ``rules/registry.toml``) and
+``check-usage`` (list where a package uses core in a way that core doesn't support).
 """
 
 import argparse
@@ -13,6 +13,7 @@ import sys
 import warnings
 
 from policyengine_core.scripts import add_tax_benefit_system_arguments
+from policyengine_core.tools._rules import command as rules_command
 from policyengine_core.tools._usage_check import command as check_usage
 
 """
@@ -176,6 +177,12 @@ def get_parser() -> argparse.ArgumentParser:
     )
     add_compare_versions_arguments(parser_compare_versions)
 
+    parser_rules = subparsers.add_parser(
+        "rules",
+        help="Check, render or guard a repository's rules/registry.toml",
+    )
+    rules_command.add_arguments(parser_rules)
+
     parser_check_usage = subparsers.add_parser(
         "check-usage",
         help="List where a package uses core in a way that core doesn't support",
@@ -219,8 +226,13 @@ def main() -> None:
 
         return sys.exit(main(parser))
 
+    if args.command == "rules":
+        # Unlike the other commands, it refuses an argument it doesn't know.
+        return sys.exit(rules_command.main(parser.parse_args()))
+
     if args.command == "check-usage":
         sys.exit(check_usage.main(parser.parse_args()))
+
     return None
 
 

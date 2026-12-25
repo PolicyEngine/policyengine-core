@@ -167,16 +167,19 @@ class _Calculation(_CachedCalculation):
         period: Period | Instant | str | int = None,
         map_to: str | None = None,
         decode_enums: bool = False,
+        *,
+        safe: bool = False,
     ) -> ArrayLike:
         """Calculate ``variable_name`` for ``period``.
 
         Args:
             variable_name (str): The name of the variable to calculate.
             period (Period): The period to calculate the variable for.
-            map_to (str): The name of the variable to map the result to. If None, the
-                result is returned as is.
+            map_to (str): The entity to map the result to.
             decode_enums (bool): If True, the result is decoded from an array of
                 integers to an array of strings.
+            safe (bool): For a missing variable, return one zero per member of
+                map_to. Without map_to, a missing variable raises ValueError.
 
         Returns:
             ArrayLike: The calculated variable.
@@ -184,6 +187,12 @@ class _Calculation(_CachedCalculation):
         """
         if self.read_only:
             self._refuse_if_parameters_changed()
+
+        if safe and self.tax_benefit_system.get_variable(variable_name) is None:
+            if map_to is None:
+                msg = f"map_to is required for missing variable {variable_name}."
+                raise ValueError(msg)
+            return self.populations[map_to].empty_array()
 
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)

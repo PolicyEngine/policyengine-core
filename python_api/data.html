@@ -393,10 +393,11 @@ file’s first key replaces it.</p></li>
 <p>With no <code class="docutils literal notranslate"><span class="pre">key</span></code>, return a reader for the whole file, which can be
 accessed like a dictionary (for example
 <code class="docutils literal notranslate"><span class="pre">dataset.load()[&quot;variable&quot;]</span></code>): an open <code class="docutils literal notranslate"><span class="pre">h5py.File</span></code> for the array
-formats, a <code class="docutils literal notranslate"><span class="pre">pd.HDFStore</span></code> for tables, or the CSV file read into a
+formats, a read-only <code class="docutils literal notranslate"><span class="pre">pd.HDFStore</span></code> for tables, or the CSV file read into a
 DataFrame for a flat file. With <code class="docutils literal notranslate"><span class="pre">key</span></code>, return the HDF5 entry at that
 path read into a numpy array, or that table; a table read is cached
-until the next <code class="docutils literal notranslate"><span class="pre">save</span></code>. In the <code class="docutils literal notranslate"><span class="pre">TIME_PERIOD_ARRAYS</span></code> format a
+until the file changes, so a change made to the returned table in place
+shows up in the next <code class="docutils literal notranslate"><span class="pre">load(key)</span></code>. In the <code class="docutils literal notranslate"><span class="pre">TIME_PERIOD_ARRAYS</span></code> format a
 variable’s key holds a group of arrays, one per time period, so
 <code class="docutils literal notranslate"><span class="pre">load(&quot;salary&quot;)</span></code> returns the group’s time period names (such as
 <code class="docutils literal notranslate"><span class="pre">2022-01</span></code>), and <code class="docutils literal notranslate"><span class="pre">load(&quot;salary/2022-01&quot;)</span></code> returns that period’s
@@ -405,7 +406,8 @@ values. A flat file raises <code class="docutils literal notranslate"><span clas
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>key</strong> (<em>str</em><em>, </em><em>optional</em>) – The key to load. Defaults to None.</p></li>
-<li><p><strong>mode</strong> (<em>str</em><em>, </em><em>optional</em>) – The mode to open the file with. Defaults to “r”.</p></li>
+<li><p><strong>mode</strong> (<em>str</em><em>, </em><em>optional</em>) – The mode to open the file with. Table datasets
+accept only “r” and return a read-only store when key is omitted.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -449,13 +451,17 @@ that format.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data.Dataset.save">
-<span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">DataFrame</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data.Dataset.save" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">DataFrame</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Series</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data.Dataset.save" title="Permalink to this definition">#</a></dt>
 <dd><p>Overwrite the values for <code class="docutils literal notranslate"><span class="pre">key</span></code> with <code class="docutils literal notranslate"><span class="pre">values</span></code>.</p>
+<p>A table is saved to a copy of the file in the same folder, which then
+replaces the file. The folder must be writable, and only one save may
+run at a time: when two overlap, one of the tables can be lost without
+an error.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>key</strong> (<em>str</em>) – The key to save.</p></li>
-<li><p><strong>values</strong> (<em>Union</em><em>[</em><em>np.array</em><em>, </em><em>pd.DataFrame</em><em>]</em>) – The values to save.</p></li>
+<li><p><strong>values</strong> (<em>Union</em><em>[</em><em>np.array</em><em>, </em><em>pd.DataFrame</em><em>, </em><em>pd.Series</em><em>]</em>) – The values to save.</p></li>
 </ul>
 </dd>
 </dl>

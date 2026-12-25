@@ -497,14 +497,11 @@ def test_input_that_was_not_deleted_is_carried_over_after_apply_reform(on_disk):
     assert simulation.calculate("ended", "2012")[0] == 20.0
 
 
-def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory():
+def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory(monkeypatch):
     """Check the entry of a value deleted from memory against what disk still holds.
 
-    A value can be stored both in memory and on disk. Deleting a year
-    deletes the months within it from memory. Disk storage used to delete
-    only the year itself (policyengine-core#564), so the input survived on
-    disk and stayed an input. It now deletes those months from disk too, so
-    the record holds no entry and the checks inside the ``if`` don't run.
+    Keep the disk copy during deletion so the holder must retain the input
+    even though its memory copy disappears.
     """
     simulation = _simulation()
     _store_on_disk(simulation, "rent")
@@ -515,17 +512,20 @@ def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory():
     assert holder._memory_storage.get(JANUARY) is not None
     assert holder._disk_storage.get(JANUARY) is not None
 
-    simulation.delete_arrays("rent", "2025")
+    with monkeypatch.context() as patch:
+        patch.setattr(holder._disk_storage, "delete", lambda *args: None)
+        simulation.delete_arrays("rent", "2025")
 
     assert holder._memory_storage.get(JANUARY) is None
     assert _input_periods(simulation, "rent") == _held(
         simulation, "rent", {("default", JANUARY)}
     )
-    if _input_periods(simulation, "rent"):
-        exported = simulation.to_input_dataframe()
-        assert exported["rent__2025-01"].tolist() == [500.0]
-        simulation._invalidate_all_caches()
-        assert holder.get_array(JANUARY)[0] == 500.0
+    assert holder._disk_storage.get(JANUARY) is not None
+    assert _input_periods(simulation, "rent") == {("default", JANUARY)}
+    exported = simulation.to_input_dataframe()
+    assert exported["rent__2025-01"].tolist() == [500.0]
+    simulation._invalidate_all_caches()
+    assert holder.get_array(JANUARY)[0] == 500.0
 
 
 @pytest.mark.parametrize(

@@ -1,1 +1,0 @@
-A group population given its members as a list keeps them as an array, so `sum` with a role no longer fails, and a group population called with an unknown variable raises `VariableNotFoundError` naming it instead of `AttributeError`.

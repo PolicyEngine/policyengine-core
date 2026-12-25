@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import warnings
 from typing import TYPE_CHECKING, ClassVar, cast
+from weakref import WeakKeyDictionary
 
 import numpy as np
 
@@ -12,7 +14,7 @@ from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.errors import SpiralError
+from policyengine_core.errors import SpiralError, SpiralLimitWarning
 from policyengine_core.parameters import get_parameter
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations._frames import (
@@ -84,6 +86,36 @@ class _CachedCalculation(_FormulaRuns):
     Results built on it can reach any simulation here, so none writes the
     macro cache again. Copies sent to another process don't carry this.
     """
+
+    # Clones shallow-copy instance attributes. Track each simulation separately
+    # without keeping it alive or copying its warnings into a new branch.
+    _spiral_warnings: ClassVar[
+        WeakKeyDictionary[_CachedCalculation, set[tuple[str, str]]]
+    ] = WeakKeyDictionary()
+
+    def _warn_spiral_limit(self, holder: Holder, name: str, period: Period) -> None:
+        """Warn once if the default may have displaced an earlier input."""
+        warned = self._spiral_warnings.setdefault(self, set())
+        key = (self.branch_name, name)
+        if key in warned:
+            return
+        inputs = holder.get_input_periods(self.branch_name)
+        latest = max(
+            (p for p in inputs if p.start < period.start),
+            key=lambda p: p.start,
+            default=None,
+        )
+        if latest is None:
+            return
+        warned.add(key)
+        warnings.warn(
+            f"Calculation of {name} stopped at {period} after reaching the "
+            f"spiral limit of {self.max_spiral_loops}. The default was used "
+            f"before reaching the latest earlier input ({latest}), so the result "
+            "may be wrong. Set simulation.max_spiral_loops higher before calculating.",
+            SpiralLimitWarning,
+            stacklevel=3,
+        )
 
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
         """Calculate ``variable_name`` for ``period``, with its formula if it has one.
@@ -482,6 +514,7 @@ class _CachedCalculation(_FormulaRuns):
 
             except SpiralError:
                 _CachedCalculation._macro_writes_stopped = True
+                self._warn_spiral_limit(holder, variable_name, period)
                 array = holder.default_array()
                 # Not stored, but what reads it is (see ``set_input``).
                 holder._record_store(period, next_sequence_number())

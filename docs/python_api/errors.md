@@ -87,6 +87,26 @@ have changed.
     :show-inheritance:
 ```
 
+## SpiralLimitWarning
+
+Suppose you supply a deposit of 50,000 in 2024 and its formula adds 1 to
+the previous year's deposit. If you ask for 2035 first, the default limit
+of 10 stops the calculation at 2025. Core uses the default value of 0 for
+2025 and returns 10 for 2035. It warns that the calculation stopped before
+reaching the 2024 input.
+
+Set the limit before calculating so the formula can reach the input.
+With this deposit formula and input, the result is 50,011.
+
+```python
+simulation.max_spiral_loops = 20
+simulation.calculate("Deposit", 2035)
+```
+
+Core warns at most once per variable in each simulation and branch. It
+stays silent if the branch has no input for that variable starting before
+the period where the calculation stopped.
+
 ## UndeclaredCurrentLawReadError
 
 Raised by `Population.current_law` for a variable that does not declare

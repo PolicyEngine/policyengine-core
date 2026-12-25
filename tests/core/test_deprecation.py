@@ -34,6 +34,7 @@ from policyengine_core._public_names.deprecation import (
     deprecation_message,
     warn_deprecated,
 )
+from scripts import public_names
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "policyengine_core"
@@ -875,7 +876,32 @@ def test_snapshot_lists_the_recorded_names_that_are_still_public():
     """Waits for 2.1 · 2, which adds the snapshot of public names."""
     snapshot = read_snapshot()
     record = deprecation.deprecated_names()
-    assert snapshot["deprecated"] == still_public(record, snapshot)
+    assert snapshot["deprecated"] == still_public(record, snapshot), (
+        "The snapshot's deprecated key differs from the record: run "
+        "make public-names and commit public_names.json."
+    )
+
+
+def test_the_collector_lists_the_recorded_names_that_are_still_public(monkeypatch):
+    """The snapshot's collector writes ``deprecated`` from the record.
+
+    It lists, as the record writes them, a module's name and a class's member
+    that a public module still holds, and leaves out a name that no public
+    module holds.
+    """
+    record = {
+        "policyengine_core.Simulation": None,
+        "policyengine_core.Simulation.calculate": None,
+        "policyengine_core.taxscales.AbstractTaxScale": None,
+    }
+    monkeypatch.setattr(public_names, "deprecated_names", lambda: record)
+
+    collected = public_names.collect(("policyengine_core",))
+
+    assert collected["deprecated"] == [
+        "policyengine_core.Simulation",
+        "policyengine_core.Simulation.calculate",
+    ]
 
 
 def public_objects(snapshot: dict) -> dict[int, str]:

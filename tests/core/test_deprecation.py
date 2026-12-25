@@ -882,9 +882,11 @@ def public_objects(snapshot: dict) -> dict[int, str]:
     """Return the identity of each public module name's object, and that name.
 
     Classes' members are included as <module>.<Class>.<member>, read without
-    calling descriptors.
+    calling descriptors. The snapshot also lists the attributes a class's
+    methods set on ``self``, which only its instances hold: those are left out.
     """
     found = {}
+    not_on_the_class = object()
     for module_name, names in snapshot["modules"].items():
         module = importlib.import_module(module_name)
         for name in names:
@@ -892,10 +894,11 @@ def public_objects(snapshot: dict) -> dict[int, str]:
             found.setdefault(id(value), f"{module_name}.{name}")
             if isinstance(value, type):
                 for member in snapshot["classes"].get(name, []):
-                    found.setdefault(
-                        id(inspect.getattr_static(value, member)),
-                        f"{module_name}.{name}.{member}",
-                    )
+                    attribute = inspect.getattr_static(value, member, not_on_the_class)
+                    if attribute is not not_on_the_class:
+                        found.setdefault(
+                            id(attribute), f"{module_name}.{name}.{member}"
+                        )
     return found
 
 

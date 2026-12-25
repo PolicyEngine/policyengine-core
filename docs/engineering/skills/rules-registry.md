@@ -537,11 +537,9 @@ file. The file has two keys:
 
 - `modules`: the names of each public module that `PUBLIC_MODULES` in
   `policyengine_core/_public_names/__init__.py` lists, today
-  `policyengine_core` and `policyengine_core.model_api`. A module's names are
-  its `__all__` when it declares one; otherwise every name it holds that
-  doesn't start with an underscore, apart from core's own submodules. Other
-  libraries' names stay, such as `numpy` imported as `np`, since
-  `from policyengine_core.model_api import *` gives them too.
+  `policyengine_core`, `policyengine_core.country_api` and
+  `policyengine_core.model_api`. A module's names are its `__all__`, which
+  every public module must declare: the collector stops at one without it.
 - `classes`: for each class among those names that core defines, keyed by
   its name, its public members: methods, properties, class attributes,
   annotated attributes and the attributes its methods set on `self` (or a

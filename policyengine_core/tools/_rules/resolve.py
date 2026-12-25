@@ -11,7 +11,6 @@ import ast
 import re
 import tomllib
 from dataclasses import dataclass, replace
-from fnmatch import fnmatchcase
 from functools import cache
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -29,6 +28,7 @@ from policyengine_core.tools._rules.model import (
     Violation,
     normalized_package,
 )
+from policyengine_core.tools._rules.unittest_commands import DISCOVER, discoveries
 from policyengine_core.tools._rules.workflows import (
     JobBlock,
     local_action,
@@ -138,11 +138,11 @@ def test_names(path: Path) -> frozenset[str] | None:
     Pytest collects a class named ``Test...``, and a unittest class whatever
     its name. A file that is missing or isn't valid Python gives None.
     """
-    text = _read(path) if path.suffix == ".py" else None
-    if text is None:
+    if path.suffix != ".py" or not path.is_file():
         return None
     try:
-        tree = ast.parse(text.removeprefix("\ufeff"))
+        # From its bytes, so that Python reads the file's own encoding.
+        tree = ast.parse(path.read_bytes())
     except (SyntaxError, ValueError):
         return None
     return frozenset(_tests_in(tree.body))
@@ -707,44 +707,18 @@ class _RequiredTests:
 def _test_coverage(
     required: _RequiredTests, invocation: str, job: JobBlock, root: Path
 ) -> list[Violation]:
-    """Check that the job's test command collects the required test nodes.
-
-    Only ``make`` targets and ``unittest discover`` commands are inspected; any
-    other command, such as ``pytest``, is trusted.
-    """
-    violations = []
-    collected: list[str] | None = None
-    pattern = "*"
-    described = ""
-    if invocation.startswith("make "):
-        target = invocation.split()[1]
-        collected = make_target_paths(root, target)
-        described = f"'make {target}' (collects {collected})"
-    elif "unittest discover" in invocation:
-        # The invocation may be only the start of the command that the job runs.
-        command = next(
-            (line for line in job.run_text.splitlines() if invocation in line),
-            invocation,
+    """Check that the job's test command collects the required test nodes."""
+    paths = [split_node(node)[0] for node in required.nodes]
+    left_out, described = _left_out(paths, invocation, job, root)
+    violations = [
+        Violation(
+            required.rule_id,
+            required.check,
+            f"{path} is not collected by {described}",
+            "add it to what the job runs, or move the test",
         )
-        folder = _option(command, "-s", "--start-directory")
-        collected = [folder] if folder else None
-        pattern = _option(command, "-p", "--pattern") or "test*.py"
-        described = f"'{invocation}' (collects {pattern} in {collected})"
-    if collected:
-        for node in required.nodes:
-            path = split_node(node)[0]
-            in_folder = any(
-                path == p or path.startswith(p.rstrip("/") + "/") for p in collected
-            )
-            if not in_folder or not fnmatchcase(PurePosixPath(path).name, pattern):
-                violations.append(
-                    Violation(
-                        required.rule_id,
-                        required.check,
-                        f"{path} is not collected by {described}",
-                        "add it to what the job runs, or move the test",
-                    )
-                )
+        for path in left_out
+    ]
     if required.project:
         violations += _matrix_violations(
             required.rule_id, required.check, required.project, job
@@ -752,10 +726,32 @@ def _test_coverage(
     return violations
 
 
-def _option(command: str, short: str, long: str) -> str | None:
-    """Return the value a command gives an option, without quotation marks."""
-    match = re.search(rf"\s(?:{short}|{long})[\s=]+(\S+)", command)
-    return match.group(1).strip("'\"") if match else None
+def _left_out(
+    paths: list[str], invocation: str, job: JobBlock, root: Path
+) -> tuple[list[str], str]:
+    """Return the test files a command doesn't collect, and what it collects.
+
+    Only ``make`` targets and ``unittest discover`` commands are inspected; any
+    other command, such as ``pytest``, is trusted.
+    """
+    if invocation.startswith("make "):
+        target = invocation.split()[1]
+        folders = make_target_paths(root, target)
+        left_out = [
+            path
+            for path in paths
+            if folders and not any(map(PurePosixPath(path).is_relative_to, folders))
+        ]
+        return left_out, f"'make {target}' (collects {folders})"
+    if DISCOVER in invocation:
+        commands = discoveries(job.run_text, invocation) or []
+        left_out = [
+            path
+            for path in paths
+            if commands and not any(command.collects(path) for command in commands)
+        ]
+        return left_out, f"'{invocation}' (collects {', '.join(map(str, commands))})"
+    return [], ""
 
 
 def _matrix_violations(

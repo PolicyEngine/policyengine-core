@@ -1039,7 +1039,7 @@ pr_workflow = ".github/workflows/pr_code_changes.yaml"
 script_directories = [".github"]
 test_directories = ["policyengine_uk/tests"]
 packages = ["."]
-file_exception_directories = ["policyengine_uk/tests"]
+file_exception_directories = ["tests"]
 generated_docs = false
 
 [discovery]

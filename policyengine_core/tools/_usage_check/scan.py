@@ -12,11 +12,18 @@ from policyengine_core.tools._usage_check.follow import (
     ClassObject,
     FunctionObject,
     Instance,
+    Meaning,
     ModuleObject,
     OtherObject,
     SuperOf,
 )
-from policyengine_core.tools._usage_check.source import MemberUse, Scope, is_private
+from policyengine_core.tools._usage_check.source import (
+    Kind,
+    MemberUse,
+    Scope,
+    SourceError,
+    is_private,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -43,8 +50,12 @@ class Finding:
 
 
 def _finding(scope: Scope, expression: ast.AST) -> Finding:
-    name = scope.name or MODULE_LEVEL
-    return Finding(scope.module.path, name, ast.unparse(expression))
+    try:
+        text = ast.unparse(expression)
+    except RecursionError as error:
+        message = f"can't read {scope.module.path}: an expression is nested too deeply"
+        raise SourceError(message) from error
+    return Finding(scope.module.path, scope.name or MODULE_LEVEL, text)
 
 
 # --- private names ----------------------------------------------------------
@@ -82,21 +93,28 @@ def _is_cores(package: Package, use: MemberUse, name: str, scope: Scope) -> bool
     """Whether a private name used on an object is one of core's.
 
     Where the files tell what the object is, its classes decide. Where they don't,
-    the name does: one of core's classes defines it, and no class of the package
-    defines a name of its own like it.
+    the name does: one of core's objects has it, and no class of the package defines
+    a name of its own like it.
     """
-    meaning = package.sources.meaning(use.holder, scope)
-    if isinstance(meaning, ModuleObject):
-        return in_core(meaning.name) and package.sources.has_member(meaning.name, name)
-    if isinstance(meaning, (FunctionObject, OtherObject)):
-        return False
-    if name not in package.core.private_members:
-        return False
-    if meaning is not None:
-        answer = _is_from_core(package, meaning, name)
-        if answer is not None:
-            return answer
-    return name not in package.own_private_members
+    answers = {
+        _is_on_core(package, meaning, name)
+        for meaning in package.sources.meanings(use.holder, scope)
+    }
+    if True in answers or None not in answers:
+        return True in answers
+    return name in package.core.private_members and not package.owns(name, scope.module)
+
+
+def _is_on_core(package: Package, holder: Meaning, name: str) -> bool | None:
+    """Whether an object has a private name from core, or None when that isn't told."""
+    match holder:
+        case ModuleObject(name=module):
+            return in_core(module) and package.sources.has_member(module, name)
+        case FunctionObject() | OtherObject():
+            return False
+        case ClassObject() | Instance() | SuperOf():
+            return _is_from_core(package, holder, name)
+    return None
 
 
 def _is_from_core(
@@ -118,16 +136,22 @@ def _is_from_core(
 
 
 def assignments(package: Package) -> Iterator[Finding]:
-    """Yield each assignment onto one of core's classes or modules."""
+    """Yield each assignment onto one of core's classes, modules or functions."""
     for scope in package.scopes():
         for use in scope.uses:
-            if not use.changes:
-                continue
-            match package.sources.meaning(use.holder, scope):
-                case ClassObject(scope=class_scope) if is_core_class(class_scope):
-                    yield _finding(scope, _shown(use))
-                case ModuleObject(name=module) if in_core(module):
-                    yield _finding(scope, _shown(use))
+            if use.changes and any(
+                map(_is_defined_by_core, package.sources.meanings(use.holder, scope))
+            ):
+                yield _finding(scope, _shown(use))
+
+
+def _is_defined_by_core(meaning: Meaning) -> bool:
+    match meaning:
+        case ClassObject(scope=class_scope):
+            return is_core_class(class_scope)
+        case ModuleObject(name=module) | FunctionObject(module=module):
+            return in_core(module)
+    return False
 
 
 # --- overrides --------------------------------------------------------------
@@ -135,7 +159,9 @@ def assignments(package: Package) -> Iterator[Finding]:
 
 def overrides(package: Package) -> Iterator[Finding]:
     """Yield each method that replaces one of core's, outside the extension points."""
-    for class_scope in package.classes:
+    for class_scope in package.scopes():
+        if class_scope.kind is not Kind.CLASS:
+            continue
         core_classes = package.core_classes_after(class_scope)
         if not core_classes:
             continue
@@ -154,30 +180,26 @@ def _replaced_class(
 ) -> str | None:
     """Return the core class whose method or private name a method replaces.
 
-    It is the public class that the others are based on, where there is one.
+    A class of core's that isn't public counts as the public class that has it as a
+    base.
     """
     if any(is_extension_point(each.name, name) for each in core_classes):
         return None
-    replaced = [
-        each
-        for each in core_classes
-        if name in package.sources.members(each).methods
-        or (is_private(name) and package.defines([each], name))
-    ]
-    if not replaced:
-        return None
-    public = [
-        each
-        for each in core_classes
-        if each in package.core.public_classes
-        and package.defines(package.sources.lookup_order(each), name)
-    ]
-    lowest = [
-        each
-        for each in public
-        if not set(package.sources.lookup_order(each)[1:]) & set(public)
-    ]
-    return (lowest or replaced)[0].name
+    sources = package.sources
+    for replaced in core_classes:
+        members = sources.members(replaced)
+        if name in members.methods or (is_private(name) and name in members.names):
+            public = [
+                each
+                for each in core_classes
+                if each in package.core.public_classes
+                and replaced in sources.lookup_order(each)
+            ]
+            # The one that the others are based on.
+            return min(
+                public or [replaced], key=lambda each: len(sources.lookup_order(each))
+            ).name
+    return None
 
 
 # --- text -------------------------------------------------------------------

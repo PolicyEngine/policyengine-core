@@ -45,6 +45,10 @@ LITERALS = (
 )
 
 
+# The functions that make a collection of another's elements.
+COLLECTIONS = frozenset({"frozenset", "list", "set", "sorted", "tuple"})
+
+
 class SourceError(Exception):
     """A folder or a file can't be read as Python source."""
 
@@ -78,10 +82,20 @@ class Parameter:
 
 
 @dataclass(frozen=True, slots=True)
+class Annotated:
+    """A variable that an annotation gives a type."""
+
+    annotation: ast.expr
+
+
+@dataclass(frozen=True, slots=True)
 class ElementOf:
     """A name bound to each of a value's elements in turn, such as a loop's."""
 
     values: ast.expr
+    # Where the loop gives the name one part of each element, such as the first of
+    # each pair, the part's position.
+    position: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +106,14 @@ class Literal:
 @dataclass(frozen=True, slots=True)
 class Unknown:
     """A name bound in a way that isn't followed."""
+
+
+@dataclass(frozen=True, slots=True)
+class BoundIn:
+    """A name of an outer scope that a ``global`` or ``nonlocal`` function binds."""
+
+    function: Scope
+    binding: Binding
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,12 +159,17 @@ class Scope:
     imports: list[ast.Import | ast.ImportFrom] = field(default_factory=list)
     # The names that a class body annotates without giving them a value.
     declared: list[str] = field(default_factory=list)
-    # The names that a ``global`` statement hands to the module.
-    module_names: list[str] = field(default_factory=list)
+    # What the name of a class based on another of the same name stood for before it,
+    # as in ``class Simulation(Simulation)``.
+    replaced: list[Binding] = field(default_factory=list)
+    # The names that a ``global`` or ``nonlocal`` statement hands to an outer scope.
+    handed_out: dict[str, Scope] = field(default_factory=dict)
 
     def bind(self, name: str, binding: Binding) -> None:
         """Record one more thing that the scope binds a name to."""
-        scope = self.module.scope if name in self.module_names else self
+        scope = self
+        if name in self.handed_out:
+            scope, binding = self.handed_out[name], BoundIn(self, binding)
         scope.bindings.setdefault(name, []).append(binding)
 
     def open(self, kind: Kind, name: str = "", bases: Iterable[ast.expr] = ()) -> Scope:
@@ -162,6 +189,7 @@ class Scope:
         """Return what a name used here is bound to, and the scope that binds it."""
         searched: Scope | None = self
         while searched is not None:
+            searched = searched.handed_out.get(name, searched)
             # A class's names aren't visible in its methods.
             visible = searched is self or searched.kind is not Kind.CLASS
             if visible and name in searched.bindings:
@@ -180,7 +208,17 @@ class Scope:
         return None
 
 
-Binding = ast.expr | Scope | ImportedName | Parameter | ElementOf | Literal | Unknown
+Binding = (
+    ast.expr
+    | Scope
+    | ImportedName
+    | Parameter
+    | Annotated
+    | ElementOf
+    | Literal
+    | BoundIn
+    | Unknown
+)
 
 
 @dataclass(eq=False, slots=True)
@@ -256,6 +294,8 @@ def _children(node: ast.AST, scope: Scope) -> _Nodes:
 
 def _read_class(node: ast.ClassDef, scope: Scope) -> _Nodes:
     inner = scope.open(Kind.CLASS, node.name, node.bases)
+    if any(isinstance(base, ast.Name) and base.id == node.name for base in node.bases):
+        inner.replaced = scope.bindings.pop(node.name, [])
     scope.bind(node.name, inner)
     outside = [*node.decorator_list, *node.bases, *node.keywords]
     return _in(scope, outside) + _in(inner, node.body)
@@ -278,7 +318,12 @@ def _read_lambda(node: ast.Lambda, scope: Scope) -> _Nodes:
 
 
 def _receiver(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str | None:
-    """Say what a method's first parameter is: an instance, the class or neither."""
+    """Say what a method's first parameter is: an instance, the class or neither.
+
+    A variable's formula is given a population, whatever its first parameter's name.
+    """
+    if node.name == "formula" or node.name.startswith("formula_"):
+        return None
     decorators = {
         decorator.id
         for decorator in node.decorator_list
@@ -343,7 +388,16 @@ def _read_import_from(node: ast.ImportFrom, scope: Scope) -> _Nodes:
 
 
 def _read_global(node: ast.Global, scope: Scope) -> _Nodes:
-    scope.module_names.extend(node.names)
+    if scope is not scope.module.scope:
+        scope.handed_out.update(dict.fromkeys(node.names, scope.module.scope))
+    return []
+
+
+def _read_nonlocal(node: ast.Nonlocal, scope: Scope) -> _Nodes:
+    outside = scope.outer or scope
+    for name in node.names:
+        found = outside.lookup(name)
+        scope.handed_out[name] = outside if found is None else found[1]
     return []
 
 
@@ -354,10 +408,13 @@ def _read_assignment(node: ast.Assign, scope: Scope) -> _Nodes:
 
 
 def _read_annotated(node: ast.AnnAssign, scope: Scope) -> _Nodes:
-    if node.value is not None:
-        _bind_target(scope, node.target, _bound(node.value))
-    elif isinstance(node.target, ast.Name):
-        scope.declared.append(node.target.id)
+    if isinstance(node.target, ast.Name):
+        if node.value is not None:
+            scope.bind(node.target.id, _bound(node.value))
+        if scope.kind is Kind.CLASS:
+            scope.declared.append(node.target.id)
+        else:
+            scope.bind(node.target.id, Annotated(node.annotation))
     return _children(node, scope)
 
 
@@ -391,9 +448,7 @@ def _bound(value: ast.expr) -> Binding:
     match value:
         case ast.Constant(value=str() as text) if is_private(text):
             return value
-        case ast.Tuple() | ast.List() if _holds_followed(value):
-            return value
-    if isinstance(value, FOLLOWED):
+    if isinstance(value, FOLLOWED) or _holds_followed(value):
         return value
     return Literal() if isinstance(value, LITERALS) else Unknown()
 
@@ -404,10 +459,33 @@ def _elements_of(values: ast.expr) -> Binding:
 
 
 def _holds_followed(value: ast.expr) -> bool:
-    """Whether a tuple or list holds a private name's text, or a name to follow."""
-    return isinstance(value, (ast.Tuple, ast.List)) and any(
-        not isinstance(_bound(element), (Literal, Unknown)) for element in value.elts
+    """Whether a list or its like holds a private name's text, or a name to follow."""
+    parts = (
+        each.value if isinstance(each, ast.Starred) else each
+        for each in elements(value)
     )
+    return any(not isinstance(_bound(each), (Literal, Unknown)) for each in parts)
+
+
+def elements(value: ast.expr) -> list[ast.expr]:
+    """Return what a loop over a list, tuple, set or dictionary goes through.
+
+    A dictionary's ``items()`` are pairs, and ``frozenset(names)`` is ``(*names,)``.
+    """
+    match value:
+        case ast.Tuple(elts=parts) | ast.List(elts=parts) | ast.Set(elts=parts):
+            return parts
+        case ast.Dict(keys=keys):
+            return [key for key in keys if key is not None]
+        case ast.Call(func=ast.Attribute(value=ast.Dict() as pairs, attr="items")):
+            return [
+                ast.Tuple([key, each], ast.Load())
+                for key, each in zip(pairs.keys, pairs.values, strict=True)
+                if key is not None
+            ]
+        case ast.Call(func=ast.Name(id=name), args=[inner]) if name in COLLECTIONS:
+            return [ast.Starred(inner, ast.Load())]
+    return []
 
 
 def _bind_target(
@@ -423,11 +501,20 @@ def _bind_target(
         case ast.Starred(value=inner):
             _bind_target(scope, inner, Unknown())
         case ast.Tuple(elts=targets) | ast.List(elts=targets):
-            values = value.elts if isinstance(value, (ast.Tuple, ast.List)) else []
-            paired = len(values) == len(targets)
             for position, each in enumerate(targets):
-                part = _bound(values[position]) if paired else Unknown()
-                _bind_target(scope, each, part)
+                _bind_target(scope, each, _part(binding, value, position, targets))
+
+
+def _part(
+    binding: Binding, value: ast.expr | None, position: int, targets: list[ast.expr]
+) -> Binding:
+    """Return what one name of several is bound to, as in ``first, second = value``."""
+    if any(isinstance(each, ast.Starred) for each in targets):
+        return Unknown()
+    if isinstance(binding, ElementOf) and binding.position is None:
+        return ElementOf(binding.values, position)
+    values = value.elts if isinstance(value, (ast.Tuple, ast.List)) else []
+    return _bound(values[position]) if len(values) == len(targets) else Unknown()
 
 
 # --- uses of an object's members --------------------------------------------
@@ -540,6 +627,7 @@ _READERS: dict[type[ast.AST], Callable[..., _Nodes]] = {
     ast.ListComp: _read_comprehension,
     ast.MatchAs: _read_unfollowed,
     ast.NamedExpr: _read_walrus,
+    ast.Nonlocal: _read_nonlocal,
     ast.SetComp: _read_comprehension,
     ast.Subscript: _read_subscript,
     ast.withitem: _read_unfollowed,
@@ -550,7 +638,10 @@ _READERS: dict[type[ast.AST], Callable[..., _Nodes]] = {
 
 
 def python_files(folder: Path) -> list[Path]:
-    """Return a folder's Python files, sorted, without those of installed packages."""
+    """Return a folder's Python files, sorted.
+
+    Hidden files and folders are left out, and those of installed packages.
+    """
     found: list[Path] = []
     for path, folders, files in os.walk(folder):
         here = folder / path
@@ -561,23 +652,21 @@ def python_files(folder: Path) -> list[Path]:
             and name not in {"__pycache__", "node_modules", "site-packages"}
             and not (here / name / "pyvenv.cfg").is_file()
         ]
-        found.extend(here / name for name in files if name.endswith(".py"))
+        found.extend(
+            here / name
+            for name in files
+            if name.endswith(".py") and not name.startswith(".")
+        )
     return sorted(found)
 
 
-def import_root(folder: Path) -> Path:
-    """Return the folder that a checked folder's own imports start from.
-
-    It is the parent of the outermost package that holds the folder, or the folder
-    itself when it is in no package.
-    """
+def outermost_package(folder: Path) -> Path | None:
+    """Return the outermost package that is or holds a folder."""
     candidates = (folder, *folder.parents)
     package = next((each for each in candidates if _is_package(each)), None)
-    if package is None:
-        return folder
-    while _is_package(package.parent):
+    while package is not None and _is_package(package.parent):
         package = package.parent
-    return package.parent
+    return package
 
 
 def _is_package(folder: Path) -> bool:

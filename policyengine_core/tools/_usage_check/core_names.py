@@ -17,6 +17,8 @@ from policyengine_core.tools._usage_check.source import (
 )
 
 CORE_PACKAGE = "policyengine_core"
+# This command's own code, whose private names no package can use by accident.
+THIS_COMMAND = f"{CORE_PACKAGE}.tools._usage_check"
 # Core's example country and its extension use core as any country package does.
 EXAMPLE_PACKAGES = (
     f"{CORE_PACKAGE}.country_template",
@@ -48,7 +50,7 @@ class CoreNames:
     sources: Sources
     # Its public classes, in the order of their names.
     public_classes: tuple[Scope, ...]
-    # The names starting with an underscore that its classes define.
+    # The names starting with an underscore that its objects have.
     private_members: frozenset[str]
 
     @classmethod
@@ -60,7 +62,7 @@ class CoreNames:
         for file in python_files(folder):
             name = module_name(file, folder.parent)
             sources.add(name, file, file.relative_to(folder.parent).as_posix())
-            if in_core(name):
+            if in_core(name) and not _is_inside(name, THIS_COMMAND):
                 modules.append(name)
         return cls(
             sources,
@@ -74,17 +76,24 @@ def _public_classes(sources: Sources) -> list[Scope]:
     found: dict[Scope, None] = {}
     for module, names in read_public_names()["modules"].items():
         for name in names:
-            meaning = sources.member(module, name)
-            if isinstance(meaning, ClassObject) and is_core_class(meaning.scope):
-                found[meaning.scope] = None
+            for meaning in sources.member(module, name):
+                if isinstance(meaning, ClassObject) and is_core_class(meaning.scope):
+                    found[meaning.scope] = None
     return sorted(found, key=lambda scope: (scope.name, scope.module.name))
 
 
 def _private_members(sources: Sources, modules: list[str]) -> set[str]:
+    """Return the names that core's classes define, and those set on any object.
+
+    Core sets some of a simulation's attributes in functions that are given it.
+    """
     names: set[str] = set()
     for name in modules:
         module = sources.module(name)
         for scope in module.scope.walk() if module else ():
             if scope.kind is Kind.CLASS:
-                names.update(filter(is_private, sources.members(scope).names))
-    return names
+                names |= sources.members(scope).names
+            for use in scope.uses:
+                if use.changes:
+                    names |= sources.names_given(use, scope)
+    return set(filter(is_private, names))

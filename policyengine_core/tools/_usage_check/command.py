@@ -2,7 +2,7 @@
 
 It reads a package's files, without importing the package, and prints where they use
 the installed core in a way that core doesn't support: its private names, assignments
-onto its classes and modules, and replacements of its classes' methods.
+onto its classes, modules and functions, and replacements of its classes' methods.
 
 Exit codes: 0 no finding; 1 at least one; 2 a usage error.
 """
@@ -72,5 +72,11 @@ def main(arguments: argparse.Namespace) -> int:
     for kind, found in findings.items():
         heading = f"{kind}: {len(found)} finding{'' if len(found) == 1 else 's'}"
         sections.append("\n".join([heading, *map(str, found)]))
-    sys.stdout.write("\n\n".join(sections) + "\n")
+    _write("\n\n".join(sections) + "\n")
     return FINDINGS if any(findings.values()) else NO_FINDING
+
+
+def _write(text: str) -> None:
+    """Print text, with an escape for a character that the output's encoding lacks."""
+    encoding = sys.stdout.encoding or "utf-8"
+    sys.stdout.write(text.encode(encoding, "backslashreplace").decode(encoding))

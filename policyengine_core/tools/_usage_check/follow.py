@@ -14,7 +14,9 @@ from typing import TYPE_CHECKING
 
 from policyengine_core.tools._usage_check.source import (
     LITERALS,
+    Annotated,
     Binding,
+    BoundIn,
     ElementOf,
     ImportedName,
     Kind,
@@ -23,11 +25,12 @@ from policyengine_core.tools._usage_check.source import (
     Module,
     Parameter,
     Scope,
+    elements,
     read_module,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
 
 
@@ -64,7 +67,9 @@ class SuperOf:
 
 @dataclass(frozen=True, slots=True)
 class FunctionObject:
-    """A function that one of the files defines."""
+    """A function that one of the files defines, by the full name of its module."""
+
+    module: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +77,25 @@ class OtherObject:
     """A literal, or what a module of another library holds."""
 
 
-Meaning = ModuleObject | ClassObject | Instance | SuperOf | FunctionObject | OtherObject
+@dataclass(frozen=True, slots=True)
+class UnknownObject:
+    """Something that the files don't tell."""
+
+
+Meaning = (
+    ModuleObject
+    | ClassObject
+    | Instance
+    | SuperOf
+    | FunctionObject
+    | OtherObject
+    | UnknownObject
+)
+# Everything that an expression can stand for. A name that is bound in several places
+# has the meanings of each.
+Meanings = tuple[Meaning, ...]
+OTHER: Meanings = (OtherObject(),)
+UNKNOWN: Meanings = (UnknownObject(),)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +122,8 @@ class Sources:
         self._members: dict[Scope, ClassMembers] = {}
         self._lookup_orders: dict[Scope, list[Scope]] = {}
         # What each name stands for, while one question is being answered. A name
-        # that leads back to itself finds None here, so following it ends.
-        self._followed: dict[tuple[Scope | str, str], Meaning | None] = {}
+        # that leads back to itself finds nothing here, so following it ends.
+        self._followed: dict[tuple[Scope | str, str], Meanings] = {}
 
     def add(self, name: str, file: Path, printed_path: str) -> None:
         """Make a file's names available under its module's full name."""
@@ -122,15 +145,26 @@ class Sources:
 
     # What an expression stands for.
 
-    def meaning(self, node: ast.expr, scope: Scope) -> Meaning | None:
-        """Return what an expression stands for, or None when the files don't tell."""
-        self._followed.clear()
-        return self._expression(node, scope)
+    def meanings(self, node: ast.expr, scope: Scope) -> Meanings:
+        """Return everything that an expression in a scope can stand for."""
+        return self._answer(self._expression, node, scope)
 
-    def member(self, module_name: str, name: str) -> Meaning | None:
-        """Return what a module's name stands for, or None when the files don't tell."""
-        self._followed.clear()
-        return self._member(module_name, name)
+    def member(self, module_name: str, name: str) -> Meanings:
+        """Return everything that a module's name can stand for."""
+        return self._answer(self._member, module_name, name)
+
+    def _answer(
+        self, follow: Callable[..., Meanings], *question: Binding | str
+    ) -> Meanings:
+        """Start following names afresh, also while another question is open."""
+        outer, self._followed = self._followed, {}
+        try:
+            return follow(*question) or UNKNOWN
+        except RecursionError:
+            # Too many names lead from one to the next to follow them all.
+            return UNKNOWN
+        finally:
+            self._followed = outer
 
     def has_member(self, module_name: str, name: str) -> bool:
         """Whether a module binds a name itself, or holds a module of that name."""
@@ -138,160 +172,243 @@ class Sources:
         is_bound = module is not None and name in module.scope.bindings
         return is_bound or f"{module_name}.{name}" in self._packages
 
-    def _expression(self, node: ast.expr, scope: Scope) -> Meaning | None:
-        meaning: Meaning | None = None
+    def _once(
+        self, key: tuple[Scope | str, str], follow: Callable[[], Meanings]
+    ) -> Meanings:
+        if key not in self._followed:
+            self._followed[key] = ()
+            self._followed[key] = follow()
+        return self._followed[key]
+
+    def _expression(self, node: ast.expr, scope: Scope) -> Meanings:
+        found = UNKNOWN
         match node:
             case ast.Name(id=name):
-                meaning = self._name(name, scope)
-            case ast.Attribute():
-                meaning = self._attribute(node, scope)
+                found = self._once((scope, name), lambda: self._name(name, scope))
+            case ast.Attribute(value=holder, attr=name):
+                found = _united(
+                    self._attribute(meaning, name)
+                    for meaning in self._expression(holder, scope)
+                )
             case ast.Call():
-                meaning = self._call(node, scope)
+                found = self._call(node, scope)
             case ast.IfExp(body=first, orelse=second):
-                meaning = self._first([first, second], scope)
+                found = self._union([first, second], scope)
             case ast.BoolOp(values=values):
-                meaning = self._first(values, scope)
+                found = self._union(values, scope)
             case ast.NamedExpr(value=value):
-                meaning = self._expression(value, scope)
+                found = self._expression(value, scope)
             case ast.Lambda():
-                meaning = FunctionObject()
+                found = (FunctionObject(scope.module.name),)
             case _ if isinstance(node, LITERALS):
-                meaning = OtherObject()
-        return meaning
+                found = OTHER
+        return found
 
-    def _name(self, name: str, scope: Scope) -> Meaning | None:
-        key = (scope, name)
-        if key not in self._followed:
-            self._followed[key] = None
-            found = scope.lookup(name)
-            self._followed[key] = (
-                self._from_star_imports(name, scope.module)
-                if found is None
-                else self._first(*found)
-            )
-        return self._followed[key]
+    def _name(self, name: str, scope: Scope) -> Meanings:
+        found = scope.lookup(name)
+        if found is not None:
+            return self._union(*found)
+        imported = self._from_star_imports(name, scope.module)
+        return imported or (OTHER if hasattr(builtins, name) else UNKNOWN)
 
-    def _member(self, module_name: str, name: str) -> Meaning | None:
+    def _member(self, module_name: str, name: str) -> Meanings:
         """Return what a module's name stands for, followed through re-exports."""
         key = (module_name, name)
-        if key not in self._followed:
-            self._followed[key] = None
-            self._followed[key] = self._find_member(module_name, name)
-        return self._followed[key]
+        return self._once(key, lambda: self._find_member(module_name, name))
 
-    def _find_member(self, module_name: str, name: str) -> Meaning | None:
+    def _find_member(self, module_name: str, name: str) -> Meanings:
         module = self.module(module_name)
         if module is not None and name in module.scope.bindings:
-            return self._first(module.scope.bindings[name], module.scope)
+            return self._union(module.scope.bindings[name], module.scope)
         if f"{module_name}.{name}" in self._packages:
-            return ModuleObject(f"{module_name}.{name}")
+            return (ModuleObject(f"{module_name}.{name}"),)
         if module is not None:
-            return self._from_star_imports(name, module)
-        return None if module_name in self._packages else OtherObject()
+            return self._from_star_imports(name, module) or UNKNOWN
+        return UNKNOWN if module_name in self._packages else OTHER
 
-    def _from_star_imports(self, name: str, module: Module) -> Meaning | None:
-        for imported in module.star_imports:
-            found = self._member(imported, name)
-            if found is not None and not isinstance(found, OtherObject):
-                return found
-        return None
+    def _from_star_imports(self, name: str, module: Module) -> Meanings:
+        """Return what star imports give a name, or nothing when none of them has it."""
+        found = _united(self._member(each, name) for each in module.star_imports)
+        return tuple(
+            each for each in found if not isinstance(each, (OtherObject, UnknownObject))
+        )
 
-    def _first(self, bindings: Iterable[Binding], scope: Scope) -> Meaning | None:
-        """Return the first of a name's meanings that is a class, object or module.
+    def _union(self, bindings: Iterable[Binding], scope: Scope) -> Meanings:
+        return _united(self._binding(binding, scope) for binding in bindings)
 
-        The name is known to stand for something else only when all of them are.
-        """
-        meanings = [self._binding(binding, scope) for binding in bindings]
-        for meaning in meanings:
-            if meaning is not None and not _is_other(meaning):
-                return meaning
-        return meanings[0] if meanings and all(meanings) else None
-
-    def _binding(self, binding: Binding, scope: Scope) -> Meaning | None:
-        meaning: Meaning | None = None
+    def _binding(self, binding: Binding, scope: Scope) -> Meanings:
+        found = OTHER if isinstance(binding, Literal) else UNKNOWN
         match binding:
             case ast.expr():
-                meaning = self._expression(binding, scope)
+                found = self._expression(binding, scope)
             case Scope(kind=Kind.CLASS):
-                meaning = ClassObject(binding)
+                found = (ClassObject(binding),)
             case Scope():
-                meaning = FunctionObject()
+                found = (FunctionObject(binding.module.name),)
             case ImportedName(module=module, name=None):
-                meaning = ModuleObject(module)
+                found = (ModuleObject(module),)
             case ImportedName(module=module, name=str() as name):
-                meaning = self._member(module, name)
+                found = self._member(module, name)
             case Parameter():
-                meaning = self._parameter(binding, scope)
+                found = self._parameter(binding, scope)
+            case Annotated(annotation=annotation):
+                found = self._annotation(annotation, scope) or UNKNOWN
             case ElementOf():
-                meaning = self._first(_elements(binding, scope), scope)
-            case Literal():
-                meaning = OtherObject()
-        return meaning
+                found = _united(
+                    self._expression(*each) for each in self._looped(binding, scope)
+                )
+            case BoundIn(function=function, binding=inner):
+                found = self._binding(inner, function)
+        return found
 
-    def _parameter(self, parameter: Parameter, function: Scope) -> Meaning | None:
+    def _parameter(self, parameter: Parameter, function: Scope) -> Meanings:
         """Tell a parameter from its method, its annotation or the module's calls."""
-        if parameter.receiver is not None and function.outer is not None:
-            is_class = parameter.receiver == "cls"
-            return (ClassObject if is_class else Instance)(function.outer)
         outside = function.outer or function
+        if parameter.receiver is not None:
+            is_class = parameter.receiver == "cls"
+            return (ClassObject(outside) if is_class else Instance(outside),)
         if parameter.annotation is not None:
-            meaning = self._expression(_annotated_class(parameter.annotation), outside)
-            if isinstance(meaning, ClassObject):
-                return Instance(meaning.scope)
+            annotated = self._annotation(parameter.annotation, outside)
+            if annotated:
+                return annotated
         name = function.name.rpartition(".")[2]
+        found: list[Meanings] = []
         for call, scope in function.module.calls.get(name, []):
             called = scope.lookup(name)
-            argument = _argument(call, parameter)
-            if called is None or function not in called[0] or argument is None:
-                continue
-            meaning = self._expression(argument, scope)
-            if meaning is not None and not _is_other(meaning):
-                return meaning
-        return None
+            if called is not None and function in called[0]:
+                argument = _argument(call, parameter)
+                found.append(self._expression(argument, scope) if argument else UNKNOWN)
+        return _united(found) or UNKNOWN
 
-    def _attribute(self, node: ast.Attribute, scope: Scope) -> Meaning | None:
-        holder = self._expression(node.value, scope)
+    def _annotation(self, node: ast.expr, scope: Scope) -> Meanings:
+        """Return the objects that an annotation allows, where it names their class."""
+        match node:
+            case ast.Constant(value=str() as text):
+                quoted = _parsed(text)
+                return () if quoted is None else self._annotation(quoted, scope)
+            case ast.BinOp(left=first, op=ast.BitOr(), right=second):
+                return _united(
+                    self._annotation(each, scope) for each in (first, second)
+                )
+            case ast.Subscript(value=generic, slice=inner):
+                name = _last_name(generic)
+                if name in {"type", "Type"}:
+                    return self._classes(inner, scope)
+                if name in {"Annotated", "ClassVar", "Final", "Optional", "Union"}:
+                    parts = inner.elts if isinstance(inner, ast.Tuple) else [inner]
+                    return _united(self._annotation(part, scope) for part in parts)
+                return ()
+        return tuple(Instance(each.scope) for each in self._classes(node, scope))
+
+    def _classes(self, node: ast.expr, scope: Scope) -> tuple[ClassObject, ...]:
+        meanings = self._expression(node, scope)
+        return tuple(each for each in meanings if isinstance(each, ClassObject))
+
+    def _attribute(self, holder: Meaning, name: str) -> Meanings:
+        """Return what one attribute of an object stands for."""
         match holder:
             case ModuleObject(name=module_name):
-                return self._member(module_name, node.attr)
-            case OtherObject():
-                return holder
-            case Instance(scope=class_scope) if node.attr == "__class__":
-                return ClassObject(class_scope)
+                return self._member(module_name, name)
+            case FunctionObject() | OtherObject():
+                return OTHER
+            case Instance(scope=class_scope) if name == "__class__":
+                return (ClassObject(class_scope),)
             case ClassObject(scope=class_scope):
-                bindings = class_scope.bindings.get(node.attr, [])
-                meaning = self._first(bindings, class_scope)
-                return meaning if isinstance(meaning, ClassObject) else None
-        return None
+                key = (class_scope, f".{name}")
+                return self._once(key, lambda: self._class_attribute(class_scope, name))
+        return UNKNOWN
 
-    def _call(self, node: ast.Call, scope: Scope) -> Meaning | None:
+    def _class_attribute(self, class_scope: Scope, name: str) -> Meanings:
+        """Return the class or function that a class's attribute is, if it is one.
+
+        Anything else that a class body gives it can be set again on an instance.
+        """
+        for each in self.lookup_order(class_scope):
+            if name in each.bindings:
+                found = self._union(each.bindings[name], each)
+                known = all(isinstance(m, (ClassObject, FunctionObject)) for m in found)
+                return found if known else UNKNOWN
+        return UNKNOWN
+
+    def _call(self, node: ast.Call, scope: Scope) -> Meanings:
+        """Return what a call gives: an object of a class, or a class."""
         match node:
             case ast.Call(func=ast.Name(id="super")):
-                class_scope = scope.class_around
-                return None if class_scope is None else SuperOf(class_scope)
+                around = scope.class_around
+                return UNKNOWN if around is None else (SuperOf(around),)
             case ast.Call(func=ast.Name(id="type"), args=[instance]):
-                meaning = self._expression(instance, scope)
-                is_known = isinstance(meaning, Instance)
-                return ClassObject(meaning.scope) if is_known else None
-        function = self._expression(node.func, scope)
-        return Instance(function.scope) if isinstance(function, ClassObject) else None
+                return tuple(
+                    ClassObject(each.scope)
+                    if isinstance(each, Instance)
+                    else UnknownObject()
+                    for each in self._expression(instance, scope)
+                )
+        return tuple(
+            Instance(each.scope) if isinstance(each, ClassObject) else UnknownObject()
+            for each in self._expression(node.func, scope)
+        )
+
+    # The names that a use is given as text.
 
     def names_given(self, use: MemberUse, scope: Scope) -> set[str]:
         """Return the member that a use names, or each one that a loop gives it."""
         if isinstance(use.member, str):
             return {use.member}
-        found = (
-            scope.lookup(use.member.id) if isinstance(use.member, ast.Name) else None
-        )
-        bindings, holder = ([use.member], scope) if found is None else found
-        names: set[str] = set()
+        given: list[tuple[Binding, Scope]] = [(use.member, scope)]
+        if isinstance(use.member, ast.Name):
+            given = self._bound_to(use.member.id, scope)
+        values: list[Binding] = []
+        for binding, holder in given:
+            if isinstance(binding, ElementOf):
+                values.extend(value for value, _ in self._looped(binding, holder))
+            else:
+                values.append(binding)
+        constants = [each.value for each in values if isinstance(each, ast.Constant)]
+        return {each for each in constants if isinstance(each, str)}
+
+    def _bound_to(self, name: str, scope: Scope) -> list[tuple[Binding, Scope]]:
+        """Return what a name is bound to, here or in the file that it is imported from.
+
+        Each binding comes with the scope that its own names are in.
+        """
+        found: list[tuple[Binding, Scope]] = []
+        bindings, holder = scope.lookup(name) or ([], scope)
         for binding in bindings:
-            names |= {
-                each.value
-                for each in _elements(binding, holder)
-                if isinstance(each, ast.Constant) and isinstance(each.value, str)
-            }
-        return names
+            match binding:
+                case BoundIn(function=function, binding=inner):
+                    found.append((inner, function))
+                case ImportedName(module=module_name, name=str() as imported):
+                    module = self.module(module_name)
+                    if module is not None:
+                        there = module.scope.bindings.get(imported, [])
+                        found.extend((each, module.scope) for each in there)
+                case _:
+                    found.append((binding, holder))
+        return found
+
+    def _looped(
+        self, binding: ElementOf, scope: Scope
+    ) -> Iterator[tuple[ast.expr, Scope]]:
+        """Yield each value that a loop gives a name, with the scope of its names."""
+        for element, place in self._elements(binding.values, scope, frozenset()):
+            if binding.position is None:
+                yield element, place
+            elif binding.position < len(parts := elements(element)):
+                yield parts[binding.position], place
+
+    def _elements(
+        self, values: ast.expr, scope: Scope, inside: frozenset[str]
+    ) -> Iterator[tuple[ast.expr, Scope]]:
+        """Yield what a loop over a value goes through, with the scope of its names."""
+        if isinstance(values, ast.Name) and values.id not in inside:
+            for binding, place in self._bound_to(values.id, scope):
+                if isinstance(binding, ast.expr):
+                    yield from self._elements(binding, place, inside | {values.id})
+        for element in elements(values):
+            if isinstance(element, ast.Starred):
+                yield from self._elements(element.value, scope, inside)
+            else:
+                yield element, scope
 
     # Classes.
 
@@ -300,24 +417,28 @@ class Sources:
         if class_scope not in self._lookup_orders:
             # What a class that is its own base would find.
             self._lookup_orders[class_scope] = [class_scope]
-            bases = self._bases(class_scope)
+            meanings = self.bases(class_scope)
+            bases = [each.scope for each in meanings if isinstance(each, ClassObject)]
             orders = [self.lookup_order(base) for base in bases]
             self._lookup_orders[class_scope] = [class_scope, *_merged([*orders, bases])]
         return self._lookup_orders[class_scope]
 
-    def _bases(self, class_scope: Scope) -> list[Scope]:
-        outside = class_scope.outer or class_scope
-        meanings = [self.meaning(base, outside) for base in class_scope.bases]
-        return [each.scope for each in meanings if isinstance(each, ClassObject)]
-
-    def has_unknown_base(self, class_scope: Scope) -> bool:
-        """Whether a class has no base, or one that the files don't tell."""
-        outside = class_scope.outer or class_scope
-        bases = [base for base in class_scope.bases if not _is_name(base, "object")]
-        return not bases or any(
-            self.meaning(base, outside) is None and not _is_builtin(base)
-            for base in bases
+    def bases(self, class_scope: Scope) -> Meanings:
+        """Return everything that a class's bases can stand for, without ``object``."""
+        return _united(
+            self._answer(self._base, base, class_scope)
+            for base in class_scope.bases
+            if _last_name(base) != "object"
         )
+
+    def _base(self, base: ast.expr, class_scope: Scope) -> Meanings:
+        outside = class_scope.outer or class_scope
+        name = class_scope.name.rpartition(".")[2]
+        if not (isinstance(base, ast.Name) and base.id == name):
+            return self._expression(base, outside)
+        # ``class Simulation(Simulation)``: the base is what had the name before.
+        before = self._union(class_scope.replaced, outside)
+        return before or self._from_star_imports(name, class_scope.module)
 
     def members(self, class_scope: Scope) -> ClassMembers:
         """Return the methods, properties and attributes that a class defines itself.
@@ -350,10 +471,9 @@ class Sources:
                 func=ast.Name(id="property" | "classmethod" | "staticmethod")
             ):
                 return True
-            case Scope() | ast.Name() | ast.Lambda():
-                self._followed.clear()
-                meaning = self._binding(binding, class_scope)
-                return isinstance(meaning, FunctionObject)
+            case Scope() | ast.Name() | ast.Attribute() | ast.Lambda():
+                found = self._answer(self._binding, binding, class_scope)
+                return any(isinstance(each, FunctionObject) for each in found)
         return False
 
     def _set_on_receiver(self, class_scope: Scope) -> set[str]:
@@ -367,16 +487,25 @@ class Sources:
         return names
 
 
-def _is_other(meaning: Meaning) -> bool:
-    return isinstance(meaning, (FunctionObject, OtherObject))
+def _united(groups: Iterable[Meanings]) -> Meanings:
+    """Return each meaning of several groups once, in the order they come."""
+    return tuple(dict.fromkeys(each for group in groups for each in group))
 
 
-def _is_name(node: ast.expr, name: str) -> bool:
-    return isinstance(node, ast.Name) and node.id == name
+def _last_name(node: ast.expr) -> str:
+    """Return ``name`` for ``name`` and ``module.name``."""
+    match node:
+        case ast.Name(id=name) | ast.Attribute(attr=name):
+            return name
+    return ""
 
 
-def _is_builtin(node: ast.expr) -> bool:
-    return isinstance(node, ast.Name) and hasattr(builtins, node.id)
+def _parsed(text: str) -> ast.expr | None:
+    """Return the expression in a quoted annotation, if it is one."""
+    try:
+        return ast.parse(text, mode="eval").body
+    except (SyntaxError, ValueError):
+        return None
 
 
 def _is_receiver(node: ast.expr, scope: Scope, class_scope: Scope) -> bool:
@@ -385,23 +514,6 @@ def _is_receiver(node: ast.expr, scope: Scope, class_scope: Scope) -> bool:
     if found is None or found[1].outer is not class_scope:
         return False
     return any(isinstance(each, Parameter) and each.receiver for each in found[0])
-
-
-def _annotated_class(annotation: ast.expr) -> ast.expr:
-    """Return the class that an annotation names, without quotes and ``None``."""
-    match annotation:
-        case ast.Constant(value=str() as text):
-            try:
-                return _annotated_class(ast.parse(text, mode="eval").body)
-            except SyntaxError:
-                return annotation
-        case (
-            ast.BinOp(left=named, op=ast.BitOr(), right=ast.Constant(value=None))
-            | ast.BinOp(left=ast.Constant(value=None), op=ast.BitOr(), right=named)
-            | ast.Subscript(value=ast.Name(id="Optional"), slice=named)
-        ):
-            return _annotated_class(named)
-    return annotation
 
 
 def _argument(call: ast.Call, parameter: Parameter) -> ast.expr | None:
@@ -415,22 +527,6 @@ def _argument(call: ast.Call, parameter: Parameter) -> ast.expr | None:
     before = call.args[: position + 1]
     is_unpacked = any(isinstance(each, ast.Starred) for each in before)
     return None if is_unpacked else call.args[position]
-
-
-def _elements(binding: Binding, scope: Scope) -> list[Binding]:
-    """Return a value, or each of the values that a loop's variable stands for."""
-    if not isinstance(binding, ElementOf):
-        return [binding]
-    values: list[Binding] = [binding.values]
-    if isinstance(binding.values, ast.Name):
-        found = scope.lookup(binding.values.id)
-        values = [] if found is None else found[0]
-    return [
-        element
-        for each in values
-        if isinstance(each, (ast.Tuple, ast.List))
-        for element in each.elts
-    ]
 
 
 def _texts(binding: Binding) -> list[str]:

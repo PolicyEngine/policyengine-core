@@ -166,6 +166,7 @@ def test_text_file_path_becomes_a_path_without_a_file_path_argument(
 def test_text_file_path_stays_text_with_a_file_path_argument(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    monkeypatch.chdir(tmp_path)
     time_period_dataset = make_dataset(
         Dataset.TIME_PERIOD_ARRAYS, tmp_path / "periods.h5"
     )
@@ -194,3 +195,45 @@ def test_file_path_argument_that_is_no_path_raises(tmp_path: Path):
         dataset.save_dataset({"x": {"2022": [1]}}, file_path=not_a_path)
 
     assert not (tmp_path / "data.h5").exists()
+
+
+@pytest.mark.parametrize(
+    "format_name",
+    [Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS, Dataset.FLAT_FILE, Dataset.TABLES],
+)
+def test_alternate_destination(tmp_path: Path, format_name: str):
+    own = tmp_path / "own"
+    other = tmp_path / "other"
+    dataset = make_dataset(format_name, own)
+    frame = pd.DataFrame({"x": [1, 2]})
+    if format_name == Dataset.TABLES:
+        # PyTables is optional. Record the actual destination of each put.
+        from unittest.mock import patch
+
+        own.write_bytes(b"original")
+        with patch.object(pd, "HDFStore") as store:
+            dataset.save_dataset({"people": frame}, str(other))
+            assert store.call_args.args[0] == other
+            store.return_value.__enter__.return_value.put.assert_called_once_with(
+                "people", frame
+            )
+            assert own.read_bytes() == b"original"
+        return
+    if format_name == Dataset.FLAT_FILE:
+        dataset.save_dataset(pd.DataFrame({"x": [0]}))
+        data = frame
+    elif format_name == Dataset.ARRAYS:
+        dataset.save_dataset({"x": [0]})
+        data = {"x": [1, 2]}
+    else:
+        dataset.save_dataset({"x": {"2022": [0]}})
+        data = {"x": {"2022": [1, 2]}}
+    original = own.read_bytes()
+    dataset.save_dataset(data, str(other))
+    assert own.read_bytes() == original
+    assert dataset.file_path == own
+    if format_name == Dataset.FLAT_FILE:
+        pd.testing.assert_frame_equal(pd.read_csv(other), frame)
+    else:
+        key = "x" if format_name == Dataset.ARRAYS else "x/2022"
+        assert stored_arrays(other) == {key: [1, 2]}

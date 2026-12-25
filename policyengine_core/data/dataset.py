@@ -286,8 +286,7 @@ class Dataset:
 
         Args:
             data: The data to save.
-            file_path: Not used: the data is always written to the dataset's
-                own ``file_path``.
+            file_path: Destination path. Defaults to the dataset's own file.
 
         >>> example_data: Dict[str, Dict[str, Sequence]] = {
         ...     "employment_income": {
@@ -299,12 +298,18 @@ class Dataset:
         """
         if file_path is not None:
             file = Path(file_path)
-        elif not isinstance(self.file_path, Path):
-            self.file_path = Path(self.file_path)
-        file = self.file_path
+        else:
+            if not isinstance(self.file_path, Path):
+                self.file_path = Path(self.file_path)
+            file = self.file_path
         if self.data_format == Dataset.TABLES:
-            for table_name, dataframe in data.items():
-                self.save(table_name, dataframe)
+            if file == self.file_path:
+                for table_name, dataframe in data.items():
+                    self.save(table_name, dataframe)
+            else:
+                with pd.HDFStore(file, "a") as store:
+                    for table_name, dataframe in data.items():
+                        store.put(table_name, dataframe)
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
             _write_time_period_arrays(data, file)
         elif self.data_format == Dataset.ARRAYS:

@@ -20,6 +20,19 @@ if TYPE_CHECKING:
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
 SYSTEM_CLASS = "CountryTaxBenefitSystem"
+# What core's model_api passes on from other libraries under a name of its own. A
+# formula file gets them through ``from <package>.model_api import *``.
+PASSED_ON_BY_MODEL_API = {
+    "Any": "typing.Any",
+    "Callable": "collections.abc.Callable",
+    "Dict": "typing.Dict",
+    "List": "typing.List",
+    "Sequence": "collections.abc.Sequence",
+    "Union": "typing.Union",
+    "clip": "numpy.clip",
+    "np": "numpy",
+    "pd": "pandas",
+}
 _PACKAGE_FILE = "__init__.py"
 _TESTS_FOLDER = "tests"
 _FORMULA_NAME = re.compile(r"formula(_\d{4}(_\d{1,2}){0,2})?")
@@ -174,6 +187,8 @@ class Module:
     is_package: bool
     scope: Scope = field(init=False)
     star_imports: list[str] = field(default_factory=list)
+    # Names imported under ``if TYPE_CHECKING``: only annotations can use them.
+    for_type_checkers: dict[str, ImportedName] = field(default_factory=dict)
     formula_values: list[tuple[ast.expr, Scope]] = field(default_factory=list)
 
     def absolute(self, module: str | None, level: int) -> str:
@@ -273,30 +288,36 @@ class _ModuleReader(ast.NodeVisitor):
         self._read_body(scope, [node.body])
 
     def visit_If(self, node: ast.If) -> None:
-        """Skip imports that only a type checker runs."""
+        """Set apart the imports that only a type checker runs."""
         if _is_type_checking(node.test):
+            for statement in node.body:
+                self.module.for_type_checkers.update(self._names_imported(statement))
             for statement in node.orelse:
                 self.visit(statement)
         else:
             self.generic_visit(node)
 
-    def visit_Import(self, node: ast.Import) -> None:
-        for alias in node.names:
-            name = alias.name if alias.asname else alias.name.split(".")[0]
-            self._import(ImportedName(name), alias.asname or name)
+    def visit_Import(self, node: ast.Import | ast.ImportFrom) -> None:
+        for bound_name, imported in self._names_imported(node):
+            if bound_name == "*":
+                self.module.star_imports.append(imported.module)
+            else:
+                self.scope.bind(bound_name, imported)
+                self.scope.imports.append(Import(self.scope, imported, bound_name))
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
-        source = self.module.absolute(node.module, node.level)
-        for alias in node.names:
-            if alias.name == "*":
-                self.module.star_imports.append(source)
-            else:
-                imported = ImportedName(source, alias.name)
-                self._import(imported, alias.asname or alias.name)
+        self.visit_Import(node)
 
-    def _import(self, imported: ImportedName, bound_name: str) -> None:
-        self.scope.bind(bound_name, imported)
-        self.scope.imports.append(Import(self.scope, imported, bound_name))
+    def _names_imported(self, node: ast.AST) -> Iterator[tuple[str, ImportedName]]:
+        """Yield each name that an import statement binds, and what it's bound to."""
+        if isinstance(node, ast.ImportFrom):
+            source = self.module.absolute(node.module, node.level)
+            for alias in node.names:
+                yield alias.asname or alias.name, ImportedName(source, alias.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                name = alias.name if alias.asname else alias.name.split(".")[0]
+                yield alias.asname or name, ImportedName(name)
 
     def _bind_target(self, target: ast.expr, value: Value) -> None:
         if isinstance(target, ast.Name):
@@ -490,11 +511,23 @@ class Package:
             return tuple(inner for inner in scope.inner if inner.node is expression)
         return (Place(expression, scope),)
 
+    def origins_of_annotation(
+        self, annotation: ast.expr, scope: Scope
+    ) -> tuple[Origin, ...]:
+        """Follow an annotation, also through imports that only type checkers run."""
+        if isinstance(annotation, ast.Name) and scope.visible(annotation.id) is None:
+            imported = scope.module.for_type_checkers.get(annotation.id)
+            if imported is not None:
+                return tuple(self._imported(imported))
+        return self.origins(annotation, scope)
+
     def _origins_of_name(self, name: str, scope: Scope) -> tuple[Origin, ...]:
         visible = scope.visible(name)
         if visible is None:
             source = self.star_import_of(scope.module, name)
-            return (name,) if source is None else self.member(source, name)
+            if source is None:
+                return (PASSED_ON_BY_MODEL_API.get(name, name),)
+            return self.member(source, name)
         owner, _ = visible
         if owner is scope.module.scope:
             return self.member(scope.module, name)

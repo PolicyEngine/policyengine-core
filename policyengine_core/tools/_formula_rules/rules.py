@@ -13,6 +13,8 @@ from policyengine_core.tools._formula_rules.expressions import (
     SYSTEMS,
     Kind,
     attribute_read,
+    is_none,
+    values_given_by,
 )
 from policyengine_core.tools._formula_rules.function_code import Finding
 from policyengine_core.tools._formula_rules.growth import GROWTH
@@ -381,17 +383,13 @@ def find_declared_calculation_order(code: FormulaCode) -> Iterator[Finding]:
     }
     for declaring in classes:
         for value in declaring.values.get(_CALCULATION_ORDER, []):
-            if isinstance(value, ast.expr) and not _is_none(value):
+            if isinstance(value, ast.expr) and not is_none(value):
                 yield Finding(
                     STORED_VALUES,
                     declaring.module.path,
                     declaring.dotted_name,
                     f"{_CALCULATION_ORDER} = {ast.unparse(value)}",
                 )
-
-
-def _is_none(value: ast.expr) -> bool:
-    return isinstance(value, ast.Constant) and value.value is None
 
 
 def _members(node: ast.expr) -> Iterator[tuple[ast.expr, str]]:
@@ -468,32 +466,57 @@ def _is_kept(function: FunctionCode, node: ast.expr) -> bool:
         for place in _behind_first_name(function, node, scope):
             if not place.scope.is_function:
                 return True
-            held = _object_itself(place.value)
-            if held is not None:
-                waiting.append((held, place.scope))
+            held = _objects_themselves(place.value)
+            waiting.extend((value, place.scope) for value in held)
     return False
 
 
 def _behind_first_name(
     function: FunctionCode, node: ast.expr, scope: Scope
 ) -> Iterator[Place]:
-    """Yield what ``name`` stands for in ``name.first[...]``."""
+    """Yield what ``name`` stands for in ``name.first[...]``.
+
+    A name that the function also gives to a copy, as in ``names = [*names, "tips"]``,
+    counts as the copy's.
+    """
     while isinstance(node, (ast.Attribute, ast.Subscript)):
         node = node.value
-    if isinstance(node, ast.Name):
-        for origin in function.code.package.origins(node, scope):
-            if isinstance(origin, Place):
-                yield origin
+    if not isinstance(node, ast.Name):
+        return
+    places = [
+        origin
+        for origin in function.code.package.origins(node, scope)
+        if isinstance(origin, Place)
+    ]
+    if not any(_is_made_from(place.value, node.id) for place in places):
+        yield from places
 
 
-def _object_itself(value: Value) -> ast.expr | None:
-    """Return the expression whose object a value is, and not a copy or a part of."""
-    if isinstance(value, ast.Attribute):
-        return value
-    if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute):
+def _is_made_from(value: Value, name: str) -> bool:
+    """Whether a value is a new one that the code makes from what has this name."""
+    return (
+        isinstance(value, ast.expr)
+        and not values_given_by(value)
+        and attribute_read(value) is None
+        and name in _names_read(ast.walk(value))
+    )
+
+
+def _objects_themselves(value: Value) -> Iterator[ast.expr]:
+    """Yield the expressions whose objects a value can be, not a copy or a part of."""
+    if not isinstance(value, ast.expr):
+        return
+    if isinstance(value, ast.Name) or attribute_read(value) is not None:
+        yield value
+    elif (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and value.func.attr == "setdefault"
+    ):
         # It gives the value that the dictionary holds from now on.
-        return value.func.value if value.func.attr == "setdefault" else None
-    return None
+        yield value.func.value
+    for given in values_given_by(value):
+        yield from _objects_themselves(given)
 
 
 def _changed_in_place(function: FunctionCode) -> Iterator[tuple[ast.expr, ast.AST]]:

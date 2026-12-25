@@ -92,7 +92,16 @@ _COLLECTIONS = (
 _VALUE_CLASSES = frozenset({"bool", "float", "int", "str"})
 _COLLECTION_CLASSES = frozenset({"dict", "list", "set", "tuple"})
 # Classes that say nothing about an object.
-_ANY_CLASS = frozenset({"object", "typing.Any", "typing.Protocol"})
+_ANY_CLASS = frozenset(
+    {
+        "object",
+        "collections.abc.Callable",
+        "typing.Any",
+        "typing.Callable",
+        "typing.Protocol",
+        "typing_extensions.Protocol",
+    }
+)
 _LIBRARIES_OF_VALUES = ("numpy.", "pandas.")
 # What core's model_api gives formulas to calculate values with.
 _VALUE_FUNCTIONS = frozenset(
@@ -184,6 +193,23 @@ def _has_a_value_of_its_own(expression: ast.expr) -> bool:
     return isinstance(expression, (*_CALCULATIONS, *_COLLECTIONS))
 
 
+def values_given_by(expression: ast.expr) -> list[ast.expr]:
+    """Return the expressions that one gives as they are, such as ``a or b``'s two."""
+    values: list[ast.expr] = []
+    if isinstance(expression, ast.IfExp):
+        values = [expression.body, expression.orelse]
+    elif isinstance(expression, ast.BoolOp):
+        values = expression.values
+    elif isinstance(expression, ast.NamedExpr):
+        values = [expression.value]
+    return [value for value in values if not is_none(value)]
+
+
+def is_none(value: Value) -> bool:
+    """Whether a value is ``None``, which says nothing about what a name is for."""
+    return isinstance(value, ast.Constant) and value.value is None
+
+
 def is_dynamic_read(node: ast.AST) -> bool:
     """Whether a node is ``getattr`` with a name that the source text doesn't give."""
     return (
@@ -218,14 +244,7 @@ class Kinds:
             return self._of_item(expression.value, scope)
         if _has_a_value_of_its_own(expression):
             return Kind.OBJECT if isinstance(expression, _COLLECTIONS) else Kind.VALUE
-        parts: list[ast.expr] = []
-        if isinstance(expression, ast.IfExp):
-            parts = [expression.body, expression.orelse]
-        elif isinstance(expression, ast.BoolOp):
-            parts = expression.values
-        elif isinstance(expression, ast.NamedExpr):
-            parts = [expression.value]
-        return _combined(self.of(part, scope) for part in parts)
+        return _combined(self.of(part, scope) for part in values_given_by(expression))
 
     def _of_origin(self, origin: Origin) -> Kind | None:
         if not isinstance(origin, Place):
@@ -260,10 +279,12 @@ class Kinds:
         if key not in self._of_names:
             # A value can use the name's earlier value: p = p(period).
             self._of_names[key] = None
+            kinds: list[Kind | None] = []
             for value in values:
-                kind = self._of_value(value, owner)
-                self._of_names[key] = _combined((self._of_names[key], kind))
-            if self._of_names[key] is None and not _is_settled(values):
+                if not is_none(value):
+                    kinds.append(self._of_value(value, owner))
+                    self._of_names[key] = _combined(kinds)
+            if not any(kinds) and not _is_settled(values):
                 self._of_names[key] = _by_convention(name)
         return self._of_names[key]
 
@@ -282,6 +303,7 @@ class Kinds:
         passed = [
             self.of(argument, caller) or _by_name(argument, parameter)
             for argument, caller in arguments_for(function, parameter)
+            if not is_none(argument)
         ]
         if passed:
             return _combined(passed) or annotated
@@ -299,19 +321,16 @@ class Kinds:
         if isinstance(annotation, ast.BinOp):
             parts = [annotation.left, annotation.right]
         elif isinstance(annotation, ast.Subscript):
-            origins = self._package.origins(annotation.value, scope)
+            origins = self._package.origins_of_annotation(annotation.value, scope)
             if not {"typing.Optional", "typing.Union"} & set(origins):
                 return self._of_annotation(annotation.value, scope)
             inside = annotation.slice
             parts = inside.elts if isinstance(inside, ast.Tuple) else [inside]
         if not parts:
-            return self.instance_of(annotation, scope)
-        return _of_either(
-            [
-                self._of_annotation(part, scope)
-                for part in parts
-                if not (isinstance(part, ast.Constant) and part.value is None)
-            ]
+            origins = self._package.origins_of_annotation(annotation, scope)
+            return self._of_instances_of(origins)
+        return _combined(
+            self._of_annotation(part, scope) for part in parts if not is_none(part)
         )
 
     def _of_element(self, whole: ast.expr, scope: Scope) -> Kind | None:
@@ -415,7 +434,7 @@ class Kinds:
                     if isinstance(node, ast.Return) and node.value is not None
                 ]
             self._of_returns[function] = _combined(
-                self.of(value, function) for value in returned
+                self.of(value, function) for value in returned if not is_none(value)
             )
         return self._of_returns[function]
 
@@ -427,17 +446,20 @@ class Kinds:
             self._of_instances[built] = None
             bases = [self.instance_of(base, built) for base in built.node.bases]
             self._of_instances[built] = _built_by(built.node.name) or (
-                _of_either(bases) if bases else Kind.OBJECT
+                _combined(bases) if bases else Kind.OBJECT
             )
         return self._of_instances[built]
 
     def instance_of(self, named: ast.expr, scope: Scope) -> Kind | None:
         """Return what an instance of the class that an expression names is."""
+        return self._of_instances_of(self._package.origins(named, scope))
+
+    def _of_instances_of(self, classes: Iterable[Origin]) -> Kind | None:
         return _combined(
             self._of_instance(origin)
             if isinstance(origin, Scope)
             else _instance_of_outside_class(origin)
-            for origin in self._package.origins(named, scope)
+            for origin in classes
             if isinstance(origin, (str, Scope))
         )
 
@@ -555,17 +577,17 @@ def _attribute_of(kind: Kind, name: str) -> Kind | None:
 
 
 def _combined(kinds: Iterable[Kind | None]) -> Kind | None:
-    """Return the first kind known, or its dated form if any of the kinds is dated."""
-    found = [kind for kind in kinds if kind is not None]
-    known = [kind for kind in found if kind not in OTHERS]
+    """Return what something is that can be of any of these kinds.
+
+    That's the first one that the rules are about, or its dated form if any of them is
+    dated. It's another value or object only if every kind is.
+    """
+    found = list(kinds)
+    known = [kind for kind in found if kind is not None and kind not in OTHERS]
     if not known:
+        if None in found:
+            return None
         return Kind.OBJECT if Kind.OBJECT in found else next(iter(found), None)
     if known[0] in UNDATED and any(kind in DATED for kind in known):
         return dated(known[0])
     return known[0]
-
-
-def _of_either(kinds: list[Kind | None]) -> Kind | None:
-    """Return what something of one of these kinds is, or None if one is unknown."""
-    kind = _combined(kinds)
-    return None if kind in OTHERS and None in kinds else kind

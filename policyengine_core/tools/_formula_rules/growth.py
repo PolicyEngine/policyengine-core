@@ -6,8 +6,8 @@ import ast
 from typing import TYPE_CHECKING
 
 from policyengine_core.tools._formula_rules.expressions import (
+    DATED,
     UNDATED,
-    Kind,
     attribute_read,
 )
 from policyengine_core.tools._formula_rules.modules import Place
@@ -61,18 +61,24 @@ def _factors(
     return ([found] if found else []), []
 
 
-def _dated_parameter(function: FunctionCode, node: ast.expr) -> tuple[str, str] | None:
+def _dated_parameter(
+    function: FunctionCode, node: ast.expr, followed: frozenset[ast.expr] = frozenset()
+) -> tuple[str, str] | None:
     """Return a dated parameter's path, and the text of the date it's read at."""
+    if node in followed:
+        # A name can be made from itself: rate = rate[state].
+        return None
+    followed |= {node}
     if isinstance(node, ast.Name):
         found = {
-            _dated_parameter(function, origin.value)
+            _dated_parameter(function, origin.value, followed)
             for origin in function.origins(node)
             if isinstance(origin, Place)
             and isinstance(origin.value, ast.expr)
             and not isinstance(origin.value, ast.Name)
         }
         return found.pop() if len(found) == 1 else None
-    if function.kind(node) is not Kind.DATED_PARAMETER:
+    if function.kind(node) not in DATED:
         return None
     path: list[str] = []
     while isinstance(node, (ast.Attribute, ast.Subscript)):
@@ -86,7 +92,7 @@ def _dated_parameter(function: FunctionCode, node: ast.expr) -> tuple[str, str] 
         if function.kind(node.func) in UNDATED:
             return ".".join([ast.unparse(node.func), *path]), date
     if isinstance(node, ast.Name):
-        start = _dated_parameter(function, node)
+        start = _dated_parameter(function, node, followed)
         if start is not None:
             return ".".join([start[0], *path]), start[1]
     return None

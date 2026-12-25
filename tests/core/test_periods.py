@@ -239,3 +239,15 @@ def test_subperiods(test):
         assert subperiods[-1] == last
 
     check_subperiods(*test)
+
+
+def test_numeric_period_sizes():
+    from policyengine_core.periods import key_period_size
+
+    ordered = [
+        period("month:2014-01:3"),
+        period("month:2014-01:12"),
+        period("year:2014:2"),
+        period("year:2014:10"),
+    ]
+    assert sorted(reversed(ordered), key=key_period_size) == ordered

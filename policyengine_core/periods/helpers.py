@@ -303,30 +303,17 @@ def period(value: Period | Instant | str | int) -> Period:
     return None
 
 
-def key_period_size(period: Period) -> str:
-    """Return a key that sorts periods by unit, then by size compared as text.
+def key_period_size(period: Period) -> tuple[int, int]:
+    """Sort periods by unit from day to eternity, then by numeric size.
 
-    The key is the string ``"<unit weight>_<size>"`` (see ``unit_weights``).
-    Units sort from day to eternity, but within a unit the sizes compare as
-    text, not as numbers, so a longer period can sort first.
-    For example, sorting ``month:2014-01:3``, ``month:2014-01:12``,
-    ``year:2014:2`` and ``year:2014:10`` by this key gives ``month:2014-01:12``,
-    ``month:2014-01:3``, ``year:2014:10``, ``year:2014:2``.
-
-    :param period: an OpenFisca period
-    :return: a string
-
-    >>> key_period_size(period('2014'))
-    '300_1'
-    >>> key_period_size(period('2013'))
-    '300_1'
-    >>> key_period_size(period('2014-01'))
-    '200_1'
-
+    >>> key_period_size(period("2014"))
+    (300, 1)
+    >>> key_period_size(period("month:2014-01:12"))
+    (200, 12)
     """
     unit, _start, size = period
 
-    return f"{unit_weight(unit)}_{size}"
+    return unit_weight(unit), size
 
 
 def unit_weights() -> dict[str, int]:

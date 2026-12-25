@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import operator
 import typing
 from typing import TYPE_CHECKING, Any
 
@@ -9,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from policyengine_core import periods
+from policyengine_core.enums import Enum
 from policyengine_core.errors import SituationParsingError, VariableNotFoundError
 from policyengine_core.holders import set_input_divide_by_period as divide
 from policyengine_core.holders.holder import parse_boolean_input
@@ -119,6 +121,9 @@ def _group_positions_by_lookup(
     repeated = []
     try:
         for position, group_id in enumerate(group_ids.tolist()):
+            # A dict accepts the same NaN object even though it is unequal to itself.
+            if operator.ne(group_id, group_id):
+                continue
             if group_id in position_of:
                 repeated.append(group_id)
             else:
@@ -178,6 +183,33 @@ def _buffer_input(
     elif before is known:
         rows.add(row)
         noted[key] = array, rows
+
+
+def _extend_group_inputs(builder: _BuilderState, entity: Entity, count: int) -> None:
+    """Fill newly created groups before axes repeat the whole situation."""
+    for name, buffer in builder.input_buffer.items():
+        variable = entity.get_variable(name)
+        if variable is None or variable.entity.key != entity.key:
+            continue
+        if variable.value_type not in (int, float, str, Enum):
+            continue
+        noted = builder.input_rows.get(name, {})
+        for key, array in buffer.items():
+            if len(array) >= count:
+                continue
+            extended = variable.default_array(count).astype(array.dtype, copy=False)
+            extended[: len(array)] = array
+            if (
+                variable.set_input is divide
+                and variable.value_type in (int, float)
+                and variable.definition_period == periods.MONTH
+            ):
+                when = _buffer_period(key)
+                if when.unit in (periods.MONTH, periods.YEAR):
+                    extended[len(array) :] *= when.size_in_months
+            buffer[key] = extended
+            if key in noted and noted[key][0] is array:
+                noted[key] = extended, noted[key][1]
 
 
 class _BuilderState:
@@ -702,3 +734,5 @@ class _EntityDeclaration(_BuilderState):
         # Adjust previously computed ids and counts
         self.entity_ids[entity.plural] = group_ids
         self.entity_counts[entity.plural] = len(group_ids)
+        if len(group_ids) > len(entity_ids):
+            _extend_group_inputs(self, entity, len(group_ids))

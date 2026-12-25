@@ -33,8 +33,28 @@ log = logging.getLogger(__name__)
 # Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
 _PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
-# The most unmatched dataset columns the warning names; it counts the rest.
+# The general warning counts additional columns beyond this limit.
 _UNKNOWN_COLUMNS_SHOWN = 10
+
+
+def _warn_removed_inputs(
+    columns: list[str], removed: dict[str, str], data_format: str
+) -> list[str]:
+    """Report every removed input and return the other unmatched columns."""
+    remaining = []
+    details = []
+    for column in columns:
+        name = column.partition("__")[0] if data_format == Dataset.FLAT_FILE else column
+        if name in removed:
+            details.append(f"{column}: {removed[name]}")
+        else:
+            remaining.append(column)
+    if details:
+        log.warning(
+            "The dataset contains removed or renamed inputs that were ignored: %s",
+            ", ".join(details),
+        )
+    return remaining
 
 
 def _prepare_inputs(
@@ -299,6 +319,10 @@ class _DatasetInputs(_Calculation):
         unknown_columns = [
             col for col in unknown_columns if col not in structural_columns
         ]
+        if unknown_columns and (removed := self.tax_benefit_system.removed_inputs):
+            unknown_columns = _warn_removed_inputs(
+                unknown_columns, removed, self.dataset.data_format
+            )
         if unknown_columns:
             # A skipped column usually means the dataset was built for a
             # different model version (e.g. an input variable was renamed or

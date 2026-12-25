@@ -1,0 +1,1 @@
+Fixed missing dependencies and depth limits in variable graphs, numeric period ordering, CSV loading, dataset save destinations, population ID lookup, role counts on subsets, and period-specific annualization.

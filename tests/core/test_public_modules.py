@@ -327,7 +327,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
         if inspect.isclass(value) and issubclass(value, BaseException)
     }
 
-    assert len(COUNTRY_MODULE_NAMES) == 52
+    assert len(COUNTRY_MODULE_NAMES) == 55
     assert error_classes_core_defines == set(ERROR_CLASS_NAMES)
     assert_module_exports(country_api, COUNTRY_MODULE_NAMES, tmp_path)
 

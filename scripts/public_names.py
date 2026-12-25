@@ -6,9 +6,8 @@ modules (``PUBLIC_MODULES`` in ``policyengine_core/_public_names``), so a pull
 request that adds, removes or renames one shows it in its diff. It has three
 keys:
 
-- ``modules``: for each public module, its names: its ``__all__`` when it
-  declares one, otherwise every name it holds that doesn't start with an
-  underscore, apart from core's own submodules.
+- ``modules``: for each public module, its names: its ``__all__``, which
+  every public module must declare.
 - ``classes``: for each class among those names that core defines, keyed by
   its name, its public members: methods, properties, class attributes,
   annotated attributes and the attributes its methods set on ``self`` (or a
@@ -49,11 +48,14 @@ import inspect
 import json
 import sys
 import textwrap
-import types
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import policyengine_core
 from policyengine_core._public_names import PUBLIC_MODULES, PUBLIC_NAMES_FILE
+
+if TYPE_CHECKING:
+    import types
 
 CORE_PACKAGE = "policyengine_core"
 REGENERATE_COMMAND = "make public-names"
@@ -68,26 +70,20 @@ def in_package(module_name: str | None, package: str = CORE_PACKAGE) -> bool:
     return module_name == package or module_name.startswith(f"{package}.")
 
 
-def module_names(module: types.ModuleType, package: str = CORE_PACKAGE) -> list[str]:
-    """Return a public module's names, sorted.
+def module_names(module: types.ModuleType) -> list[str]:
+    """Return a public module's names: its ``__all__``, sorted.
 
-    Its ``__all__`` when it declares one. Otherwise every name it holds that
-    doesn't start with an underscore, apart from ``package``'s own
-    submodules, which a package holds as attributes once anything imports
-    them. Other libraries' modules, such as ``numpy`` imported as ``np``,
-    stay, since ``from module import *`` gives them too.
+    Raise ``ValueError`` for a module that doesn't declare ``__all__``: a
+    public module lists the names it exports there, so that a name it only
+    imports for its own use isn't public.
     """
     declared = getattr(module, "__all__", None)
-    if declared is not None:
-        return sorted(set(declared))
-    return sorted(
-        name
-        for name, value in vars(module).items()
-        if not name.startswith("_")
-        and not (
-            isinstance(value, types.ModuleType) and in_package(value.__name__, package)
+    if declared is None:
+        message = (
+            f"{module.__name__} must declare __all__, since it is a public module."
         )
-    )
+        raise ValueError(message)
+    return sorted(set(declared))
 
 
 def _class_node(cls: type) -> ast.ClassDef | None:

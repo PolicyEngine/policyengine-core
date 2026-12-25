@@ -58,8 +58,8 @@ record's names that are still public, and
 it holds the new one.
 Import the helper from `policyengine_core._public_names.deprecation`. It isn't
 public: country packages deprecate their own names with their own tools.
-`CoreDeprecationWarning` is public, from `policyengine_core`, so that code
-using core can filter it.
+`CoreDeprecationWarning` is public, from `policyengine_core` and
+`policyengine_core.country_api`, so that code using core can filter it.
 
 ### A function, method, property or class
 

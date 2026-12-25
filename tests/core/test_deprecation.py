@@ -860,7 +860,7 @@ def test_core_deprecation_warning_is_importable_from_the_top_level():
 
 
 def test_both_public_modules_export_core_deprecation_warning():
-    """Waits for 2.1 · 3, which adds policyengine_core.country_api and __all__."""
+    """The top-level package and policyengine_core.country_api list it in __all__."""
     for module_name in ("policyengine_core", "policyengine_core.country_api"):
         module = importlib.import_module(module_name)
         assert "CoreDeprecationWarning" in module.__all__, module_name

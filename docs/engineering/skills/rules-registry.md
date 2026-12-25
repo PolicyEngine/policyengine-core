@@ -22,7 +22,7 @@ uv run --frozen --all-extras python -S -m unittest discover -s scripts/rules/tes
 uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .   # the Ruff baseline check's tests
 uv run --frozen --all-extras python -S -m scripts.ruff_baselines           # the Ruff baselines alone
 uv run --frozen --all-extras python -S -m scripts.ruff_baselines --write   # rewrite them after fixing findings
-uv run --frozen --all-extras lint-imports pyproject.toml                  # the imports between core's packages alone
+uv run --frozen --all-extras lint-imports --no-cache pyproject.toml       # the imports between core's packages alone
 ```
 
 The tool uses only the standard library (Python 3.11 or later), so `validate`,
@@ -553,7 +553,7 @@ the diff.
 which others. A package here is each package or single module directly under
 `policyengine_core`, such as `holders` or `model_api`; a new one is covered
 without a change to the contract. `make quality-check` runs
-`lint-imports pyproject.toml`, which fails in two cases:
+`lint-imports --no-cache pyproject.toml`, which fails in two cases:
 
 - **A package imports another, and no entry matches the import.** The message
   names both packages, then the importing module, what it imports and the row:
@@ -569,11 +569,14 @@ without a change to the contract. `make quality-check` runs
   above it that gives the reason, beside the importing package's other entries.
   An agent may add one too, and says so in the pull request's description.
 - **An entry matches no import** (`No matches for ignored import ...`): the pull
-  request ended the last import it stood for, so remove the entry.
+  request ended the last import it stood for, so remove the entry. Import Linter
+  stops at the first such entry, before it looks for new imports, so run it again
+  afterwards.
 
 In an entry, `policyengine_core.holders` is the package's own `__init__.py`, and
-`policyengine_core.holders.**` the modules inside it, at any depth. So the entry
-for the message above is:
+`policyengine_core.holders.**` the modules inside it, at any depth. A single
+module, such as `policyengine_core.model_api`, is only ever its own name. So the
+entry for the message above is:
 
 ```toml
     # <why periods needs the test runner>
@@ -587,13 +590,23 @@ importing package's `__init__.py` or a module inside it, to the imported
 package's `__init__.py` or a module inside it. The first import of another of
 these kinds between two packages that are already listed therefore needs an entry
 too, and moving an import from an `__init__.py` to a module inside the package
-can change its entry.
+can change its entry. So can adding a module with the name of something its
+package's `__init__.py` defines or imports: once there is a module
+`reforms/set_parameter.py`,
+`from policyengine_core.reforms import set_parameter` counts as an import of it.
 
-Every import counts: inside a function, under `if TYPE_CHECKING:`, and through
-`policyengine_core/__init__.py`. A module that runs
+Every import statement counts: inside a function, under `if TYPE_CHECKING:`, and
+through `policyengine_core/__init__.py`. A module that runs
 `from policyengine_core import Simulation` also imports everything that file
 imports, and the message then shows both steps: import the name from the package
-that defines it instead.
+that defines it instead. Two things aren't read:
+`policyengine_core/country_template/tests/test_microsimulation.py`, because its
+folder has no `__init__.py`, and a call of `importlib.import_module`.
+
+Run it with `--no-cache`, as the Makefile does. Import Linter's cache keeps what
+an import resolved to until its own file changes, so after another module is
+added or removed, by a `git checkout` for example, a cached run can pass or fail
+wrongly. Without the cache it still takes about a second.
 
 The entries without a comment are the imports core had when the contract was
 added, circular ones included. They aren't a design to keep: remove one whenever
@@ -867,7 +880,8 @@ make quality-check  # every check, changing no tracked file: what CI runs
 
 `make quality-check` runs `uv lock --check`, `ruff check .`,
 `ruff format --check .`, Pyright (`python -m scripts.rules pyright --sync`;
-see `type-checking.md`), Import Linter (`lint-imports pyproject.toml`; see
+see `type-checking.md`), Import Linter
+(`lint-imports --no-cache pyproject.toml`; see
 [Imports between packages](#imports-between-packages)) and every guard in
 `scripts/run_quality_guards.py`, the last five through
 `uv run --frozen --all-extras`. Pyright's `--sync` first makes `.venv` match

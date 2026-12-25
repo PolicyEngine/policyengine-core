@@ -204,7 +204,8 @@ banned-module-level-imports = ["h5py", "huggingface_hub", "psutil", "pyvis", "re
 
 # make quality-check runs lint-imports on this contract, which lists which of
 # core's packages import which others (rule core.quality.package-imports).
-# Every import counts, inside a function or under `if TYPE_CHECKING:` too.
+# Every import statement counts, inside a function or under
+# `if TYPE_CHECKING:` too.
 [tool.importlinter]
 root_package = "policyengine_core"
 exclude_type_checking_imports = false

@@ -1003,7 +1003,7 @@ invocation = "make test"
 [[rule]]
 id = "core.quality.package-imports"
 category = "quality"
-statement = "A package or single module directly under policyengine_core imports another one only where pyproject.toml's Import Linter contract package-imports lists that import under ignored_imports. Every import counts: inside a function, under if TYPE_CHECKING:, and through policyengine_core/__init__.py, which imports from some of them. A pull request that needs a new import between two of them adds an entry, with a comment that gives its reason, and one that ends the last import an entry matches removes the entry: an entry that matches no import fails too."
+statement = "A package or single module directly under policyengine_core imports another one only where pyproject.toml's Import Linter contract package-imports lists that import under ignored_imports. Every import statement in policyengine_core's modules counts: inside a function, under if TYPE_CHECKING:, and through policyengine_core/__init__.py, which imports from some of them; only policyengine_core/country_template/tests/test_microsimulation.py is not read, because its folder has no __init__.py. A pull request that needs a new import between two of them adds an entry, with a comment that gives its reason, and one that ends the last import an entry matches removes the entry: an entry that matches no import fails too."
 rationale = "docs/engineering/skills/rules-registry.md#imports-between-packages"
 scope = ["policyengine_core/**/*.py", "pyproject.toml"]
 tier = "mechanical"
@@ -1089,7 +1089,7 @@ issue = 698
 [[rule]]
 id = "core.quality.make-quality"
 category = "quality"
-statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly), Import Linter (lint-imports pyproject.toml) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last five through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, Import Linter, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
+statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly), Import Linter (lint-imports --no-cache pyproject.toml) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last five through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, Import Linter, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
 rationale = "docs/engineering/skills/rules-registry.md#make-quality"
 scope = ["Makefile", ".github/workflows/pr.yaml"]
 tier = "mechanical"

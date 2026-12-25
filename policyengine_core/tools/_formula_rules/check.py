@@ -1,0 +1,69 @@
+"""Check a country package's formula code against the shared formula rules."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from policyengine_core.tools._formula_rules import rules
+from policyengine_core.tools._formula_rules.expressions import Kinds
+from policyengine_core.tools._formula_rules.function_code import FunctionCode
+from policyengine_core.tools._formula_rules.modules import (
+    formula_code,
+    load_package,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from policyengine_core.tools._formula_rules.function_code import Finding
+
+CHECK = "check-formulas"
+
+# Each kind of access that a rule refuses, and the function that finds it.
+FINDERS = {
+    "current-law": rules.find_current_law,
+    "population-calls": rules.find_population_calls,
+    "branches": rules.find_branches,
+    "builds-simulations": rules.find_builds_simulations,
+    "stored-values": rules.find_stored_values,
+    "calculation-order": rules.find_calculation_order,
+    "state-outside-values": rules.find_state_outside_values,
+    "parameters-argument": rules.find_parameters_argument,
+    "dated-parameters": rules.find_dated_parameters,
+    "formula-functions": rules.find_formula_functions,
+    "variable-definitions": rules.find_variable_definitions,
+    "system-comparison": rules.find_system_comparison,
+    "system-objects": rules.find_system_objects,
+    "dataset": rules.find_dataset,
+    "data-files": rules.find_data_files,
+    "stores-values": rules.find_stores_values,
+    "growth": rules.find_growth,
+    "supplied-inputs": rules.find_supplied_inputs,
+    "survey-data": rules.find_survey_data,
+}
+
+
+def check_package(
+    folder: Path, path: str | None = None, import_name: str | None = None
+) -> list[Finding]:
+    """Return every finding of the shared formula rules in a package's folder.
+
+    ``path`` starts each finding's path, and is the folder's name when left out.
+    ``import_name`` is what the package's own imports call it, read from the folders
+    around it when left out.
+    """
+    code = formula_code(load_package(folder, path, import_name))
+    kinds = Kinds(code)
+    found = [
+        *rules.find_own_system_imports(code),
+        *rules.find_declared_calculation_order(code),
+    ]
+    for scope in code.functions:
+        function = FunctionCode(code, kinds, scope)
+        for find in FINDERS.values():
+            found.extend(find(function))
+    found.extend(rules.find_helper_calls(code, tuple(found)))
+    return sorted(
+        found,
+        key=lambda each: (each.rule, each.path, each.function, each.expression),
+    )

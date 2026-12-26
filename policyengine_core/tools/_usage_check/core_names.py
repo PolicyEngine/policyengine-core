@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-import policyengine_core
 from policyengine_core._public_names import read_public_names
 from policyengine_core.tools._usage_check.files import module_name, python_files
 from policyengine_core.tools._usage_check.follow import ClassObject, Sources
@@ -59,7 +58,7 @@ class CoreNames:
     def installed(cls) -> CoreNames:
         """Read the public names and the files of the core that is installed."""
         sources = Sources()
-        folder = Path(policyengine_core.__file__).resolve().parent
+        folder = Path(__file__).resolve().parents[2]
         modules = []
         for file in python_files(folder):
             name = module_name(file, folder.parent)

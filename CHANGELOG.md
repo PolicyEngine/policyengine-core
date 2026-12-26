@@ -1,3 +1,38 @@
+## [3.54.3] - 2026-12-26
+
+### Changed
+
+- The 2.23.1 changelog now lists the test visualization option as a single bullet.
+
+
+## [3.54.2] - 2026-12-26
+
+### Fixed
+
+- Fixed `np.equal.outer` and `np.not_equal.outer` to compare enum members by name and reject matches from unrelated enums with the same integer codes.
+
+
+## [3.54.1] - 2026-12-26
+
+### Changed
+
+- Listed which of core's packages import which others in an Import Linter contract in `pyproject.toml`: `make quality-check` now fails on a new import between two packages until the pull request adds an entry for it with its reason, and on an entry that matches no import.
+
+
+## [3.54.0] - 2026-12-25
+
+### Added
+
+- Add `policyengine-core check-formulas`, which reads a country package's formulas without importing it and finds what core's 14 shared formula rules refuse, such as `simulation.baseline` or a branch, and fails a change that adds a finding.
+
+
+## [3.53.1] - 2026-12-25
+
+### Changed
+
+- Deprecate the 37 names of `policyengine_core.model_api` that no country package uses, such as `switch`, `uprated` and `json`: a star import still hands them over until 4.0.0, the 15 formula helpers among them warn with `CoreDeprecationWarning` when called, and `APPROVED_NAMES` lists the 43 names that stay. A star import of `policyengine_core.commons.formulas` now hands over only the names that module defines, and 11 names of other libraries can no longer be imported from it (`where`, `not_`, `round_`, `numpy`, `List`, `Type`, `Dict`, `Union`, `json`, `logging` and `warn`): import the first six from `model_api`, and the others from their own library.
+
+
 ## [3.53.0] - 2026-12-25
 
 ### Added
@@ -1816,45 +1851,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- V
-- i
-- s
-- u
-- a
-- l
-- i
-- z
-- a
-- t
-- i
-- o
-- n
--  
-- o
-- p
-- t
-- i
-- o
-- n
--  
-- w
-- h
-- e
-- n
--  
-- r
-- u
-- n
-- n
-- i
-- n
-- g
--  
-- t
-- e
-- s
-- t
-- s
+- Visualization option when running tests
 
 ## [2.23.0] - 2024-06-04 19:43:13
 

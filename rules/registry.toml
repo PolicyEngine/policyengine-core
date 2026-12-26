@@ -53,10 +53,6 @@ id = "docs"
 title = "Documentation"
 
 [[category]]
-id = "formulas"
-title = "Formulas"
-
-[[category]]
 id = "compatibility"
 title = "Country package compatibility"
 
@@ -510,7 +506,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 352
+count = 343
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1042,6 +1038,33 @@ workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
 
+# The contract that lists which of core's packages import which others. make
+# quality-check runs lint-imports on it.
+[[rule]]
+id = "core.quality.package-imports"
+category = "quality"
+statement = "A package or single module directly under policyengine_core imports another one only where pyproject.toml's Import Linter contract package-imports lists that import under ignored_imports. Every import statement in policyengine_core's modules counts: inside a function, under if TYPE_CHECKING:, and through policyengine_core/__init__.py, which imports from some of them; only policyengine_core/country_template/tests/test_microsimulation.py is not read, because its folder has no __init__.py. A pull request that needs a new import between two of them adds an entry, with a comment that gives its reason, and one that ends the last import an entry matches removes the entry: an entry that matches no import fails too."
+rationale = "docs/engineering/skills/rules-registry.md#imports-between-packages"
+scope = ["policyengine_core/**/*.py", "pyproject.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "import-linter"
+config = "pyproject.toml"
+contract = "package-imports"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.package-imports/rejected.toml"
+good_fixture = "rules/fixtures/core.quality.package-imports/accepted.toml"
+test = "tests/core/test_package_imports.py::test_rule_proof_package_imports"
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
 # --- Type checking ------------------------------------------------------------
 
 [[rule]]
@@ -1106,7 +1129,7 @@ issue = 698
 [[rule]]
 id = "core.quality.make-quality"
 category = "quality"
-statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last four through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
+statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly), Import Linter (lint-imports --no-cache pyproject.toml) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last five through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, Import Linter, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
 rationale = "docs/engineering/skills/rules-registry.md#make-quality"
 scope = ["Makefile", ".github/workflows/pr.yaml"]
 tier = "mechanical"
@@ -1670,20 +1693,33 @@ workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
-# --- Formulas --------------------------------------------------------------------
+# --- Core's shared formula rules -------------------------------------------------
 
-# No command checks this rule yet: the guide says so, and how to follow it.
-[[rule]]
-id = "core.formulas.current-law"
-category = "formulas"
-statement = "A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls."
-rationale = "docs/engineering/skills/rules-registry.md#one-way-to-read-current-law"
-scope = ["policyengine_core/country_template/variables/*.py", "policyengine_core/country_template/reforms/*.py", "policyengine_core/extension_template/*.py"]
-tier = "mechanical"
-status = "doc-only"
-autofix = false
-[rule.enforcer]
-kind = "none"
+# Core's template follows every rule that core declares for country packages in
+# policyengine_core/tools/_rules/shared_rules.toml.
+[[include]]
+package = "policyengine_core/country_template"
+check = "check-formulas"
+rules = [
+    "core.formulas.current-law",
+    "core.formulas.population-calls",
+    "core.formulas.branches",
+    "core.formulas.stored-values",
+    "core.formulas.state-outside-values",
+    "core.formulas.parameters-argument",
+    "core.formulas.dated-parameters",
+    "core.formulas.formula-functions",
+    "core.formulas.variable-definitions",
+    "core.formulas.outside-data",
+    "core.formulas.stores-values",
+    "core.formulas.growth",
+    "core.formulas.supplied-inputs",
+    "core.formulas.survey-data",
+]
+[[include.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
 
 # --- Distributions and releases --------------------------------------------------
 

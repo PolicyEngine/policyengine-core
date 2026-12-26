@@ -1,0 +1,1 @@
+Added `policyengine-core check-usage <folder>`, which lists where a package uses core in a way that core doesn't support: its private names, assignments onto its classes, modules and functions, and methods that replace core's where core doesn't ask a package for one.

@@ -408,6 +408,8 @@ ignored_imports = [
     "policyengine_core.taxscales -> policyengine_core.errors",
     "policyengine_core.taxscales.** -> policyengine_core.errors",
     "policyengine_core.taxscales.** -> policyengine_core.parameters",
+    # check-usage tells core's public classes apart by the record of public names.
+    "policyengine_core.tools.** -> policyengine_core._public_names",
     "policyengine_core.tools -> policyengine_core._text_helpers",
     "policyengine_core.tools.** -> policyengine_core.data_storage",
     "policyengine_core.tools.** -> policyengine_core.data_storage.**",

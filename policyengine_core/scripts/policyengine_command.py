@@ -4,8 +4,9 @@ Its subcommands are ``test`` (run YAML tests), ``data`` (manage a country
 package's datasets), ``dependency-map`` (trace which variables read each
 parameter and which variables feed which), ``compare-versions`` (compare a
 country package's parameters, variables and calculated values under two
-environments), ``rules`` (check a repository's ``rules/registry.toml``) and
-``check-formulas`` (check what a country package's formulas read and change).
+environments), ``rules`` (check a repository's ``rules/registry.toml``),
+``check-formulas`` (check what a country package's formulas read and change) and
+``check-usage`` (list where a package uses core in a way that core doesn't support).
 """
 
 import argparse
@@ -15,6 +16,7 @@ import warnings
 from policyengine_core.scripts import add_tax_benefit_system_arguments
 from policyengine_core.tools._formula_rules import command as check_formulas
 from policyengine_core.tools._rules import command as rules_command
+from policyengine_core.tools._usage_check import command as check_usage
 
 """
     Define the `openfisca` command line interface.
@@ -189,6 +191,12 @@ def get_parser() -> argparse.ArgumentParser:
     )
     check_formulas.add_arguments(parser_check_formulas)
 
+    parser_check_usage = subparsers.add_parser(
+        "check-usage",
+        help="List where a package uses core in a way that core doesn't support",
+    )
+    check_usage.add_arguments(parser_check_usage)
+
     return parser
 
 
@@ -232,6 +240,10 @@ def main() -> None:
 
     if args.command == "check-formulas":
         sys.exit(check_formulas.main(parser.parse_args()))
+
+    if args.command == "check-usage":
+        sys.exit(check_usage.main(parser.parse_args()))
+
     return None
 
 

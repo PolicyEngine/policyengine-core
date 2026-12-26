@@ -581,12 +581,16 @@ the diff.
 that `Microsimulation` adds), `TaxBenefitSystem`, `Holder`, `Population`,
 `GroupPopulation`, `Variable` and the `parameters` argument of a formula should
 have, while the snapshot lists the names they have today. Nothing checks the
-file until core compares it with the snapshot, so a pull request that adds,
-renames or removes one of these names changes its row by hand. A row changes
-nothing about how its name behaves. Its `decision` is one of these marks:
+file until core compares it with the snapshot, so a pull request changes the
+rows by hand. One that adds a name gives it a `keep` row, in place of its `add`
+row or of the row that described it, if there is one. One that renames a name
+adds a row for the new name and marks the old one `deprecate`, one that removes
+a name removes its row, and one that deprecates a name marks it `deprecate`. A
+row changes nothing about how its name behaves. Its `decision` is one of these
+marks:
 
 - `keep`: the name stays public. With `read_only = true`, it is a fact that
-  code outside core reads and has no reason to set.
+  code outside core should read and not set.
 - `add`: a later change adds the name, and changes the mark to `keep`.
 - `deprecate`: the name will warn, and be removed later, as
   `docs/engineering/skills/deprecations.md` describes. The row says who uses

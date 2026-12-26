@@ -59,7 +59,7 @@ tracer):
 
 Which of these a formula may use, and for what, is the rule
 `core.formulas.current-law`, explained in
-`docs/engineering/skills/rules-registry.md` ("One way to read current law").
+`docs/engineering/skills/formula-rules.md` ("current-law").
 
 Construction no longer branches a copy under current law. The copy is built the
 first time something needs it, by the overridable

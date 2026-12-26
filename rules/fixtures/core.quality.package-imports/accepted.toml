@@ -1,0 +1,20 @@
+# The same small policyengine_core, in which the pull request's import goes from
+# simulations to periods, which ignored_imports lists.
+ignored_imports = [
+    "policyengine_core.simulations.** -> policyengine_core.periods.**",
+]
+
+[modules]
+"policyengine_core/__init__.py" = ""
+"policyengine_core/periods/__init__.py" = ""
+"policyengine_core/periods/period_.py" = "class Period: ...\n"
+"policyengine_core/simulations/__init__.py" = ""
+"policyengine_core/simulations/default_period.py" = """
+from policyengine_core.periods.period_ import Period
+"""
+"policyengine_core/simulations/simulation.py" = """
+from policyengine_core.periods.period_ import Period
+
+
+class Simulation: ...
+"""

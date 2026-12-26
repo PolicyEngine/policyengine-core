@@ -5,21 +5,18 @@ entities, add formulas that uprate or carry over input variables, and index into
 parameters only where a condition holds.
 """
 
-import json
-import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Dict, List, Never, Type, TypeVar, Union, cast
-from warnings import warn
+from typing import Any, Never, TypeVar, cast
 
-import numpy
 import numpy as np
 import pandas as pd
-from numpy import logical_not as not_
 from numpy import maximum as max_
 from numpy import minimum as min_
-from numpy import round as round_
-from numpy import where
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
 from policyengine_core.populations.population import Population
@@ -27,12 +24,44 @@ from policyengine_core.projectors.projector import Projector
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
-# Underscored, so that model_api's star import doesn't pass it on.
-_log = logging.getLogger(__name__)
-
 T = TypeVar("T")
 
+# The names this module defines, each of which model_api exports. The other
+# libraries' names it imports stay out: model_api imports those itself.
+__all__ = [
+    "MONTHS_IN_YEAR",
+    "WEEKS_IN_YEAR",
+    "T",
+    "add",
+    "amount_between",
+    "amount_over",
+    "and_",
+    "any_",
+    "any_of_variables",
+    "apply_thresholds",
+    "between",
+    "carried_over",
+    "clip",
+    "concat",
+    "for_each_variable",
+    "index_",
+    "inf",
+    "is_in",
+    "multiply",
+    "or_",
+    "random",
+    "select",
+    "sum_of_variables",
+    "switch",
+    "uprated",
+]
 
+
+@deprecated(
+    "policyengine_core.model_api.apply_thresholds is deprecated and will be removed "
+    "in a later release: use policyengine_core.model_api.select instead.",
+    category=CoreDeprecationWarning,
+)
 def apply_thresholds(
     input: ArrayType[float],
     thresholds: ArrayLike[float],
@@ -58,7 +87,7 @@ def apply_thresholds(
             number of choices (c) are not either t == c or t == c - 1.
 
     Examples:
-        >>> input = numpy.array([4, 5, 6, 7, 8])
+        >>> input = np.array([4, 5, 6, 7, 8])
         >>> thresholds = [5, 7]
         >>> choices = [10, 15, 20]
         >>> apply_thresholds(input, thresholds, choices)
@@ -80,9 +109,15 @@ def apply_thresholds(
         )
         raise AssertionError(msg)
 
-    return numpy.select(condlist, choices)
+    return np.select(condlist, choices)
 
 
+@deprecated(
+    "policyengine_core.model_api.concat is deprecated and will be removed in a later "
+    "release: use numpy.strings.add, after turning numbers into text with astype(str) "
+    "instead.",
+    category=CoreDeprecationWarning,
+)
 def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
     """Concatenates the values of two arrays.
 
@@ -98,7 +133,7 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
 
     Examples:
         >>> this = ["this", "that"]
-        >>> that = numpy.array([1, 2.5])
+        >>> that = np.array([1, 2.5])
         >>> concat(this, that)
         array(['this1.0', 'that2.5']...)
 
@@ -111,15 +146,20 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
         msg = "Second argument must not be a tuple."
         raise TypeError(msg)
 
-    if isinstance(this, numpy.ndarray) and this.dtype.kind not in ("U", "T"):
+    if isinstance(this, np.ndarray) and this.dtype.kind not in ("U", "T"):
         this = this.astype("str")
 
-    if isinstance(that, numpy.ndarray) and that.dtype.kind not in ("U", "T"):
+    if isinstance(that, np.ndarray) and that.dtype.kind not in ("U", "T"):
         that = that.astype("str")
 
-    return numpy.strings.add(this, that)
+    return np.strings.add(this, that)
 
 
+@deprecated(
+    "policyengine_core.model_api.switch is deprecated and will be removed in a later "
+    "release: use policyengine_core.model_api.select instead.",
+    category=CoreDeprecationWarning,
+)
 def switch(
     conditions: ArrayType[Any],
     value_by_condition: dict[float, T],
@@ -141,7 +181,7 @@ def switch(
         :exc:`AssertionError`: When ``value_by_condition`` is empty.
 
     Examples:
-        >>> conditions = numpy.array([1, 1, 1, 2])
+        >>> conditions = np.array([1, 1, 1, 2])
         >>> value_by_condition = {1: 80, 2: 90}
         >>> switch(conditions, value_by_condition)
         array([80, 80, 80, 90])
@@ -153,15 +193,15 @@ def switch(
 
     condlist = [conditions == condition for condition in value_by_condition]
 
-    return numpy.select(condlist, value_by_condition.values())
+    return np.select(condlist, value_by_condition.values())
 
 
-def _no_variables(entity: Population, agg_func: str) -> numpy.typing.NDArray[Any]:
+def _no_variables(entity: Population, agg_func: str) -> np.typing.NDArray[Any]:
     """Aggregate an empty list of variables: zeros to add, ones to multiply."""
     if agg_func == "add":
         identity = entity.empty_array()
     elif agg_func == "multiply":
-        identity = numpy.ones(entity.count)
+        identity = np.ones(entity.count)
     else:
         message = f"Cannot aggregate an empty list of variables with {agg_func!r}."
         raise ValueError(message)
@@ -170,9 +210,73 @@ def _no_variables(entity: Population, agg_func: str) -> numpy.typing.NDArray[Any
         identity = entity.transform_and_bubble_up(identity)
     # Each projector transforms with a population method, which gives an
     # array.
-    return cast("numpy.typing.NDArray[Any]", identity)
+    return cast("np.typing.NDArray[Any]", identity)
 
 
+def _for_each_variable(
+    entity: Population,
+    period: Period,
+    variables: list[str],
+    aggregations: tuple[str, str],
+    options: list[str] | None,
+) -> np.typing.NDArray[Any]:
+    """Apply operations to lists of variables, as ``for_each_variable`` describes.
+
+    ``aggregations`` holds its ``agg_func`` and ``group_agg_func``.
+    """
+    agg_func, group_agg_func = aggregations
+    if not variables:
+        return _no_variables(entity, agg_func)
+    result = None
+    combine = {
+        "add": lambda x, y: x + y,
+        "multiply": lambda x, y: x * y,
+        "max": max_,
+        "min": min_,
+    }[agg_func]
+    aggregate_members = None
+    if not entity.entity.is_person:
+        aggregate_members = {
+            "add": entity.sum,
+            "all": entity.all,
+            "max": entity.max,
+            "min": entity.min,
+        }[group_agg_func]
+    for variable in variables:
+        variable_entity = entity.entity.get_variable(variable).entity
+        if variable_entity.key == entity.entity.key:
+            values = entity(variable, period, options=options)
+        elif variable_entity.is_person:
+            # A person's variable reaches here only for a group entity, which
+            # chose how to aggregate its members' values above.
+            aggregate = cast("Callable[..., np.typing.NDArray[Any]]", aggregate_members)
+            values = aggregate(entity.members(variable, period, options=options))
+        elif entity.entity.is_person:
+            msg = (
+                f"You requested to aggregate {variable} (defined for "
+                f"{variable_entity.plural}) to {entity.entity.plural}, but "
+                "this is not yet implemented."
+            )
+            raise ValueError(msg)
+        else:  # Group-to-group aggregation
+            variable_population = entity.simulation.populations[variable_entity.key]
+            person_shares = variable_population.project(
+                variable_population(variable, period)
+            ) / variable_population.project(variable_population.nb_persons())
+            values = entity.sum(person_shares)
+        result = values if result is None else combine(result, values)
+    # ``variables`` isn't empty, so the loop has set the result.
+    return cast("np.typing.NDArray[Any]", result)
+
+
+@deprecated(
+    "policyengine_core.model_api.for_each_variable is deprecated and will be removed "
+    "in a later release: use policyengine_core.model_api.add or "
+    "policyengine_core.model_api.and_, or for other operations the entity's sum, max, "
+    "min or all for each variable, with the results combined two at a time by +, *, "
+    "max_ or min_ instead.",
+    category=CoreDeprecationWarning,
+)
 def for_each_variable(
     entity: Population,
     period: Period,
@@ -180,7 +284,7 @@ def for_each_variable(
     agg_func: str = "add",
     group_agg_func: str = "add",
     options: list[str] | None = None,
-) -> numpy.typing.NDArray[Any]:
+) -> np.typing.NDArray[Any]:
     """Apply operations to lists of variables.
 
     Args:
@@ -207,50 +311,9 @@ def for_each_variable(
         this is zeros for ``add`` and ones for ``multiply``.
 
     """
-    if not variables:
-        return _no_variables(entity, agg_func)
-    result = None
-    combine = {
-        "add": lambda x, y: x + y,
-        "multiply": lambda x, y: x * y,
-        "max": max_,
-        "min": min_,
-    }[agg_func]
-    aggregate_members = None
-    if not entity.entity.is_person:
-        aggregate_members = {
-            "add": entity.sum,
-            "all": entity.all,
-            "max": entity.max,
-            "min": entity.min,
-        }[group_agg_func]
-    for variable in variables:
-        variable_entity = entity.entity.get_variable(variable).entity
-        if variable_entity.key == entity.entity.key:
-            values = entity(variable, period, options=options)
-        elif variable_entity.is_person:
-            # A person's variable reaches here only for a group entity, which
-            # chose how to aggregate its members' values above.
-            aggregate = cast(
-                "Callable[..., numpy.typing.NDArray[Any]]", aggregate_members
-            )
-            values = aggregate(entity.members(variable, period, options=options))
-        elif entity.entity.is_person:
-            msg = (
-                f"You requested to aggregate {variable} (defined for "
-                f"{variable_entity.plural}) to {entity.entity.plural}, but "
-                "this is not yet implemented."
-            )
-            raise ValueError(msg)
-        else:  # Group-to-group aggregation
-            variable_population = entity.simulation.populations[variable_entity.key]
-            person_shares = variable_population.project(
-                variable_population(variable, period)
-            ) / variable_population.project(variable_population.nb_persons())
-            values = entity.sum(person_shares)
-        result = values if result is None else combine(result, values)
-    # ``variables`` isn't empty, so the loop has set the result.
-    return cast("numpy.typing.NDArray[Any]", result)
+    return _for_each_variable(
+        entity, period, variables, (agg_func, group_agg_func), options
+    )
 
 
 def add(
@@ -258,7 +321,7 @@ def add(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> numpy.typing.NDArray[Any]:
+) -> np.typing.NDArray[Any]:
     """Sum a list of variables.
 
     Args:
@@ -280,7 +343,7 @@ def add(
         NDArray: The result of the operation.
 
     """
-    return for_each_variable(entity, period, variables, agg_func="add", options=options)
+    return _for_each_variable(entity, period, variables, ("add", "add"), options)
 
 
 def and_(
@@ -288,7 +351,7 @@ def and_(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-) -> numpy.typing.NDArray[Any]:
+) -> np.typing.NDArray[Any]:
     """Perform a logical and operation on a list of variables.
 
     Args:
@@ -310,14 +373,41 @@ def and_(
         NDArray: The result of the operation.
 
     """
-    return for_each_variable(
-        entity, period, variables, agg_func="multiply", options=options
-    )
+    return _for_each_variable(entity, period, variables, ("multiply", "add"), options)
 
 
-or_ = add
-any_ = or_
-multiply = and_
+any_ = add
+
+
+@deprecated(
+    "policyengine_core.model_api.or_ is deprecated and will be removed in a later "
+    "release: use policyengine_core.model_api.add instead.",
+    category=CoreDeprecationWarning,
+)
+def or_(
+    entity: Population,
+    period: Period,
+    variables: list[str],
+    options: list[str] | None = None,
+) -> np.typing.NDArray[Any]:
+    """Sum a list of variables, exactly as ``add`` does."""
+    return add(entity, period, variables, options=options)
+
+
+@deprecated(
+    "policyengine_core.model_api.multiply is deprecated and will be removed in a "
+    "later release: use policyengine_core.model_api.and_ instead.",
+    category=CoreDeprecationWarning,
+)
+def multiply(
+    entity: Population,
+    period: Period,
+    variables: list[str],
+    options: list[str] | None = None,
+) -> np.typing.NDArray[Any]:
+    """Multiply a list of variables, exactly as ``and_`` does."""
+    return and_(entity, period, variables, options=options)
+
 
 select = np.select
 
@@ -329,6 +419,11 @@ WEEKS_IN_YEAR = 52
 MONTHS_IN_YEAR = 12
 
 
+@deprecated(
+    "policyengine_core.model_api.amount_over is deprecated and will be removed in a "
+    "later release: use max_(amount - threshold, 0) instead.",
+    category=CoreDeprecationWarning,
+)
 def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
     """Calculate the amounts over a threshold.
 
@@ -340,10 +435,14 @@ def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
         ArrayLike: The amounts over the threshold.
 
     """
-    _log.debug("amount_over(x, y) is deprecated, use max_(x - y, 0) instead.")
     return max_(0, amount - threshold)
 
 
+@deprecated(
+    "policyengine_core.model_api.amount_between is deprecated and will be removed in "
+    "a later release: use clip(amount, low, high) - low instead.",
+    category=CoreDeprecationWarning,
+)
 def amount_between(
     amount: ArrayLike, threshold_1: float, threshold_2: float
 ) -> ArrayLike:
@@ -376,9 +475,7 @@ def random(population: Population) -> Never:
     raise RuntimeError(msg)
 
 
-def is_in(
-    values: numpy.typing.ArrayLike, *targets: object
-) -> numpy.typing.NDArray[numpy.bool_]:
+def is_in(values: np.typing.ArrayLike, *targets: object) -> np.typing.NDArray[np.bool_]:
     """Return true if the value is in the list of targets.
 
     Args:
@@ -396,6 +493,12 @@ def is_in(
     return np.any([values == candidate for candidate in candidates], axis=0)
 
 
+@deprecated(
+    "policyengine_core.model_api.between is deprecated and will be removed in a later "
+    "release: use (values >= lower) & (values <= upper), or > and < to leave a bound "
+    "out instead.",
+    category=CoreDeprecationWarning,
+)
 def between(
     values: ArrayLike, lower: float, upper: float, inclusive: str = "both"
 ) -> ArrayLike:
@@ -416,22 +519,8 @@ def between(
     return pd.Series(values).between(lower, upper, inclusive=inclusive)
 
 
-def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
-    """Attach a formula applying an uprating factor to input variables.
-
-    By default it goes back as far as 2015 (see ``start_year``).
-
-    Args:
-        by (str, optional): The dotted name of the parameter, from the root of the
-            parameter tree, whose growth from last year to this year multiplies
-            last year's value. Defaults to None (no uprating applied).
-        start_year (int, optional): The year from which the added formula applies;
-            it names the formula ``formula_<start_year>``. Defaults to 2015.
-
-    Returns:
-        Callable: A class decorator.
-
-    """
+def _uprated(by: str | None, start_year: int) -> Callable:
+    """Attach an uprating formula to input variables, as ``uprated`` describes."""
 
     def uprater(variable: type[Variable]) -> type:
         formula_names = [
@@ -468,7 +557,7 @@ def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
             entity: Population,
             period: Period,
             parameters: Callable[[Period], Any],
-        ) -> numpy.typing.ArrayLike:
+        ) -> np.typing.ArrayLike:
             if by is None:
                 return entity(variable.__name__, period.last_year)
             current_parameter = parameters(period)
@@ -487,6 +576,39 @@ def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
     return uprater
 
 
+@deprecated(
+    "policyengine_core.model_api.uprated is deprecated and will be removed in a later "
+    "release: use the variable's uprating attribute, or to keep start_year or name no "
+    "parameter, a formula_<start_year> that computes the value from the variable's "
+    "value for period.last_year instead.",
+    category=CoreDeprecationWarning,
+)
+def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
+    """Attach a formula applying an uprating factor to input variables.
+
+    By default it goes back as far as 2015 (see ``start_year``).
+
+    Args:
+        by (str, optional): The dotted name of the parameter, from the root of the
+            parameter tree, whose growth from last year to this year multiplies
+            last year's value. Defaults to None (no uprating applied).
+        start_year (int, optional): The year from which the added formula applies;
+            it names the formula ``formula_<start_year>``. Defaults to 2015.
+
+    Returns:
+        Callable: A class decorator.
+
+    """
+    return _uprated(by, start_year)
+
+
+@deprecated(
+    "policyengine_core.model_api.carried_over is deprecated and will be removed in a "
+    "later release: use the tax-benefit system's auto_carry_over_input_variables "
+    "setting, or a formula_2015 that returns the variable's value for "
+    "period.last_year instead.",
+    category=CoreDeprecationWarning,
+)
 def carried_over(variable: type) -> type:
     """Give the input variable ``variable`` a formula that copies last year's value.
 
@@ -495,30 +617,17 @@ def carried_over(variable: type) -> type:
     ``ValueError`` as ``uprated`` does when the variable has a formula, ``adds``,
     ``subtracts`` or ``uprating``.
     """
-    return uprated()(variable)
+    return _uprated(by=None, start_year=2015)(variable)
 
 
-def sum_of_variables(variables: list[str] | str) -> Callable:
-    """Return a function that sums the values of a list of variables.
-
-    Args:
-        variables (Union[List[str], str]): A list of variable names.
-
-    Returns:
-        Callable: A function that sums the values of the variables.
-
-    """
-    warn(
-        "Sum-of-variables formulas are deprecated- please use `adds` or "
-        "`subtracts` instead.",
-        stacklevel=1,
-    )
+def _sum_of_variables(variables: list[str] | str) -> Callable:
+    """Return a function that sums variables, as ``sum_of_variables`` describes."""
 
     def sum_of_variables(
         entity: Population,
         period: Period,
         parameters: Callable[[Period], Any],
-    ) -> numpy.typing.NDArray[Any]:
+    ) -> np.typing.NDArray[Any]:
         if isinstance(variables, str):
             # A string parameter name is passed
             node = parameters(period)
@@ -532,9 +641,43 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
     return sum_of_variables
 
 
-any_of_variables = sum_of_variables
+@deprecated(
+    "policyengine_core.model_api.sum_of_variables is deprecated and will be removed "
+    "in a later release: use the variable's adds list or "
+    "policyengine_core.model_api.add in its formula instead.",
+    category=CoreDeprecationWarning,
+)
+def sum_of_variables(variables: list[str] | str) -> Callable:
+    """Return a function that sums the values of a list of variables.
+
+    Args:
+        variables (Union[List[str], str]): A list of variable names.
+
+    Returns:
+        Callable: A function that sums the values of the variables.
+
+    """
+    return _sum_of_variables(variables)
 
 
+@deprecated(
+    "policyengine_core.model_api.any_of_variables is deprecated and will be removed "
+    "in a later release: use the variable's adds list or "
+    "policyengine_core.model_api.add in its formula instead.",
+    category=CoreDeprecationWarning,
+)
+def any_of_variables(variables: list[str] | str) -> Callable:
+    """Return a function that sums variables, exactly as ``sum_of_variables`` does."""
+    return _sum_of_variables(variables)
+
+
+@deprecated(
+    "policyengine_core.model_api.index_ is deprecated and will be removed in a later "
+    "release: use numpy.full(where.shape, fill, float), with [where] set to "
+    "into[indices[where]], or for a list of two index arrays to "
+    "into[indices[0][where]][indices[1][where]] instead.",
+    category=CoreDeprecationWarning,
+)
 def index_(
     into: ParameterNode,
     indices: ArrayLike | list[ArrayLike],

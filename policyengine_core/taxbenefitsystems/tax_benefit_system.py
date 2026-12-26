@@ -112,6 +112,10 @@ class TaxBenefitSystem(_VariableLoading):
     calculated first."""
     basic_inputs: list[str] = None
     """Short list of basic inputs to get medium accuracy."""
+    removed_inputs: dict[str, str] | None = None
+    """Map former input names (without periods) to replacements or guidance
+    for the warning shown when a dataset still contains those inputs.
+    """
     modelled_policies: str = None
     """A YAML filepath containing metadata describing the modelled policies."""
     _defined_for_checks_deferred: bool = False

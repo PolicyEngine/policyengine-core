@@ -9,5 +9,10 @@ one of them: uprating calls it, and ``TaxBenefitSystem`` doesn't call it directl
 from .get_parameter import get_parameter
 from .homogenize_parameters import homogenize_parameter_structures
 from .interpolate_parameters import interpolate_parameters
-from .propagate_parameter_metadata import propagate_parameter_metadata
+from .propagate_parameter_metadata import (
+    propagate_parameter_metadata,
+)
 from .uprate_parameters import uprate_parameters
+from .validate_parameter_metadata import (
+    validate_parameter_metadata as validate_parameter_metadata,
+)

@@ -67,6 +67,44 @@ parameter.metadata["reference"] = [*parameter.metadata["reference"], new_referen
 
 The same holds within one tree: a dated value written in dictionary form (`value:`, with or without `metadata:`) holds its parameter's metadata values, and `propagate_parameter_metadata` gives a node's descendants the node's values.
 
+## Choosing which metadata children inherit
+
+Set `propagate_metadata_to_children` on a container below the tree root to copy its metadata to every descendant. For example, this limit shares its unit and period without giving its children an index for future projections.
+
+```yaml
+limit:
+  metadata:
+    unit: currency-USD
+    period: year
+    uprating: prices
+    propagate_metadata_to_children: true
+    propagate_metadata_exclude: [uprating]
+  group:
+    amount:
+      values:
+        2024-01-01: 2500
+```
+
+The amount stays at 2,500 even if prices rise. With no exclusion list, a 10% rise in the index would project 2,750. Inherited fields overwrite the child's own values. Excluding a field leaves any value the child already has in place.
+
+List any number of keys, for example `[uprating, reference]`. The loader raises `ParameterParsingError` with the file name unless the list contains only nonblank strings. The list itself, `breakdown`, `label`, `name` and `description` stay local.
+
+### Checking a country package
+
+Strict validation is off by default. In a test, call it on the finished tree after propagation.
+
+```python
+from policyengine_core.parameters import validate_parameter_metadata
+
+validate_parameter_metadata(system.parameters)
+```
+
+- With no propagation decision, each value-bearing descendant must already match any `unit` and `period` the container declares.
+- With `true`, every inherited field must match.
+- With `false`, the container imposes no matching requirement.
+
+Excluded fields are exempt. A `ParameterParsingError` names the first inconsistent container and gives an example descendant for each missing or different field.
+
 ## When two brackets start at the same amount
 
 A reform can close a band by moving one bracket's threshold onto another's. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The 40% rate then applies from the first pound of taxable income. Thresholds that meet through uprating or rounding follow the same rules.

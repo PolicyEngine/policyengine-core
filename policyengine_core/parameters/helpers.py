@@ -104,6 +104,7 @@ def _validate_parameter(
     data: object,
     data_type: type[dict] | type[list] | None = None,
     allowed_keys: Iterable[str] | None = None,
+    metadata_path: str | None = None,
 ) -> None:
     type_map = {
         dict: "object",
@@ -118,18 +119,30 @@ def _validate_parameter(
         )
 
     if isinstance(data, dict):
-        _validate_uprating_rounding_metadata(parameter, data.get("metadata"))
+        _validate_metadata(parameter, data.get("metadata"), metadata_path)
 
     if allowed_keys is not None and isinstance(data, dict):
         _warn_on_unknown_keys(parameter, data, allowed_keys)
 
 
-def _validate_uprating_rounding_metadata(
+def _validate_metadata(
     parameter: "Parameter | ParameterAtInstant | ParameterNode | ParameterScale",
     metadata: object,
+    metadata_path: str | None,
 ) -> None:
     if not isinstance(metadata, dict):
         return
+    if "propagate_metadata_exclude" in metadata:
+        excluded = metadata["propagate_metadata_exclude"]
+        if not isinstance(excluded, list) or any(
+            not isinstance(key, str) or not key.strip() for key in excluded
+        ):
+            msg = (
+                f"Invalid metadata for {parameter.name!r}. "
+                "`propagate_metadata_exclude` must be a list of non-empty string keys."
+            )
+            raise ParameterParsingError(msg, metadata_path or parameter.file_path)
+
     if "uprating" not in metadata or "rounding" not in metadata:
         return
 

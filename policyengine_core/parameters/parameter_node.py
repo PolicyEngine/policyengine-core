@@ -342,7 +342,9 @@ class ParameterNode(AtInstantLike):
     def _read_index(self, index_path: str) -> None:
         """Set the description, documentation and metadata from an index file."""
         index_data = _load_yaml_file(index_path) or {}
-        _validate_parameter(self, index_data, allowed_keys=COMMON_KEYS)
+        _validate_parameter(
+            self, index_data, allowed_keys=COMMON_KEYS, metadata_path=index_path
+        )
         self.description = index_data.get("description")
         self.documentation = index_data.get("documentation")
         self.metadata.update(index_data.get("metadata", {}))

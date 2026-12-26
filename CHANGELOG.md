@@ -1,3 +1,10 @@
+## [3.54.2] - 2026-12-26
+
+### Fixed
+
+- Fixed `np.equal.outer` and `np.not_equal.outer` to compare enum members by name and reject matches from unrelated enums with the same integer codes.
+
+
 ## [3.54.1] - 2026-12-26
 
 ### Changed

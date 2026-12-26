@@ -263,6 +263,7 @@ uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>-m<span class="w"> </span>unittest<span class="w"> </span>discover<span class="w"> </span>-s<span class="w"> </span>scripts/ruff_baselines/tests<span class="w"> </span>-t<span class="w"> </span>.<span class="w">   </span><span class="c1"># the Ruff baseline check&#39;s tests</span>
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>-m<span class="w"> </span>scripts.ruff_baselines<span class="w">           </span><span class="c1"># the Ruff baselines alone</span>
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-S<span class="w"> </span>-m<span class="w"> </span>scripts.ruff_baselines<span class="w"> </span>--write<span class="w">   </span><span class="c1"># rewrite them after fixing findings</span>
+uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>lint-imports<span class="w"> </span>--no-cache<span class="w"> </span>pyproject.toml<span class="w">       </span><span class="c1"># the imports between core&#39;s packages alone</span>
 </pre></div>
 </div>
 <p>The rules tool is part of the installed package, in
@@ -937,6 +938,72 @@ code reads it with <code class="docutils literal notranslate"><span class="pre">
 still add a public name by regenerating the file, and the reviewer sees it in
 the diff.</p>
 </section>
+<section id="imports-between-packages">
+<h2>Imports between packages<a class="headerlink" href="#imports-between-packages" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">core.quality.package-imports</span></code>: the Import Linter contract <code class="docutils literal notranslate"><span class="pre">package-imports</span></code> in
+<code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> lists, under <code class="docutils literal notranslate"><span class="pre">ignored_imports</span></code>, which of core’s packages import
+which others. A package here is each package or single module directly under
+<code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>, such as <code class="docutils literal notranslate"><span class="pre">holders</span></code> or <code class="docutils literal notranslate"><span class="pre">model_api</span></code>; a new one is covered
+without a change to the contract. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> runs
+<code class="docutils literal notranslate"><span class="pre">lint-imports</span> <span class="pre">--no-cache</span> <span class="pre">pyproject.toml</span></code>, which fails in two cases:</p>
+<ul>
+<li><p><strong>A package imports another, and no entry matches the import.</strong> The message
+names both packages, then the importing module, what it imports and the row:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>policyengine_core.periods is not allowed to import policyengine_core.tools:
+
+- policyengine_core.periods.helpers -&gt; policyengine_core.tools.test_runner (l.2)
+</pre></div>
+</div>
+<p>First see whether the code can go where the import isn’t needed, for example
+into the package it imports from. If it can’t, add an entry, with a comment
+above it that gives the reason. The list is in alphabetical order, by importing
+package and then by imported package. An agent may add an entry too, and says
+so in the pull request’s description.</p>
+</li>
+<li><p><strong>An entry matches no import</strong> (<code class="docutils literal notranslate"><span class="pre">No</span> <span class="pre">matches</span> <span class="pre">for</span> <span class="pre">ignored</span> <span class="pre">import</span> <span class="pre">...</span></code>): the pull
+request ended the last import it stood for, so remove the entry. Import Linter
+names every such entry, and doesn’t look for new imports until they are gone,
+so run it again afterwards.</p></li>
+</ul>
+<p>Two pull requests can each pass and fail once both are merged: one ends the last
+import an entry stands for and removes the entry, while the other adds an import
+that the entry allowed. The next pull request that merges <code class="docutils literal notranslate"><span class="pre">master</span></code> then fails on
+an import it didn’t add: put the entry back, with its reason.</p>
+<p>In an entry, <code class="docutils literal notranslate"><span class="pre">policyengine_core.holders</span></code> is the package’s own <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">policyengine_core.holders.**</span></code> the modules inside it, at any depth. A single
+module, such as <code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api</span></code>, is only ever its own name. So the
+entry for the message above is:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span>    # &lt;why periods needs the test runner&gt;
+    &quot;policyengine_core.periods.** -&gt; policyengine_core.tools.**&quot;,
+</pre></div>
+</div>
+<p>An entry covers every module inside the package, so a new module of
+<code class="docutils literal notranslate"><span class="pre">simulations</span></code> that imports from <code class="docutils literal notranslate"><span class="pre">periods</span></code> as others do needs no entry. A pair of
+packages can have up to four entries, one for each way it imports: from the
+importing package’s <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code> or a module inside it, to the imported
+package’s <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code> or a module inside it. The first import of another of
+these kinds between two packages that are already listed therefore needs an entry
+too, and moving an import from an <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code> to a module inside the package
+can change its entry. So can adding a module with the name of something its
+package’s <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code> defines or imports: once there is a module
+<code class="docutils literal notranslate"><span class="pre">reforms/set_parameter.py</span></code>,
+<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_core.reforms</span> <span class="pre">import</span> <span class="pre">set_parameter</span></code> counts as an import of it.</p>
+<p>Every import statement counts: inside a function, under <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">TYPE_CHECKING:</span></code>, and
+through <code class="docutils literal notranslate"><span class="pre">policyengine_core/__init__.py</span></code>. A module that runs
+<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_core</span> <span class="pre">import</span> <span class="pre">Simulation</span></code> also imports everything that file
+imports, and the message then shows both steps: import the name from the package
+that defines it instead. Two things aren’t read:
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template/tests/test_microsimulation.py</span></code>, because its
+folder has no <code class="docutils literal notranslate"><span class="pre">__init__.py</span></code>, and a call of <code class="docutils literal notranslate"><span class="pre">importlib.import_module</span></code>.</p>
+<p>Run it with <code class="docutils literal notranslate"><span class="pre">--no-cache</span></code>, as the Makefile does. Import Linter’s cache keeps what
+an import resolved to until its own file changes, so after another module is
+added or removed, by a <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span></code> for example, a cached run can pass or fail
+wrongly. Without the cache it still takes about a second.</p>
+<p>The entries without a comment are the imports core had when the contract was
+added, circular ones included. They aren’t a design to keep: remove one whenever
+a change ends its imports. Nothing checks that a new entry has a comment, or that
+its reason is good. That is for the reviewer.</p>
+</section>
 <section id="dependencies">
 <h2>Dependencies<a class="headerlink" href="#dependencies" title="Permalink to this heading">#</a></h2>
 <p>Core’s own installs and tests use the versions <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records, so CI and
@@ -1156,15 +1223,17 @@ make<span class="w"> </span>quality-check<span class="w">  </span><span class="c
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> runs <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--check</span></code>, <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">check</span> <span class="pre">.</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">format</span> <span class="pre">--check</span> <span class="pre">.</span></code>, Pyright (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">pyright</span> <span class="pre">--sync</span></code>;
-see <code class="docutils literal notranslate"><span class="pre">type-checking.md</span></code>), every guard in <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> and
-<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-formulas</span></code> on the country template (see
-<code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code>), all but the first through
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>. Pyright’s <code class="docutils literal notranslate"><span class="pre">--sync</span></code>
-first makes <code class="docutils literal notranslate"><span class="pre">.venv</span></code> match <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> exactly: it removes any package the lock
-doesn’t list, such as a country package installed by hand, whose imports
-would change which listed errors occur. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">pyright</span></code> leaves it in place.
-Install such a package again after committing. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality</span></code> first applies
-<code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">check</span> <span class="pre">--fix</span> <span class="pre">.</span></code> and <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">format</span> <span class="pre">.</span></code>. The Quality checks job (<code class="docutils literal notranslate"><span class="pre">quality</span></code>) of
+see <code class="docutils literal notranslate"><span class="pre">type-checking.md</span></code>), Import Linter
+(<code class="docutils literal notranslate"><span class="pre">lint-imports</span> <span class="pre">--no-cache</span> <span class="pre">pyproject.toml</span></code>; see
+<span class="xref myst">Imports between packages</span>), every guard in
+<code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> and <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-formulas</span></code> on the
+country template (see <code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code>), all but the first through
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>. Pyright’s <code class="docutils literal notranslate"><span class="pre">--sync</span></code> first makes <code class="docutils literal notranslate"><span class="pre">.venv</span></code> match
+<code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> exactly: it removes any package the lock doesn’t list, such as a
+country package installed by hand, whose imports would change which listed
+errors occur. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">pyright</span></code> leaves it in place. Install such a package again
+after committing. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality</span></code> first applies <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">check</span> <span class="pre">--fix</span> <span class="pre">.</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">format</span> <span class="pre">.</span></code>. The Quality checks job (<code class="docutils literal notranslate"><span class="pre">quality</span></code>) of
 <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code> runs <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>, and no other job runs
 these checks.</p>
 <p>A commit the hook passed can still fail the Quality checks job:</p>
@@ -1477,6 +1546,7 @@ commit) and is no longer kept in step with it: change the tool here.</p>
 <li><a class="reference internal" href="#file-length">File length</a></li>
 <li><a class="reference internal" href="#coverage-of-changed-lines">Coverage of changed lines</a></li>
 <li><a class="reference internal" href="#public-names">Public names</a></li>
+<li><a class="reference internal" href="#imports-between-packages">Imports between packages</a></li>
 <li><a class="reference internal" href="#dependencies">Dependencies</a><ul>
 <li><a class="reference internal" href="#declared-dependencies">Declared dependencies</a></li>
 </ul>

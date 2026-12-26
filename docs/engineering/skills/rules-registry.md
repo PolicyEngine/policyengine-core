@@ -1019,7 +1019,7 @@ rule = "core.formulas.current-law"
 path = "policyengine_uk/variables/contrib/policyengine/employer_ni/baseline_employer_cost.py"
 function = "baseline_employer_cost.formula"
 finding = "person.simulation.current_law_system.parameters(period)"
-reason = "Core has no parameters.current_law(period) yet."
+reason = "Written before core had parameters.current_law(period)."
 until = "The formula reads parameters.current_law(period) (link to the issue)"
 ```
 

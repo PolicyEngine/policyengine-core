@@ -39,6 +39,23 @@ values:
 
 ```
 
+## Reading parameters in a formula
+
+A formula's third argument, `parameters`, gives the parameter tree's values on the first day of a period. It is a `FormulaParameters`, which a country package imports from `policyengine_core.country_api`:
+
+```python
+def formula(person, period, parameters):
+    rate = parameters(period).taxes.income_tax_rate
+    current_law_rate = parameters.current_law(period).taxes.income_tax_rate
+    return person("salary", period) * (rate - current_law_rate)
+```
+
+- `parameters(period)` gives the values of the simulation's own tax-benefit system. In a simulation with a reform, those are the reform's.
+- `parameters.current_law(period)` gives current law's values on the same day. It is the one way a formula reads a parameter's value under current law. In a simulation that doesn't compare with current law, such as one without a reform, it gives the same values as `parameters(period)`.
+- Any other name is read from the simulation's own tree, so `parameters.taxes.income_tax_rate(period)` works too.
+
+A traced simulation keeps the two kinds of read apart: `TraceNode.parameters` and `KeyRecord.parameter_paths` list what a formula read with `parameters(period)`, and `TraceNode.current_law_parameters` and `KeyRecord.current_law_parameter_paths` what it read with `parameters.current_law(period)`.
+
 ## Metadata
 
 Each parameter (or parameter node) can also set **metadata**: data that describes the parameter, such as its name, description, and units. While the metadata for each parameter and node is freeform, using the schemas defined in `policyengine_core.data_structures` will ensure consistency between country packages, and better maintainability.

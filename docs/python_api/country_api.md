@@ -23,7 +23,7 @@ object as at its other import paths.
 |---|---|
 | Systems and simulations | `TaxBenefitSystem`, `Simulation`, `Microsimulation`, `SimulationBuilder`, `Dataset` |
 | Declarations | `Variable`, `Reform`, `QuantityType`, `Enum`, `EnumArray`, `build_entity` |
-| Formula arguments | `Population`, `GroupPopulation`, `Holder`, `Projector`, `ArrayLike` |
+| Formula arguments | `Population`, `GroupPopulation`, `Holder`, `Projector`, `ArrayLike`, `FormulaParameters` |
 | Periods | `Period`, `Instant`, `period`, `instant`, `DAY`, `MONTH`, `YEAR`, `ETERNITY` |
 | Parameters | `Parameter`, `ParameterNode`, `ParameterScale`, `ParameterScaleBracket`, `ParameterAtInstant`, `get_parameter`, `load_parameter_file` |
 | Run information and downloads | `get_runtime_metadata`, `download_huggingface_dataset`, `download_gcs_file` |

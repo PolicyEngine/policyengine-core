@@ -429,7 +429,6 @@ policyengine_core/simulations/_simulation_dataset_inputs.py :: reportOptionalMem
 policyengine_core/simulations/_simulation_dataset_inputs.py :: reportOptionalMemberAccess :: "split" is not a known attribute of "None"
 policyengine_core/simulations/_simulation_dataset_inputs.py :: reportOptionalMemberAccess :: "split" is not a known attribute of "None"
 policyengine_core/simulations/_simulation_dataset_inputs.py :: reportPossiblyUnboundVariable :: "data_copy" is possibly unbound
-policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "parameter_node" of type "AtInstantLike" in function "__init__"
 policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"
 policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"
 policyengine_core/simulations/_simulation_formula_runs.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "root" of type "ParameterNode" in function "get_parameter"
@@ -678,7 +677,6 @@ policyengine_core/tools/win_file_manager.py :: reportReturnType :: Type "bytes" 
 policyengine_core/tracers/computation_log.py :: reportArgumentType :: Argument of type "Array" cannot be assigned to parameter "a" of type "_ArrayLikeComplex_co | _ArrayLikeObject_co" in function "mean"
 policyengine_core/tracers/computation_log.py :: reportArgumentType :: Argument of type "float" cannot be assigned to parameter "max_line_width" of type "int | None" in function "array2string"
 policyengine_core/tracers/computation_log.py :: reportCallIssue :: No overloads for "mean" match the provided arguments
-policyengine_core/tracers/dependency_recorder.py :: reportArgumentType :: Argument of type "None" cannot be assigned to parameter "key" of type "DependencyKey" in function "take_reads_so_far"
 policyengine_core/tracers/dependency_recorder.py :: reportAttributeAccessIssue :: Cannot access attribute "children" for class "Parameter"
 policyengine_core/tracers/dependency_recorder.py :: reportAttributeAccessIssue :: Cannot access attribute "children" for class "Parameter"
 policyengine_core/tracers/dependency_recorder.py :: reportAttributeAccessIssue :: Cannot access attribute "children" for class "ParameterScale"

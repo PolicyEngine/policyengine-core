@@ -281,7 +281,6 @@ ignored_imports = [
     "policyengine_core.country_template -> policyengine_core.simulations",
     "policyengine_core.country_template.** -> policyengine_core.simulations",
     "policyengine_core.country_template -> policyengine_core.taxbenefitsystems",
-    "policyengine_core.country_template.** -> policyengine_core.tracers",
     "policyengine_core.country_template.** -> policyengine_core.variables",
     "policyengine_core.data.** -> policyengine_core.tools.**",
     "policyengine_core.data_storage.** -> policyengine_core.enums",
@@ -291,9 +290,10 @@ ignored_imports = [
     "policyengine_core.errors.** -> policyengine_core.periods",
     "policyengine_core.experimental.** -> policyengine_core.warnings",
     "policyengine_core.extension_template.** -> policyengine_core.country_template.**",
-    "policyengine_core.extension_template.** -> policyengine_core.parameters",
     "policyengine_core.extension_template.** -> policyengine_core.periods",
-    "policyengine_core.extension_template.** -> policyengine_core.tracers",
+    # Its formula's parameters argument is a FormulaParameters, which reads a
+    # simulation's current law, so it is defined in simulations.
+    "policyengine_core.extension_template.** -> policyengine_core.simulations",
     "policyengine_core.extension_template.** -> policyengine_core.variables",
     "policyengine_core.holders.** -> policyengine_core._text_helpers",
     "policyengine_core.holders.** -> policyengine_core.commons",
@@ -440,13 +440,14 @@ ignored_imports = [
     "policyengine_core.variables.** -> policyengine_core.enums",
     "policyengine_core.variables.** -> policyengine_core.errors",
     "policyengine_core.variables.** -> policyengine_core.holders",
-    "policyengine_core.variables.** -> policyengine_core.parameters",
     "policyengine_core.variables.** -> policyengine_core.parameters.**",
     "policyengine_core.variables.** -> policyengine_core.periods",
     "policyengine_core.variables.** -> policyengine_core.populations",
     "policyengine_core.variables.** -> policyengine_core.projectors",
+    # The type of a formula's parameters argument, FormulaParameters, in
+    # get_annualized_variable's formula. Imported for type checking only.
+    "policyengine_core.variables.** -> policyengine_core.simulations",
     "policyengine_core.variables.** -> policyengine_core.taxbenefitsystems",
-    "policyengine_core.variables.** -> policyengine_core.tracers",
 ]
 
 # coverage.py's settings, which make test reads (rule

@@ -1,0 +1,1 @@
+Add `parameters.current_law(period)`, with which a formula reads current law's parameter values through its `parameters` argument, now a `FormulaParameters` (exported from `policyengine_core.country_api`).

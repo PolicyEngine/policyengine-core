@@ -199,6 +199,8 @@ class _Measurements(_StoredValues):
                     "recorded by an open record_dependencies block."
                 )
                 raise RuntimeError(msg)
+        # The recorder compares other simulations' with it, so it has to exist.
+        self._current_law_source()
         recorder = DependencyRecorder()
         _start_recording(recorder)
         _count_dependency_recording(1)

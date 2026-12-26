@@ -50,6 +50,7 @@ from policyengine_core._calculation_counts import _branch_path
 from policyengine_core.data_storage import store_history as store_history_module
 from policyengine_core.simulations.current_law_values import PeriodKey
 from policyengine_core.simulations.dependency_record import (
+    CURRENT_LAW_PARAMETERS,
     DERIVED,
     NO_VALUE,
     STORE_RECORD,
@@ -63,6 +64,7 @@ from policyengine_core.simulations.dependency_record import (
     StoreMark,
     SystemChange,
 )
+from policyengine_core.tracers._recorder_current_law import RecordedCurrentLaw
 from policyengine_core.tracers._recorder_finish import pass_to_caller
 from policyengine_core.tracers._recorder_records import (
     _Frame,
@@ -79,6 +81,7 @@ if TYPE_CHECKING:
     from policyengine_core.holders._stored_value import StoredValue
     from policyengine_core.simulations import Simulation
     from policyengine_core.tracers.full_tracer import FullTracer
+    from policyengine_core.tracers.trace_node import TraceNode
 
 __all__ = ["DependencyRecorder", "RecordingTracer", "order_only_check"]
 
@@ -219,6 +222,10 @@ class RecordingTracer(SimpleTracer):
         """Pass the read of ``parameter`` to the recorder."""
         self.recorder.record_parameter_access(parameter, period, branch_name, value)
 
+    def record_current_law_parameter_access(self, read: TraceNode) -> None:
+        """Pass the read of a parameter of current law's to the recorder."""
+        self.recorder.record_current_law_parameter_access(read.name)
+
     def record_current_law_call(
         self,
         call: str,
@@ -284,6 +291,8 @@ class DependencyRecorder:
         # The recording tracer that stands in for each tracer a recorded
         # simulation had, so simulations sharing one share a stack.
         self._stand_ins: dict[int, tuple[Any, RecordingTracer]] = {}
+        # Whose current-law parameters a read has to give not to be flagged.
+        self._recorded_current_law: RecordedCurrentLaw | None = None
 
     # ----- What recorded simulations' tracers pass on ----- #
 
@@ -301,6 +310,25 @@ class DependencyRecorder:
         """
         if self._frames:
             self._frames[-1].data.parameter_paths[parameter] = None
+
+    def record_current_law_parameter_access(self, parameter: str) -> None:
+        """Note that the calculation running now read current law's ``parameter``.
+
+        That is a read made with ``parameters.current_law(period)``. Only the
+        parameter's path is kept. Nothing is noted outside a calculation.
+
+        A read that can give something else in a reform run, though no
+        parameter it read changed, is noted as a current-law call too (see
+        ``RecordedCurrentLaw``).
+        """
+        if not self._frames:
+            return
+        frame = self._frames[-1]
+        frame.data.current_law_parameter_paths[parameter] = None
+        recorded = self._recorded_current_law
+        if recorded is None or not recorded.is_read_by(frame.simulation):
+            call = CurrentLawCallRecord(CURRENT_LAW_PARAMETERS)
+            frame.data.current_law_calls[call] = None
 
     def record_current_law_call(
         self,
@@ -328,21 +356,32 @@ class DependencyRecorder:
 
     def record(self) -> DependencyRecord:
         """Return what has been recorded so far, as a ``DependencyRecord``."""
+        flagged_systems = [
+            path
+            for path, change in self._system_changes.items()
+            if change.data.current_law_calls
+        ]
         keys = {}
         for key, state in self._keys.items():
             data = state.data
             marks = dict(data.store_marks)
             if not state.stored:
                 marks[StoreMark(NO_VALUE)] = None
+            flagged = bool(data.current_law_calls) or any(
+                key.branch_path[: len(path)] == path for path in flagged_systems
+            )
             keys[key] = KeyRecord(
                 reads=tuple(data.reads),
                 parameter_paths=tuple(data.parameter_paths),
+                current_law_parameter_paths=tuple(data.current_law_parameter_paths),
                 known_periods_reads=tuple(data.known_periods_reads),
                 branch_inputs=tuple(data.branch_inputs),
                 current_law_calls=tuple(data.current_law_calls),
                 store_marks=tuple(marks),
                 is_input=state.is_input,
-                stored_twice=state.stored_twice,
+                # A flagged key's values can differ in a reform run even if they
+                # were the same here.
+                stored_twice=state.stored_twice or (flagged and state.stores > 1),
                 created_simulation=data.created_simulation,
                 order_only_reads=tuple(data.order_only_reads),
                 order_only_known_periods=tuple(data.order_only_known_periods),
@@ -355,6 +394,10 @@ class DependencyRecorder:
                     changed_by=tuple(change.changed_by),
                     reads=tuple(change.data.reads),
                     parameter_paths=tuple(change.data.parameter_paths),
+                    current_law_parameter_paths=tuple(
+                        change.data.current_law_parameter_paths
+                    ),
+                    current_law_calls=tuple(change.data.current_law_calls),
                 )
                 for path, change in self._system_changes.items()
             },
@@ -403,6 +446,8 @@ class DependencyRecorder:
             if own is not None and (own in self._keys or not frame.data.reads):
                 key = own
         if key is None:
+            if parent is None:
+                self._file_system_changes(frame, None)
             pass_to_caller(parent, frame)
             return
         state = self._keys.get(key)
@@ -414,10 +459,27 @@ class DependencyRecorder:
         for stored in frame.stores_made:
             if stored != key:
                 self._state(stored).data.reads[key] = None
-        for path in frame.system_changes:
-            self._system_changes[path].changed_by[key] = None
+        self._file_system_changes(frame, key)
         if parent is not None:
             parent.data.reads[key] = None
+
+    def _file_system_changes(self, frame: _Frame, key: DependencyKey | None) -> None:
+        """File what an ended calculation did with each system it replaced.
+
+        A formula can make a branch, read a value, and then change the
+        branch's system with it, so all it read counts, not only what it had
+        read when it made the branch. ``key`` is the calculation's, if it has
+        one. If the key has a record, its reads are there, and only its
+        current-law calls are added here.
+        """
+        for path in frame.system_changes:
+            change = self._system_changes[path]
+            if key in self._keys:
+                change.data.current_law_calls.update(frame.data.current_law_calls)
+            else:
+                change.data.take_reads_so_far(frame.data, key)
+            if key is not None:
+                change.changed_by[key] = None
 
     def _own_key(self, frame: _Frame) -> DependencyKey | None:
         try:
@@ -637,6 +699,9 @@ class DependencyRecorder:
         Also remember whether it was traced before, and the tracer it had
         (``None`` for a branch made while recording).
         """
+        if self._recorded_current_law is None:
+            # The first is the one ``record_dependencies`` was called on.
+            self._recorded_current_law = RecordedCurrentLaw(simulation)
         # Last in order (a simulation freed earlier may have had its id).
         self._recorded.pop(id(simulation), None)
         self._recorded[id(simulation)] = (weakref.ref(simulation), traced, tracer)
@@ -683,6 +748,7 @@ class DependencyRecorder:
         self._recorded.clear()
         self._stand_ins.clear()
         self._current_law_copies.clear()
+        self._recorded_current_law = None
         self._setting = None
 
     def _note_outside_simulation(self) -> None:

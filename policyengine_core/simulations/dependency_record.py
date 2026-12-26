@@ -64,6 +64,11 @@ value is calculated again when an input appears there later;
 ``StoreHistory.record_store``)."""
 
 
+CURRENT_LAW_PARAMETERS = "parameters.current_law"
+"""A :class:`CurrentLawCallRecord` ``call``: a read of current law's parameters
+that can give something else in a reform run."""
+
+
 def _period_key(period: Period | PeriodKey | str) -> PeriodKey:
     if isinstance(period, PeriodKey):
         return period
@@ -182,6 +187,17 @@ class CurrentLawCallRecord:
     ``current_law``, ``compares_with_current_law``, ``current_law_system``,
     ``current_law_simulation`` or ``baseline``; ``variable`` and ``period``
     are the value a ``current_law`` call read, ``None`` otherwise.
+
+    One ``call`` is not a ``tracers.CurrentLawCall``:
+    :data:`CURRENT_LAW_PARAMETERS`, for a read made with
+    ``parameters.current_law(period)`` that can give something else in a
+    reform run though no parameter it read changed. That is a read on a branch
+    with parameters or a ``baseline`` of its own: one made with
+    ``clone_system=True`` reads its own system without a reform and current
+    law's with one. A branch whose system is a copy that shares its parameters
+    with the original, as in policyengine-us, isn't one. It is also any such
+    read in a run that compares with a system whose parameters differ from its
+    own, as a run with a reform does.
     """
 
     call: str
@@ -218,12 +234,18 @@ class KeyRecord:
       formula stored under another key (an input it set on a branch, say),
       what that formula had read when it stored it, and the formula's own
       key.
-    - ``parameter_paths``: every parameter path read, at any date.
+    - ``parameter_paths``: every path read in the simulation's own parameters,
+      at any date.
+    - ``current_law_parameter_paths``: every path read in current law's
+      parameters (``parameters.current_law(period)``), at any date.
     - ``known_periods_reads``: the variables whose known or input periods it
       listed; its value may change when any of them gains a value.
     - ``branch_inputs``: the inputs its formula set on other simulations
       (branches).
-    - ``current_law_calls``: the declared current-law calls its formula made.
+    - ``current_law_calls``: the declared current-law calls its formula made,
+      and :data:`CURRENT_LAW_PARAMETERS` if it made a read of current law's
+      parameters that can give something else in a reform run. For a value a
+      formula stored under another key, those it had made when it stored it.
     - ``store_marks``: the store-history records written while it was
       calculated besides its stores (including :data:`STORE_RECORD` for each
       record written for another key with no value there), and
@@ -232,7 +254,9 @@ class KeyRecord:
       ``set_input``, by a formula or by the caller).
     - ``stored_twice``: stored again while recording with a different array,
       or after its earlier value was dropped (on a branch made again, say,
-      whatever the array).
+      whatever the array). For a key with a current-law call, or on a branch
+      whose :class:`SystemChange` has one, stored again with any array: a
+      reform run can store two different ones.
     - ``created_simulation``: its formula built or calculated a simulation
       that is not recorded with it (not one of its branches).
     - ``order_only_reads`` and ``order_only_known_periods``: reads made
@@ -251,10 +275,11 @@ class KeyRecord:
     created_simulation: bool = False
     order_only_reads: tuple[DependencyKey, ...] = ()
     order_only_known_periods: tuple[KnownPeriodsRead, ...] = ()
+    current_law_parameter_paths: tuple[str, ...] = ()
 
     @property
     def flagged(self) -> bool:
-        """Whether its formula made a declared current-law call."""
+        """Whether its formula made a call in ``current_law_calls``."""
         return bool(self.current_law_calls)
 
     @property
@@ -270,12 +295,18 @@ class SystemChange:
     A formula replaced the tax-benefit system of the simulation at a branch
     path (``get_branch(..., clone_system=True)``, or an assignment to
     ``tax_benefit_system``): ``changed_by`` are the keys of the formulas that
-    did, and ``reads`` and ``parameter_paths`` what they had read then.
+    did, and the other fields what they had read then (see
+    :class:`KeyRecord`). A formula can change the system's parameters until it
+    ends, so ``current_law_calls`` are all the calls the formulas made, and
+    the reads include the later ones of a formula with no record of its own
+    (one that raised an error, say).
     """
 
     changed_by: tuple[DependencyKey, ...] = ()
     reads: tuple[DependencyKey, ...] = ()
     parameter_paths: tuple[str, ...] = ()
+    current_law_parameter_paths: tuple[str, ...] = ()
+    current_law_calls: tuple[CurrentLawCallRecord, ...] = ()
 
 
 def _referenced_keys_and_paths(
@@ -297,10 +328,12 @@ def _referenced_keys_and_paths(
         paths.update(read.branch_path for read in key_record.known_periods_reads)
         paths.update(read.branch_path for read in key_record.order_only_known_periods)
         parameter_paths.update(key_record.parameter_paths)
+        parameter_paths.update(key_record.current_law_parameter_paths)
     for change in record.system_changes.values():
         all_keys.update(change.changed_by)
         all_keys.update(change.reads)
         parameter_paths.update(change.parameter_paths)
+        parameter_paths.update(change.current_law_parameter_paths)
     paths.update(key.branch_path for key in all_keys)
     return all_keys, paths, parameter_paths
 
@@ -344,6 +377,7 @@ def _key_record_json(
     fields: tuple[tuple[str, Callable[[Any], Any]], ...] = (
         ("reads", key_positions),
         ("parameter_paths", parameter_positions),
+        ("current_law_parameter_paths", parameter_positions),
         ("known_periods_reads", known_positions),
         ("branch_inputs", key_positions),
         ("current_law_calls", as_json),
@@ -359,6 +393,31 @@ def _key_record_json(
         for name, to_json in fields
         if getattr(key_record, name)
     }
+
+
+def _system_change_json(
+    change: SystemChange,
+    key_index: dict[DependencyKey, int],
+    parameter_index: dict[str, int],
+) -> dict[str, Any]:
+    """Return a system change's fields as ``DependencyRecord.to_json`` lists them.
+
+    The fields about current law are left out when they are empty.
+    """
+    data: dict[str, Any] = {
+        "changed_by": [key_index[key] for key in change.changed_by],
+        "reads": [key_index[key] for key in change.reads],
+        "parameter_paths": [parameter_index[name] for name in change.parameter_paths],
+    }
+    if change.current_law_parameter_paths:
+        data["current_law_parameter_paths"] = [
+            parameter_index[name] for name in change.current_law_parameter_paths
+        ]
+    if change.current_law_calls:
+        data["current_law_calls"] = [
+            call.to_json() for call in change.current_law_calls
+        ]
+    return data
 
 
 @dataclasses.dataclass(frozen=True)
@@ -379,7 +438,7 @@ class DependencyRecord:
     format_version: int = FORMAT_VERSION
 
     def flagged_keys(self) -> frozenset[DependencyKey]:
-        """Return the keys whose formula made a declared current-law call."""
+        """Return the keys whose ``KeyRecord`` is ``flagged``."""
         return frozenset(key for key, record in self.keys.items() if record.flagged)
 
     def dependents(self) -> dict[DependencyKey, frozenset[DependencyKey]]:
@@ -453,11 +512,7 @@ class DependencyRecord:
             "system_changes": [
                 {
                     "branch_path": path_index[path],
-                    "changed_by": [key_index[key] for key in change.changed_by],
-                    "reads": [key_index[key] for key in change.reads],
-                    "parameter_paths": [
-                        parameter_index[name] for name in change.parameter_paths
-                    ],
+                    **_system_change_json(change, key_index, parameter_index),
                 }
                 for path, change in sorted(self.system_changes.items())
             ],
@@ -497,6 +552,10 @@ class DependencyRecord:
                 parameter_paths=tuple(
                     parameter_list[index] for index in item.get("parameter_paths", ())
                 ),
+                current_law_parameter_paths=tuple(
+                    parameter_list[index]
+                    for index in item.get("current_law_parameter_paths", ())
+                ),
                 known_periods_reads=known(item.get("known_periods_reads", ())),
                 branch_inputs=tuple(
                     key_list[index] for index in item.get("branch_inputs", ())
@@ -529,6 +588,14 @@ class DependencyRecord:
                     reads=tuple(key_list[index] for index in item["reads"]),
                     parameter_paths=tuple(
                         parameter_list[index] for index in item["parameter_paths"]
+                    ),
+                    current_law_parameter_paths=tuple(
+                        parameter_list[index]
+                        for index in item.get("current_law_parameter_paths", ())
+                    ),
+                    current_law_calls=tuple(
+                        CurrentLawCallRecord.from_json(call)
+                        for call in item.get("current_law_calls", ())
                     ),
                 )
                 for item in data["system_changes"]

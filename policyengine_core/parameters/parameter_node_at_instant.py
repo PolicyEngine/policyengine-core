@@ -15,6 +15,7 @@ import numpy as np
 
 from policyengine_core import _text_helpers, parameters, periods
 from policyengine_core.errors import ParameterNotFoundError
+from policyengine_core.parameters._paths import _declared
 
 if TYPE_CHECKING:
     from policyengine_core.parameters.parameter_node import ParameterNode
@@ -191,6 +192,8 @@ class ParameterNodeAtInstant:
             raise ValueError(msg)
         state = _LazyChildren(instant_str, source)
         self.__dict__[_STATE] = state
+        if "_parameter_paths" in node.__dict__:
+            self.__dict__["_path_source"] = node
         cls = type(self)
         if cls is not ParameterNodeAtInstant:
             # A subclass gets the up-front build, as before: its add_child
@@ -264,6 +267,9 @@ class ParameterNodeAtInstant:
             # another copy changes only that copy's attribute, as before.
             self.__dict__.setdefault(key, child_at_instant)
             return child_at_instant
+        source = self.__dict__.get("_path_source")
+        if source is not None and key in vars(source)["_parameter_paths"]:
+            return _declared(source, key, state.instant)
         # A root node has no name: the error names the child alone.
         param_name = f"{self._name}[{key}]" if self._name else key
         raise ParameterNotFoundError(param_name, self._instant_str)
@@ -336,14 +342,18 @@ class ParameterNodeAtInstant:
         children = state.children
         if children is not None:
             # Every child is resolved: the items are ``_children``'s.
-            return children[key]
+            try:
+                return children[key]
+            except KeyError:
+                child: Any = _former_item(self, key, state)
+                return child
         child_at_instant = state.added.get(key, _MISSING)
         if child_at_instant is _MISSING:
             child_at_instant = state.resolved.get(key, _MISSING)
             if child_at_instant is _MISSING:
                 child_at_instant = _resolve(state, key)
                 if child_at_instant is _MISSING:
-                    raise KeyError(key)
+                    child_at_instant = _former_item(self, key, state)
         return child_at_instant
 
     def __iter__(self) -> Iterator:
@@ -360,6 +370,15 @@ class ParameterNodeAtInstant:
                 for name, value in self._children.items()
             ]
         )
+
+
+def _former_item(
+    node: ParameterNodeAtInstant, key: str, state: _LazyChildren
+) -> object:
+    source = node.__dict__.get("_path_source")
+    if source is not None and key in vars(source)["_parameter_paths"]:
+        return _declared(source, key, state.instant)
+    raise KeyError(key)
 
 
 def _resolve(state: _LazyChildren, child_name: str) -> object:

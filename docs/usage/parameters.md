@@ -25,6 +25,32 @@
        └── family.yaml
 ```
 
+## Renaming or removing a parameter
+
+On a country’s `TaxBenefitSystem` class, declare paths relative to the
+parameter root. Core checks the targets when it loads the parameter folder.
+
+```python
+class CountrySystem(TaxBenefitSystem):
+    parameter_aliases = {"child_benefit.base": "child_benefit.basic"}
+    removed_parameters = {"child_benefit.limit": "The benefit has no limit."}
+```
+
+An old name reaches the current object through attributes, items,
+`get_child`, `get_parameter` and reform dictionaries. Updating either
+name changes the same parameter. A removed name raises the supplied
+message as both a `ValueError` and an `AttributeError`. Neither kind of
+name appears in `children` or `get_descendants()`.
+
+For an unknown path, `get_child` and `get_parameter` raise
+`policyengine_core.errors.ParameterPathError`, a `ValueError` with
+`path`, `segment`, `suggestion` and `message`. For example,
+`child_benefit.basi` suggests `basic`. The full message includes the
+bracket diagnostic shown in the traceback. Index scales directly, as
+in `taxes.contribution[0].rate`. At an instant, use
+`parameters(period).taxes.contribution.brackets[0].rate` to read the
+first declared bracket even when two thresholds coincide.
+
 ## Parameter values
 
 Parameters are defined as a function of time, and are evaluated at a given instant. To achieve this, parameters must be defined with a **value history**: a set of time-dated values (where the value at a given instant is the last-set value before that instant). For example, the `child_benefit.basic.amount` parameter might have the following value history:

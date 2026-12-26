@@ -6,9 +6,9 @@
 # `docs/engineering/skills/rules-registry.md` says what each mark means and how
 # to change a row.
 #
-# Rows are in alphabetical order, one text line each. After them come the rows
-# with a description in quotation marks instead of a name: each is something to
-# add whose name isn't chosen yet.
+# Rows are one text line each, in alphabetical order; `Variable` has three groups
+# of them. A row with a description in quotation marks instead of a name is
+# something to add whose name isn't chosen yet.
 #
 # Users were searched for on 2026-12-26, in policyengine-us, policyengine-uk,
 # policyengine.py, policyengine-api, policyengine-sim-api,
@@ -31,14 +31,14 @@ calculate_dataframe = { decision = "keep" }
 calculate_divide = { decision = "keep" }
 calculate_output = { decision = "deprecate", used_by = "policyengine-uk (its override in `simulation.py`) and its tests", replacement = "`calculate`, `calculate_add` or `calculate_divide`", reason = "It only runs the function in a variable's `calculate_output`, which leaves too" }
 changed_from_baseline = { decision = "add", reason = "Whether a reform can have changed this simulation's results. policyengine-uk keeps such a mark itself today" }
-check_macro_cache = { decision = "retired", reason = "Part of the macro cache, which core will remove. No use found outside core" }
+check_macro_cache = { decision = "retired", reason = "Part of the macro cache, which core will remove. Outside core only a test in policyengine.py calls it" }
 clone = { decision = "keep" }
 compares_with_current_law = { decision = "keep" }
 count_calculations = { decision = "keep" }
 create_shortcuts = { decision = "private", reason = "Only `Simulation` calls it" }
 current_law_simulation = { decision = "keep" }
 current_law_system = { decision = "keep" }
-data_storage_dir = { decision = "retired", reason = "Part of storage on disk, which core will remove. No use found outside core" }
+data_storage_dir = { decision = "retired", reason = "Part of storage on disk, which core will remove. Outside core only two scripts in code-snippets read it" }
 dataset = { decision = "keep" }
 datasets = { decision = "deprecate", used_by = "Nobody for certain: other objects have an attribute of that name", replacement = "`dataset`, and the country package's own list of datasets", reason = "A country package lists its own datasets" }
 debug = { decision = "deprecate", used_by = "policyengine-uk (its own constructor in `simulation.py`, and `utils/subsample.py`)", replacement = "None", reason = "Core's own state" }
@@ -50,8 +50,8 @@ default_tax_benefit_system = { decision = "keep" }
 default_tax_benefit_system_instance = { decision = "keep" }
 delete_arrays = { decision = "keep" }
 derivative = { decision = "deprecate", used_by = "Only tests, in policyengine-uk", replacement = "None: a test calculates twice", reason = "No application uses it" }
-describe_entities = { decision = "deprecate", used_by = "Nobody", replacement = "`tax_benefit_system.entities`", reason = "No use found" }
-df = { decision = "deprecate", used_by = "Only tests, in policyengine-us and microcosm", replacement = "`calculate_dataframe`", reason = "The same method under a second name" }
+describe_entities = { decision = "deprecate", used_by = "Nobody", replacement = "`populations`, and each population's `ids`", reason = "No use found" }
+df = { decision = "deprecate", used_by = "Only tests, in policyengine-us and microcosm. microcosm's `engine_release.py` also removes it, by name, from a simulation it has finished with", replacement = "`calculate_dataframe`", reason = "The same method under a second name" }
 drop_computed_arrays = { decision = "keep" }
 extract_person = { decision = "deprecate", used_by = "policyengine-us, which replaces the method in `tools/social_security_inputs.py`, and its tests", replacement = "None: `to_input_dataframe` gives the same inputs as a table", reason = "No application calls it. Core goes on calling it by name, so it can warn only once policyengine-us no longer replaces it" }
 forget_store = { decision = "core-internal", reason = "Only core's simulation builder calls it" }
@@ -72,12 +72,12 @@ invalidate_spiral_variables = { decision = "private", reason = "Only `Simulation
 invalidated_caches = { decision = "deprecate", used_by = "policyengine-uk (its own constructor in `simulation.py`) and uk-triple-lock (an audit script and a test)", replacement = "None", reason = "Core's own state" }
 is_over_dataset = { decision = "keep" }
 link_to_entities_instances = { decision = "private", reason = "Only `Simulation` calls it" }
-macro_cache_read = { decision = "retired", reason = "Part of the macro cache, which core will remove. policyengine-us sets it in `tools/calculate_chunked.py` and `behavioral_response_measurements.py`. policyengine-uk sets it in `utils/household_subset.py` and reads it in `utils/stored_draws.py`" }
-macro_cache_write = { decision = "retired", reason = "Part of the macro cache, which core will remove. policyengine-us sets it in `tools/calculate_chunked.py` and `behavioral_response_measurements.py`" }
+macro_cache_read = { decision = "retired", reason = "Part of the macro cache, which core will remove. policyengine-us sets it in `tools/calculate_chunked.py` and `behavioral_response_measurements.py`. policyengine-uk sets it in `utils/household_subset.py` and reads it in `utils/stored_draws.py`. 2024-election-dashboard, analysis-notebooks and code-snippets set it, and uk-autumn-budget-dashboard-2026 and uk-milburn-review-dashboard read it" }
+macro_cache_write = { decision = "retired", reason = "Part of the macro cache, which core will remove. policyengine-us sets it in `tools/calculate_chunked.py` and `behavioral_response_measurements.py`, and so does a script in code-snippets" }
 make_read_only = { decision = "keep" }
 map_result = { decision = "keep" }
 max_spiral_loops = { decision = "keep" }
-memory_config = { decision = "retired", reason = "Part of storage on disk, which core will remove. policyengine-uk uses it in `simulation.py` and `utils/supplied_inputs.py`" }
+memory_config = { decision = "retired", reason = "Part of storage on disk, which core will remove. policyengine-uk uses it in `simulation.py` and `utils/supplied_inputs.py`, and tests in policyengine-us, policyengine-uk and policyengine-nz use it" }
 opt_out_cache = { decision = "keep" }
 parent_branch = { decision = "keep" }
 persons = { decision = "keep" }
@@ -99,15 +99,17 @@ to_input_dataframe = { decision = "keep" }
 to_input_dict = { decision = "deprecate", used_by = "Only tests, in policyengine-us and policyengine-uk", replacement = "`to_input_dataframe`, which leaves out a value stored for another length of period than the variable's own", reason = "The same inputs in a second form" }
 trace = { decision = "keep" }
 tracer = { decision = "keep" }
-true_input_variables = { decision = "deprecate", used_by = "Only a test, in policyengine-us", replacement = "`input_variables`", reason = "No application uses it" }
-# Two private functions of core that country packages use, `_uprating_index_value`
-# and `_latest_input_key`, get public functions in `policyengine_core.country_api`
-# instead of a method here: `uprating_factor` and `input_period_priority`. Taking
-# a sample of households, for which policyengine-us and policyengine-uk use
-# `_subsample_weight_period` and others, needs only `subsample`.
+true_input_variables = { decision = "deprecate", used_by = "Only a test, in policyengine-us", replacement = "`input_variables`, which also holds a supplied variable that has a formula", reason = "No application uses it" }
+# Three kinds of core's private names that country packages use get no row here.
+# For `_uprating_index_value` and `_latest_input_key`, a later change adds public
+# functions to `policyengine_core.country_api` instead: `uprating_factor` and
+# `input_period_priority`. For `_subsample_weight_period`, `_BranchClone` and
+# `_branch_clone`, which they use to sample households, `subsample` will do. For
+# `_period_key_update_kwargs`, which reads a reform's date keys, a later change
+# adds a public function too.
 "a branch that holds only chosen households" = { decision = "add", reason = "policyengine-uk builds one itself, with core's private `_members_position`, `_members_role` and `_ordered_members_map`" }
 "a note that a result depends on whether a value was supplied" = { decision = "add", reason = "Country packages use core's private `_first_stored`, `_get_store_history`, `_record_store`, `_sequence_numbers`, `_store_history` and `_stored_sequence_number`" }
-"branches for a period with other values" = { decision = "add", reason = "Country packages build these from `get_branch` and core's private `_BranchClone`, `_branch_clone`, `_calculate`, `_calculation_frames`, `_calculation_start`, `_calculations_in_flight`, `_cast_formula_result`, `_check_period_consistency`, `_formula_simulation`, `_run_formula`, `_taint_waiting_frames` and `_untraced`" }
+"branches for a period with other values" = { decision = "add", reason = "Country packages build these from `get_branch` and core's private `_calculate`, `_calculation_frames`, `_calculation_start`, `_calculations_in_flight`, `_cast_formula_result`, `_check_period_consistency`, `_formula_simulation`, `_run_formula`, `_taint_waiting_frames` and `_untraced`" }
 "calls that report each formula run and each branch" = { decision = "add", reason = "microcosm replaces `_run_formula` and `get_branch` on a simulation to see them" }
 "operations that drop or invalidate calculated values" = { decision = "add", reason = "Country packages use `Holder.put_in_cache` and core's private `_cache_result`, `_delete_arrays`, `_drop_computed`, `_drop_values_that_may_depend_on`, `_evict_fast_cache`, `_fast_cache`, `_forget_dropped_keys`, `_forget_dropped_numbers`, `_invalidate_all_caches`, `_open_frames`, `_stop_sharing`, `_stop_sharing_dropped_keys` and `_unmark_dropped_keys`" }
 "reads of the supplied inputs" = { decision = "add", reason = "Which values were supplied, for whom, for which period, on which branch and from where. Country packages use core's private `_arrays`, `_branch_storing`, `_disk_storage`, `_do_not_store`, `_files`, `_get_array_from_storage`, `_get_exportable_input_periods`, `_get_recorded_input_array`, `_get_set_input_periods`, `_get_visible_branch_names`, `_holders`, `_input_epoch`, `_inputs`, `_inputs_set`, `_is_input`, `_memory_storage`, `_on_disk_storable`, `_readable_branches`, `_record_inputs`, `_shared`, `_storage_period`, `_stored_keys`, `_stores`, `_stores_user_input`, `_user_input_keys` and `_user_input_storage`" }
@@ -124,15 +126,15 @@ annualize_variable = { decision = "deprecate", used_by = "Nobody", replacement =
 apply_reform = { decision = "keep" }
 apply_reform_set = { decision = "keep" }
 auto_carry_over_input_variables = { decision = "keep" }
-base_tax_benefit_system = { decision = "deprecate", used_by = "Nobody", replacement = "`Simulation.current_law_system`", reason = "Current law has its own calls" }
-baseline = { decision = "deprecate", used_by = "policyengine-us (`system.py`, one place)", replacement = "`Simulation.current_law_system`", reason = "Current law has its own calls" }
+base_tax_benefit_system = { decision = "deprecate", used_by = "Nobody", replacement = "`Simulation.current_law_system`, where there is a simulation", reason = "Current law has its own calls" }
+baseline = { decision = "deprecate", used_by = "policyengine-us (`system.py`, one place)", replacement = "`Simulation.current_law_system`, where there is a simulation", reason = "Current law has its own calls. policyengine-us's one use needs something else: it has only a system, and looks for the system that a `Reform` was built on, which no other public name gives yet" }
 basic_inputs = { decision = "keep" }
 cache_blacklist = { decision = "keep" }
 clone = { decision = "keep" }
 data_modified = { decision = "deprecate", used_by = "policyengine-us (`spm.py`), and tests in policyengine-us and policyengine.py", replacement = "None", reason = "It goes with the macro cache, which core will remove" }
 decomposition_file_path = { decision = "deprecate", used_by = "Nobody", replacement = "None", reason = "No use found" }
 entities = { decision = "keep" }
-entities_by_singular = { decision = "core-internal", reason = "Core's simulation builder calls it. Outside core only a test in policyengine-us uses it, and it can read `entities`" }
+entities_by_singular = { decision = "core-internal", reason = "Core's simulation builder calls it. Outside core uk-salary-sacrifice-analysis (`reforms.py`) and a test in policyengine-us use it, and both can read `entities`" }
 entities_plural = { decision = "core-internal", reason = "Core's simulation builder calls it. Outside core only a test in policyengine-us uses it, and it can read `entities`" }
 first_parameter_instant = { decision = "add", reason = "A system class's setting: the first date its parameters have values for" }
 get_package_metadata = { decision = "core-internal", reason = "Only core calls it: `Variable`, the macro cache and an error class" }
@@ -223,7 +225,7 @@ value_from_partner = { decision = "keep" }
 all = { decision = "keep" }
 any = { decision = "keep" }
 clone = { decision = "keep" }
-get_role = { decision = "deprecate", used_by = "Nobody", replacement = "`has_role`", reason = "No use found" }
+get_role = { decision = "deprecate", used_by = "Nobody", replacement = "The entity's `flattened_roles`", reason = "No use found" }
 max = { decision = "keep" }
 members = { decision = "keep" }
 members_entity_id = { decision = "keep" }
@@ -245,7 +247,7 @@ value_nth_person = { decision = "keep" }
 # such as `formula_2026_01_01`. The snapshot doesn't list it, because `Variable`
 # doesn't define it itself.
 adds = { decision = "keep" }
-calculate_output = { decision = "deprecate", used_by = "policyengine-us (11 variables declare it, and `system.py`, `tools/general.py`, `ms_ccpp_countable_earned_income.py` and the long-term care code read it), policyengine-uk (`simulation.py`, `utils/state_pension.py`, `utils/stored_draws.py`, `months_since_last_birthday.py`), policyengine.py (`us/flat_file.py`), scripts in three other repositories, and tests", replacement = "A growth rule in `uprating` that says not to carry an input to a later period, once core accepts one", reason = "Only `Simulation.calculate_output` runs the function. Declaring it also stops core from carrying the variable's input to a later period, so it can warn only once `uprating` can say that" }
+calculate_output = { decision = "deprecate", used_by = "policyengine-us (11 variables declare it, and `system.py`, `tools/general.py`, `ms_ccpp_countable_earned_income.py` and the long-term care code read it), policyengine-uk (`simulation.py`, `utils/rule_comparison.py`, `utils/state_pension.py`, `utils/stored_draws.py`, `months_since_last_birthday.py`), policyengine.py (`us/flat_file.py`), scripts in three other repositories, and tests", replacement = "A growth rule in `uprating` that says not to carry an input to a later period, once core accepts one", reason = "Only `Simulation.calculate_output` runs the function. Declaring it also stops core from carrying the variable's input to a later period, so it can warn only once `uprating` can say that" }
 category = { decision = "keep" }
 cerfa_field = { decision = "deprecate", used_by = "No variable sets it. policyengine-us, policyengine-uk and microcosm-dynamics have it in lists of a variable's attributes", replacement = "None", reason = "The number of a French government form" }
 current_law_read = { decision = "keep" }
@@ -255,7 +257,7 @@ definition_period = { decision = "keep" }
 documentation = { decision = "keep" }
 end = { decision = "keep" }
 entity = { decision = "keep" }
-exhaustive_parameter_dependencies = { decision = "retired", reason = "Part of the macro cache, which core will remove. policyengine.py reads it in `us/flat_file.py`" }
+exhaustive_parameter_dependencies = { decision = "retired", reason = "Part of the macro cache, which core will remove. policyengine.py reads it in `us/flat_file.py`, and scripts in microcosm-dynamics, uk-autumn-budget-dashboard-2026 and uk-milburn-review-dashboard read it" }
 formula = { decision = "keep" }
 hidden_input = { decision = "keep" }
 json_type = { decision = "deprecate", used_by = "Nobody", replacement = "None", reason = "No use found" }
@@ -291,9 +293,9 @@ name = { decision = "keep", read_only = true }
 
 # Methods.
 check_computation_modes = { decision = "private", reason = "Only `Variable` calls it" }
-check_defined_for_variable = { decision = "core-internal", reason = "Core's calculation and variable loading call it. policyengine-us calls it in `system.py` and `tools/ltss_mn_inputs.py`, and has to stop before core marks it" }
-check_set_value = { decision = "core-internal", reason = "Core's simulation builder calls it. policyengine-us calls it in `system.py` and overrides it in `unemployment_compensation_start_month.py`, and has to stop before core marks it" }
-check_uprating_value_type = { decision = "core-internal", reason = "Core's calculation calls it. policyengine-us calls it in `system.py`, and has to stop before core marks it" }
+check_defined_for_variable = { decision = "core-internal", reason = "Core's calculation and variable loading call it. policyengine-us calls it in `system.py` and `tools/ltss_mn_inputs.py`, and uk-autumn-budget-dashboard-2026 and uk-milburn-review-dashboard read it as an attribute. All three have to stop before core marks the method itself as internal" }
+check_set_value = { decision = "core-internal", reason = "Core's simulation builder calls it. policyengine-us calls it in `system.py` and overrides it in `unemployment_compensation_start_month.py`, and has to stop before core marks the method itself as internal" }
+check_uprating_value_type = { decision = "core-internal", reason = "Core's calculation calls it. policyengine-us calls it in `system.py`, and uk-autumn-budget-dashboard-2026 and uk-milburn-review-dashboard read it as an attribute. All three have to stop before core marks the method itself as internal" }
 clone = { decision = "keep" }
 default_array = { decision = "keep" }
 get_computation_modes = { decision = "private", reason = "Only `Variable` calls it" }
@@ -324,6 +326,6 @@ set_set_input = { decision = "private", reason = "Only `Variable` calls it, whil
 # belongs to the parameters that the object passes other names on to.
 [FormulaParameters]
 __call__ = { decision = "keep" }
-baseline = { decision = "deprecate", used_by = "policyengine-uk (`tax_benefit_system.py`, `utils/trading_allowance.py`, `adjust_budgets.py`, `marriage_tax_reforms.py`, `_deduction_amounts.py`, `baseline_vat.py`, `baseline_private_school_vat.py`, `domestic_energy_vat.py`, `fuel_duty_vat_change.py`) and its tests", replacement = "`current_law(period)`", reason = "A formula reads current law in one way" }
+baseline = { decision = "deprecate", used_by = "policyengine-uk (formulas in `_deduction_amounts.py`, `baseline_vat.py`, `baseline_private_school_vat.py` and `utils/trading_allowance.py`)", replacement = "`current_law(period)`", reason = "A formula reads current law in one way. This row isn't about code that reads `baseline` on a system's own `parameters`, as policyengine-uk's `tax_benefit_system.py`, `adjust_budgets.py`, `marriage_tax_reforms.py`, `domestic_energy_vat.py` and `fuel_duty_vat_change.py` do" }
 current_law = { decision = "add", reason = "`parameters.current_law(period)` gives current law's parameters for a period" }
 get_child = { decision = "add", reason = "Gives the parameter at a path, as the parameters themselves do today" }

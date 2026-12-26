@@ -595,8 +595,8 @@ nothing about how its name behaves. Its `decision` is one of these marks:
   stays without a warning, because core would warn about its own calls.
 - `private`: only its own class calls the name. It will start with an
   underscore, and the old name will stay for a while as an alias that warns.
-- `retired`: the name belongs to a part of core that will be removed: the macro
-  cache, or storage on disk.
+- `retired`: the name belongs to a part of core that will be removed, the macro
+  cache or storage on disk. It will warn first, as a deprecated name does.
 
 Every row that isn't `keep` has a `reason`.
 

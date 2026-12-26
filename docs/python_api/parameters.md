@@ -29,6 +29,22 @@ The `policyengine_core.parameters` module contains the classes that define how p
     :show-inheritance:
 ```
 
+## ParameterChange
+
+```{eval-rst}
+.. autoclass:: policyengine_core.parameters.parameter_change.ParameterChange
+    :members:
+    :show-inheritance:
+```
+
+## ValueSource
+
+```{eval-rst}
+.. autoclass:: policyengine_core.parameters.value_sources.ValueSource
+    :members:
+    :show-inheritance:
+```
+
 ## ParameterNodeAtInstant
 
 ```{eval-rst}

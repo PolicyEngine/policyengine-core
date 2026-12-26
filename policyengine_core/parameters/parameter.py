@@ -11,10 +11,15 @@ from policyengine_core.periods import Instant, Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.helpers import _instant_from_string
 
+from . import _reform_record
+from ._dated_values import NewValue, is_stated, values_after
+from ._tree_state import raise_own_tree_version
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS
 from .helpers import _compose_name, _validate_parameter
 from .parameter_at_instant import ParameterAtInstant
+from .parameter_change import ParameterChange
+from .value_sources import ValueSource
 
 
 def _history_date(key: str) -> str:
@@ -60,7 +65,8 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
     Parameters can change over time.
 
     Attributes:
-        values_list: List of the values, in reverse chronological order.
+        values_list: List of the values, in reverse chronological order. Each says
+            where it comes from (see :class:`.ValueSource`).
         interpolated: Whether :func:`interpolate_parameters` has filled in this
             parameter's values.
 
@@ -160,9 +166,64 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
             )
 
         values_list = [history[key] for key in sorted(history, reverse=True)]
-        self.values_list: list[ParameterAtInstant] = values_list
+        vars(self)["values_list"] = values_list
 
         self.modified: bool = False
+
+    @property
+    def values_list(self) -> list[ParameterAtInstant]:
+        """The parameter's dated values, newest first, a reform's included.
+
+        A dated value set in place, or a new one in a list assigned here, counts
+        as the law's. One set in place of a value a reform gave, or of a
+        calculated one, counts as the reform's until the next dated value, as
+        does a new one on a day that a change of the reform covers. A
+        list that lacks a date the parameter had replaces everything it held.
+        """
+        try:
+            return self.__dict__["values_list"]
+        except KeyError as error:
+            # Named as Python names a missing attribute, for ``hasattr``.
+            raise AttributeError(*error.args) from None
+
+    @values_list.setter
+    def values_list(self, values: list[ParameterAtInstant]) -> None:
+        _reform_record.write_values(self, values)
+        raise_own_tree_version(self)
+
+    @property
+    def stated_values(self) -> list[ParameterAtInstant]:
+        """The law's own dated values, newest first.
+
+        They leave out a reform's changes, values calculated from others and
+        values copied to earlier dates. Where a country's build step runs again
+        after changes, they are the values from before it.
+        """
+        return [
+            value
+            for value in _reform_record.values_without_reform(self)
+            if is_stated(value)
+        ]
+
+    @property
+    def reform_values(self) -> tuple[ParameterChange, ...]:
+        """The changes a reform made, in the order they were applied.
+
+        Each has the dates the reform gave it. Where two cover the same day,
+        the later one applies. Empty when no reform changed the parameter.
+        """
+        record = _reform_record.record_of(self)
+        return () if record is None else record.changes
+
+    @property
+    def values_before_steps(self) -> list[ParameterAtInstant]:
+        """The dated values from before the build steps that run again after changes.
+
+        These are the steps a country declares with ``runs_again_after_changes``.
+        A reform's changes and the values grown after them are included. For a
+        parameter those steps left as it was, this is ``values_list`` itself.
+        """
+        return _reform_record.values_before_steps(self)
 
     def __repr__(self) -> str:
         """Return one text line per value, ``<date>: <value>``, newest first.
@@ -194,9 +255,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
 
         # Own dict, shared values: see ParameterAtInstant.clone.
         clone.metadata = copy.copy(self.metadata)
-        clone.values_list = [
-            parameter_at_instant.clone() for parameter_at_instant in self.values_list
-        ]
+        _reform_record.give_own_values(clone)
         return clone
 
     def update(
@@ -220,74 +279,37 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         :param remove_after: If `True`, the value given here becomes the last value in
             the parameter history (uprating will apply on the next interval if only
             `start` given, or after the period if `period` given).
+
+        The value counts as the law's until a reform is applied to the
+        parameter's system, and as a reform's from then on (see
+        ``reform_values``). With ``remove_after``, it always counts as the law's.
         """
         start_str, stop_str = _update_bounds(period, start, stop)
-
-        old_values = self.values_list
-        new_values = []
-        n = len(old_values)
-        i = 0
-
-        # Future intervals : not affected
-        if stop_str and not remove_after:
-            while (i < n) and (old_values[i].instant_str >= stop_str):
-                new_values.append(old_values[i])
-                i += 1
-
-        # Right-overlapped interval
-        if stop_str:
-            if new_values and (stop_str == new_values[-1].instant_str):
-                pass  # such interval is empty
-            elif not remove_after:
-                new_values.append(self._restored_value(old_values, i, stop_str))
-
-        # Insert new interval
-        value_name = _compose_name(self.name, item_name=start_str)
-        new_interval = ParameterAtInstant(value_name, start_str, data={"value": value})
-        new_values.append(new_interval)
-
-        # Remove covered intervals
-        while (i < n) and (old_values[i].instant_str >= start_str):
-            i += 1
-
-        # Past intervals : not affected
-        while i < n:
-            new_values.append(old_values[i])
-            i += 1
-
-        self.values_list = new_values
-
-        # A parameter cloned on its own has no parent (see ``clone``).
-        if getattr(self, "parent", None) is not None:
-            self.parent.clear_parent_cache()
+        is_reform = not remove_after and _reform_record.writes_are_reform(self)
+        new_value = NewValue(
+            parameter_name=self.name,
+            start=start_str,
+            day_after=stop_str,
+            value=value,
+            source=ValueSource.REFORM if is_reform else ValueSource.LAW,
+            keeps_later_values=not remove_after,
+        )
+        values = values_after(self.values_list, new_value)
+        if is_reform:
+            record = _reform_record.record_of(self)
+            _reform_record.write_reform(
+                self,
+                values,
+                self.values_list if record is None else record.without_reform,
+                (*(() if record is None else record.changes), *new_value.as_changes()),
+                changed_by_steps=record is not None and record.changed_by_steps,
+            )
+        else:
+            _reform_record.write_values(self, values)
 
         self.mark_as_modified()
 
         return self
-
-    def _restored_value(
-        self, old_values: list[ParameterAtInstant], index: int, stop_str: str
-    ) -> ParameterAtInstant:
-        """Return the value that ``update`` restores from the day after its change.
-
-        That is the old value at ``index``, the one in effect on that day, or
-        None when no old value starts before then.
-        """
-        overlapped_value = old_values[index].value if index < len(old_values) else None
-        value_name = _compose_name(self.name, item_name=stop_str)
-        return ParameterAtInstant(
-            value_name, stop_str, data={"value": overlapped_value}
-        )
-
-    def mark_as_modified(self) -> None:
-        """Set ``modified`` on this parameter and on each node above it.
-
-        Each ``ParameterNode`` above, brackets included, also adds one to its
-        ``_change_count``; a ``ParameterScale`` in the chain has no count.
-        """
-        self.modified = True
-        if getattr(self, "parent", None) is not None:
-            self.parent.mark_as_modified()
 
     def get_descendants(self) -> Iterator[Never]:
         """Return an empty iterator: a parameter has no descendants."""

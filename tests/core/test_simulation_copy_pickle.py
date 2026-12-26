@@ -216,7 +216,7 @@ def test_copied_traced_simulation_still_traces(copier):
 
 
 @pytest.mark.parametrize("copier", COPIERS.values(), ids=COPIERS.keys())
-def test_copied_simulation_keeps_cached_vectorial_parameter_nodes(copier):
+def test_copied_simulation_builds_its_own_vectorial_parameter_nodes(copier):
     tax_benefit_system = CountryTaxBenefitSystem()
     tax_benefit_system.parameters.add_child("rate", rate_node())
     simulation = build_simulation(tax_benefit_system=tax_benefit_system)
@@ -227,8 +227,9 @@ def test_copied_simulation_keeps_cached_vectorial_parameter_nodes(copier):
     copied = copier(simulation)
 
     rate = copied.tax_benefit_system.get_parameters_at_instant("2015-01-01").rate
-    assert isinstance(rate._vectorial_node, VectorialParameterNodeAtInstant)
+    assert "_vectorial_node" not in vars(rate)
     assert_near(rate[statuses].tenant, [700, 300])
+    assert isinstance(rate._vectorial_node, VectorialParameterNodeAtInstant)
 
 
 @pytest.mark.parametrize("copier", COPIERS.values(), ids=COPIERS.keys())

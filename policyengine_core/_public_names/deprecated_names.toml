@@ -28,6 +28,12 @@ first_release = "1.0.1"
 replacement = "policyengine_core.taxscales.RateTaxScaleLike"
 
 [[deprecated_name]]
+name = "policyengine_core.ParameterNode.baseline"
+kind = "attribute"
+first_release = "next"
+replacement = "the parameters of the current-law tax-benefit system"
+
+[[deprecated_name]]
 name = "policyengine_core.taxscales.AbstractTaxScale"
 kind = "class"
 first_release = "1.0.1"

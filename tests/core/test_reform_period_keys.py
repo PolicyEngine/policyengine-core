@@ -62,6 +62,21 @@ def test_from_instant_update_kwargs():
         ),
         # Non-string key is coerced to str rather than raising.
         (2026, {"start": Instant((2026, 1, 1)), "value": 0.5}),
+        # A range or a period with no end date.
+        ("2026-01-01.onward", {"start": Instant((2026, 1, 1)), "value": 0.5}),
+        ("2026.onward", {"start": Instant((2026, 1, 1)), "value": 0.5}),
+        ("2026-01-01.2100-12-31", {"start": Instant((2026, 1, 1)), "value": 0.5}),
+        ("2026-01-01.9999-12-31", {"start": Instant((2026, 1, 1)), "value": 0.5}),
+        ("year:2000:101", {"start": Instant((2000, 1, 1)), "value": 0.5}),
+        ("year:9999:2", {"start": Instant((9999, 1, 1)), "value": 0.5}),
+        (
+            "2026-01-01.2100-12-30",
+            {
+                "start": Instant((2026, 1, 1)),
+                "stop": Instant((2100, 12, 30)),
+                "value": 0.5,
+            },
+        ),
     ],
 )
 def test_period_key_update_kwargs_dispatch(period_key, expected):
@@ -78,6 +93,34 @@ def test_period_key_update_kwargs_compound_period():
 def test_period_key_update_kwargs_malformed_raises():
     with pytest.raises(ValueError, match="'not-a-period' is not a valid instant"):
         _period_key_update_kwargs("not-a-period", 0.5)
+
+
+@pytest.mark.parametrize(
+    "period_key",
+    [
+        "onward",
+        "onwards",
+        "*",
+        "forever",
+        "2026-01-01.onwards",
+        "2026-01-01.",
+        ".2026-12-31",
+        "onward.2026-12-31",
+        "2026-1-1",
+        "2026-1",
+        "2026-1-1.2026-12-31",
+        "2026-01-01.2026-1-31",
+        "year:2026-1-1:1",
+        "month:2026-1:3",
+    ],
+)
+def test_period_keys_core_does_not_read_are_refused(period_key):
+    """The message names the forms that are accepted."""
+    with pytest.raises(ValueError, match="is not a valid instant") as refusal:
+        _period_key_update_kwargs(period_key, 0.5)
+
+    for accepted in ("2026-01-01.onward", "2026-01-01.2027-12-31", "ETERNITY"):
+        assert accepted in str(refusal.value)
 
 
 # ---- sort key -------------------------------------------------------------

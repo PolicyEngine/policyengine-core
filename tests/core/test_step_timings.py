@@ -43,7 +43,6 @@ SYSTEM_BUILD_STEPS = [
     "TaxBenefitSystem.add_variables_from_directory",
     "TaxBenefitSystem._check_defined_for_variables",
     "TaxBenefitSystem.load_parameters",
-    "ParameterNode.clone",
     "homogenize_parameter_structures",
     "propagate_parameter_metadata",
     "interpolate_parameters",
@@ -55,7 +54,6 @@ SYSTEM_BUILD_STEPS = [
 # The steps of the build that produce a parameter tree, so record its size.
 COUNTED_BUILD_STEPS = [
     "TaxBenefitSystem.load_parameters",
-    "ParameterNode.clone",
     "homogenize_parameter_structures",
     "propagate_parameter_metadata",
     "interpolate_parameters",
@@ -192,7 +190,6 @@ def test_parameter_steps_record_the_size_of_the_tree_they_produce():
     assert only_step(timings, "TaxBenefitSystem.load_parameters").counts == (
         tree_size(loaded_tree)
     )
-    assert only_step(timings, "ParameterNode.clone").counts == tree_size(loaded_tree)
     assert only_step(timings, "TaxBenefitSystem.add_abolition_parameters").counts == (
         tree_size(built_system.parameters)
     )
@@ -253,13 +250,11 @@ def test_simulation_with_a_reform_records_the_system_it_builds():
     assert ("TaxBenefitSystem.__init__", "Simulation.default_tax_benefit_system") in (
         named_pairs
     )
-    assert (
-        named_pairs.count(
-            ("TaxBenefitSystem.apply_reform_set", "TaxBenefitSystem.__init__")
-        )
-        == 1
-    )
-    assert named_pairs.count(("TaxBenefitSystem.apply_reform_set", None)) == 1
+    # The reform is applied to a clone of the law's parameters, once.
+    assert named_pairs.count(("ParameterNode.clone", "TaxBenefitSystem.__init__")) == 1
+    assert [pair for pair in named_pairs if pair[0].endswith("apply_reform_set")] == [
+        ("TaxBenefitSystem.apply_reform_set", "TaxBenefitSystem.__init__")
+    ]
 
 
 def test_building_the_current_law_copy_is_recorded():

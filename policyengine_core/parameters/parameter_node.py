@@ -6,14 +6,17 @@ import os
 import typing
 from collections.abc import Iterable
 from pathlib import Path
-from typing import List, SupportsIndex, Type, TypeVar, Union
+from typing import Any, List, SupportsIndex, Type, Union
 
 from policyengine_core import _calculation_counts, _text_helpers, commons, parameters
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
 
+from ._reform_record import RECORDS_REFORM, drop_reform_values
+from ._tree_state import TreeState, hand_state_down, raise_tree_version, tree_state
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS, FILE_EXTENSIONS
 from .helpers import (
@@ -24,9 +27,20 @@ from .helpers import (
     load_parameter_file,
 )
 from .parameter import Parameter
-from .parameter_node_at_instant import ParameterNodeAtInstant
+from .parameter_node_at_instant import (
+    ParameterNodeAtInstant,
+    record_tree_version,
+    recorded_tree_version,
+)
 
 EXCLUDED_PARAMETER_CHILD_NAMES = ["reference", "__pycache__"]
+
+LAW_TREE = "_law_tree"
+"""The attribute, on the top node of a reformed tree, that holds the tree the
+reform's changes were applied to a clone of."""
+
+_BASELINE_COPY = "_baseline_copy"
+"""The attribute that holds the copy ``ParameterNode.baseline`` made."""
 
 # Attributes every ParameterNode sets on itself. A child with one of these
 # names stays reachable through ``children`` and at-instant lookups, but is not
@@ -46,6 +60,9 @@ NODE_OWN_ATTRIBUTE_NAMES = frozenset(
         "_at_instant_cache",
         "parent",
         "modified",
+        LAW_TREE,
+        _BASELINE_COPY,
+        RECORDS_REFORM,
     }
 )
 
@@ -75,31 +92,12 @@ def _check_child_type(child: object) -> None:
         raise TypeError(msg)
 
 
-def _clear_at_instant_caches_upward(node: object) -> None:
-    """Clear the nodes at instant cached by ``node`` and every node above it.
-
-    ``add_child`` uses this instead of ``clear_parent_cache`` so that it keeps
-    accepting every tree it accepted before it cleared caches. It walks up
-    without recursing and stops at a node it has already seen, so a loop in
-    the ``parent`` links ends. It skips a node with no cache of its own, such
-    as one built without ``ParameterNode.__init__``, and a parent that is not
-    a parameter node.
-    """
-    seen = set()
-    while node is not None and id(node) not in seen:
-        seen.add(id(node))
-        cache = node.__dict__.get("_at_instant_cache")
-        if isinstance(cache, dict):
-            cache.clear()
-        node = getattr(node, "parent", None)
-
-
 def change_counting_nodes(parameters: object) -> tuple:
     """Return the nodes whose ``_change_count`` counts the changes under ``parameters``.
 
-    ``mark_as_modified`` adds one to the count of every node it passes on its
-    way up the ``parent`` links, so the node at the top of those links counts
-    every change made below it. For each child of ``parameters`` this follows
+    A node's ``_change_count`` is the version of its tree, which every change to
+    the tree raises, so the node at the top of the ``parent`` links counts every
+    change made below it. For each child of ``parameters`` this follows
     its ``parent`` links to the top, and returns each node reached once, in
     the order of the children. That is normally just ``parameters``. But a
     shallow copy of a tree's top node (policyengine-us makes one for each
@@ -126,70 +124,66 @@ def change_counting_nodes(parameters: object) -> tuple:
 class _AtInstantCache(dict):
     """A parameter node's nodes at instant, by instant.
 
-    Reads add to it: a node at instant that resolves a child fills that
-    child's cache. So a copy or a pickle takes its items in one step first,
-    instead of going through the dictionary while another thread adds to it.
-    It stays one object, so parameter nodes that share it, such as shallow
-    copies, share its copy too. A pickle holds a plain ``dict``, which earlier
-    versions of core can load, and which ``_get_at_instant`` replaces by one
-    of these before it adds to it.
+    Only reading the parameter node fills it. A deep copy or a pickle of it is
+    empty, because a copied tree reads its own parameters. A pickle holds a
+    plain ``dict``, which earlier versions of core can load, and which
+    ``_get_at_instant`` replaces by one of these before it adds to it.
     """
 
-    __slots__ = ()
+    __slots__ = ("last_version",)
 
-    def __reduce_ex__(self, protocol: SupportsIndex) -> tuple[type[dict], tuple[dict]]:
-        return (dict, (dict.copy(self),))
+    def __init__(self, nodes: dict | None = None) -> None:
+        super().__init__(nodes or {})
+        # The tree's version when a node was last added.
+        self.last_version: int | None = None
+
+    def __reduce_ex__(self, protocol: SupportsIndex) -> tuple[type[dict], tuple]:
+        return (dict, ())
 
     def __deepcopy__(self, memo: dict) -> "_AtInstantCache":
         copied = type(self)()
         memo[id(self)] = copied
-        for instant, node_at_instant in dict.copy(self).items():
-            copied[copy.deepcopy(instant, memo)] = copy.deepcopy(node_at_instant, memo)
         return copied
 
+    def add(
+        self, instant: Instant, node: ParameterNodeAtInstant, state: TreeState
+    ) -> None:
+        """Keep ``node``, and drop the nodes from before the tree last changed."""
+        if self.last_version != state.version:
+            # Taken in one step, as another thread can add to the dictionary.
+            for held_instant, held_node in dict.copy(self).items():
+                if not _is_current(held_node, state):
+                    self.pop(held_instant, None)
+            self.last_version = state.version
+        self[instant] = node
 
-_Tree = TypeVar("_Tree", bound="ParameterNode | None")
+
+def _is_current(node_at_instant: object, state: TreeState) -> bool:
+    """Whether a cached node was made since the tree of ``state`` last changed."""
+    return recorded_tree_version(node_at_instant) == (state, state.version)
 
 
-def deepcopy_without_reads(tree: _Tree) -> _Tree:
-    """Deep copy a parameter tree without the nodes at instant it has cached.
+def _may_still_be_current(held: object, state: TreeState) -> bool:
+    """Whether what a country's own cache holds can still be given to a reader.
 
-    ``copy.deepcopy`` also copies every cached node at instant, so its time and
-    memory grow with the number of dates read from the tree. A caller that
-    changes the copy has no use for them: the copy resolves the parameters it
-    holds when they are next read. ``tree`` keeps its own caches.
-
-    :param tree: The top node of the tree to copy. A system without parameters
-        has none.
+    Such a cache decides itself when to empty itself. It can hold nodes that
+    record reads, and views core didn't make.
     """
-    memo: dict = {}
-    # ``memo`` knows a cache only by its id, so hold each one until the copy is
-    # made: a read in another thread can replace a node's cache.
-    caches = []
-    pending: list = [tree]
-    seen = set()
-    while pending:
-        node = pending.pop()
-        if id(node) in seen:
-            continue
-        seen.add(id(node))
-        if isinstance(node, parameters.ParameterScale):
-            # Each bracket is a parameter node with a cache of its own.
-            pending.extend(node.brackets)
-        elif isinstance(node, ParameterNode):
-            cache = node.__dict__.get("_at_instant_cache")
-            # A country package can set a cache of its own kind, which holds
-            # more than these nodes (policyengine-us has one that empties
-            # itself after an update), so that one is copied as it is.
-            if type(cache) in (dict, _AtInstantCache):
-                caches.append(cache)
-                # A deep copy looks an object up in ``memo`` before copying it.
-                memo[id(cache)] = _AtInstantCache()
-            pending.extend(node.children.values())
-            # A shallow copy of a top node shares children whose parent is the
-            # original, so a deep copy reaches the original, and its cache, too.
-            pending.append(node.parent)
-    return copy.deepcopy(tree, memo)
+    node_at_instant = held
+    if isinstance(held, TracingParameterNodeAtInstant):
+        node_at_instant = held.__dict__.get("parameter_node_at_instant")
+    made_from = recorded_tree_version(node_at_instant)
+    return made_from is None or made_from == (state, state.version)
+
+
+def copy_without_reform(root: "ParameterNode") -> "ParameterNode":
+    """Return a copy of a tree's law, without the changes a reform made to it."""
+    law = root.__dict__.get(LAW_TREE, root).clone()
+    law.__dict__.pop(RECORDS_REFORM, None)
+    for descendant in law.get_descendants():
+        if isinstance(descendant, Parameter):
+            drop_reform_values(descendant)
+    return law
 
 
 def _is_parameter_directory(directory_name: str) -> bool:
@@ -203,6 +197,12 @@ def _is_parameter_directory(directory_name: str) -> bool:
     return directory_name != "__pycache__" and not directory_name.startswith(".")
 
 
+def holds_instant(parameter_node: "ParameterNode", instant: Instant) -> bool:
+    """Whether reading ``parameter_node`` at a date gives a node it already holds."""
+    held = vars(parameter_node)["_at_instant_cache"].get(str(instant))
+    return _is_current(held, tree_state(parameter_node))
+
+
 class ParameterNode(AtInstantLike):
     """A node in the legislation `parameter tree <https://openfisca.org/doc/coding-the-legislation/legislation_parameters.html>`_."""
 
@@ -212,16 +212,6 @@ class ParameterNode(AtInstantLike):
 
     parent: "ParameterNode" = None
     """The parent of the node, or None if the node is the root of the tree."""
-
-    _change_count: int = 0
-    """How many times a change below this node was recorded: each
-    ``mark_as_modified`` that reaches the node (``Parameter.update`` calls it,
-    and so do the scale and node equivalents) adds one, as does
-    ``TaxBenefitSystem.modify_parameters`` for the tree it passes on. A
-    read-only simulation compares the counts on the nodes
-    ``change_counting_nodes`` finds with the ones it recorded (see
-    ``Simulation.make_read_only``). An edit that bypasses those, such as
-    assigning ``values_list`` or calling ``add_child`` directly, adds nothing."""
 
     def __init__(
         self,
@@ -278,9 +268,9 @@ class ParameterNode(AtInstantLike):
         self.trace: bool = False
         self.tracer = None
         self.branch_name = None
-        self._at_instant_cache: dict[Instant, ParameterNodeAtInstant] = (
-            _AtInstantCache()
-        )
+        # By date, ``YYYY-MM-DD``. A country's own cache can hold nodes that
+        # record reads.
+        self._at_instant_cache: dict[Any, Any] = _AtInstantCache()
         self.parent = None
 
         if directory_path:
@@ -393,17 +383,14 @@ class ParameterNode(AtInstantLike):
             ``children`` and at-instant lookups.
         :param child: The new child, an instance of :class:`.ParameterScale` or
             :class:`.Parameter` or :class:`.ParameterNode`.
-
-        Nodes at instant cached by this node and by every node above it were
-        built without the new child, so they are cleared.
         """
         if name in self.children:
             msg = f"{self.name} has already a child named {name}"
             raise ValueError(msg)
         _check_child_type(child)
-        # Nodes at instant cached here and above were built without the child.
-        _clear_at_instant_caches_upward(self)
         self._link_child(name, child)
+        # Nodes at instant cached here and above were built without the child.
+        raise_tree_version(self)
 
     def _replace_child(
         self,
@@ -415,9 +402,9 @@ class ParameterNode(AtInstantLike):
         Internal: homogenization uses it to replace a placeholder Parameter
         with the ParameterNode it builds for a further breakdown level.
 
-        Cached values of this node and its ancestors are cleared. The previous
-        child is left as it is, and nodes are not marked as modified. The tree
-        is left unchanged when an argument is rejected.
+        The tree's version is raised, so nodes cached from it are made again.
+        The previous child is left as it is, and nodes are not marked as
+        modified. The tree is left unchanged when an argument is rejected.
 
         :param name: Name of the existing child.
         :param child: The replacement, an instance of :class:`.ParameterScale`,
@@ -445,14 +432,13 @@ class ParameterNode(AtInstantLike):
             node_or_ancestor = getattr(node_or_ancestor, "parent", None)
 
         self._link_child(name, child)
-        # Cached at-instant nodes of this node and its ancestors still hold
-        # the previous child's values.
-        self.clear_parent_cache()
+        # Cached nodes at instant still hold the previous child's values.
+        raise_tree_version(self)
 
     def _link_child(self, name: str, child) -> None:
         # Store the child, expose it as an attribute when its name does not
         # collide with one of the node's own attributes or methods, and link it
-        # upward so Parameter.update can clear caches and mark ancestors.
+        # upward so Parameter.update can mark its ancestors.
         self.children[name] = child
         if _can_expose_child_as_attribute(self, name):
             setattr(self, name, child)
@@ -485,13 +471,14 @@ class ParameterNode(AtInstantLike):
     def clone(self) -> "ParameterNode":
         """Copy this node and everything below it.
 
-        The copy has no parent: it is the top node of a tree of its own, so
-        changes made in it do not mark the tree this node is in modified, nor
-        clear its caches. Cloning the node holding this one sets the parent
-        of the copy it makes.
+        The copy has no parent: it is the top node of a tree of its own, with
+        its own version and nothing cached, so a change made in it leaves the
+        tree this node is in as it is. Cloning the node holding this one sets
+        the parent of the copy it makes.
         """
         clone = commons.empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
+        clone.__dict__.pop(_BASELINE_COPY, None)
         clone.parent = None
 
         # Own dict, shared values: see ParameterAtInstant.clone.
@@ -505,27 +492,91 @@ class ParameterNode(AtInstantLike):
 
         return clone
 
-    def _get_at_instant(self, instant: Instant) -> ParameterNodeAtInstant:
+    def __getstate__(self) -> dict | tuple[dict, dict]:
+        """Return the state to deep copy or pickle, with nothing cached in it."""
+        state = super().__getstate__()
+        attributes = state[0] if isinstance(state, tuple) else state
+        attributes.pop(_BASELINE_COPY, None)
+        if type(attributes.get("_at_instant_cache")) is dict:
+            attributes["_at_instant_cache"] = {}
+        return state
+
+    @property
+    def baseline(
+        self,
+    ) -> "ParameterNode | Parameter | parameters.ParameterScale":
+        """The law's parameters, without a reform's changes. Deprecated.
+
+        A child named ``baseline``, which a country package can add, comes
+        first, then what a country package assigned here. Without either, the
+        top node of a tree makes a copy of its law the first time this is read,
+        and keeps it. Where a reform is applied to a system that is built
+        already, the copy leaves out what ``Parameter.update`` changed and keeps
+        what the reform changed directly. Read the parameters of the current-law
+        system instead.
+        """
+        child = self.children.get("baseline")
+        if child is not None:
+            return child
+        if "baseline" in self.__dict__:
+            return self.__dict__["baseline"]
+        law = self._law_without_reform(stacklevel=3)
+        if law is None:
+            message = f"{type(self).__name__!r} object has no attribute 'baseline'"
+            raise AttributeError(message, name="baseline", obj=self)
+        return law
+
+    @baseline.setter
+    def baseline(
+        self, value: "ParameterNode | Parameter | parameters.ParameterScale"
+    ) -> None:
+        """Set what ``baseline`` gives, as a country's code that copies a tree does."""
+        vars(self)["baseline"] = value
+
+    def _law_without_reform(self, stacklevel: int) -> "ParameterNode | None":
+        """Return the copy of the law that core makes, with a warning.
+
+        ``None`` for a node that isn't the top one, which never had a copy.
+        """
+        if self.parent is not None:
+            return None
+        warn_deprecated(
+            "policyengine_core.ParameterNode.baseline", stacklevel=stacklevel
+        )
+        if _BASELINE_COPY not in self.__dict__:
+            vars(self)[_BASELINE_COPY] = copy_without_reform(self)
+        return self.__dict__[_BASELINE_COPY]
+
+    def _get_at_instant(
+        self, instant: Instant
+    ) -> ParameterNodeAtInstant | TracingParameterNodeAtInstant:
+        state = tree_state(self)
         cache = self._at_instant_cache
-        if instant in cache:
-            if _calculation_counts.calculation_count_state.open_blocks:
-                _calculation_counts.count_parameter_cache(
-                    _calculation_counts.PARAMETER_NODE_AT_DATE, hit=True
-                )
-            return cache[instant]
+        is_core_cache = type(cache) in (dict, _AtInstantCache)
+        if is_core_cache:
+            held = cache.get(instant)
+            is_held = _is_current(held, state)
+        else:
+            # A country's own cache can empty itself when asked with ``in``.
+            held = None
+            if instant in cache:
+                held = cache[instant]
+            is_held = held is not None and _may_still_be_current(held, state)
         if _calculation_counts.calculation_count_state.open_blocks:
             _calculation_counts.count_parameter_cache(
-                _calculation_counts.PARAMETER_NODE_AT_DATE, hit=False
+                _calculation_counts.PARAMETER_NODE_AT_DATE, hit=is_held
             )
+        if held is not None and is_held:
+            return self._recording(held) if is_core_cache else held
+        # Read before the children are, so that a change made meanwhile counts.
+        version = state.version
+        hand_state_down(self.children.values(), self)
         node_at_instant = ParameterNodeAtInstant(self.name, self, instant)
-        if self.trace:
-            at_instant = TracingParameterNodeAtInstant(
-                node_at_instant, self.tracer, self.branch_name
-            )
-        else:
-            at_instant = node_at_instant
+        # Only the top node gives the law. The others would keep the tree in memory.
+        read_law = self._law_without_reform if self.parent is None else None
+        record_tree_version(node_at_instant, state, version, read_law)
         # Building the node can read code that replaces this node's cache, so
-        # store into the cache the node holds now, as before.
+        # store into the cache the node holds now.
         cache = self._at_instant_cache
         if type(cache) is dict:
             # A plain ``dict`` set from outside core (policyengine-us's path
@@ -533,29 +584,29 @@ class ParameterNode(AtInstantLike):
             # while another thread reads could fail. It is replaced, with its
             # entries, rather than written to.
             cache = self._at_instant_cache = _AtInstantCache(cache)
-        cache[instant] = at_instant
+        if type(cache) is _AtInstantCache:
+            cache.add(instant, node_at_instant, state)
+            return self._recording(node_at_instant)
+        cache[instant] = at_instant = self._recording(node_at_instant)
         return at_instant
+
+    def _recording(
+        self, node_at_instant: ParameterNodeAtInstant
+    ) -> ParameterNodeAtInstant | TracingParameterNodeAtInstant:
+        """Return the node for one read: one that records reads, when traced."""
+        if not self.trace:
+            return node_at_instant
+        return TracingParameterNodeAtInstant(
+            node_at_instant, self.tracer, self.branch_name
+        )
 
     def attach_to_parent(self, parent: "ParameterNode") -> None:
         """Set ``parent`` as this node's parent, without adding it to its children."""
         self.parent = parent
 
     def clear_parent_cache(self) -> None:
-        """Clear the cached nodes at instant of this node and of each node above it."""
-        self._at_instant_cache.clear()
-        if self.parent is not None:
-            self.parent.clear_parent_cache()
-
-    def mark_as_modified(self) -> None:
-        """Record a change: set ``modified`` on this node and on each node above it.
-
-        Each ``ParameterNode`` among them, brackets included, also adds one to
-        its ``_change_count``; a ``ParameterScale`` in the chain has no count.
-        """
-        self.modified = True
-        self._change_count += 1
-        if self.parent is not None:
-            self.parent.mark_as_modified()
+        """Raise the version of the tree, so that its cached nodes are made again."""
+        raise_tree_version(self)
 
     def get_child(self, path: str) -> "ParameterNode":
         """Return the descendant at ``path``, such as ``tax.brackets[3].rate``.

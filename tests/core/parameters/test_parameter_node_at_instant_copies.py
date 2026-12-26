@@ -5,7 +5,8 @@ its shared state and the at-instant caches of the parameter nodes below it.
 Copying or pickling must not fail when such a read happens part-way through
 (here, a read made by a value that is being copied, as another thread could
 make it at that moment), and a copy must read the parameters it was copied
-with.
+with. A deep copy or a pickle of a tree holds no nodes at instant: it makes its
+own when it is read.
 """
 
 import copy
@@ -13,6 +14,7 @@ import os
 import pickle
 import signal
 import threading
+from typing import Any
 
 import pytest
 
@@ -22,6 +24,7 @@ from policyengine_core.parameters import (
     ParameterNode,
     ParameterNodeAtInstant,
 )
+from policyengine_core.parameters._reform_record import record_writes_as_reform
 from tests.fixtures.parameter_nodes_at_instant import (
     TREE,
     build_tree,
@@ -66,13 +69,15 @@ def test_a_partly_read_node_copies_with_every_value(duplicate):
 
 
 @pytest.mark.parametrize("duplicate", DUPLICATES.values(), ids=DUPLICATES.keys())
-def test_a_tree_holding_partly_read_nodes_copies_with_its_cache(duplicate):
+def test_a_tree_holding_partly_read_nodes_copies_with_empty_caches(duplicate):
     tree, _ = partly_read_tree()
 
     copied = duplicate(tree)
 
-    assert INSTANT in copied._at_instant_cache
-    assert copied(INSTANT) is copied._at_instant_cache[INSTANT]
+    assert INSTANT in tree._at_instant_cache
+    for node in (copied, copied.group, copied.by_zone):
+        assert node._at_instant_cache == {}
+    assert copied(INSTANT) is copied(INSTANT)
     assert ordered(materialise(copied(INSTANT))) == ordered(snapshot(tree, INSTANT))
 
 
@@ -80,10 +85,11 @@ def test_a_tree_holding_partly_read_nodes_copies_with_its_cache(duplicate):
 def test_a_copied_tree_reads_its_own_parameters(duplicate):
     tree, held = partly_read_tree()
     copied = duplicate(tree)
-    copied_held = copied._at_instant_cache[INSTANT]
+    copied_held = copied(INSTANT)
+    _ = copied_held.group.x
 
     # Changes to either tree after the copy stay in that tree, for children
-    # read before the copy and for children not read yet.
+    # read before the change and for children not read yet.
     tree.flat_rate.update(period="2017", value=0.5)
     tree.group.x.update(period="2017", value=0.6)
     copied.by_zone.z2.amount.update(period="2017", value=7)
@@ -133,9 +139,9 @@ def tree_with_a_value_that_reads(read_for, caches="core"):
     so reads parameters. ``caches="plain"`` gives the tree plain ``dict``
     caches first.
 
-    Only nodes at instant hold that value: the root's node at ``INSTANT`` as
-    ``first``, and the group's node at ``OTHER_INSTANT`` as ``x``. The
-    parameters hold plain values again.
+    The nodes at instant hold that value (the root's node at ``INSTANT`` as
+    ``first``, and the group's node at ``OTHER_INSTANT`` as ``x``), and so do
+    the dated values of those two parameters.
     """
     tree = ParameterNode(
         "",
@@ -154,8 +160,6 @@ def tree_with_a_value_that_reads(read_for, caches="core"):
     first.values_list[0].value = x.values_list[0].value = reader
     assert held.first is reader
     assert tree.group(OTHER_INSTANT).x is reader
-    first.values_list[0].value = 0
-    x.values_list[0].value = 3
     return tree, held
 
 
@@ -180,7 +184,7 @@ def test_a_read_during_a_copy_of_a_node_does_not_break_it(read, duplicate):
 
     assert copied.first == "copied"
     assert copied.second == 2
-    assert copied.group.x == 3
+    assert copied.group.x == "copied"
 
 
 @pytest.mark.parametrize("caches", ["core", "plain"])
@@ -195,9 +199,9 @@ def test_a_read_during_a_copy_of_a_tree_does_not_break_it(read, duplicate, cache
 
     assert copied(INSTANT).first == "copied"
     assert copied(INSTANT).second == 2
-    assert copied(INSTANT).group.x == 3
+    assert copied(INSTANT).group.x == "copied"
     assert copied.group(OTHER_INSTANT).x == "copied"
-    assert copied(NEW_INSTANT).group.x == 3
+    assert copied(NEW_INSTANT).group.x == "copied"
 
 
 def test_a_shallow_copy_of_a_tree_shares_its_cache_as_before():
@@ -418,14 +422,15 @@ def test_children_written_directly_are_items():
 
 
 @pytest.mark.parametrize("duplicate", DUPLICATES.values(), ids=DUPLICATES.keys())
-def test_shallow_copies_sharing_a_cache_still_share_it_once_copied(duplicate):
+def test_shallow_copies_sharing_their_children_still_share_them_once_copied(duplicate):
     tree, _ = partly_read_tree()
     alias = copy.copy(tree)
 
     copied_tree, copied_alias = duplicate((tree, alias))
+    assert copied_alias(INSTANT).flat_rate == 0.1
     copied_tree.flat_rate.update(period="2017", value=0.5)
 
-    assert copied_alias._at_instant_cache is copied_tree._at_instant_cache
+    assert copied_alias.flat_rate is copied_tree.flat_rate
     assert copied_alias(INSTANT).flat_rate == 0.5
 
 
@@ -520,3 +525,57 @@ def test_a_pickled_cache_is_a_plain_dict_that_earlier_cores_load(protocol):
     assert b"_AtInstantCache" not in data
     assert type(restored._at_instant_cache) is dict
     assert ordered(materialise(restored(INSTANT))) == ordered(snapshot(tree, INSTANT))
+
+
+# A deep copy, a pickle or a clone of part of a tree is a tree of its own.
+
+CLONE_AND_DUPLICATES = pytest.mark.parametrize(
+    "duplicate",
+    [lambda value: value.clone(), *DUPLICATES.values()],
+    ids=["clone", *DUPLICATES.keys()],
+)
+
+
+@CLONE_AND_DUPLICATES
+def test_a_copy_has_no_parent_no_changes_and_nothing_cached(duplicate):
+    tree: Any = build_tree()
+    tree(INSTANT)
+    tree.group.x.update(period="2018", value=0.6)
+    _ = tree(INSTANT).group.x
+
+    copied = duplicate(tree.group)
+
+    assert copied.parent is None
+    assert copied._change_count == 0
+    assert copied._at_instant_cache == {}
+    assert copied.x.parent is copied
+    changes_to_the_tree = tree._change_count
+    copied.x.update(period="2017", value=0.7)
+    assert (copied(INSTANT).x, tree(INSTANT).group.x) == (0.7, 0.1)
+    assert tree._change_count == changes_to_the_tree
+
+
+@CLONE_AND_DUPLICATES
+def test_a_copied_scale_links_its_brackets(duplicate):
+    scale: Any = duplicate(build_tree().children["scale"])
+
+    assert all(bracket.parent is scale for bracket in scale.brackets)
+
+
+@CLONE_AND_DUPLICATES
+def test_a_copy_keeps_what_a_reform_changed(duplicate):
+    tree: Any = build_tree()
+    record_writes_as_reform(tree)
+    tree.flat_rate.update(period="2017", value=0.5)
+
+    rate = duplicate(tree).flat_rate
+
+    assert rate.reform_values == tree.flat_rate.reform_values
+    assert [value.source for value in rate.values_list] == [
+        value.source for value in tree.flat_rate.values_list
+    ]
+    assert [value.value for value in rate.stated_values] == [0.2, 0.1]
+    # What is written next is recorded as in the original.
+    rate.update(period="2018", value=0.6)
+    assert [change.value for change in rate.reform_values] == [0.5, 0.6]
+    assert len(tree.flat_rate.reform_values) == 1

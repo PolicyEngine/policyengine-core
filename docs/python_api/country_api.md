@@ -25,7 +25,7 @@ object as at its other import paths.
 | Declarations | `Variable`, `Reform`, `QuantityType`, `Enum`, `EnumArray`, `build_entity` |
 | Formula arguments | `Population`, `GroupPopulation`, `Holder`, `Projector`, `ArrayLike` |
 | Periods | `Period`, `Instant`, `period`, `instant`, `DAY`, `MONTH`, `YEAR`, `ETERNITY` |
-| Parameters | `Parameter`, `ParameterNode`, `ParameterScale`, `ParameterScaleBracket`, `ParameterAtInstant`, `get_parameter`, `load_parameter_file` |
+| Parameters | `Parameter`, `ParameterNode`, `ParameterScale`, `ParameterScaleBracket`, `ParameterAtInstant`, `ParameterChange`, `ParameterStep`, `ValueSource`, `get_parameter`, `load_parameter_file` |
 | Run information and downloads | `get_runtime_metadata`, `download_huggingface_dataset`, `download_gcs_file` |
 | Errors | `CurrentLawValuesMismatchError`, `CycleError`, `EmptyArgumentError`, `NaNCreationError`, `NonDeterministicFormulaError`, `ParameterNotFoundError`, `ParameterParsingError`, `PeriodMismatchError`, `ReadOnlySimulationError`, `SituationParsingError`, `SpiralError`, `UndeclaredCurrentLawReadError`, `VariableNameConflictError`, `VariableNotFoundError` |
 | Warnings | `CoreDeprecationWarning`, `LibYAMLWarning`, `ParameterKeyWarning`, `TempfileWarning` |

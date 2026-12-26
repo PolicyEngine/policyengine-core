@@ -9,10 +9,15 @@ core.distributions.package-builds). It fails unless:
   pyproject.toml's version, and nothing else that the upload would send;
 - the source archive holds only ARCHIVE_CONTENTS, the package and the files
   it is built with (rule core.distributions.archive-holds-only-the-package);
+- the wheel holds WHEEL_FILES, the data files core reads from an installed
+  copy: the record of deprecated names (rule
+  core.compatibility.deprecated-names-recorded), the snapshot of its public
+  names (rule core.quality.public-names-snapshot) and the rules it declares
+  for other repositories;
 - the wheel installs into a new virtual environment in a temporary folder
-  outside the checkout, where ``import policyengine_core`` and
-  ``policyengine-core --help`` run (rule
-  core.distributions.install-check-outside-the-checkout).
+  outside the checkout, where ``import policyengine_core``,
+  ``policyengine-core --help`` and ``policyengine-core rules --help`` run
+  (rule core.distributions.install-check-outside-the-checkout).
 
 The install check resolves core's dependencies from PyPI, as a user's install
 does, not from uv.lock. The commands it runs get only PATH, HOME and the
@@ -30,6 +35,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+import zipfile
 from pathlib import Path, PurePosixPath
 
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
@@ -47,6 +53,18 @@ ARCHIVE_CONTENTS = (
     "CHANGELOG.md",
     ".gitignore",
     "PKG-INFO",
+)
+# Data files the wheel must hold, because core reads them from an installed
+# copy: warn_deprecated takes each warning's message from the record of
+# deprecated names, policyengine_core._public_names.read_public_names() reads
+# the snapshot of public names, and policyengine-core rules reads the shared
+# rules. hatchling includes every file under policyengine_core/ that git
+# doesn't ignore, so a missing one means an ignore pattern or a build setting
+# left it out.
+WHEEL_FILES = (
+    "policyengine_core/_public_names/deprecated_names.toml",
+    "policyengine_core/_public_names/public_names.json",
+    "policyengine_core/tools/_rules/shared_rules.toml",
 )
 # The only variables the install check's commands get from the caller.
 PASSED_VARIABLES = ("PATH", "HOME")
@@ -130,6 +148,20 @@ def unexpected_archive_entries(archive_path: Path) -> list[str]:
     return sorted(unexpected)
 
 
+def missing_wheel_files(wheel_path: Path) -> list[str]:
+    """Return the files of WHEEL_FILES that the wheel doesn't hold, sorted.
+
+    Raise DistributionError when the wheel isn't a zip file.
+    """
+    try:
+        with zipfile.ZipFile(wheel_path) as wheel:
+            names = set(wheel.namelist())
+    except zipfile.BadZipFile as error:
+        message = f"{wheel_path.name} is not a zip file: {error}"
+        raise DistributionError(message) from error
+    return sorted(set(WHEEL_FILES) - names)
+
+
 def install_check_environment() -> dict[str, str]:
     """Return the variables the install check's commands get: PATH, HOME and UV_*."""
     return {
@@ -182,6 +214,8 @@ def check_clean_install(wheel_path: Path) -> None:
         )
         _run([python, "-c", "import policyengine_core"], working_directory, environment)
         _run([command, "--help"], working_directory, environment)
+        # Loads the rules tool, which importing policyengine_core doesn't.
+        _run([command, "rules", "--help"], working_directory, environment)
 
 
 def main(dist_dir: Path) -> int:
@@ -204,13 +238,28 @@ def main(dist_dir: Path) -> int:
             print(f"  {name}")
         return 1
     try:
+        missing = missing_wheel_files(wheel)
+    except DistributionError as error:
+        print(f"::error::{error}")
+        return 1
+    if missing:
+        print(
+            f"::error::{wheel.name} lacks these data files, which core reads "
+            "from an installed copy; check that no ignore pattern or build "
+            "setting leaves them out:"
+        )
+        for name in missing:
+            print(f"  {name}")
+        return 1
+    try:
         check_clean_install(wheel)
     except DistributionError as error:
         print(f"::error::{wheel.name} failed the install check: {error}")
         return 1
     print(
         f"{archive.name} holds only the package and its build files, and "
-        f"{wheel.name} installs and runs outside the checkout."
+        f"{wheel.name} holds the files core reads and installs and runs "
+        "outside the checkout."
     )
     return 0
 

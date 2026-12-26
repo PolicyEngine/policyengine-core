@@ -2,8 +2,8 @@
 #
 # Every rule that governs this repository is declared here: what it says, how
 # mechanically it is enforced, where it runs in CI, and whether a checker has
-# been proven to reject a bad example. `python -m scripts.rules guard` keeps this
-# file honest; `python -m scripts.rules render` regenerates
+# been proven to reject a bad example. `policyengine-core rules guard` keeps this
+# file honest; `policyengine-core rules render` regenerates
 # docs/generated/rules.md and the Rules section in AGENTS.md.
 #
 # How to add or change a rule: docs/engineering/skills/rules-registry.md
@@ -19,12 +19,14 @@ rule_prefix = "core"
 pr_workflow = ".github/workflows/pr.yaml"
 # Where the scripts the workflows call live: .github/bump_version.py,
 # .github/country_main_tests.py (with country_packages.py, which it imports)
-# and the .github/*.sh scripts. The rules tool's runner,
-# scripts/run_quality_guards.py, is left out, as in the emitter.
+# and the .github/*.sh scripts. scripts/run_quality_guards.py, which runs the
+# quality guards, is left out.
 script_directories = [".github"]
 test_directories = ["tests"]
 packages = ["."]
-file_exception_directories = ["tests", ".github", "scripts"]
+# _rules is policyengine_core/tools/_rules, the rules tool, which prints its
+# results and calls git and gh.
+file_exception_directories = ["tests", ".github", "scripts", "_rules"]
 
 [[category]]
 id = "quality"
@@ -51,10 +53,6 @@ id = "docs"
 title = "Documentation"
 
 [[category]]
-id = "formulas"
-title = "Formulas"
-
-[[category]]
 id = "compatibility"
 title = "Country package compatibility"
 
@@ -64,15 +62,15 @@ title = "Country package compatibility"
 workflows = [".github/workflows/pr.yaml", ".github/workflows/pr-description.yaml"]
 # These files hold structure tests, each named by a pytest rule:
 # test_dependabot.py the Dependabot and lock-only release rules' and one of the
-# version-from-fragments rule's,
-# test_no_network.py those of rule core.quality.tests-stay-off-the-network,
-# test_workflow_scripts.py the composite-action and Python-script rules',
-# test_release_tagging.py the release order, PyPI credential and Test job
-# rules', test_check_distributions.py the source archive and install check
-# rules', test_changelog_fragments.py the rest of the version-from-fragments
-# rule's, and test_make_quality.py, test_pre_commit_hook.py and
-# test_required_checks.py those of make quality, the pre-commit hook and
-# Required checks.
+# version-from-fragments rule's, test_no_network.py those of rule
+# core.quality.tests-stay-off-the-network, test_workflow_scripts.py the
+# composite-action and Python-script rules', test_release_tagging.py the
+# release order, PyPI credential and Test job rules',
+# test_check_distributions.py the source archive and install check rules' and
+# one of the public-names snapshot rule's, test_changelog_fragments.py the rest
+# of the version-from-fragments rule's, and test_make_quality.py,
+# test_pre_commit_hook.py and test_required_checks.py those of make quality,
+# the pre-commit hook and Required checks.
 # The other structure tests in tests/core (test_docs_deployment.py and
 # test_country_main_tests.py) run under the tests rule.
 guard_test_globs = [
@@ -183,7 +181,7 @@ invocation = "make quality-check"
 [[rule]]
 id = "core.quality.unittest-ruff-exemptions"
 category = "quality"
-statement = "The tests of the tools under scripts/ (the rules tool and the Ruff baseline check) use unittest, because the tools need only the standard library, so Ruff's pytest-style rules (PT) don't apply to them."
+statement = "The tests of the tools under scripts/ (the checks that only core runs and the Ruff baseline check) use unittest, because the tools need no test library, so Ruff's pytest-style rules (PT) don't apply to them."
 rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
 scope = ["scripts/*/tests/**/*.py"]
 tier = "mechanical"
@@ -232,6 +230,44 @@ kind = "ruff"
 mode = "per-file-ignore"
 pattern = "scripts/**"
 codes = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.rules-engine-ruff-exemptions"
+category = "quality"
+statement = "The rules tool that policyengine-core rules runs, in policyengine_core/tools/_rules, may print its results, run git and gh and read today's date (T201, S603, S607, DTZ011); every other Ruff rule applies to it."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["policyengine_core/tools/_rules/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "policyengine_core/tools/_rules/**"
+codes = ["DTZ011", "S603", "S607", "T201"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[rule]]
+id = "core.quality.rules-engine-tests-ruff-exemptions"
+category = "quality"
+statement = "The rules tool's tests, in tests/core/tools/rules, may use unittest, in which most of them are written, so Ruff's pytest-style rules (PT) don't apply to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["tests/core/tools/rules/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "tests/core/tools/rules/**"
+codes = ["PT"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "quality"
@@ -326,7 +362,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/B.txt"
-count = 6
+count = 4
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bugbear rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -374,7 +410,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/C90.txt"
-count = 6
+count = 5
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its mccabe rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -470,7 +506,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 387
+count = 343
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -843,7 +879,7 @@ invocation = "make quality-check"
 [[rule]]
 id = "core.quality.tests-pass"
 category = "quality"
-statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; of the smoke tests under tests/smoke, those that need a country package skip there, because the job installs none, the one that needs PyTables runs, because the dev extra installs it, and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
 rationale = "docs/engineering/skills/testing.md#commands"
 scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
 tier = "mechanical"
@@ -859,7 +895,7 @@ invocation = "make test"
 [[rule]]
 id = "core.quality.rules-tool-tests-pass"
 category = "quality"
-statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH."
+statement = "The tests of the checks that only core runs, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run in the locked environment, whose shellcheck and Ruff are first on PATH. The tests of the rules tool in policyengine_core/tools/_rules run with core's other tests, in the Test job."
 rationale = "docs/engineering/skills/rules-registry.md#commands"
 scope = ["scripts/rules/tests/*.py"]
 tier = "mechanical"
@@ -968,6 +1004,67 @@ workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
 
+# The snapshot of core's public names. make public-names writes it; the test
+# compares it with the code in a fresh interpreter.
+[[rule]]
+id = "core.quality.public-names-snapshot"
+category = "quality"
+statement = "policyengine_core/_public_names/public_names.json lists the names of core's public modules, policyengine_core, policyengine_core.country_api and policyengine_core.model_api, each the names in the module's __all__, which make public-names refuses a public module without, and the public members of each core class among those names, and, under deprecated, the names of policyengine_core/_public_names/deprecated_names.toml that those names still hold, as make public-names (scripts/public_names.py) writes them from the code and the record: a pull request that adds, removes or renames a public name, or adds or removes the record entry of a public name, runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it."
+rationale = "docs/engineering/skills/rules-registry.md#public-names"
+scope = [
+  "policyengine_core/_public_names/**",
+  "scripts/public_names.py",
+  "tests/core/test_public_names.py",
+  ".github/check_distributions.py",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_public_names.py::test_public_names_file_matches_the_code",
+  "tests/core/test_public_names.py::test_the_check_collects_the_checkouts_names",
+  "tests/core/test_public_names.py::test_the_collector_refuses_another_copy_of_core",
+  "tests/core/test_public_names.py::test_the_collector_refuses_to_run_outside_its_checkout",
+  "tests/core/test_public_names.py::test_the_collector_explains_a_copy_of_core_without_the_record",
+  "tests/core/test_public_names.py::test_a_public_module_without_all_is_refused",
+  "tests/core/test_deprecation.py::test_snapshot_lists_the_recorded_names_that_are_still_public",
+  "tests/core/test_deprecation.py::test_the_collector_lists_the_recorded_names_that_are_still_public",
+  "tests/core/test_check_distributions.py::test_a_wheel_without_a_file_core_reads_once_installed_is_refused",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+# The contract that lists which of core's packages import which others. make
+# quality-check runs lint-imports on it.
+[[rule]]
+id = "core.quality.package-imports"
+category = "quality"
+statement = "A package or single module directly under policyengine_core imports another one only where pyproject.toml's Import Linter contract package-imports lists that import under ignored_imports. Every import statement in policyengine_core's modules counts: inside a function, under if TYPE_CHECKING:, and through policyengine_core/__init__.py, which imports from some of them; only policyengine_core/country_template/tests/test_microsimulation.py is not read, because its folder has no __init__.py. A pull request that needs a new import between two of them adds an entry, with a comment that gives its reason, and one that ends the last import an entry matches removes the entry: an entry that matches no import fails too."
+rationale = "docs/engineering/skills/rules-registry.md#imports-between-packages"
+scope = ["policyengine_core/**/*.py", "pyproject.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "import-linter"
+config = "pyproject.toml"
+contract = "package-imports"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.package-imports/rejected.toml"
+good_fixture = "rules/fixtures/core.quality.package-imports/accepted.toml"
+test = "tests/core/test_package_imports.py::test_rule_proof_package_imports"
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
 # --- Type checking ------------------------------------------------------------
 
 [[rule]]
@@ -1022,7 +1119,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 6236
+count = 5776
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1032,7 +1129,7 @@ issue = 698
 [[rule]]
 id = "core.quality.make-quality"
 category = "quality"
-statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last four through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
+statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly), Import Linter (lint-imports --no-cache pyproject.toml) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last five through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, Import Linter, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
 rationale = "docs/engineering/skills/rules-registry.md#make-quality"
 scope = ["Makefile", ".github/workflows/pr.yaml"]
 tier = "mechanical"
@@ -1351,12 +1448,12 @@ workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "make quality-check"
 [rule.proof]
-bad_fixture = "scripts/rules/tests/fixtures/adapters/bad_CLAUDE.md"
-good_fixture = "scripts/rules/tests/fixtures/adapters/good_CLAUDE.md"
-test = "scripts/rules/tests/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
+bad_fixture = "tests/core/tools/rules/fixtures/adapters/bad_CLAUDE.md"
+good_fixture = "tests/core/tools/rules/fixtures/adapters/good_CLAUDE.md"
+test = "tests/core/tools/rules/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
 workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "unittest discover -s scripts/rules/tests"
+job = "Test"
+invocation = "make test"
 
 [[rule]]
 id = "core.process.changelog-fragment"
@@ -1379,7 +1476,7 @@ id = "core.process.pr-tracking-issue"
 category = "process"
 statement = "The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to."
 rationale = "docs/engineering/skills/github-prs.md#pr-body"
-scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "scripts/rules/issues.py"]
+scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "policyengine_core/tools/_rules/issues.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
@@ -1596,27 +1693,40 @@ workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
-# --- Formulas --------------------------------------------------------------------
+# --- Core's shared formula rules -------------------------------------------------
 
-# No command checks this rule yet: the guide says so, and how to follow it.
-[[rule]]
-id = "core.formulas.current-law"
-category = "formulas"
-statement = "A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls."
-rationale = "docs/engineering/skills/rules-registry.md#one-way-to-read-current-law"
-scope = ["policyengine_core/country_template/variables/*.py", "policyengine_core/country_template/reforms/*.py", "policyengine_core/extension_template/*.py"]
-tier = "mechanical"
-status = "doc-only"
-autofix = false
-[rule.enforcer]
-kind = "none"
+# Core's template follows every rule that core declares for country packages in
+# policyengine_core/tools/_rules/shared_rules.toml.
+[[include]]
+package = "policyengine_core/country_template"
+check = "check-formulas"
+rules = [
+    "core.formulas.current-law",
+    "core.formulas.population-calls",
+    "core.formulas.branches",
+    "core.formulas.stored-values",
+    "core.formulas.state-outside-values",
+    "core.formulas.parameters-argument",
+    "core.formulas.dated-parameters",
+    "core.formulas.formula-functions",
+    "core.formulas.variable-definitions",
+    "core.formulas.outside-data",
+    "core.formulas.stores-values",
+    "core.formulas.growth",
+    "core.formulas.supplied-inputs",
+    "core.formulas.survey-data",
+]
+[[include.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
 
 # --- Distributions and releases --------------------------------------------------
 
 [[rule]]
 id = "core.distributions.package-builds"
 category = "distributions"
-statement = "Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI."
+statement = "Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and that the wheel holds the data files core reads from an installed copy, and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI."
 rationale = "docs/engineering/skills/github-prs.md#releases"
 scope = ["pyproject.toml", "Makefile", ".github/check_distributions.py"]
 tier = "mechanical"
@@ -1655,7 +1765,7 @@ invocation = "make test"
 [[rule]]
 id = "core.distributions.install-check-outside-the-checkout"
 category = "distributions"
-statement = "make build installs the built wheel with uv pip install into a new virtual environment in a temporary folder outside the checkout, and runs import policyengine_core and policyengine-core --help there, calling that environment's python and policyengine-core by their full paths from the temporary folder; the commands get only the PATH, HOME and UV_* variables of the caller, so a CI job's credentials don't reach them."
+statement = "make build installs the built wheel with uv pip install into a new virtual environment in a temporary folder outside the checkout, and runs import policyengine_core, policyengine-core --help and policyengine-core rules --help there, calling that environment's python and policyengine-core by their full paths from the temporary folder; the commands get only the PATH, HOME and UV_* variables of the caller, so a CI job's credentials don't reach them."
 rationale = "docs/engineering/skills/github-prs.md#releases"
 scope = [".github/check_distributions.py"]
 tier = "mechanical"
@@ -1802,7 +1912,7 @@ invocation = "make documentation"
 [[rule]]
 id = "core.compatibility.country-smoke-tests"
 category = "compatibility"
-statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
+statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, check that importing core loads none of the libraries it loads only when used, and check that h5py reads a file PyTables has written, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
 rationale = "tests/smoke/test_country_init.py"
 scope = ["tests/smoke/*.py", ".github/requirements/legacy-country-smoke.txt"]
 tier = "mechanical"
@@ -1814,6 +1924,58 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yaml"
 job = "SmokeTestForMultipleVersions"
 invocation = "pytest -m smoke"
+
+[[rule]]
+id = "core.compatibility.deprecated-names-recorded"
+category = "compatibility"
+statement = "Every deprecated name of policyengine-core has an entry in policyengine_core/_public_names/deprecated_names.toml, which the wheel holds, giving its path (a public name's path in a public module), its kind, its replacement and first_release, the first release that warns (next until the release writes it in; left out for a name whose use core can't detect, which nothing warns about). A name whose entry has a first_release warns with CoreDeprecationWarning and the message deprecation_message builds from that entry: a function, method, property or class through typing_extensions.deprecated, imported from policyengine_core._public_names.deprecation, with that message as a literal string and category=CoreDeprecationWarning, unless its entry names in covered_by an entry with a first_release and without a covered_by of its own, whose warning reaches its users; anything else through warn_deprecated, called with the entry's name as a literal string. pytest.ini turns a CoreDeprecationWarning that core's own code causes into an error, so core uses no deprecated name when its tests run, and core declares no subclass of a deprecated class, whose warning the error filter can miss."
+rationale = "docs/engineering/skills/deprecations.md#the-record"
+scope = [
+  "policyengine_core/_public_names/deprecation.py",
+  "policyengine_core/_public_names/deprecated_names.py",
+  "policyengine_core/_public_names/deprecated_names.toml",
+  "pytest.ini",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_deprecation.py::test_decorated_names_warn_and_carry_the_marker",
+  "tests/core/test_deprecation.py::test_record_and_decorators_agree",
+  "tests/core/test_deprecation.py::test_core_code_that_uses_a_deprecated_name_fails_the_tests",
+  "tests/core/test_deprecation.py::test_recorded_public_names_use_their_public_path",
+  "tests/core/test_deprecation.py::test_core_declares_no_subclass_of_a_deprecated_class",
+  "tests/core/test_deprecation.py::test_record_and_warn_deprecated_calls_agree",
+  "tests/core/test_deprecation.py::test_the_release_can_fill_every_unreleased_entry_of_the_record",
+  "tests/core/test_check_distributions.py::test_a_wheel_without_a_file_core_reads_once_installed_is_refused",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.compatibility.removed-names-waited"
+category = "compatibility"
+statement = "A pull request that removes a public name, one that policyengine_core/_public_names/public_names.json lists at the merge base and not in the pull request (a rename counts as a removal and an addition), fails the check-changelog job unless the record of deprecated names at the merge base has the name's entry with a released first_release whose date in CHANGELOG.md is at least 90 days before the check runs, and the pull request adds a breaking changelog fragment; the failure names the date from which the name may go. An entry whose first_release is next or left out refuses the removal, since nothing has warned yet. The release's version script writes its version into each first_release that says next, and fails if one is left; once the merge base has a record, a pull request that adds an entry, or changes an entry's first_release, fails the check-changelog job unless the new first_release is next or left out."
+rationale = "docs/engineering/skills/deprecations.md#removing-a-name"
+scope = [
+  ".github/check_removed_names.py",
+  ".github/bump_version.py",
+  "policyengine_core/_public_names/deprecated_names.py",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+step = "Check removed public names"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "check-changelog"
+invocation = ".github/check_removed_names.py"
 
 # Advisory: a test this core breaks is reported, not failed, since the break may
 # be intended. The jobs fail only when the comparison can't be trusted.
@@ -1916,7 +2078,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 277
+count = 274
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699

@@ -160,8 +160,6 @@ scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PTH100
 scripts/_benchmark_measurement.py: S301
 scripts/benchmark_country_packages.py: ANN401
@@ -172,10 +170,9 @@ scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
-scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PTH100
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)
-scripts/rules/model.py: ANN401
+policyengine_core/tools/_rules/model.py: ANN401
 scripts/run_quality_guards.py: E402
 scripts/run_quality_guards.py: E402
 scripts/template_values.py: ANN401

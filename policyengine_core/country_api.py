@@ -53,6 +53,7 @@ from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.projectors import Projector
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import (
+    FormulaParameters,
     Microsimulation,
     Simulation,
     SimulationBuilder,
@@ -81,6 +82,7 @@ __all__ = [
     "EmptyArgumentError",
     "Enum",
     "EnumArray",
+    "FormulaParameters",
     "GroupPopulation",
     "Holder",
     "Instant",

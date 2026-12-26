@@ -41,7 +41,7 @@ values:
 
 ## Reading parameters in a formula
 
-A formula's third argument, `parameters`, gives the parameter tree's values on the first day of a period. It is a `FormulaParameters` (in `policyengine_core.simulations`):
+A formula's third argument, `parameters`, gives the parameter tree's values on the first day of a period. It is a `FormulaParameters`, which a country package imports from `policyengine_core.country_api`:
 
 ```python
 def formula(person, period, parameters):

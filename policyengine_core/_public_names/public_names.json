@@ -45,6 +45,10 @@
       "decode_to_str",
       "possible_values"
     ],
+    "FormulaParameters": [
+      "current_law",
+      "get_child"
+    ],
     "GroupPopulation": [
       "all",
       "any",
@@ -789,6 +793,7 @@
       "EmptyArgumentError",
       "Enum",
       "EnumArray",
+      "FormulaParameters",
       "GroupPopulation",
       "Holder",
       "Instant",

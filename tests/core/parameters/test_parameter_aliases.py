@@ -15,6 +15,7 @@ import copy
 import multiprocessing
 import pickle
 import re
+from concurrent.futures import ThreadPoolExecutor
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
@@ -107,11 +108,12 @@ def system(tmp_path) -> Any:
 
 def pickled_copy(value) -> Any:
     """Return ``value`` as a worker process would get it: pickled and read back."""
+    pickled = pickle.dumps(value)
     received, sent = multiprocessing.Pipe(duplex=False)
-    with received, sent:
-        # A pipe holds 64 KiB, and nothing reads it until everything is sent.
-        assert len(pickle.dumps(value)) < 60_000
-        sent.send(value)
+    # Sent from another thread, because a pipe can hold as little as 8 KiB: with
+    # nothing reading it yet, sending more than that would never end.
+    with received, sent, ThreadPoolExecutor(max_workers=1) as executor:
+        executor.submit(sent.send_bytes, pickled)
         return received.recv()
 
 

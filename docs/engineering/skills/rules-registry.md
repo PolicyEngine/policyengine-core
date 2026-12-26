@@ -22,6 +22,7 @@ uv run --frozen --all-extras python -m unittest discover -s scripts/rules/tests 
 uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .   # the Ruff baseline check's tests
 uv run --frozen --all-extras python -S -m scripts.ruff_baselines           # the Ruff baselines alone
 uv run --frozen --all-extras python -S -m scripts.ruff_baselines --write   # rewrite them after fixing findings
+uv run --frozen --all-extras lint-imports --no-cache pyproject.toml       # the imports between core's packages alone
 ```
 
 The rules tool is part of the installed package, in
@@ -574,6 +575,79 @@ The file lists what is public today, not what should be: a pull request can
 still add a public name by regenerating the file, and the reviewer sees it in
 the diff.
 
+## Imports between packages
+
+`core.quality.package-imports`: the Import Linter contract `package-imports` in
+`pyproject.toml` lists, under `ignored_imports`, which of core's packages import
+which others. A package here is each package or single module directly under
+`policyengine_core`, such as `holders` or `model_api`; a new one is covered
+without a change to the contract. `make quality-check` runs
+`lint-imports --no-cache pyproject.toml`, which fails in two cases:
+
+- **A package imports another, and no entry matches the import.** The message
+  names both packages, then the importing module, what it imports and the row:
+
+  ```text
+  policyengine_core.periods is not allowed to import policyengine_core.tools:
+
+  - policyengine_core.periods.helpers -> policyengine_core.tools.test_runner (l.2)
+  ```
+
+  First see whether the code can go where the import isn't needed, for example
+  into the package it imports from. If it can't, add an entry, with a comment
+  above it that gives the reason. The list is in alphabetical order, by importing
+  package and then by imported package. An agent may add an entry too, and says
+  so in the pull request's description.
+- **An entry matches no import** (`No matches for ignored import ...`): the pull
+  request ended the last import it stood for, so remove the entry. Import Linter
+  names every such entry, and doesn't look for new imports until they are gone,
+  so run it again afterwards.
+
+Two pull requests can each pass and fail once both are merged: one ends the last
+import an entry stands for and removes the entry, while the other adds an import
+that the entry allowed. The next pull request that merges `master` then fails on
+an import it didn't add: put the entry back, with its reason.
+
+In an entry, `policyengine_core.holders` is the package's own `__init__.py`, and
+`policyengine_core.holders.**` the modules inside it, at any depth. A single
+module, such as `policyengine_core.model_api`, is only ever its own name. So the
+entry for the message above is:
+
+```toml
+    # <why periods needs the test runner>
+    "policyengine_core.periods.** -> policyengine_core.tools.**",
+```
+
+An entry covers every module inside the package, so a new module of
+`simulations` that imports from `periods` as others do needs no entry. A pair of
+packages can have up to four entries, one for each way it imports: from the
+importing package's `__init__.py` or a module inside it, to the imported
+package's `__init__.py` or a module inside it. The first import of another of
+these kinds between two packages that are already listed therefore needs an entry
+too, and moving an import from an `__init__.py` to a module inside the package
+can change its entry. So can adding a module with the name of something its
+package's `__init__.py` defines or imports: once there is a module
+`reforms/set_parameter.py`,
+`from policyengine_core.reforms import set_parameter` counts as an import of it.
+
+Every import statement counts: inside a function, under `if TYPE_CHECKING:`, and
+through `policyengine_core/__init__.py`. A module that runs
+`from policyengine_core import Simulation` also imports everything that file
+imports, and the message then shows both steps: import the name from the package
+that defines it instead. Two things aren't read:
+`policyengine_core/country_template/tests/test_microsimulation.py`, because its
+folder has no `__init__.py`, and a call of `importlib.import_module`.
+
+Run it with `--no-cache`, as the Makefile does. Import Linter's cache keeps what
+an import resolved to until its own file changes, so after another module is
+added or removed, by a `git checkout` for example, a cached run can pass or fail
+wrongly. Without the cache it still takes about a second.
+
+The entries without a comment are the imports core had when the contract was
+added, circular ones included. They aren't a design to keep: remove one whenever
+a change ends its imports. Nothing checks that a new entry has a comment, or that
+its reason is good. That is for the reviewer.
+
 ## Dependencies
 
 Core's own installs and tests use the versions `uv.lock` records, so CI and
@@ -802,15 +876,17 @@ make quality-check  # every check, changing no tracked file: what CI runs
 
 `make quality-check` runs `uv lock --check`, `ruff check .`,
 `ruff format --check .`, Pyright (`python -m scripts.rules pyright --sync`;
-see `type-checking.md`), every guard in `scripts/run_quality_guards.py` and
-`policyengine-core check-formulas` on the country template (see
-`formula-rules.md`), all but the first through
-`uv run --frozen --all-extras`. Pyright's `--sync`
-first makes `.venv` match `uv.lock` exactly: it removes any package the lock
-doesn't list, such as a country package installed by hand, whose imports
-would change which listed errors occur. `make pyright` leaves it in place.
-Install such a package again after committing. `make quality` first applies
-`ruff check --fix .` and `ruff format .`. The Quality checks job (`quality`) of
+see `type-checking.md`), Import Linter
+(`lint-imports --no-cache pyproject.toml`; see
+[Imports between packages](#imports-between-packages)), every guard in
+`scripts/run_quality_guards.py` and `policyengine-core check-formulas` on the
+country template (see `formula-rules.md`), all but the first through
+`uv run --frozen --all-extras`. Pyright's `--sync` first makes `.venv` match
+`uv.lock` exactly: it removes any package the lock doesn't list, such as a
+country package installed by hand, whose imports would change which listed
+errors occur. `make pyright` leaves it in place. Install such a package again
+after committing. `make quality` first applies `ruff check --fix .` and
+`ruff format .`. The Quality checks job (`quality`) of
 `.github/workflows/pr.yaml` runs `make quality-check`, and no other job runs
 these checks.
 

@@ -1,3 +1,10 @@
+## [3.54.3] - 2026-12-26
+
+### Changed
+
+- The 2.23.1 changelog now lists the test visualization option as a single bullet.
+
+
 ## [3.54.2] - 2026-12-26
 
 ### Fixed

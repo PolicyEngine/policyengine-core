@@ -1,1 +1,1 @@
-Deprecate `parameters.baseline`, which core now copies only when it is read, and refuse a reform dictionary's date that isn't written with two-digit months and days.
+Deprecate `parameters.baseline`, which core now copies only when it is read, refuse a reform dictionary's date that isn't written with two-digit months and days, and read a reform dictionary's end on or after 2100-12-31 as no end date.

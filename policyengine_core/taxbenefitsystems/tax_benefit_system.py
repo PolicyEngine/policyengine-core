@@ -32,7 +32,6 @@ from policyengine_core.errors import VariableNotFoundError
 from policyengine_core.parameters import (
     AtInstantLike,
     Parameter,
-    ParameterAliases,
     ParameterNode,
     ParameterNodeAtInstant,
     ParameterScale,
@@ -51,6 +50,7 @@ from policyengine_core.parameters.operations.uprate_parameters import (
     uprate_parameters,
 )
 from policyengine_core.parameters.parameter_node import change_counting_nodes
+from policyengine_core.parameters.parameter_paths import declare_parameter_paths
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
@@ -531,13 +531,11 @@ class TaxBenefitSystem(_VariableLoading):
             directory_path=path_to_yaml_dir,
         )
 
+        declare_parameter_paths(self, parameters)
         if self.preprocess_parameters is not None:
+            # It can read the tree at a date, and return another one.
             parameters = self.preprocess_parameters(parameters)
-
-        if self.parameter_aliases or self.removed_parameters:
-            parameters.parameter_aliases = ParameterAliases(
-                self.parameter_aliases, self.removed_parameters
-            )
+            declare_parameter_paths(self, parameters)
         self.parameters = parameters
 
     def _get_baseline_parameters_at_instant(

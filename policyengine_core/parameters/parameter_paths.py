@@ -151,7 +151,7 @@ class ParameterAliases:
         if _find(root, old) is not None:
             yield f"The old path {old} is in the parameters."
         else:
-            yield from _place_problems(root, f"The old path {old}", old)
+            yield from self._place_problems(root, f"The old path {old}", old)
         target = f"The old path {old} stands for {current}, which"
         above = current.split(".")[:-1]
         if current in self.aliases:
@@ -175,34 +175,53 @@ class ParameterAliases:
         """Return what is wrong with the removed path ``path``."""
         found = _find(root, path)
         if found is None or _is_folder(found):
-            yield from _place_problems(root, f"The removed path {path}", path)
+            yield from self._place_problems(root, f"The removed path {path}", path)
         else:
             yield f"{path} is declared removed, but it is still in the parameters."
 
+    def _place_problems(
+        self, root: ParameterNode, label: str, path: str
+    ) -> Iterator[str]:
+        """Return why no read could reach the declared ``path`` of ``root``.
 
-def _place_problems(root: ParameterNode, label: str, path: str) -> Iterator[str]:
-    """Return why no read could reach the declared ``path`` of ``root``.
+        An attribute read of a path starts in its folder, so that has to exist. It
+        may be empty.
+        """
+        folder, _, name = path.rpartition(".")
+        copied_tree = _copy_above(root, path)
+        current_folder = self._current_folder(folder)
+        if "" in path.split("."):
+            yield f"{label} has an empty name in it."
+        elif "[" in path:
+            yield (
+                f"{label} names a scale's bracket. A bracket, or a value of one, "
+                "can't be an old or removed path."
+            )
+        elif copied_tree is not None:
+            yield (
+                f"{label} is in {copied_tree}, a copy of the parameters that has the "
+                f"declared paths itself. Declare the path without {copied_tree}."
+            )
+        elif current_folder and _is_folder(_find(root, current_folder)):
+            yield (
+                f"{label} is in the folder {folder}, which the system declares as an "
+                f"old path. Declare {current_folder}.{name} instead."
+            )
+        elif folder and not _is_folder(_find(root, folder)):
+            yield (
+                f"{label} is in the folder {folder}, which isn't a folder of the "
+                "parameters. Keep the folder, with a README, or declare the folder's "
+                "own path."
+            )
 
-    An attribute read of a path starts in its folder, so that has to exist. It
-    may be empty.
-    """
-    folder = path.rpartition(".")[0]
-    copied_tree = _copy_above(root, path)
-    if "" in path.split("."):
-        yield f"{label} has an empty name in it."
-    elif copied_tree is not None:
-        yield (
-            f"{label} is in {copied_tree}, a copy of the parameters that has the "
-            f"declared paths itself. Declare the path without {copied_tree}."
-        )
-    elif path.endswith("]"):
-        yield f"{label} ends in a bracket, which has no name of its own."
-    elif folder and not _is_folder(_find(root, folder)):
-        yield (
-            f"{label} is in the folder {folder}, which isn't a folder of the "
-            "parameters. Keep the folder, with a README, or declare the folder's "
-            "own path."
-        )
+    def _current_folder(self, folder: str) -> str | None:
+        """Return the current path of ``folder``, if it is an old path or below one."""
+        parts = folder.split(".")
+        for length in range(len(parts), 0, -1):
+            current = self.aliases.get(".".join(parts[:length]))
+            if current is not None:
+                return ".".join([current, *parts[length:]])
+        return None
 
 
 def _copy_above(root: ParameterNode, path: str) -> str | None:
@@ -223,6 +242,11 @@ def _is_folder(node: object) -> bool:
     return isinstance(node, parameters.ParameterNode) and not isinstance(
         node, parameters.ParameterScaleBracket
     )
+
+
+def _is_undated(node: object) -> bool:
+    """Return whether ``node`` is in the tree itself, not in it at an instant."""
+    return isinstance(node, parameters.AtInstantLike)
 
 
 def _join(folder: str, name: str) -> str:
@@ -264,10 +288,13 @@ def _declared_above(node: PathTarget | None) -> _Declared | None:
     """Return the declarations on ``node`` or the nearest node above it.
 
     ``node`` can be a traced formula's view of one. The view would record what
-    is read through it, so the node inside it is used.
+    is read through it, so the node inside it is used. ``None`` for anything
+    else, such as a node at an instant, whose traced view records reads too.
     """
     if isinstance(node, tracers.TracingParameterNode):
         node = node.parameter_node
+    if not _is_undated(node):
+        return None
     seen = set()
     while node is not None and id(node) not in seen:
         seen.add(id(node))
@@ -412,6 +439,16 @@ def resolve_parameter_path(system: DeclaresParameterPaths, path: str) -> str:
         raise
     except ValueError:
         return path
+
+
+def declare_parameter_paths(
+    system: DeclaresParameterPaths, tree: ParameterNode
+) -> None:
+    """Put the paths that ``system`` declares, if any, on its parameters ``tree``."""
+    if system.parameter_aliases or system.removed_parameters:
+        tree.parameter_aliases = ParameterAliases(
+            system.parameter_aliases, system.removed_parameters
+        )
 
 
 def check_parameter_paths(system: DeclaresParameterPaths) -> None:

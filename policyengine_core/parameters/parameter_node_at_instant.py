@@ -402,9 +402,11 @@ class ParameterNodeAtInstant:
 def old_name_path(node_at_instant: ParameterNodeAtInstant, name: str) -> str | None:
     """Return the current path of the parameter that the old name ``name`` reads.
 
-    ``None`` for any other name, a removed one included.
+    ``None`` for any other name, a removed one included, and for a traced view of
+    a node, which records the path itself.
     """
-    old_names = node_at_instant.__dict__[_STATE].old_names
+    state = node_at_instant.__dict__.get(_STATE)
+    old_names = None if state is None else state.old_names
     if old_names is None:
         return None
     try:

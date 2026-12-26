@@ -192,9 +192,10 @@ class Reform(TaxBenefitSystem):
         self._parameters_at_instant_cache = {}
         self.variables = baseline.variables.copy()
         self.decomposition_file_path = baseline.decomposition_file_path
-        # ``load_parameters`` in ``apply`` then declares the same paths.
-        self.parameter_aliases = baseline.parameter_aliases
-        self.removed_parameters = baseline.removed_parameters
+        # ``load_parameters`` in ``apply`` then declares the same paths. These are
+        # dictionaries because a country's own mapping may not be copyable.
+        self.parameter_aliases = dict(getattr(baseline, "parameter_aliases", {}))
+        self.removed_parameters = dict(getattr(baseline, "removed_parameters", {}))
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"

@@ -882,6 +882,27 @@ def test_reform_matching_follows_current_law_reads_into_a_system_built_from_them
     assert key("reads_the_target") in classification.recomputed
 
 
+def test_a_branch_change_does_not_repeat_the_later_reads_of_a_recorded_formula():
+    """They are in the formula's own record, which is filed with the change."""
+
+    def makes_a_branch_then_reads(person, period, parameters):
+        branch = person.simulation.get_branch("target", clone_system=True)
+        rate = parameters(period).taxes.income_tax_rate
+        set_income_tax_rate(branch.tax_benefit_system, float(rate) * 2)
+        return branch.calculate("income_tax", period)
+
+    simulation = simulation_with({"makes_a_branch": makes_a_branch_then_reads})
+    with simulation.record_dependencies() as recorder:
+        simulation.calculate("makes_a_branch", PERIOD)
+    record = recorder.record()
+
+    change = record.system_changes["default", "target"]
+    assert change.changed_by == (key("makes_a_branch"),)
+    assert INCOME_TAX_RATE in record.keys[key("makes_a_branch")].parameter_paths
+    assert change.parameter_paths == ()
+    assert change.current_law_calls == ()
+
+
 def test_no_value_is_conditional_on_a_flagged_key_with_two_values():
     """Comparing the key's value in the two runs would compare only the last one."""
 

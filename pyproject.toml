@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.54.0"
+version = "3.54.1"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -66,6 +66,8 @@ dev = [
     "standard-imghdr",
     # The declared-dependencies quality guard (core.dependencies.declared-and-used).
     "deptry>=0.25.1,<0.26",
+    # make quality-check runs lint-imports (rule core.quality.package-imports).
+    "import-linter>=2.18,<3",
 ]
 # Reading gs:// dataset URLs (policyengine_core/tools/google_cloud.py).
 gcs = [
@@ -207,6 +209,253 @@ ignore = [
 # importing core loads none of them, also through an import in such a block
 # or through another library.
 banned-module-level-imports = ["h5py", "huggingface_hub", "psutil", "pyvis", "requests"]
+
+# make quality-check runs lint-imports on this contract, which lists which of
+# core's packages import which others (rule core.quality.package-imports).
+# Every import statement counts, inside a function or under
+# `if TYPE_CHECKING:` too.
+[tool.importlinter]
+root_package = "policyengine_core"
+exclude_type_checking_imports = false
+
+[[tool.importlinter.contracts]]
+id = "package-imports"
+name = "No unlisted import between core's packages"
+type = "independence"
+# Every package and single module directly under policyengine_core, so a new
+# one is covered without a change here.
+modules = ["policyengine_core.*"]
+# An entry that matches no import fails too, so the pull request that ends the
+# last import an entry stands for removes the entry.
+unmatched_ignored_imports_alerting = "error"
+broken_contract_guidance = """
+If the code can't go where the import isn't needed, add an entry for it to ignored_imports in pyproject.toml, with a comment that gives the reason. See docs/engineering/skills/rules-registry.md#imports-between-packages."""
+# The only list of the imports between two packages, by importing package. A
+# pull request may add an entry, with a comment above it that gives its reason;
+# the entries without one are the imports core had when the contract was added.
+# "policyengine_core.holders" is that package's __init__.py, and
+# "policyengine_core.holders.**" the modules inside it, so two packages can
+# need more than one entry.
+ignored_imports = [
+    "policyengine_core._calculation_counts -> policyengine_core.periods",
+    "policyengine_core._calculation_counts -> policyengine_core.periods.**",
+    "policyengine_core._calculation_counts -> policyengine_core.simulations.**",
+    "policyengine_core._calculation_counts -> policyengine_core.variables",
+    "policyengine_core._step_timings -> policyengine_core.parameters",
+    "policyengine_core.commons.** -> policyengine_core._public_names.**",
+    "policyengine_core.commons.** -> policyengine_core.parameters.**",
+    "policyengine_core.commons.** -> policyengine_core.periods.**",
+    "policyengine_core.commons.** -> policyengine_core.populations.**",
+    "policyengine_core.commons.** -> policyengine_core.projectors.**",
+    "policyengine_core.commons.** -> policyengine_core.types",
+    "policyengine_core.commons.** -> policyengine_core.variables.**",
+    "policyengine_core.country_api -> policyengine_core._public_names.**",
+    "policyengine_core.country_api -> policyengine_core.build_metadata",
+    "policyengine_core.country_api -> policyengine_core.data",
+    "policyengine_core.country_api -> policyengine_core.entities",
+    "policyengine_core.country_api -> policyengine_core.enums",
+    "policyengine_core.country_api -> policyengine_core.errors",
+    "policyengine_core.country_api -> policyengine_core.holders",
+    "policyengine_core.country_api -> policyengine_core.parameters",
+    "policyengine_core.country_api -> policyengine_core.periods",
+    "policyengine_core.country_api -> policyengine_core.populations",
+    "policyengine_core.country_api -> policyengine_core.projectors",
+    "policyengine_core.country_api -> policyengine_core.reforms",
+    "policyengine_core.country_api -> policyengine_core.simulations",
+    "policyengine_core.country_api -> policyengine_core.taxbenefitsystems",
+    "policyengine_core.country_api -> policyengine_core.tools.**",
+    "policyengine_core.country_api -> policyengine_core.types",
+    "policyengine_core.country_api -> policyengine_core.variables",
+    "policyengine_core.country_api -> policyengine_core.warnings",
+    "policyengine_core.country_template -> policyengine_core.data.**",
+    "policyengine_core.country_template.** -> policyengine_core.data",
+    "policyengine_core.country_template.** -> policyengine_core.entities",
+    "policyengine_core.country_template.** -> policyengine_core.enums",
+    "policyengine_core.country_template.** -> policyengine_core.holders",
+    "policyengine_core.country_template.** -> policyengine_core.model_api",
+    "policyengine_core.country_template.** -> policyengine_core.parameters",
+    "policyengine_core.country_template.** -> policyengine_core.periods",
+    "policyengine_core.country_template -> policyengine_core.populations.**",
+    "policyengine_core.country_template -> policyengine_core.reforms.**",
+    "policyengine_core.country_template.** -> policyengine_core.reforms",
+    "policyengine_core.country_template -> policyengine_core.simulations",
+    "policyengine_core.country_template.** -> policyengine_core.simulations",
+    "policyengine_core.country_template -> policyengine_core.taxbenefitsystems",
+    "policyengine_core.country_template.** -> policyengine_core.tracers",
+    "policyengine_core.country_template.** -> policyengine_core.variables",
+    "policyengine_core.data.** -> policyengine_core.tools.**",
+    "policyengine_core.data_storage.** -> policyengine_core.enums",
+    "policyengine_core.data_storage.** -> policyengine_core.periods",
+    "policyengine_core.entities.** -> policyengine_core.taxbenefitsystems",
+    "policyengine_core.entities.** -> policyengine_core.variables",
+    "policyengine_core.errors.** -> policyengine_core.periods",
+    "policyengine_core.experimental.** -> policyengine_core.warnings",
+    "policyengine_core.extension_template.** -> policyengine_core.country_template.**",
+    "policyengine_core.extension_template.** -> policyengine_core.parameters",
+    "policyengine_core.extension_template.** -> policyengine_core.periods",
+    "policyengine_core.extension_template.** -> policyengine_core.tracers",
+    "policyengine_core.extension_template.** -> policyengine_core.variables",
+    "policyengine_core.holders.** -> policyengine_core._text_helpers",
+    "policyengine_core.holders.** -> policyengine_core.commons",
+    "policyengine_core.holders.** -> policyengine_core.data_storage",
+    "policyengine_core.holders.** -> policyengine_core.data_storage.**",
+    "policyengine_core.holders.** -> policyengine_core.enums",
+    "policyengine_core.holders.** -> policyengine_core.errors",
+    "policyengine_core.holders.** -> policyengine_core.errors.**",
+    "policyengine_core.holders.** -> policyengine_core.periods",
+    "policyengine_core.holders.** -> policyengine_core.populations",
+    "policyengine_core.holders.** -> policyengine_core.simulations.**",
+    "policyengine_core.holders.** -> policyengine_core.variables",
+    "policyengine_core.model_api -> policyengine_core.commons.**",
+    "policyengine_core.model_api -> policyengine_core.enums",
+    "policyengine_core.model_api -> policyengine_core.holders",
+    "policyengine_core.model_api -> policyengine_core.parameters",
+    "policyengine_core.model_api -> policyengine_core.periods",
+    "policyengine_core.model_api -> policyengine_core.populations",
+    "policyengine_core.model_api -> policyengine_core.projectors",
+    "policyengine_core.model_api -> policyengine_core.reforms",
+    "policyengine_core.model_api -> policyengine_core.simulations",
+    "policyengine_core.model_api -> policyengine_core.types",
+    "policyengine_core.model_api -> policyengine_core.variables",
+    "policyengine_core.parameters.** -> policyengine_core._calculation_counts",
+    # ParameterNode.baseline is deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.parameters.** -> policyengine_core._public_names.**",
+    "policyengine_core.parameters.** -> policyengine_core._step_timings",
+    "policyengine_core.parameters.** -> policyengine_core._text_helpers",
+    "policyengine_core.parameters.** -> policyengine_core.commons",
+    "policyengine_core.parameters.** -> policyengine_core.commons.**",
+    "policyengine_core.parameters.** -> policyengine_core.data_structures",
+    "policyengine_core.parameters.** -> policyengine_core.enums",
+    "policyengine_core.parameters -> policyengine_core.errors",
+    "policyengine_core.parameters.** -> policyengine_core.errors",
+    "policyengine_core.parameters.** -> policyengine_core.periods",
+    "policyengine_core.parameters.** -> policyengine_core.periods.**",
+    "policyengine_core.parameters.** -> policyengine_core.taxscales",
+    "policyengine_core.parameters.** -> policyengine_core.tracers",
+    "policyengine_core.parameters.** -> policyengine_core.variables",
+    "policyengine_core.parameters.** -> policyengine_core.warnings",
+    "policyengine_core.populations.** -> policyengine_core.data_storage.**",
+    "policyengine_core.populations.** -> policyengine_core.entities",
+    "policyengine_core.populations.** -> policyengine_core.enums",
+    "policyengine_core.populations.** -> policyengine_core.holders",
+    "policyengine_core.populations.** -> policyengine_core.periods.**",
+    "policyengine_core.populations -> policyengine_core.projectors",
+    "policyengine_core.populations -> policyengine_core.projectors.**",
+    "policyengine_core.populations.** -> policyengine_core.projectors",
+    "policyengine_core.populations.** -> policyengine_core.simulations",
+    "policyengine_core.populations.** -> policyengine_core.simulations.**",
+    "policyengine_core.populations.** -> policyengine_core.variables",
+    "policyengine_core.projectors.** -> policyengine_core.entities",
+    "policyengine_core.projectors.** -> policyengine_core.populations",
+    "policyengine_core.reforms.** -> policyengine_core._step_timings",
+    "policyengine_core.reforms.** -> policyengine_core.parameters",
+    "policyengine_core.reforms.** -> policyengine_core.parameters.**",
+    "policyengine_core.reforms.** -> policyengine_core.periods",
+    "policyengine_core.reforms.** -> policyengine_core.simulations",
+    "policyengine_core.reforms.** -> policyengine_core.taxbenefitsystems",
+    # A Reform is a TaxBenefitSystem that applies itself when it is made, so it writes to
+    # that package's record of applied reforms. With the record in reforms, each of the two
+    # packages would import the other at the top of a module.
+    "policyengine_core.reforms.** -> policyengine_core.taxbenefitsystems.**",
+    "policyengine_core.scripts -> policyengine_core.country_template",
+    "policyengine_core.scripts.** -> policyengine_core.data.**",
+    "policyengine_core.scripts.** -> policyengine_core.simulations",
+    "policyengine_core.scripts -> policyengine_core.taxbenefitsystems",
+    "policyengine_core.scripts.** -> policyengine_core.tools.**",
+    "policyengine_core.simulations.** -> policyengine_core._calculation_counts",
+    "policyengine_core.simulations.** -> policyengine_core._public_names.**",
+    "policyengine_core.simulations.** -> policyengine_core._step_timings",
+    "policyengine_core.simulations.** -> policyengine_core.commons",
+    "policyengine_core.simulations.** -> policyengine_core.data.**",
+    "policyengine_core.simulations.** -> policyengine_core.data_storage.**",
+    "policyengine_core.simulations.** -> policyengine_core.entities",
+    "policyengine_core.simulations.** -> policyengine_core.entities.**",
+    "policyengine_core.simulations.** -> policyengine_core.enums",
+    "policyengine_core.simulations -> policyengine_core.errors",
+    "policyengine_core.simulations.** -> policyengine_core.errors",
+    "policyengine_core.simulations.** -> policyengine_core.errors.**",
+    "policyengine_core.simulations.** -> policyengine_core.experimental",
+    "policyengine_core.simulations.** -> policyengine_core.holders",
+    "policyengine_core.simulations.** -> policyengine_core.holders.**",
+    "policyengine_core.simulations.** -> policyengine_core.parameters",
+    "policyengine_core.simulations.** -> policyengine_core.parameters.**",
+    "policyengine_core.simulations.** -> policyengine_core.periods",
+    "policyengine_core.simulations.** -> policyengine_core.periods.**",
+    "policyengine_core.simulations.** -> policyengine_core.populations",
+    "policyengine_core.simulations.** -> policyengine_core.reforms",
+    "policyengine_core.simulations.** -> policyengine_core.reforms.**",
+    "policyengine_core.simulations.** -> policyengine_core.taxbenefitsystems",
+    "policyengine_core.simulations.** -> policyengine_core.taxbenefitsystems.**",
+    "policyengine_core.simulations.** -> policyengine_core.tools.**",
+    "policyengine_core.simulations -> policyengine_core.tracers.**",
+    "policyengine_core.simulations.** -> policyengine_core.tracers",
+    "policyengine_core.simulations.** -> policyengine_core.tracers.**",
+    "policyengine_core.simulations.** -> policyengine_core.types",
+    "policyengine_core.simulations.** -> policyengine_core.variables",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core._calculation_counts",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core._step_timings",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.commons",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.data_structures.**",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.entities",
+    "policyengine_core.taxbenefitsystems -> policyengine_core.errors",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.errors",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.parameters",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.parameters.**",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.periods",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.populations",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.reforms",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.reforms.**",
+    # The type of TaxBenefitSystem.simulation, for type checkers only.
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.simulations",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.tools.**",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.variables",
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.variables.**",
+    "policyengine_core.taxscales.** -> policyengine_core._public_names.**",
+    "policyengine_core.taxscales.** -> policyengine_core._text_helpers",
+    "policyengine_core.taxscales.** -> policyengine_core.commons",
+    "policyengine_core.taxscales -> policyengine_core.errors",
+    "policyengine_core.taxscales.** -> policyengine_core.errors",
+    "policyengine_core.taxscales.** -> policyengine_core.parameters",
+    "policyengine_core.tools -> policyengine_core._text_helpers",
+    "policyengine_core.tools.** -> policyengine_core.data_storage",
+    "policyengine_core.tools.** -> policyengine_core.data_storage.**",
+    "policyengine_core.tools.** -> policyengine_core.entities",
+    "policyengine_core.tools -> policyengine_core.enums",
+    "policyengine_core.tools.** -> policyengine_core.enums",
+    "policyengine_core.tools.** -> policyengine_core.errors",
+    "policyengine_core.tools.** -> policyengine_core.parameters",
+    "policyengine_core.tools.** -> policyengine_core.periods",
+    "policyengine_core.tools.** -> policyengine_core.populations",
+    "policyengine_core.tools.** -> policyengine_core.reforms",
+    "policyengine_core.tools.** -> policyengine_core.scripts",
+    "policyengine_core.tools.** -> policyengine_core.simulations",
+    "policyengine_core.tools.** -> policyengine_core.taxbenefitsystems",
+    "policyengine_core.tools.** -> policyengine_core.tracers",
+    "policyengine_core.tools.** -> policyengine_core.variables",
+    "policyengine_core.tracers.** -> policyengine_core._calculation_counts",
+    "policyengine_core.tracers.** -> policyengine_core.data_storage.**",
+    "policyengine_core.tracers.** -> policyengine_core.enums",
+    "policyengine_core.tracers.** -> policyengine_core.holders",
+    "policyengine_core.tracers.** -> policyengine_core.holders.**",
+    "policyengine_core.tracers.** -> policyengine_core.parameters",
+    "policyengine_core.tracers.** -> policyengine_core.periods",
+    "policyengine_core.tracers.** -> policyengine_core.simulations",
+    "policyengine_core.tracers.** -> policyengine_core.simulations.**",
+    "policyengine_core.tracers.** -> policyengine_core.taxscales",
+    "policyengine_core.variables.** -> policyengine_core._text_helpers",
+    "policyengine_core.variables.** -> policyengine_core.commons.**",
+    "policyengine_core.variables.** -> policyengine_core.entities",
+    "policyengine_core.variables.** -> policyengine_core.enums",
+    "policyengine_core.variables.** -> policyengine_core.errors",
+    "policyengine_core.variables.** -> policyengine_core.holders",
+    "policyengine_core.variables.** -> policyengine_core.parameters",
+    "policyengine_core.variables.** -> policyengine_core.parameters.**",
+    "policyengine_core.variables.** -> policyengine_core.periods",
+    "policyengine_core.variables.** -> policyengine_core.populations",
+    "policyengine_core.variables.** -> policyengine_core.projectors",
+    "policyengine_core.variables.** -> policyengine_core.taxbenefitsystems",
+    "policyengine_core.variables.** -> policyengine_core.tracers",
+]
 
 # coverage.py's settings, which make test reads (rule
 # core.quality.diff-coverage). source makes coverage.py measure every module

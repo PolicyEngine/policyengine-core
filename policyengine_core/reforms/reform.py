@@ -158,15 +158,9 @@ class Reform(TaxBenefitSystem):
         """:param baseline: Baseline TaxBenefitSystem."""
         super().__init__(baseline.entities)
         self.baseline = baseline
-        # Clone the parameter tree so in-place mutations inside ``apply()``
-        # (``set_parameter(...)`` or ``self.parameters.path.update(...)``)
-        # don't leak into the baseline. ``modify_parameters()`` was already
-        # deep-copying, but plenty of reforms mutate ``self.parameters``
-        # directly (bug C4).
-        if baseline.parameters is not None:
-            self.parameters = baseline.parameters.clone()
-        else:
-            self.parameters = None
+        # Defer the private tree until the first direct access or modifier.
+        # A first modifier can then make the only copy it needs.
+        del self.parameters
         # Use a fresh at-instant cache so reform mutations aren't shadowed
         # by previously-computed baseline ``ParameterNodeAtInstant`` objects.
         self._parameters_at_instant_cache = {}
@@ -182,8 +176,15 @@ class Reform(TaxBenefitSystem):
             lambda _arguments, _result: self.parameters,
         )
 
+        # Even a variable-only reform must have a snapshot when it returns.
+        if "parameters" not in vars(self):
+            self.parameters = deepcopy_without_reads(baseline.parameters)
+
     def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the baseline system
         """Return the baseline system's value for an attribute the reform lacks."""
+        if attribute == "parameters":
+            self.parameters = deepcopy_without_reads(self.baseline.parameters)
+            return self.parameters
         return getattr(self.baseline, attribute)
 
     def structural_reform_report(self) -> StructuralReformReport | None:
@@ -242,25 +243,28 @@ class Reform(TaxBenefitSystem):
     ) -> None:
         """Make modifications on the parameters of the legislation.
 
-        Call this function in `apply()` if the reform asks for legislation parameter
-        modifications.
+        The modifier receives a copy of the reform's current parameters, including
+        earlier edits. If it raises, the reform keeps its previous tree.
 
         Args:
             modifier_function: A function that takes a :obj:`.ParameterNode` and should
                 return an object of the same type.
 
         """
-        baseline_parameters = self.baseline.parameters
-        baseline_parameters_copy = _call_step(
+        # Work on a candidate so a failed modifier leaves earlier edits intact.
+        current = (
+            self.parameters if "parameters" in vars(self) else self.baseline.parameters
+        )
+        candidate = _call_step(
             "copy.deepcopy",
-            lambda: deepcopy_without_reads(baseline_parameters),
+            lambda: deepcopy_without_reads(current),
             _returned_tree,
         )
         reform_parameters = None
         try:
-            reform_parameters = modifier_function(baseline_parameters_copy)
+            reform_parameters = modifier_function(candidate)
         finally:
-            self._clear_parameter_caches(baseline_parameters_copy, reform_parameters)
+            self._clear_parameter_caches(candidate, reform_parameters)
         if not isinstance(reform_parameters, ParameterNode):
             return ValueError(
                 f"modifier_function {modifier_function.__name__} in module "

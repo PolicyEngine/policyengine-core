@@ -9,13 +9,13 @@ steps a country package's own constructor calls are recorded too:
   the parameter operations, adding abolition parameters and reading
   modelled-policy metadata;
 - ``TaxBenefitSystem.add_variables``;
-- each copy of a parameter tree (``ParameterNode.clone``), such as the
+- each call to ``ParameterNode.clone``, such as the
   baseline copy a system keeps;
 - the parameter operations ``homogenize_parameter_structures``,
   ``propagate_parameter_metadata``, ``interpolate_parameters`` and
   ``uprate_parameters``;
 - reform derivation: ``Reform.__init__`` and the reform's ``apply`` it calls,
-  ``Reform.modify_parameters`` and its deep copy of the baseline parameters,
+  ``Reform.modify_parameters`` and its deep copy of the reform's current parameters,
   ``TaxBenefitSystem.modify_parameters``, ``TaxBenefitSystem.apply_reform_set``
   and ``TaxBenefitSystem.clone``;
 - the system a ``Simulation`` builds when it is given no system, and the

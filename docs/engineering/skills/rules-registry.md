@@ -575,6 +575,31 @@ The file lists what is public today, not what should be: a pull request can
 still add a public name by regenerating the file, and the reviewer sees it in
 the diff.
 
+### The chosen names
+
+`rules/public-names.toml` says which public names `Simulation` (with the one
+that `Microsimulation` adds), `TaxBenefitSystem`, `Holder`, `Population`,
+`GroupPopulation`, `Variable` and the `parameters` argument of a formula should
+have, while the snapshot lists the names they have today. Nothing checks the
+file until core compares it with the snapshot, so a pull request that adds,
+renames or removes one of these names changes its row by hand. A row changes
+nothing about how its name behaves. Its `decision` is one of these marks:
+
+- `keep`: the name stays public. With `read_only = true`, it is a fact that
+  code outside core reads and has no reason to set.
+- `add`: a later change adds the name, and changes the mark to `keep`.
+- `deprecate`: the name will warn, and be removed later, as
+  `docs/engineering/skills/deprecations.md` describes. The row says who uses
+  the name (`used_by`), what to use instead (`replacement`) and why (`reason`).
+- `core-internal`: only core's own classes and modules should call the name. It
+  stays without a warning, because core would warn about its own calls.
+- `private`: only its own class calls the name. It will start with an
+  underscore, and the old name will stay for a while as an alias that warns.
+- `retired`: the name belongs to a part of core that will be removed: the macro
+  cache, or storage on disk.
+
+Every row that isn't `keep` has a `reason`.
+
 ## Imports between packages
 
 `core.quality.package-imports`: the Import Linter contract `package-imports` in

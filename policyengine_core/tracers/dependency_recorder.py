@@ -356,12 +356,20 @@ class DependencyRecorder:
 
     def record(self) -> DependencyRecord:
         """Return what has been recorded so far, as a ``DependencyRecord``."""
+        flagged_systems = [
+            path
+            for path, change in self._system_changes.items()
+            if change.data.current_law_calls
+        ]
         keys = {}
         for key, state in self._keys.items():
             data = state.data
             marks = dict(data.store_marks)
             if not state.stored:
                 marks[StoreMark(NO_VALUE)] = None
+            flagged = bool(data.current_law_calls) or any(
+                key.branch_path[: len(path)] == path for path in flagged_systems
+            )
             keys[key] = KeyRecord(
                 reads=tuple(data.reads),
                 parameter_paths=tuple(data.parameter_paths),
@@ -371,7 +379,9 @@ class DependencyRecorder:
                 current_law_calls=tuple(data.current_law_calls),
                 store_marks=tuple(marks),
                 is_input=state.is_input,
-                stored_twice=state.stored_twice,
+                # A flagged key's values can differ in a reform run even if they
+                # were the same here.
+                stored_twice=state.stored_twice or (flagged and state.stores > 1),
                 created_simulation=data.created_simulation,
                 order_only_reads=tuple(data.order_only_reads),
                 order_only_known_periods=tuple(data.order_only_known_periods),
@@ -436,6 +446,8 @@ class DependencyRecorder:
             if own is not None and (own in self._keys or not frame.data.reads):
                 key = own
         if key is None:
+            if parent is None:
+                self._file_system_changes(frame, None)
             pass_to_caller(parent, frame)
             return
         state = self._keys.get(key)
@@ -447,10 +459,27 @@ class DependencyRecorder:
         for stored in frame.stores_made:
             if stored != key:
                 self._state(stored).data.reads[key] = None
-        for path in frame.system_changes:
-            self._system_changes[path].changed_by[key] = None
+        self._file_system_changes(frame, key)
         if parent is not None:
             parent.data.reads[key] = None
+
+    def _file_system_changes(self, frame: _Frame, key: DependencyKey | None) -> None:
+        """File what an ended calculation did with each system it replaced.
+
+        A formula can make a branch, read a value, and then change the
+        branch's system with it, so all it read counts, not only what it had
+        read when it made the branch. ``key`` is the calculation's, if it has
+        one. If the key has a record, its reads are there, and only its
+        current-law calls are added here.
+        """
+        for path in frame.system_changes:
+            change = self._system_changes[path]
+            if key in self._keys:
+                change.data.current_law_calls.update(frame.data.current_law_calls)
+            else:
+                change.data.take_reads_so_far(frame.data, key)
+            if key is not None:
+                change.changed_by[key] = None
 
     def _own_key(self, frame: _Frame) -> DependencyKey | None:
         try:

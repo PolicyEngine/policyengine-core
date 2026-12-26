@@ -192,10 +192,12 @@ class CurrentLawCallRecord:
     :data:`CURRENT_LAW_PARAMETERS`, for a read made with
     ``parameters.current_law(period)`` that can give something else in a
     reform run though no parameter it read changed. That is a read on a branch
-    with a tax-benefit system or ``baseline`` of its own (one made with
+    with parameters or a ``baseline`` of its own: one made with
     ``clone_system=True`` reads its own system without a reform and current
-    law's with one), and any such read in a run that compares with a system
-    whose parameters differ from its own, as a run with a reform does.
+    law's with one. A branch whose system is a copy that shares its parameters
+    with the original, as in policyengine-us, isn't one. It is also any such
+    read in a run that compares with a system whose parameters differ from its
+    own, as a run with a reform does.
     """
 
     call: str
@@ -252,7 +254,9 @@ class KeyRecord:
       ``set_input``, by a formula or by the caller).
     - ``stored_twice``: stored again while recording with a different array,
       or after its earlier value was dropped (on a branch made again, say,
-      whatever the array).
+      whatever the array). For a key with a current-law call, or on a branch
+      whose :class:`SystemChange` has one, stored again with any array: a
+      reform run can store two different ones.
     - ``created_simulation``: its formula built or calculated a simulation
       that is not recorded with it (not one of its branches).
     - ``order_only_reads`` and ``order_only_known_periods``: reads made
@@ -291,8 +295,11 @@ class SystemChange:
     A formula replaced the tax-benefit system of the simulation at a branch
     path (``get_branch(..., clone_system=True)``, or an assignment to
     ``tax_benefit_system``): ``changed_by`` are the keys of the formulas that
-    did, and the other fields what they had read, and the current-law calls
-    they had made, then (see :class:`KeyRecord`).
+    did, and the other fields what they had read then (see
+    :class:`KeyRecord`). A formula can change the system's parameters until it
+    ends, so ``current_law_calls`` are all the calls the formulas made, and
+    the reads include the later ones of a formula with no record of its own
+    (one that raised an error, say).
     """
 
     changed_by: tuple[DependencyKey, ...] = ()

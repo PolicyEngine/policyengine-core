@@ -14,15 +14,16 @@ recorded keys into:
   current law's parameters that can give something else in a reform run
   (``CURRENT_LAW_PARAMETERS`` in ``dependency_record``), so its value may
   differ in a run that compares with current law even when nothing it read
-  changed; so may a key on a branch whose tax-benefit system was built after
-  such a call;
+  changed; so may a key on a branch whose tax-benefit system was replaced by
+  a formula that made such a call;
 - **reusable:** a key the reform cannot change, whose value a seeded reform
   run may take from the baseline run;
 - **conditional:** the reusable keys that depend on flagged keys, each with
   those flagged keys: reusable only if the flagged keys' values turn out
-  unchanged. A key that depends on a flagged key with more than one value
-  (stored twice, or on a branch made more than once) is not reusable, since
-  comparing the last value says nothing of the others.
+  unchanged. A key that depends on a flagged key without exactly one value
+  (never stored, stored twice, or on a branch made more than once) is not
+  reusable: there is no value to compare, or comparing the last one says
+  nothing of the others.
 
 When it cannot compare the reform this way, it refuses: every set is empty
 and ``refusal`` says why. The reform then runs without seeds.
@@ -283,7 +284,7 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     keys on a branch path created more than once while recording, or under
     one; keys stored twice; keys on a branch path whose tax-benefit system
     a formula replaced, or under one; keys with no stored value; and keys
-    that depend on a flagged key with more than one value. A key
+    that depend on a flagged key without exactly one value. A key
     whose calculation read values from an unknown source (a macro-cache
     read) is recomputed whenever the reform changes any parameter path.
 
@@ -338,17 +339,16 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
 
     recomputed = _recomputed_keys(affected, readers)
     flagged = record.flagged_keys() | systems.flagged
-    with_several_values = _keys_with_several_values(record)
-    depend_on_several_values = _recomputed_keys(
-        (with_several_values & flagged) - recomputed, readers
+    without_one_value = _keys_without_one_value(record)
+    not_comparable = _recomputed_keys(
+        (without_one_value & flagged) - recomputed, readers
     )
-    reusable = _reusable_keys(
-        record,
+    reusable = record.keys.keys() - (
         recomputed
         | flagged
         | systems.under_changed_systems
-        | with_several_values
-        | depend_on_several_values,
+        | without_one_value
+        | not_comparable
     )
     conditional = _conditional_keys(flagged, recomputed, reusable, readers)
 
@@ -518,7 +518,8 @@ class _SystemChangeEffects(NamedTuple):
     for each key a formula that replaced a system had read, or that replaced
     one, the keys on the branch. ``affected`` are the keys on a branch whose
     system was built from a changed parameter path, and ``flagged`` those on
-    a branch whose system was built after a current-law call.
+    a branch whose system was replaced by a formula that made a current-law
+    call.
     """
 
     under_changed_systems: set[DependencyKey]
@@ -574,11 +575,11 @@ def _recomputed_keys(
     return recomputed
 
 
-def _keys_with_several_values(record: DependencyRecord) -> set[DependencyKey]:
-    """Return the keys that may have had more than one value while recording.
+def _keys_without_one_value(record: DependencyRecord) -> set[DependencyKey]:
+    """Return the keys that didn't have exactly one value while recording.
 
-    They are the keys stored twice, and those on a branch path created more
-    than once, or under one.
+    They are the keys that were never stored, those stored twice, and those on
+    a branch path created more than once, or under one.
     """
     recreated_branch_paths = {
         branch_path
@@ -588,25 +589,12 @@ def _keys_with_several_values(record: DependencyRecord) -> set[DependencyKey]:
     return {
         key
         for key, key_record in record.keys.items()
-        if key_record.stored_twice
+        if not key_record.stored
+        or key_record.stored_twice
         or any(
             branch_path in recreated_branch_paths
             for branch_path in _branch_paths_and_ancestors(key.branch_path)
         )
-    }
-
-
-def _reusable_keys(
-    record: DependencyRecord, excluded: set[DependencyKey]
-) -> set[DependencyKey]:
-    """Return the recorded keys a reform run may take from the baseline run.
-
-    Left out are the ``excluded`` keys, and keys with no stored value.
-    """
-    return {
-        key
-        for key, key_record in record.keys.items()
-        if key not in excluded and key_record.stored
     }
 
 

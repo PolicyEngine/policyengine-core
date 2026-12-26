@@ -88,7 +88,7 @@ class _Data:
                 self.order_only_reads[read] = None
         self.order_only_known_periods.update(other.order_only_known_periods)
 
-    def take_reads_so_far(self, other: _Data, key: DependencyKey) -> None:
+    def take_reads_so_far(self, other: _Data, key: DependencyKey | None) -> None:
         """Add what a value stored by ``other``'s calculation was calculated from.
 
         That is ``other``'s reads so far, leaving out reads of ``key``, with

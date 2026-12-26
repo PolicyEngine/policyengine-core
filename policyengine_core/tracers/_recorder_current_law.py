@@ -38,23 +38,36 @@ class RecordedCurrentLaw:
     def is_read_by(self, simulation: Simulation) -> bool:
         """Return whether ``simulation`` reads the outermost one's own system.
 
-        ``False`` when ``simulation`` has a tax-benefit system or ``baseline``
-        of its own, since whether it compares with current law then decides
-        what it reads; and when the outermost simulation compares with a
-        system whose parameters differ from its own, as a run with a reform
-        does.
+        ``False`` when ``simulation`` has parameters or a ``baseline`` of its
+        own, since whether it compares with current law then decides what it
+        reads; and when the outermost simulation compares with a system whose
+        parameters differ from its own, as a run with a reform does.
         """
         source = None if self._source is None else self._source()
         if source is None or simulation.__dict__.get("_current_law") is not source:
             return False
-        system = simulation.tax_benefit_system
-        if system is not self._system():
+        if not self._shares_its_parameters_with(simulation):
             return False
         if not source.compares:
             return True
         is_its_own_system = self._is_its_own_system
         if is_its_own_system is None:
             # Compared once: a country package's tree has thousands of paths.
-            is_its_own_system = source.has_parameters_of(system)
+            is_its_own_system = source.has_parameters_of(simulation.tax_benefit_system)
             self._is_its_own_system = is_its_own_system
         return is_its_own_system
+
+    def _shares_its_parameters_with(self, simulation: Simulation) -> bool:
+        """Return whether ``simulation``'s system holds the same parameter objects.
+
+        It does when it is the recorded system, and when it is a shallow copy
+        of it. policyengine-us gives each branch such a copy, whose top node
+        is copied too, so the nodes under the top one are what is compared.
+        """
+        recorded = self._system()
+        system = simulation.tax_benefit_system
+        if system is recorded:
+            return True
+        if recorded is None or system.parameters is None or recorded.parameters is None:
+            return False
+        return system.parameters.children is recorded.parameters.children

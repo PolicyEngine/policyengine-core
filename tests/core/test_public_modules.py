@@ -74,11 +74,13 @@ COUNTRY_MODULE_NAMES = (
     "ParameterAtInstant",
     "get_parameter",
     "load_parameter_file",
+    "resolve_parameter_path",
     # Run information and downloads.
     "get_runtime_metadata",
     "download_huggingface_dataset",
     "download_gcs_file",
     *ERROR_CLASS_NAMES,
+    "RemovedParameterError",
     # Warnings.
     "CoreDeprecationWarning",
     "LibYAMLWarning",
@@ -220,8 +222,10 @@ NAME_SOURCES = {
         "ParameterScale",
         "ParameterScaleBracket",
         "ParameterAtInstant",
+        "RemovedParameterError",
         "get_parameter",
         "load_parameter_file",
+        "resolve_parameter_path",
     ),
     "policyengine_core.periods": PERIOD_NAMES,
     "policyengine_core.populations": ("Population", "GroupPopulation"),
@@ -322,7 +326,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
         if inspect.isclass(value) and issubclass(value, BaseException)
     }
 
-    assert len(COUNTRY_MODULE_NAMES) == 52
+    assert len(COUNTRY_MODULE_NAMES) == 54
     assert error_classes_core_defines == set(ERROR_CLASS_NAMES)
     assert_module_exports(country_api, COUNTRY_MODULE_NAMES, tmp_path)
 

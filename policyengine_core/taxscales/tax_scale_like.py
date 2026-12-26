@@ -11,6 +11,8 @@ from policyengine_core import commons
 if typing.TYPE_CHECKING:
     import numpy as np
 
+    from policyengine_core.parameters import BracketAtInstant
+
     NumericalArray = np.int_ | np.float64
 
 
@@ -21,6 +23,14 @@ class TaxScaleLike(abc.ABC):  # noqa: PLW1641  # __eq__ only refuses comparison,
     option: typing.Any
     unit: typing.Any
     thresholds: list
+
+    brackets: tuple[BracketAtInstant, ...] = ()
+    """The brackets a parameter scale declares, in the order of its file, with the
+    values they have at the instant it was read at. Unlike ``thresholds``, it
+    keeps a bracket's place when a threshold passes another's, and holds each of
+    several retired brackets. Empty for a tax scale built in code, or pickled by a
+    version of core without it. It is what the parameters gave: changing the tax
+    scale does not change it."""
 
     @abc.abstractmethod
     def __init__(

@@ -52,6 +52,7 @@ from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
+from policyengine_core.variables.helpers import _added_variable_names
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -469,17 +470,25 @@ class TaxBenefitSystem(_VariableLoading):
             raise VariableNotFoundError(variable_name, self)
         return found
 
-    def neutralize_variable(self, variable_name: str) -> None:
+    def neutralize_variable(
+        self, variable_name: str, *, neutralize_children: bool = False
+    ) -> None:
         """Neutralizes an OpenFisca variable existing in the tax and benefit system.
 
         A neutralized variable always returns its default value when computed.
 
+        With ``neutralize_children=True``, also neutralize the variables listed
+        directly in ``adds``. For a parameter path, include names from every
+        date. Skip parameter entries, nested components and ``subtracts``.
+
         Trying to set inputs for a neutralized variable has no effect except raising a
         warning.
         """
-        self.variables[variable_name] = variables.get_neutralized_variable(
-            self.get_variable(variable_name)
-        )
+        variable = self.get_variable(variable_name)
+        if neutralize_children:
+            for name in _added_variable_names(variable, self):
+                self.neutralize_variable(name)
+        self.variables[variable_name] = variables.get_neutralized_variable(variable)
         self.data_modified = True
 
     def annualize_variable(

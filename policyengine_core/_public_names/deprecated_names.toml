@@ -1,0 +1,241 @@
+# Every deprecated name of policyengine-core: one [[deprecated_name]] table
+# each, written by hand. docs/engineering/skills/deprecations.md says how to
+# add one (rule core.compatibility.deprecated-names-recorded).
+#
+# - name: the name's full path. For a public name, its path in a public module
+#   (policyengine_core.Simulation.derivative), as the snapshot of public names
+#   writes it.
+# - kind: function, class, method, property, attribute, constant, module, call
+#   or parameter key.
+# - first_release: the first release that warns. Write "next" on a text line
+#   of its own: the release writes its version in, and a pull request that
+#   writes a release here fails. Leave it out for a name whose use core can't
+#   detect, which nothing warns about.
+# - replacement: what to use instead, as it reads after "use".
+# - covered_by: for a name without a warning of its own, the entry whose
+#   warning reaches its users, such as its deprecated class. Both entries
+#   have a first_release, and the covering entry has no covered_by itself.
+#
+# Warnings take their message from here, and the removal rule reads
+# first_release (rule core.compatibility.removed-names-waited).
+
+# Retired in OpenFisca-Core 34.7.0, and warning since core's first release
+# that held them.
+[[deprecated_name]]
+name = "policyengine_core.taxscales.AbstractRateTaxScale"
+kind = "class"
+first_release = "1.0.1"
+replacement = "policyengine_core.taxscales.RateTaxScaleLike"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.AbstractTaxScale"
+kind = "class"
+first_release = "1.0.1"
+replacement = "policyengine_core.taxscales.TaxScaleLike"
+
+# model_api's functions that no country package calls.
+[[deprecated_name]]
+name = "policyengine_core.model_api.amount_between"
+kind = "function"
+first_release = "3.53.1"
+replacement = "clip(amount, low, high) - low"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.amount_over"
+kind = "function"
+first_release = "3.53.1"
+replacement = "max_(amount - threshold, 0)"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.any_of_variables"
+kind = "function"
+first_release = "3.53.1"
+replacement = "the variable's adds list or policyengine_core.model_api.add in its formula"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.apply_thresholds"
+kind = "function"
+first_release = "3.53.1"
+replacement = "policyengine_core.model_api.select"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.between"
+kind = "function"
+first_release = "3.53.1"
+replacement = "(values >= lower) & (values <= upper), or > and < to leave a bound out"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.calculate_output_divide"
+kind = "function"
+first_release = "3.53.1"
+replacement = "policyengine_core.Simulation.calculate_divide"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.carried_over"
+kind = "function"
+first_release = "3.53.1"
+replacement = "the tax-benefit system's auto_carry_over_input_variables setting, or a formula_2015 that returns the variable's value for period.last_year"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.concat"
+kind = "function"
+first_release = "3.53.1"
+replacement = "numpy.strings.add, after turning numbers into text with astype(str)"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.for_each_variable"
+kind = "function"
+first_release = "3.53.1"
+replacement = "policyengine_core.model_api.add or policyengine_core.model_api.and_, or for other operations the entity's sum, max, min or all for each variable, with the results combined two at a time by +, *, max_ or min_"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.index_"
+kind = "function"
+first_release = "3.53.1"
+replacement = "numpy.full(where.shape, fill, float), with [where] set to into[indices[where]], or for a list of two index arrays to into[indices[0][where]][indices[1][where]]"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.multiply"
+kind = "function"
+first_release = "3.53.1"
+replacement = "policyengine_core.model_api.and_"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.or_"
+kind = "function"
+first_release = "3.53.1"
+replacement = "policyengine_core.model_api.add"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.sum_of_variables"
+kind = "function"
+first_release = "3.53.1"
+replacement = "the variable's adds list or policyengine_core.model_api.add in its formula"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.switch"
+kind = "function"
+first_release = "3.53.1"
+replacement = "policyengine_core.model_api.select"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.uprated"
+kind = "function"
+first_release = "3.53.1"
+replacement = "the variable's uprating attribute, or to keep start_year or name no parameter, a formula_<start_year> that computes the value from the variable's value for period.last_year"
+
+# Other libraries' names that model_api's star import hands over. No warning:
+# core can't tell a file that uses one from a file that only star-imports.
+[[deprecated_name]]
+name = "policyengine_core.model_api.Any"
+kind = "attribute"
+replacement = "typing.Any"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.ArrayType"
+kind = "attribute"
+replacement = "numpy.typing.NDArray"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.Dict"
+kind = "attribute"
+replacement = "typing.Dict"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.Sequence"
+kind = "class"
+replacement = "collections.abc.Sequence"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.T"
+kind = "attribute"
+replacement = "a typing.TypeVar of your own"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.TypeVar"
+kind = "class"
+replacement = "typing.TypeVar"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.Union"
+kind = "attribute"
+replacement = "typing.Union"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.cast"
+kind = "function"
+replacement = "typing.cast"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.json"
+kind = "module"
+replacement = "Python's json module"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.logging"
+kind = "module"
+replacement = "Python's logging module"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.warn"
+kind = "function"
+replacement = "warnings.warn"
+
+# Names that country packages import from country_api, outside formula files.
+# No warning, since they stay public there.
+[[deprecated_name]]
+name = "policyengine_core.model_api.ParameterScale"
+kind = "class"
+replacement = "policyengine_core.country_api.ParameterScale"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.ParameterScaleBracket"
+kind = "class"
+replacement = "policyengine_core.country_api.ParameterScaleBracket"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.Projector"
+kind = "class"
+replacement = "policyengine_core.country_api.Projector"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.QuantityType"
+kind = "class"
+replacement = "policyengine_core.country_api.QuantityType"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.load_parameter_file"
+kind = "function"
+replacement = "policyengine_core.country_api.load_parameter_file"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.period"
+kind = "function"
+replacement = "policyengine_core.country_api.period"
+
+# Variable categories that no country package sets. Variable.category takes
+# any string. No warning: a constant can't give one.
+[[deprecated_name]]
+name = "policyengine_core.model_api.CONSUMPTION"
+kind = "constant"
+replacement = "the string \"consumption\""
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.DEMOGRAPHIC"
+kind = "constant"
+replacement = "the string \"demographic\""
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.INCOME"
+kind = "constant"
+replacement = "the string \"income\""
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.VariableCategory"
+kind = "class"
+replacement = "a string, or model_api's TAX or BENEFIT"
+
+[[deprecated_name]]
+name = "policyengine_core.model_api.WEALTH"
+kind = "constant"
+replacement = "the string \"wealth\""

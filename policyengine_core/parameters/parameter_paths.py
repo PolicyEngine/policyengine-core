@@ -14,7 +14,7 @@ the parameter it leads to, so each tree and each copy of one finds its own.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any, NamedTuple, Self
+from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, Self
 
 from policyengine_core import parameters, tracers
 from policyengine_core.errors import ParameterNotFoundError
@@ -24,7 +24,6 @@ if TYPE_CHECKING:
 
     from policyengine_core.parameters.at_instant_like import AtInstantLike
     from policyengine_core.parameters.parameter_node import ParameterNode
-    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 # What a path leads to: a node, a parameter, a scale or one of its brackets.
 # Which one is known only once the path is read.
@@ -37,6 +36,17 @@ _WRITTEN_PATH = re.compile(rf"{_WRITTEN_PART}(\.{_WRITTEN_PART})*")
 
 # What a look-up of one name raises when the tree has nothing there.
 _NOT_THERE = (AttributeError, IndexError, KeyError, TypeError, ValueError)
+
+
+class DeclaresParameterPaths(Protocol):
+    """What this module reads of a ``TaxBenefitSystem``.
+
+    ``taxbenefitsystems`` imports this package, so its class isn't imported here.
+    """
+
+    parameters: ParameterNode | None
+    parameter_aliases: Mapping[str, str]
+    removed_parameters: Mapping[str, str]
 
 
 class RemovedParameterError(ParameterNotFoundError, ValueError):
@@ -385,7 +395,7 @@ def find_descendant(start: ParameterNode, path: str) -> tuple[PathTarget, str]:
     return (_as_read_from(start, node) if by_old_path else node), node_path
 
 
-def resolve_parameter_path(system: TaxBenefitSystem, path: str) -> str:
+def resolve_parameter_path(system: DeclaresParameterPaths, path: str) -> str:
     """Return the current path of ``path`` in ``system``'s parameters.
 
     That is ``path`` with an old path the country declares replaced by the
@@ -404,7 +414,7 @@ def resolve_parameter_path(system: TaxBenefitSystem, path: str) -> str:
         return path
 
 
-def check_parameter_paths(system: TaxBenefitSystem) -> None:
+def check_parameter_paths(system: DeclaresParameterPaths) -> None:
     """Raise ``ValueError`` if ``system``'s parameters don't fit its declared paths.
 
     The error names every entry of ``parameter_aliases`` and

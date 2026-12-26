@@ -15,6 +15,7 @@ import copy
 import multiprocessing
 import pickle
 import re
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -92,6 +93,9 @@ def build_system(directory, files=(), reform=None, **declared) -> Any:
         parameters_dir = str(directory)
         parameter_aliases = declared.get("aliases", {})
         removed_parameters = declared.get("removed", {})
+        preprocess_parameters = declared.get(
+            "preprocess", TaxBenefitSystem.preprocess_parameters
+        )
 
     return System(reform=reform)
 
@@ -381,7 +385,23 @@ def test_alias_below_an_empty_folder(system):
         ),
         (
             {"aliases": {"gov.old[1]": f"{SCALE}[1]"}},
-            "gov.old[1] ends in a bracket",
+            "gov.old[1] names a scale's bracket",
+        ),
+        (
+            {"aliases": {"gov.old[0": "gov.pension"}},
+            "gov.old[0 names a scale's bracket",
+        ),
+        (
+            {"removed": {f"{SCALE}[7].rate": "The top band has gone."}},
+            f"{SCALE}[7].rate names a scale's bracket",
+        ),
+        (
+            {"aliases": {**ALIASES, f"{OLD_RESPONSES}.old": RATE}},
+            f"declares as an old path. Declare {RESPONSES}.old instead",
+        ),
+        (
+            {"aliases": ALIASES, "removed": {f"{OLD_RESPONSES}.elasticities.old": ""}},
+            f"declares as an old path. Declare {RESPONSES}.elasticities.old instead",
         ),
         (
             {"aliases": {"gov.old": "gov.pension"}, "removed": {"gov.old": "Gone."}},
@@ -474,6 +494,57 @@ def test_a_reform_that_loads_the_parameters_again_keeps_the_old_paths(system):
     assert reloaded.parameters.get_child(OLD_RATE)(INSTANT) == 0.12
     assert reloaded.parameter_aliases == ALIASES
     assert reloaded.removed_parameters == REMOVED
+
+
+@pytest.mark.parametrize(
+    "copied", [copy.deepcopy, pickled_copy], ids=["deepcopy", "pickle"]
+)
+def test_a_reforms_declarations_can_be_copied(tmp_path, copied):
+    """A country can declare its paths in a mapping that can't be copied."""
+    system = build_system(
+        tmp_path,
+        aliases=MappingProxyType(ALIASES),
+        removed=MappingProxyType(REMOVED),
+    )
+    reform = reformed(system, {RATE: {"2020": 0.3}})
+
+    assert copied(reform.parameter_aliases) == ALIASES
+    assert copied(reform.removed_parameters) == REMOVED
+
+
+def test_a_reform_of_a_system_without_declarations_has_none(system):
+    """A reform's baseline can be any object with what a reform reads of it."""
+    baseline = SimpleNamespace(
+        entities=system.entities,
+        parameters=ParameterNode("", data={"gov": {"new": {"2015-01-01": 1}}}),
+        variables=system.variables,
+        decomposition_file_path=None,
+    )
+
+    reform = reformed(baseline, reform_that_updates("gov.new", 2))
+
+    assert reform.parameters.gov.new(INSTANT) == 2
+    assert reform.parameter_aliases == {}
+    assert reform.removed_parameters == {}
+
+
+@pytest.mark.parametrize("replaced", [False, True])
+def test_old_paths_are_read_at_a_date_the_preprocessing_step_read(tmp_path, replaced):
+    """A node at an instant is kept, and so is what it found declared."""
+
+    def preprocess(_system, tree):
+        assert read_attributes(tree(INSTANT), OLD_RATE) == 0.12
+        if replaced:
+            return ParameterNode("", directory_path=str(tmp_path))
+        return tree
+
+    system = build_system(
+        tmp_path, aliases=ALIASES, removed=REMOVED, preprocess=preprocess
+    )
+
+    assert read_attributes(system.parameters(INSTANT), OLD_RATE) == 0.12
+    with pytest.raises(ValueError, match="Nothing read it"):
+        read_attributes(system.parameters(INSTANT), REMOVED_SWITCH)
 
 
 def test_a_reform_given_to_the_constructor_can_use_an_old_path(tmp_path):
@@ -682,6 +753,35 @@ def test_get_parameter_on_a_traced_folder_records_only_that_folder(tmp_path):
 
     assert get_parameter(traced.gov.pension, "age.by_birth_date")(INSTANT) == 66
     assert {path for path, _ in tracer.reads} == {"gov.pension"}
+
+
+def test_get_parameter_on_a_traced_node_at_an_instant_records_what_it_did(tmp_path):
+    """It isn't supported there, but a formula can catch the error."""
+    tracer = ListingTracer()
+    tree: Any = ParameterNode(
+        "", data={"gov": {"new": {"2015-01-01": 1}, "parent": {"2015-01-01": 2}}}
+    )
+    traced: Any = TracingParameterNodeAtInstant(tree(INSTANT).gov, tracer, "default")
+
+    with pytest.raises(ValueError, match="Could not find the parameter new"):
+        get_parameter(traced, "new")
+
+    assert [path for path, _ in tracer.reads if path == "gov.parent"] == []
+
+
+def test_a_traced_node_around_a_traced_node_reads_its_children(system):
+    system.parameters.trace = True
+    system.parameters.tracer = ListingTracer()
+
+    traced: Any = TracingParameterNodeAtInstant(
+        system.parameters(INSTANT), ListingTracer(), "default"
+    )
+
+    # The tree gives its own view of the node, and this is a view of that one.
+    own_view = traced.parameter_node_at_instant
+    assert isinstance(own_view, TracingParameterNodeAtInstant)
+    assert read_attributes(traced, RATE.partition("[")[0]).thresholds == [0, 100, 900]
+    assert traced.gov.pension.age.by_birth_date == 66
 
 
 @pytest.mark.parametrize(

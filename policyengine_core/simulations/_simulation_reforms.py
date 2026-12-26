@@ -34,6 +34,23 @@ class PreservedUserInput:
     disk_enum: object = None
 
 
+def _reform_inputs(
+    populations: dict[str, Population],
+    visible: list[str],
+    keys: set[tuple[str, str, Period]],
+    before: int,
+) -> set[str]:
+    """Find visible inputs the reform stored, including replacements."""
+    return {
+        name
+        for population in populations.values()
+        for name, branch, period in population.stored_after(before)
+        if branch in visible
+        and (name, branch, period) in keys
+        and population.get_holder(name)._stores_user_input(period, branch)
+    }
+
+
 class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
@@ -55,7 +72,36 @@ class _ReformApplication(_CurrentLawReads):
         else:
             if isinstance(reform, dict):
                 reform = Reform.from_dict(reform)
-            reform.apply(self.tax_benefit_system)
+            # Check stores before cache invalidation replays every old input
+            # with a fresh sequence number. A reform can also raise after
+            # storing some of its inputs.
+            # Nested reforms share a starting point until the next replay.
+            # A clone copies instance attributes but starts its own reform.
+            start = getattr(self, "_reform_input_start", None)
+            nested = start is not None and start[0] == id(self)
+            if not nested:
+                self._reform_input_start = (
+                    id(self),
+                    self._inputs_set,
+                    next_sequence_number(),
+                )
+            try:
+                reform.apply(self.tax_benefit_system)
+            finally:
+                _, inputs_set, before = self._reform_input_start
+                if not nested:
+                    del self._reform_input_start
+                if self._inputs_set != inputs_set:
+                    stored = _reform_inputs(
+                        self.populations,
+                        self._get_visible_branch_names(),
+                        self._user_input_keys,
+                        before,
+                    )
+                    added = stored.difference(self.input_variables)
+                    if added:
+                        # A clone or branch may share its parent's list.
+                        self.input_variables = [*self.input_variables, *sorted(added)]
         # Refresh holders before input replay looks them up in the new system.
         self._bind_to_tax_benefit_system()
         # Invalidate every cached value so the simulation recomputes under
@@ -64,6 +110,12 @@ class _ReformApplication(_CurrentLawReads):
         # storage populated with pre-reform values, so the next
         # ``calculate`` call returned stale values (bug H3).
         self._invalidate_all_caches()
+        if hasattr(self, "_reform_input_start"):
+            self._reform_input_start = (
+                id(self),
+                self._inputs_set,
+                next_sequence_number(),
+            )
 
     def _invalidate_all_caches(self) -> None:
         """Purge cached formula output, preserving user-provided inputs.
@@ -123,10 +175,10 @@ class _ReformApplication(_CurrentLawReads):
             holder = self.get_holder(variable_name)
             holder._seed_input_storage(period, branch_name)
             locations = holder._user_input_storage[(branch_name, str(period))][1]
+            memory = holder._memory_storage
             stored_value = (
-                holder._memory_storage.get(period, branch_name)
-                if "memory" in locations
-                and not holder._memory_storage.is_derived(period, branch_name)
+                memory.get(period, branch_name)
+                if "memory" in locations and not memory.is_derived(period, branch_name)
                 else None
             )
             if stored_value is not None:
@@ -179,10 +231,11 @@ class _ReformApplication(_CurrentLawReads):
         """
         for population in self.populations.values():
             for holder in population._holders.values():
-                holder._memory_storage._arrays = {}
-                holder._memory_storage._unmark_dropped_keys()
-                holder._memory_storage._stop_sharing_dropped_keys()
-                holder._memory_storage._forget_dropped_numbers()
+                memory_storage = holder._memory_storage
+                memory_storage._arrays = {}
+                memory_storage._unmark_dropped_keys()
+                memory_storage._stop_sharing_dropped_keys()
+                memory_storage._forget_dropped_numbers()
                 disk_storage = holder._disk_storage
                 if disk_storage is not None:
                     disk_storage._files = {}
@@ -239,11 +292,40 @@ class _ReformApplication(_CurrentLawReads):
         # Values supplied for the population being replaced do not describe
         # the new one.
         self._drop_supplied_current_law("the simulation's population was rebuilt")
+        # Initial construction with populations lists their stored variables
+        # separately in _recorded_input_variables and starts with no keys.
+        rebuilding = hasattr(self, "populations") or hasattr(self, "input_variables")
+        previous = self.__dict__.pop("_user_input_keys", None)
+        if not getattr(self, "_user_input_contexts", None):
+            self.__dict__.pop("_user_input_contexts", None)
+        self._fast_cache = {}
         self.populations = populations
         self.persons: Population = self.populations[
             self.tax_benefit_system.person_entity.key
         ]
         self.link_to_entities_instances()
+        # A rebuild can reuse some of our own holders. Read each source's
+        # record once, including our old record for those reused holders.
+        sources = {}
+        for population in populations.values():
+            for name, holder in population._holders.items():
+                sources.setdefault(holder.simulation, {})[name] = holder
+                holder.simulation = cast("Simulation", self)
+        adopted = set()
+        for source, holders in sources.items() if rebuilding else ():
+            if source is self:
+                keys = previous
+            elif hasattr(source, "_user_input_keys"):
+                keys = source._user_input_keys
+            else:
+                continue
+            for name, branch, period in keys or ():
+                holder = holders.get(name)
+                if holder is not None and holder._stores_user_input(period, branch):
+                    adopted.add((name, branch, period))
+        # Custom constructors can leave the registry absent until the first input.
+        if previous is not None or adopted:
+            self._user_input_keys = adopted
         self.create_shortcuts()
 
     def link_to_entities_instances(self) -> None:

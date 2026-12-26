@@ -107,13 +107,19 @@ true_input_variables = { decision = "deprecate", used_by = "Only a test, in poli
 # `_branch_clone`, which they use to sample households, `subsample` will do. For
 # `_period_key_update_kwargs`, which reads a reform's date keys, a later change
 # adds a public function too. policyengine-uk's own constructor sets
-# `_data_storage_dir`, which core's constructor does already.
+# `_data_storage_dir`, which core's constructor does already. policyengine-us
+# replaces `_dump_entity`, `_dump_holder` and `_restore_holder`, which save a
+# simulation to files and read it back, a part of core that will be removed.
+# policyengine-uk reads `_children` of a parameter node, where iterating over the
+# node and `node[name]` give the same children. Both packages name
+# `_explicit_attribute_names`, and policyengine-us `_uprating`, only to compare
+# two variables.
 "a branch that holds only chosen households" = { decision = "add", reason = "policyengine-uk builds one itself, with core's private `_members_position`, `_members_role` and `_ordered_members_map`" }
 "a note that a result depends on whether a value was supplied" = { decision = "add", reason = "Country packages use core's private `_first_stored`, `_get_store_history`, `_record_store`, `_sequence_numbers`, `_store_history` and `_stored_sequence_number`" }
 "branches for a period with other values" = { decision = "add", reason = "Country packages build these from `get_branch` and core's private `_calculate`, `_calculation_frames`, `_calculation_start`, `_calculations_in_flight`, `_cast_formula_result`, `_check_period_consistency`, `_formula_simulation`, `_run_formula`, `_taint_waiting_frames` and `_untraced`" }
 "calls that report each formula run and each branch" = { decision = "add", reason = "microcosm replaces `_run_formula` and `get_branch` on a simulation to see them" }
 "operations that drop or invalidate calculated values" = { decision = "add", reason = "Country packages use `Holder.put_in_cache` and core's private `_cache_result`, `_delete_arrays`, `_drop_computed`, `_drop_values_that_may_depend_on`, `_evict_fast_cache`, `_fast_cache`, `_forget_dropped_keys`, `_forget_dropped_numbers`, `_invalidate_all_caches`, `_open_frames`, `_stop_sharing`, `_stop_sharing_dropped_keys` and `_unmark_dropped_keys`" }
-"reads of the supplied inputs" = { decision = "add", reason = "Which values were supplied, for whom, for which period, on which branch and from where. Country packages use core's private `_arrays`, `_branch_storing`, `_disk_storage`, `_do_not_store`, `_files`, `_get_array_from_storage`, `_get_exportable_input_periods`, `_get_recorded_input_array`, `_get_set_input_periods`, `_get_visible_branch_names`, `_holders`, `_input_epoch`, `_inputs`, `_inputs_set`, `_is_input`, `_memory_storage`, `_on_disk_storable`, `_positions_by_periods`, `_readable_branches`, `_record_inputs`, `_rows_by_period`, `_selected_input_period`, `_shared`, `_storage_period`, `_stored_keys`, `_stores`, `_stores_user_input`, `_user_input_keys` and `_user_input_storage`" }
+"reads of the supplied inputs" = { decision = "add", reason = "Which values were supplied, for whom, for which period, on which branch and from where. Country packages use core's private `_arrays`, `_branch_storing`, `_disk_storage`, `_do_not_store`, `_files`, `_get_array_from_storage`, `_get_exportable_input_periods`, `_get_recorded_input_array`, `_get_set_input_periods`, `_get_visible_branch_names`, `_holders`, `_input_epoch`, `_inputs`, `_inputs_set`, `_is_input`, `_memory_storage`, `_on_disk_storable`, `_positions_by_periods`, `_readable_branches`, `_record_inputs`, `_rows_by_period`, `_selected_input_period`, `_shared`, `_storage_period`, `_stored_keys`, `_stores`, `_stores_user_input`, `_user_input_contexts`, `_user_input_keys` and `_user_input_storage`" }
 
 [TaxBenefitSystem]
 add_abolition_parameters = { decision = "deprecate", used_by = "policyengine-us (`system.py` and `spm.py`)", replacement = "None", reason = "It goes with the `gov.abolitions` parameters it adds. Core's own call moves to a private name before it warns" }
@@ -210,7 +216,7 @@ get_holder = { decision = "keep" }
 get_index = { decision = "keep" }
 get_memory_usage = { decision = "deprecate", used_by = "Nobody", replacement = "`Simulation.get_memory_usage`", reason = "No use found" }
 get_rank = { decision = "keep" }
-has_any_input = { decision = "deprecate", used_by = "Nobody", replacement = "`get_holder(name).get_known_periods()`, or `get_input_periods()` there for supplied values alone", reason = "No use found" }
+has_any_input = { decision = "deprecate", used_by = "Nobody", replacement = "`get_holder(name).get_known_periods()`, or `get_holder(name).get_input_periods()` for supplied values alone", reason = "No use found" }
 has_role = { decision = "keep" }
 has_stored_values = { decision = "core-internal", reason = "Only core's simulation builder calls it" }
 ids = { decision = "keep" }
@@ -279,7 +285,7 @@ value_type = { decision = "keep" }
 "a written form of the growth rule in `uprating`" = { decision = "add", reason = "Says how an input grows to a later period, or that it isn't carried there" }
 
 # Facts that core works out or copies, which code outside core should only read.
-# Three of them are set outside core today:
+# Four of them are set outside core today:
 # - `dtype`, by about 35 variables in policyengine-us and policyengine-uk. Their
 #   constructors set it to `np.float64`, and core then stores their values at
 #   double precision. They need another way to ask for that before core stops
@@ -288,6 +294,8 @@ value_type = { decision = "keep" }
 #   never reads it.
 # - `metadata`, by two variables in policyengine.py
 #   (`us/legacy_spm/model_adapter.py`).
+# - `module_name`, by policyengine-us's variable for each state and
+#   policyengine-canada's for each province, which set it to an empty text.
 baseline_variable = { decision = "keep", read_only = true }
 dtype = { decision = "keep", read_only = true }
 formulas = { decision = "keep", read_only = true }

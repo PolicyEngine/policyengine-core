@@ -582,11 +582,14 @@ that `Microsimulation` adds), `TaxBenefitSystem`, `Holder`, `Population`,
 `GroupPopulation`, `Variable` and the `parameters` argument of a formula should
 have, while the snapshot lists the names they have today. Nothing checks the
 file until core compares it with the snapshot, so a pull request changes the
-rows by hand. One that adds a name gives it a `keep` row, in place of its `add`
-row or of the row that described it, if there is one. One that renames a name
-adds a row for the new name and marks the old one `deprecate`, one that removes
-a name removes its row, and one that deprecates a name marks it `deprecate`. A
-row changes nothing about how its name behaves. Its `decision` is one of these
+rows by hand. One that adds a public name gives it a row, in place of its `add`
+row or of the row that described it, if there is one: `keep`, or
+`core-internal` if only core should call it. One that renames a name gives the
+new name a row, unless it starts with an underscore. One that makes a name
+warn, an old name included, marks it `deprecate`, unless it is `private` or
+`retired` already. One that removes a name removes its row.
+
+A row changes nothing about how its name behaves. Its `decision` is one of these
 marks:
 
 - `keep`: the name stays public. With `read_only = true`, it is a fact that

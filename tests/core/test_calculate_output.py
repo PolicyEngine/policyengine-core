@@ -1,6 +1,6 @@
 import pytest
 
-from policyengine_core import periods, simulations, tools
+from policyengine_core import CoreDeprecationWarning, periods, simulations, tools
 from policyengine_core.country_template import entities, situation_examples
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
@@ -57,7 +57,8 @@ def test_calculate_output_add(simulation):
 
 def test_calculate_output_divide(simulation):
     simulation.set_input("variable_with_calculate_output_divide", 2017, [12000])
-    tools.assert_near(
-        simulation.calculate_output("variable_with_calculate_output_divide", "2017-06"),
-        1000,
-    )
+    with pytest.warns(CoreDeprecationWarning, match=r"calculate_output_divide"):
+        output = simulation.calculate_output(
+            "variable_with_calculate_output_divide", "2017-06"
+        )
+    tools.assert_near(output, 1000)

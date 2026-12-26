@@ -1,3 +1,70 @@
+## [3.54.1] - 2026-12-26
+
+### Changed
+
+- Listed which of core's packages import which others in an Import Linter contract in `pyproject.toml`: `make quality-check` now fails on a new import between two packages until the pull request adds an entry for it with its reason, and on an entry that matches no import.
+
+
+## [3.54.0] - 2026-12-25
+
+### Added
+
+- Add `policyengine-core check-formulas`, which reads a country package's formulas without importing it and finds what core's 14 shared formula rules refuse, such as `simulation.baseline` or a branch, and fails a change that adds a finding.
+
+
+## [3.53.1] - 2026-12-25
+
+### Changed
+
+- Deprecate the 37 names of `policyengine_core.model_api` that no country package uses, such as `switch`, `uprated` and `json`: a star import still hands them over until 4.0.0, the 15 formula helpers among them warn with `CoreDeprecationWarning` when called, and `APPROVED_NAMES` lists the 43 names that stay. A star import of `policyengine_core.commons.formulas` now hands over only the names that module defines, and 11 names of other libraries can no longer be imported from it (`where`, `not_`, `round_`, `numpy`, `List`, `Type`, `Dict`, `Union`, `json`, `logging` and `warn`): import the first six from `model_api`, and the others from their own library.
+
+
+## [3.53.0] - 2026-12-25
+
+### Added
+
+- Add `policyengine-core rules validate`, `render` and `guard`, which check a repository's `rules/registry.toml`, and an `[[include]]` table there for rules that core declares.
+
+
+## [3.52.0] - 2026-12-25
+
+### Added
+
+- Added `CoreDeprecationWarning`, importable from `policyengine_core` and `policyengine_core.country_api`, and one way for core to deprecate a name: a record of deprecated names in the wheel, from which each warning takes its message, used by the two retired tax-scale classes. A pull request that removes a public name now fails until 90 days after the release that first warned about it, and without a breaking changelog fragment; one that writes a release into the record fails too, since the release writes its version there.
+
+
+## [3.51.0] - 2026-12-25
+
+### Added
+
+- Added `policyengine_core.country_api`, the module country packages import core's names from; the top-level package now also exports `SimulationBuilder`, `Dataset`, `Reform`, `Variable`, `Enum`, `Population`, `ArrayLike`, the period and parameter names, the two download functions and core's error classes; and the top-level package, `country_api` and `policyengine_core.model_api` declare `__all__`, `model_api`'s with the 80 names its star import handed over up to 3.49.47. The snapshot of public names, `policyengine_core/_public_names/public_names.json`, lists `country_api` as a third public module, and takes each public module's names from its `__all__`, which `make public-names` now requires.
+
+### Changed
+
+- `from policyengine_core.model_api import *` no longer binds `Never`, which it has passed on since 3.49.48 because `commons.formulas` imports it for a type annotation.
+- `from policyengine_core import *` now binds only the 44 names in the top-level package's new `__all__`, and no longer core's subpackages, such as `periods` and `simulations`, which stay importable by name.
+
+
+## [3.50.3] - 2026-12-25
+
+### Changed
+
+- For table datasets, `Dataset.load()` now returns a read-only store. It previously ignored `mode` and returned a writable store. Any mode other than `"r"` now raises `ValueError`, even when loading a single key. Missing files raise `FileNotFoundError`, and cached tables are reloaded when the file changes.
+
+  Use `Dataset.save()` to update one key or `Dataset.save_dataset()` to replace the complete set of tables. Core checks all keys, data and metadata in a temporary file before replacing the original. On Windows, close open readers before saving. On systems that allow replacement with an open reader, reopen it to see the new data.
+
+### Fixed
+
+- Open .h5 table stores without running code that the file carries (CVE-2026-134019).
+
+
+## [3.50.2] - 2026-12-25
+
+### Changed
+
+- The policyengine-us households file that `policyengine-core compare-versions` uses by default now gives Social Security as `social_security_retirement_reported` and `social_security_disability_reported`. A comparison that runs policyengine-us older than 2.72 on either side needs its own file, given with `--households`.
+
+
 ## [3.50.1] - 2026-12-25
 
 ### Changed

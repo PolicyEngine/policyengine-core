@@ -203,7 +203,7 @@ def _apply_changes(
     ``paths`` are the paths the changes name, which are looked up first.
     """
     parameters: dict[str, Parameter] = {}
-    for path in paths:
+    for path in dict.fromkeys(paths):
         parameter = None if root is None else root.get_child(path)
         if not isinstance(parameter, Parameter):
             message = f"'{path}' is not a parameter."
@@ -220,30 +220,6 @@ def _apply_changes(
             stop=None if change.end is None else instant_(change.end),
             value=cast("float | list | None", change.value),
         )
-
-
-def _reform_of(
-    read_changes: Callable[[], Iterable[ParameterChange]],
-    paths: Iterable[str],
-    country_id: str | None,
-    name: str | None,
-) -> Reform:
-    """Return a reform class that applies the changes ``read_changes`` returns."""
-    paths = tuple(dict.fromkeys(paths))
-
-    class reform(Reform):
-        def apply(self) -> None:
-            if not paths:
-                return
-            # Reading the parameters can make a country package copy them.
-            _apply_changes(self.parameters, read_changes(), paths)
-            if self._parameters_at_instant_cache is not None:
-                self._parameters_at_instant_cache.clear()
-
-    reform.country_id = country_id
-    reform.name = name
-    # Core's annotations write ``Reform`` for a reform class, as on ``Simulation``.
-    return cast("Reform", reform)
 
 
 class Reform(TaxBenefitSystem):
@@ -330,6 +306,13 @@ class Reform(TaxBenefitSystem):
     @simulation.setter
     def simulation(self, simulation: Simulation) -> None:
         self.__dict__["simulation"] = simulation
+
+    @simulation.deleter
+    def simulation(self) -> None:
+        if "simulation" not in self.__dict__:
+            message = f"{type(self).__name__!r} object has no attribute 'simulation'"
+            raise AttributeError(message, name="simulation", obj=self)
+        del self.__dict__["simulation"]
 
     def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the baseline system
         """Return the baseline system's value for an attribute the reform lacks."""
@@ -471,14 +454,26 @@ class Reform(TaxBenefitSystem):
             A reform.
 
         """
-        reform = _reform_of(
-            lambda: _changes_from_dict(parameter_values),
-            parameter_values,
-            country_id,
-            name,
-        )
+
+        # policyengine-uk recognises this class by its qualified name, and its
+        # changes by the name ``parameter_values`` in ``apply``.
+        class reform(Reform):
+            def apply(self) -> None:
+                if not parameter_values:
+                    return
+                # Reading the parameters can make a country package copy them.
+                root = self.parameters
+                changes = _changes_from_dict(parameter_values)
+                _apply_changes(root, changes, parameter_values)
+                if self._parameters_at_instant_cache is not None:
+                    self._parameters_at_instant_cache.clear()
+
+        reform.country_id = country_id
         reform.parameter_values = parameter_values
-        return reform
+        reform.name = name
+
+        # Core's annotations write ``Reform`` for a reform class, as on ``Simulation``.
+        return cast("Reform", reform)
 
     @staticmethod
     def from_changes(
@@ -500,12 +495,20 @@ class Reform(TaxBenefitSystem):
 
         """
         given_changes = tuple(changes)
-        return _reform_of(
-            lambda: given_changes,
-            (change.path for change in given_changes),
-            country_id,
-            name,
-        )
+        paths = tuple(change.path for change in given_changes)
+
+        class ChangesReform(Reform):
+            def apply(self) -> None:
+                if not given_changes:
+                    return
+                _apply_changes(self.parameters, given_changes, paths)
+                if self._parameters_at_instant_cache is not None:
+                    self._parameters_at_instant_cache.clear()
+
+        ChangesReform.country_id = country_id
+        ChangesReform.name = name
+
+        return cast("Reform", ChangesReform)
 
 
 def set_parameter(

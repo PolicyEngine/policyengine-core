@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import pickle
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -154,7 +155,13 @@ def test_reforms_applied_in_turn_to_one_system(system):
     assert amounts == [1, 2, 1]
 
 
-@pytest.mark.parametrize("as_reform", [dict, Reform.from_dict])
+def from_read_only_mapping(values: dict) -> Any:
+    """Return a reform of a view of ``values``, which Python can't deep copy."""
+    read_only: Any = MappingProxyType(values)
+    return Reform.from_dict(read_only)
+
+
+@pytest.mark.parametrize("as_reform", [dict, Reform.from_dict, from_read_only_mapping])
 def test_dictionary_changed_since_it_was_applied(system, as_reform):
     """A loop can try several values in one dictionary."""
     values: dict = {"flat": {"2020-01-01": 1}}
@@ -204,3 +211,17 @@ def test_reform_is_still_in_a_copy_of_the_parameters(system):
     system.parameters = parameters_of(system).clone()
 
     assert flat_amount_with(system, DoublesTheFlatAmount) == 20
+
+
+@pytest.mark.parametrize("is_reform", [False, True])
+def test_simulation_set_on_a_system_can_be_deleted(system, is_reform):
+    """``monkeypatch`` deletes a system's simulation to undo setting it."""
+    changed_system: Any = SETS_ONE(system) if is_reform else system
+    before = getattr(changed_system, "simulation", None)
+    changed_system.simulation = object()
+
+    del changed_system.simulation
+
+    assert getattr(changed_system, "simulation", None) is before
+    with pytest.raises(AttributeError, match="simulation"):
+        del changed_system.simulation

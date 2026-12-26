@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
 import pytest
@@ -107,3 +108,30 @@ def test_no_changes_change_nothing(baseline):
     system = reform(baseline)
 
     assert repr(system.parameters) == repr(baseline.parameters)
+
+
+def test_country_packages_recognise_a_dictionary_reform():
+    """policyengine-uk finds a dictionary's changes by these two names.
+
+    It then reads them by its fiscal years. With either name changed, it would
+    apply the class as core does, and calculate another result.
+    """
+    parameter_values = {RATE: {"2020-01-01": 0.4}}
+
+    reform: Any = Reform.from_dict(parameter_values)
+
+    assert reform.__qualname__ == "Reform.from_dict.<locals>.reform"
+    held = inspect.getclosurevars(reform.apply).nonlocals
+    assert held["parameter_values"] is parameter_values
+
+
+def test_dictionary_is_read_when_its_reform_applies(baseline):
+    """A path added to the dictionary after the class was made applies too."""
+    parameter_values = {RATE: {"2020-01-01": 0.4}}
+    reform: Any = Reform.from_dict(parameter_values)
+
+    parameter_values[INCOME] = {"2020-01-01": 700}
+    parameters: Any = reform(baseline).parameters
+
+    assert parameters.taxes.income_tax_rate("2020-01-01") == 0.4
+    assert parameters.benefits.basic_income("2020-01-01") == 700

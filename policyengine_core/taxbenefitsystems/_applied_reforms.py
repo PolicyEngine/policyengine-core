@@ -16,6 +16,7 @@ import contextlib
 import copy
 import dataclasses
 import itertools
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -67,10 +68,23 @@ class AppliedReform:
         return reform is self.reform and _dictionary_of(reform) == self.dictionary
 
 
-def _dictionary_of(reform: object) -> dict | None:
-    if isinstance(reform, dict):
-        return reform
-    return getattr(reform, "parameter_values", None)
+def _dictionary_of(reform: object) -> Mapping | None:
+    dictionary = (
+        reform
+        if isinstance(reform, dict)
+        else getattr(reform, "parameter_values", None)
+    )
+    return dictionary if isinstance(dictionary, Mapping) else None
+
+
+def _copy_of(dictionary: Mapping | None) -> dict | None:
+    """Return a deep copy, made of dictionaries, as Python can't copy every mapping."""
+    if dictionary is None:
+        return None
+    return {
+        path: _copy_of(change) if isinstance(change, Mapping) else copy.deepcopy(change)
+        for path, change in dictionary.items()
+    }
 
 
 @dataclasses.dataclass(frozen=True)
@@ -122,7 +136,7 @@ def recorded_application(system: object, reform: object) -> Iterator[None]:
         number = vars(tree)[_LAST_CHANGE] = next(_application_numbers)
     entry = AppliedReform(
         reform,
-        copy.deepcopy(_dictionary_of(reform)),
+        _copy_of(_dictionary_of(reform)),
         reads_simulation=attributes.get(_SIMULATION_READS, 0) != reads_before,
     )
     attributes[_RECORD] = AppliedReforms((*_record_of(system).entries, entry), number)

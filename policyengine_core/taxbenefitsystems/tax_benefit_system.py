@@ -280,6 +280,13 @@ class TaxBenefitSystem(_VariableLoading):
     def simulation(self, simulation: Simulation) -> None:
         self.__dict__["simulation"] = simulation
 
+    @simulation.deleter
+    def simulation(self) -> None:
+        if "simulation" not in self.__dict__:
+            message = f"{type(self).__name__!r} object has no attribute 'simulation'"
+            raise AttributeError(message, name="simulation", obj=self)
+        del self.__dict__["simulation"]
+
     @_timed_step(counted_tree=_system_tree)
     def add_abolition_parameters(self) -> None:
         """Add a ``gov.abolitions`` switch for each calculated numeric variable.

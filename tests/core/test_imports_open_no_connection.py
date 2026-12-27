@@ -58,6 +58,11 @@ def test_rule_proof_no_network_at_import(tmp_path):
         ],
         "refused": [
             "example_package.rejected calls socket.getaddrinfo for 'example.com'",
+            "example_package.rejected calls socket.gethostbyname for 'example.com'",
+            "example_package.rejected calls socket.gethostbyname_ex for 'example.com'",
+            "example_package.rejected calls socket.gethostbyaddr for 'example.com'",
+            "example_package.rejected calls socket.getaddrinfo for 'example.com'",
+            "example_package.rejected calls socket.sendto for ('192.0.2.1', 443)",
             "example_package.rejected calls socket.connect for ('192.0.2.1', 443)",
             "example_package.rejected calls socket.connect_ex for ('192.0.2.1', 443)",
         ],

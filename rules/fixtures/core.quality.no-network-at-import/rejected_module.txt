@@ -7,6 +7,20 @@ import socket
 
 with contextlib.suppress(OSError):
     socket.create_connection(("example.com", 443), timeout=1)
+for look_up in (
+    socket.gethostbyname,
+    socket.gethostbyname_ex,
+    socket.gethostbyaddr,
+):
+    with contextlib.suppress(OSError):
+        look_up("example.com")
+with contextlib.suppress(OSError):
+    socket.getaddrinfo(host="example.com", port=443)
+with (
+    contextlib.suppress(OSError),
+    socket.socket(type=socket.SOCK_DGRAM) as connection,
+):
+    connection.sendto(b"", ("192.0.2.1", 443))
 with contextlib.suppress(OSError), socket.socket() as connection:
     connection.connect(("192.0.2.1", 443))
 with socket.socket() as connection:

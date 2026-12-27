@@ -12,8 +12,12 @@ from __future__ import annotations
 import importlib
 import json
 import pkgutil
+import socket
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # The events Python reports before a socket does each of these, whichever
 # function calls it, with the position of the host or the address in the event's
@@ -26,6 +30,13 @@ ADDRESS_POSITIONS = {
     "socket.getnameinfo": 0,
     "socket.sendmsg": 1,
     "socket.sendto": 1,
+}
+# Given a host's name, these look it up before Python reports their event, and
+# report nothing if that fails.
+EVENTS_AFTER_A_LOOKUP = {
+    "connect": "socket.connect",
+    "connect_ex": "socket.connect",
+    "sendto": "socket.sendto",
 }
 
 
@@ -44,7 +55,15 @@ def import_modules(package_name: str) -> dict[str, list]:
             refused.append(f"{imported[-1]}: {event} {address!r}")
             raise RefusedConnectionError(event)
 
+    def refusing(event: str) -> Callable[..., None]:
+        def refusing_method(connection: socket.socket, *arguments: Any) -> None:
+            refuse(event, (connection, arguments[-1]))
+
+        return refusing_method
+
     sys.addaudithook(refuse)
+    for method, event in EVENTS_AFTER_A_LOOKUP.items():
+        setattr(socket.socket, method, refusing(event))
 
     def import_module(name: str) -> Any:
         imported.append(name)

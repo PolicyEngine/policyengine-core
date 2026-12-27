@@ -1070,7 +1070,7 @@ invocation = "make test"
 [[rule]]
 id = "core.quality.no-country-names"
 category = "quality"
-statement = "Core's own code decides nothing by a country's name: no comparison, membership test, match case, startswith or endswith call, or dictionary key in policyengine_core, apart from country_template and extension_template, holds the name or the code of a country with a PolicyEngine package, or that package's name. Other text, such as a help text, may. What differs between countries comes from the country package."
+statement = "Core's own code decides nothing by a country's name: no comparison, membership test, match case, startswith or endswith call, or dictionary key in policyengine_core, apart from country_template and extension_template, holds the name or the code of a country with a PolicyEngine package, or that package's name. Other text, such as a help text, may, and so may CA, GB and IL in capitals, which mean California, gigabytes and Illinois. What differs between countries comes from the country package."
 rationale = "docs/engineering/skills/rules-registry.md#cores-own-code"
 scope = ["policyengine_core/**/*.py"]
 tier = "mechanical"

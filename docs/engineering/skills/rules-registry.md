@@ -665,10 +665,10 @@ rule and what to do instead.
   say what differs: core reads an attribute or calls a method of its tax-benefit
   system or its simulation, with a default in core's own class, or takes an
   argument. When a new country gets a package, add its names to `COUNTRY_NAMES`
-  in the guard. A short code can mean something else: the guard takes `CA` and
-  `IL` in capitals for California and Illinois. For another one, such as numpy's
-  `us` for microseconds, compare with the value the library gives:
-  `numpy.datetime_data("M8[us]")`.
+  in the guard. A short code can mean something else: the guard takes `CA`, `GB`
+  and `IL` in capitals for California, gigabytes and Illinois. For a library's
+  code, such as numpy's `us` for microseconds, compare with the value the library
+  gives: `numpy.datetime_data("M8[us]")`.
 - **`core.quality.no-class-name-tests`: core decides nothing by the name of a
   class.** A test such as `type(simulation).__name__ == "Microsimulation"`
   passes for an unrelated class of that name, and fails for a subclass. Use
@@ -692,9 +692,10 @@ without a row number, so that moving code within a module changes nothing. A
 test that is gone comes off the list, and the rule's `count` goes down with it.
 
 The guard follows a plain name to what the same module assigns to it, a tuple
-assignment and the written-out values that a loop runs over included, but no
-attribute, argument or call. So it doesn't see, for example, a country's name
-that reaches a comparison through an argument, or code that picks a function
+assignment and the values that a loop runs over included. It follows no
+attribute, argument or call, and not the parts of a named collection's elements,
+as in `for code, month in MONTHS`. So it doesn't see, for example, a country's
+name that reaches a comparison through an argument, or code that picks a function
 from a dictionary by a class's name: those are for the reviewer.
 
 ## Dependencies

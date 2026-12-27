@@ -21,9 +21,10 @@ with ``ast``, apart from the two example packages core ships
 A plain name stands for what the module or function that binds it assigns to
 it, so ``kind = type(value).__name__`` followed by ``kind == "Enum"`` is a
 class-name test. That includes a tuple assignment, ``+=`` and the values that a
-loop or a comprehension runs over, where the code writes them out. The guard
-follows no attribute, argument or call further than that, and doesn't see a
-value looked up by a class's name, as in
+loop or a comprehension runs over, but not the parts of a named collection's
+elements, as in ``for code, month in MONTHS``. The guard follows no attribute,
+argument or call further than that, and doesn't see a value looked up by a
+class's name, as in
 ``handlers[type(value).__name__]``: a tax-benefit system finds its variables by
 the names of their classes.
 
@@ -83,8 +84,8 @@ COUNTRY_NAMES = frozenset(
         *("ve", "ven", "venezuela"),
     }
 )
-# In capitals, these mean California and Illinois, not Canada and Israel.
-_STATE_CODES = frozenset({"CA", "IL"})
+# In capitals, these mean California, gigabytes and Illinois.
+_OTHER_CODES = frozenset({"CA", "GB", "IL"})
 # policyengine_uk, policyengine_us.variables, policyengine_us_data and so on.
 _COUNTRY_PACKAGE = re.compile(
     rf"(?<![a-z0-9])policyengine_(?:{'|'.join(sorted(COUNTRY_NAMES))})(?![a-z0-9])"
@@ -119,7 +120,8 @@ _CHECKED_NODES = (
 )
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
-Scope = ast.Module | FunctionNode | ast.ClassDef | ast.Lambda
+Comprehension = ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
+Scope = ast.Module | FunctionNode | ast.ClassDef | ast.Lambda | Comprehension
 
 
 @dataclass(frozen=True)
@@ -169,20 +171,15 @@ class SourceModule:
     def places(self) -> list[Place]:
         """The nodes the checks look at, in the order of the source."""
         found = []
-        waiting: list[tuple[ast.AST, str, tuple[Scope, ...]]] = [
-            (self.tree, "", (self.tree,))
-        ]
+        waiting: list[tuple[ast.AST, str, tuple[Scope, ...]]] = [(self.tree, "", ())]
         while waiting:
             node, name, scopes = waiting.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                name = f"{name}.{node.name}" if name else node.name
+            if isinstance(node, Scope):
+                scopes = (*scopes, node)
             if isinstance(node, _CHECKED_NODES):
                 found.append(Place(node, name, scopes))
-            elif isinstance(
-                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-            ):
-                name = f"{name}.{node.name}" if name else node.name
-                scopes = (*scopes, node)
-            elif isinstance(node, ast.Lambda):
-                scopes = (*scopes, node)
             children = [(child, name, scopes) for child in ast.iter_child_nodes(node)]
             waiting.extend(reversed(children))
         return found
@@ -222,14 +219,12 @@ class SourceModule:
 
 
 def _own_nodes(scope: Scope) -> Iterator[ast.AST]:
-    """Yield a scope's nodes, without those of the functions and classes in it."""
+    """Yield a scope's nodes, without those of the scopes in it."""
     waiting: list[ast.AST] = [scope]
     while waiting:
         node = waiting.pop()
         yield node
-        if node is scope or not isinstance(
-            node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
-        ):
+        if node is scope or not isinstance(node, Scope):
             waiting.extend(reversed(list(ast.iter_child_nodes(node))))
 
 
@@ -466,7 +461,7 @@ def _method_call(node: ast.AST, names: frozenset[str]) -> ast.Call | None:
 
 def names_country(text: str) -> bool:
     """Whether ``text`` is a country's name or code, or names its package."""
-    if text.strip() in _STATE_CODES:
+    if text.strip() in _OTHER_CODES:
         return False
     plain = re.sub(r"[\s-]+", "_", text.strip().lower())
     return plain in COUNTRY_NAMES or _COUNTRY_PACKAGE.search(plain) is not None

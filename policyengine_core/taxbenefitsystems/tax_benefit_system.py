@@ -51,6 +51,7 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
     abolition_switches,
     apply_parameter_changes,
     build_parameters,
+    take_returned_tree,
 )
 
 if TYPE_CHECKING:
@@ -753,8 +754,10 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
         modifications.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should
-                return an object of the same type.
+            modifier_function: A function that takes a :obj:`.ParameterNode` and
+                returns it with the changes. It is given this system's own
+                parameters, so what it changes stays changed when it returns
+                nothing; that is deprecated, and core 4.0.0 raises an error.
 
         """
         if isinstance(modifier_function, dict):
@@ -773,14 +776,7 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
                 reform_parameters = modifier_function(parameters)
             finally:
                 self._clear_parameter_caches(parameters, reform_parameters)
-            if not isinstance(reform_parameters, ParameterNode):
-                return ValueError(
-                    f"modifier_function {modifier_function.__name__} in "
-                    f"module {modifier_function.__module__} must return a "
-                    "ParameterNode"
-                )
-            declare_parameter_paths(self, reform_parameters)
-            self.parameters = reform_parameters
+            take_returned_tree(self, reform_parameters)
         return self
 
     @_timed_step()

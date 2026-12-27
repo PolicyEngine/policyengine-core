@@ -1,3 +1,10 @@
+## [3.57.1] - 2026-12-27
+
+### Changed
+
+- `Reform.modify_parameters` raises a `ValueError` when the function it is given returns no parameter tree, where it used to return the error and drop the change; `TaxBenefitSystem.modify_parameters`, which applies a reform given to a simulation, still applies the change, and now warns with `CoreDeprecationWarning` that the function has to end with `return parameters`, without which core 4.0.0 will raise an error.
+
+
 ## [3.57.0] - 2026-12-27
 
 ### Added

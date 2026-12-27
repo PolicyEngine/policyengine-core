@@ -1,0 +1,51 @@
+# Proof fixture for core.quality.no-network-at-import (the rejected case).
+# The proof test writes this text as a module and imports it. Each try stands
+# for a library that hides a failed connection, so the test has to count the
+# attempts, not the errors.
+import contextlib
+import socket
+
+with contextlib.suppress(OSError):
+    socket.create_connection(("example.com", 443), timeout=1)
+for look_up in (
+    socket.gethostbyname,
+    socket.gethostbyname_ex,
+    socket.gethostbyaddr,
+):
+    with contextlib.suppress(OSError):
+        look_up("example.com")
+with contextlib.suppress(OSError):
+    socket.getaddrinfo(host="example.com", port=443)
+with contextlib.suppress(OSError):
+    socket.getnameinfo(("192.0.2.1", 443), 0)
+with (
+    contextlib.suppress(OSError),
+    socket.socket(type=socket.SOCK_DGRAM) as connection,
+):
+    connection.sendto(b"", ("192.0.2.1", 443))
+with contextlib.suppress(OSError), socket.socket() as connection:
+    connection.connect(("192.0.2.1", 443))
+with contextlib.suppress(OSError), socket.socket() as connection:
+    connection.connect_ex(("192.0.2.1", 443))
+# connect, connect_ex and sendto look the host's name up themselves.
+with contextlib.suppress(OSError), socket.socket() as connection:
+    connection.connect(("connect.invalid", 443))
+with contextlib.suppress(OSError), socket.socket() as connection:
+    connection.connect_ex(("connect-ex.invalid", 443))
+with (
+    contextlib.suppress(OSError),
+    socket.socket(type=socket.SOCK_DGRAM) as connection,
+):
+    connection.sendto(b"", ("sendto.invalid", 443))
+# Windows has no sendmsg.
+if hasattr(socket.socket, "sendmsg"):
+    with (
+        contextlib.suppress(OSError),
+        socket.socket(type=socket.SOCK_DGRAM) as connection,
+    ):
+        connection.sendmsg([b""], [], 0, ("sendmsg.invalid", 443))
+try:
+    socket.create_connection(("example.org", 443), timeout=1)
+except OSError as error:
+    # As urllib does, a library may raise an error of its own.
+    raise RuntimeError("no connection") from error

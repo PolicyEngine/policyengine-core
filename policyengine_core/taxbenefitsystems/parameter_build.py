@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core.parameters import (
     Parameter,
     ParameterNode,
@@ -312,6 +313,25 @@ def _copied_value(parameter: Parameter, date: str, value: object) -> ParameterAt
 
 
 # ----- Applying a reform ----- #
+
+
+def take_returned_tree(system: TaxBenefitSystem, returned: object) -> None:
+    """Give ``system`` the tree that a function given its parameters returned.
+
+    ``TaxBenefitSystem.modify_parameters`` calls this. A function that returns no
+    tree has still changed the system's own, which stays. That is deprecated.
+    """
+    if isinstance(returned, ParameterNode):
+        declare_parameter_paths(system, returned)
+        system.parameters = returned
+        return
+    # Name the reform's own file: three functions of core's are between it and
+    # this one, modify_parameters and the two that _timed_step puts around it.
+    warn_deprecated(
+        "policyengine_core.TaxBenefitSystem.modify_parameters with a function that "
+        "returns no parameter tree",
+        stacklevel=5,
+    )
 
 
 def apply_parameter_changes(

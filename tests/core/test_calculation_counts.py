@@ -203,10 +203,11 @@ def test_counts_the_parameter_caches_for_the_calculation_that_reads_them():
     # Each income_tax month: the check for abolished variables misses the
     # top node's values at that date; salary's check and the formula hit
     # them; the formula's ``.taxes`` misses that node's own values at the
-    # date. cc_system_reader: its check misses, its salary's check hits, and
-    # the system's first lookup, a miss, reads the top node's values (a hit).
-    assert _cache_figures(counts, "parameter_node_at_date") == (6, 5)
-    assert _cache_figures(counts, "system_parameters_at_date") == (1, 1)
+    # date. cc_system_reader: its check misses and its salary's check hits. The
+    # system gives the top node's values, so each of its two lookups is a hit
+    # of both.
+    assert _cache_figures(counts, "parameter_node_at_date") == (7, 5)
+    assert _cache_figures(counts, "system_parameters_at_date") == (2, 0)
 
 
 def test_period_parsing_caches_report_their_hits_and_misses_during_the_block():

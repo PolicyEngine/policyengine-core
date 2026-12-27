@@ -254,7 +254,6 @@ policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/tools/_version_comparison/_recorder_simulations.py: SLF001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: SLF001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: SLF001

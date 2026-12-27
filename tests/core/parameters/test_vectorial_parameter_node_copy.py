@@ -188,7 +188,7 @@ def test_copy_reads_enum_keys_as_the_original_does(copier):
 
 
 @pytest.mark.parametrize("copier", DEEP_COPIERS.values(), ids=DEEP_COPIERS.keys())
-def test_copied_parameter_tree_keeps_its_cached_vectorial_node(copier):
+def test_copied_parameter_tree_builds_its_own_vectorial_node(copier):
     parameters = fancy_indexing_parameters()
     families = np.array(["single", "couple", "couple"])
     housings = np.array(["owner", "tenant", "owner"])
@@ -200,9 +200,10 @@ def test_copied_parameter_tree_keeps_its_cached_vectorial_node(copier):
     copied = copier(parameters)
 
     rate = copied(INSTANT).rate
-    assert type(rate._vectorial_node) is VectorialParameterNodeAtInstant
+    assert "_vectorial_node" not in vars(rate)
     assert_near(expected, [200, 800, 600])
     assert_near(rate[families][housings].z2, expected)
+    assert type(rate._vectorial_node) is VectorialParameterNodeAtInstant
 
 
 def test_reform_rebuilds_the_cached_vectorial_node(

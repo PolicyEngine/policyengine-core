@@ -126,6 +126,7 @@
     "neutralize_variable": "function",
     "preprocess_situation": "function",
     "replace_variable": "function",
+    "simulation": "property",
     "structural_reform_report": "function",
     "test": "function",
     "update_variable": "function"

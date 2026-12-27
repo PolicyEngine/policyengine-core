@@ -18,6 +18,7 @@ from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
 )
+from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
 
 # The form of a cadence date, YYYY-MM-DD: its parts, the digits in each part,
@@ -288,6 +289,7 @@ def uprate_by_cadence(
         entry = ParameterAtInstant(
             parameter.name, enactment_instant, data={"value": published_value}
         )
+        entry.source = ValueSource.CALCULATED
         if carry_unrounded:
             entry._unrounded_cadence_value = unrounded_value
         uprated_data.append(entry)
@@ -295,6 +297,66 @@ def uprate_by_cadence(
         reference_value = unrounded_value if carry_unrounded else published_value
 
     return uprated_data
+
+
+def _cadence_options_checked(
+    cadence_meta: dict, parameter: Parameter, uprating_parameter: Parameter
+) -> dict:
+    """Check a parameter's cadence settings and return its cadence options."""
+    cadence_options_test = [
+        cadence_meta.get("start"),
+        cadence_meta.get("end"),
+        cadence_meta.get("enactment"),
+    ]
+
+    # Ensure that all options are properly defined
+    if not all(cadence_options_test):
+        msg = (
+            f"Failed to uprate {parameter.name} using cadence; start, "
+            "end, and enactment must all be provided"
+        )
+        raise SyntaxError(msg)
+
+    # Construct cadence options object
+    cadence_options = construct_cadence_options(cadence_meta, parameter)
+
+    # Ensure that end comes after start and enactment comes after end
+    if cadence_options["end"] <= cadence_options["start"]:
+        msg = (
+            f"Failed to uprate {parameter.name} using "
+            f"{uprating_parameter.name}: end must come after start"
+        )
+        raise ValueError(msg)
+    if cadence_options["enactment"] <= cadence_options["end"]:
+        msg = (
+            f"Failed to uprate {parameter.name} using "
+            f"{uprating_parameter.name}: enactment must come after end"
+        )
+        raise ValueError(msg)
+    return cadence_options
+
+
+def cadence_entries(
+    parameter: Parameter, uprating_parameter: Parameter, meta: dict
+) -> list[ParameterAtInstant]:
+    """Return the values cadence uprating sets at its fixed dates."""
+    cadence_options = _cadence_options_checked(
+        meta["at_defined_interval"], parameter, uprating_parameter
+    )
+
+    # Determine the first date from which to start uprating -
+    # this should be the first application date (month, day)
+    # following the last defined param value (not including the
+    # final value)
+    uprating_first_date: datetime = find_cadence_first(parameter, cadence_options)
+
+    return uprate_by_cadence(
+        parameter,
+        uprating_parameter,
+        cadence_options,
+        uprating_first_date,
+        meta,
+    )
 
 
 def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> dict:

@@ -10,3 +10,11 @@ The `policyengine_core.taxbenefitsystems` module contains the definition of `Tax
     :inherited-members:
     :show-inheritance:
 ```
+
+## ParameterStep
+
+```{eval-rst}
+.. autoclass:: policyengine_core.taxbenefitsystems.parameter_build.ParameterStep
+    :members:
+    :show-inheritance:
+```

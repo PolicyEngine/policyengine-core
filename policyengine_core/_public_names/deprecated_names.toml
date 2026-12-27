@@ -4,7 +4,7 @@
 #
 # - name: the name's full path. For a public name, its path in a public module
 #   (policyengine_core.Simulation.derivative), as the snapshot of public names
-#   writes it.
+#   writes it. For a key in a parameter file, a phrase that says what it is.
 # - kind: function, class, method, property, attribute, constant, module, call
 #   or parameter key.
 # - first_release: the first release that warns. Write "next" on a text line

@@ -84,17 +84,33 @@ def deprecation_message(name: str) -> str:
     return f"{message}: use {entry.replacement} instead."
 
 
+# The packages whose functions don't count as callers outside core: core, Python's
+# import system, and the module that holds the function ``deprecated`` puts
+# around a marked one (typing_extensions, warnings from Python 3.13, _py_warnings
+# from 3.14).
+_NO_CALLERS = frozenset(
+    {
+        "policyengine_core",
+        "importlib",
+        "typing_extensions",
+        "warnings",
+        "_py_warnings",
+    }
+)
+
+
 def _caller_outside_core(methods_of: object | None) -> types.FrameType | None:
     """Return the frame of the nearest caller outside core, or None.
 
     Python's import system doesn't count as a caller, so that a module core
-    runs by importing it finds what imports it, and neither does a method, or
-    any other function with a ``self``, that runs on ``methods_of``.
+    runs by importing it finds what imports it. Nor does the function that
+    ``deprecated`` puts around a marked one, nor a function whose ``self`` is
+    ``methods_of``.
     """
     frame = inspect.currentframe()
     while frame is not None:
         package = str(frame.f_globals.get("__name__", "")).partition(".")[0]
-        if package not in {"policyengine_core", "importlib"} and (
+        if package not in _NO_CALLERS and (
             methods_of is None or frame.f_locals.get("self") is not methods_of
         ):
             return frame

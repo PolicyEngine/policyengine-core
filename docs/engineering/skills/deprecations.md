@@ -171,7 +171,10 @@ using the name.
 
 For a setting of a simulation, pass `methods_of=self` too. Country packages
 override `calculate`, and the nearest caller outside core would be their
-function; with `methods_of` it is the code that called the simulation.
+function. With `methods_of`, a function whose `self` is the simulation doesn't
+count, so the warning points at the code that called the simulation's method. A
+country package's function that takes the simulation by another name still
+counts.
 
 The warning for the older forms of `uprating` metadata
 (`policyengine_core/parameters/operations/uprate_parameters.py`) is given once

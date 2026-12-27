@@ -20,6 +20,7 @@ from policyengine_core.parameters._dated_values import (
     is_calculated,
     law_entries,
 )
+from policyengine_core.parameters._indexed_changes import index_changes_again
 from policyengine_core.parameters._reform_record import leaving_out_reform_values
 from policyengine_core.parameters._todays_uprating_forms import (
     TODAYS_KEYS,
@@ -173,7 +174,7 @@ def grow_parameter(
     *,
     again: bool = False,
 ) -> None:
-    """Give a parameter all the values that growth or a function gives it.
+    """Give a parameter all the values that growth, a function or indexing gives it.
 
     What the parameter's values depend on already has its own; see
     :func:`sort_parameters_by_uprating_dependencies`. ``again`` takes the place of the
@@ -183,6 +184,7 @@ def grow_parameter(
         calculate_parameter(parameter, root, parameter_paths)
     elif parameter.metadata.get("uprating") is not None:
         uprate_parameter(parameter, root, parameter_paths, system, again=again)
+    index_changes_again(parameter, root, parameter_paths, system)
 
 
 def _report_todays_forms(parameters: list[Parameter]) -> None:

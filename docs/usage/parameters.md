@@ -228,7 +228,7 @@ This parameter gets a value on 6 April of each year: the last law value times th
 
 `read: {}`, or a `read` without its month or day, takes the missing ones from the tax-benefit system's `index_reading_day`, which is 1 January unless a country package sets it. No day may be 29 February, which most years don't have.
 
-**The years that get a value.** Without `read`, they are the index's own dates. With `read` and `values_start`, the last is the latest year whose reading day is on or before the index's last own date. With `read` alone, values go up to the calendar year of the index's last own date. The last value then holds for every later date.
+**The years that get a value.** Without `read`, they are the index's own dates. With `read` and `values_start`, the last is the latest year whose reading day is on or before the index's last own date. With `read` alone, values go up to the calendar year of the index's last own date. The last value then holds for every later date. Where a reform sets the index, the value it sets counts on each of the law's own dates of the index too, so the parameter has as many values as without the reform.
 
 **Arithmetic.** A rounded value is calculated exactly, in rational arithmetic on the decimals that the amount, the index's values and the interval print as. A 40% rise on \$1,400 is exactly \$560, though floats give 559.9999999999998, so rounding down to \$10 keeps all of it. Core doesn't guess an index's precision or move an amount onto a nearby boundary: an index value of `100.69999999999999` is below `100.7` and can round to a lower amount. Without rounding, the value is the amount times the ratio of the two index values as floats. An infinite amount, such as a scale's `-.inf` lowest threshold, stays infinite.
 
@@ -301,9 +301,13 @@ def average_of(inputs: CalculationInputs) -> dict[str, float]:
 Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. The function can read:
 
 - `inputs(path, instant)`: the value of a declared input on a date.
-- `inputs.input_values(path)`: every dated value of a declared input, newest first, each with its `date`, `value` and `metadata`.
-- `inputs.own_values`: the parameter's own law values, in the same form.
+- `inputs.input_values(path)`: every dated value of a declared input, newest first, each with its `date`, `value`, `metadata` and `source` (the law, a reform or a calculation). Where a reform changes the input, its values take the place of the law's, on the law's dates too.
+- `inputs.law_values(path)`: the input's law values alone, with none of a reform's changes.
+- `inputs.own_values`: the parameter's own law values.
+- `inputs.own_changes`: a reform's changes to the parameter itself, as `ParameterChange`s in the order they apply, and empty without a reform.
 - `inputs.arguments`: the settings under `arguments`.
+
+A reform that changes an input, or the parameter itself, runs the function again. The reform's changes to the parameter then apply on top of what the function returns, as they apply on top of law values. So a function reads `own_changes` only to have the values after a change follow it, as where next year's threshold is indexed from the one a reform sets.
 
 The function must be in the country package that owns the parameter's file, or in core's own `policyengine_core.parameters.calculations`, so that loading a parameter file can't run other code. A parameter can't have `calculated` together with `uprating` or `interpolation` of its own, and its function takes the place of either one that its scale, bracket or folder gives it.
 
@@ -320,12 +324,42 @@ metadata:
 A reform changes the days its own dates cover. Growth starts from the law's values, so the other years stay as they are. Take the head-of-household example and a reform that sets \$30,000:
 
 - For 2026 only (`2026-01-01.2026-12-31`), 2027 is \$24,925, as without the reform.
-- From 2026 with no end date (`2026-01-01.onward`), every later year is \$30,000. The reform's value doesn't grow.
+- From 2026 with no end date (`2026-01-01.onward`), every later year is \$30,000, unless the reform states how the value is indexed (see below).
 - For 2025 only (`2025-01-01.2025-12-31`), the base period's year, 2026 and 2027 still follow from the law's base of \$23,625.
 
-A reform that changes the index changes the values grown from it, on the days the reform doesn't set the parameter itself.
+A reform that changes an index also changes the grown values, calculated parameters and indexed values that use it, and a reform that changes an input runs the functions that read it again. That holds for a reform given when the system is built, as in `CountryTaxBenefitSystem(reform=...)`, or by a simulation that builds its own system. A reform applied to a system that is already built sets only its own values, and the years after them that it indexes; grown and calculated values stay as they were. That is the case for `Simulation(tax_benefit_system=..., reform=...)`, `Simulation.apply_reform` and `Reform.from_dict(...)(system)`.
 
 Calling `uprate_parameters` on a tree of your own is different: a value written with `Parameter.update` counts as the law's there, so a base left out of the metadata follows it, and one that contradicts a stated `base.value` raises an error.
+
+### Indexed reform values
+
+A reform can state how a value grows after the year it starts:
+
+```python
+reform = {
+    "gov.example.standard_deduction": {
+        "2026-01-01": {
+            "value": 18_000,
+            "indexing": {
+                "index": {"parameter": "gov.example.price_index"},
+                "grow_from": {"base": {"period": 2026, "first_year": 2027}},
+                "rounding": {"type": "downwards", "interval": 50},
+            },
+        }
+    }
+}
+```
+
+The value for 2027 is \$18,000 times the index's growth from 1 January 2026 to 1 January 2027, rounded down to a multiple of \$50. Growth ends where a range such as `2026-01-01.2029-12-31` ends. `ParameterChange` takes the same rule: `indexing=UpratingRule.from_dict({...})`.
+
+`indexing` takes the four parts, with other defaults than a file's rule:
+
+- `index.parameter` is `current_law`: the value grows as the parameter's own current-law values do, even where the reform also changes their index.
+- `index.read` is always yearly, on the system's `index_reading_day`.
+- `grow_from` is a `base`, whose value is always the one the reform sets, at the year the change starts. `first_year` is the year after.
+- `rounding` has the `type` and the `interval` that the parameter's own file states, but not its `halves` or `applies_to`. Without them it is to the nearest whole number, or cent for a value with cents.
+
+An index that names a parameter reads the values that the reform gives that parameter. Where the index has no value, or 0, on the date growth is measured from, the reform's value stays fixed.
 
 ### Older forms
 

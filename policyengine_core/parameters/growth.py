@@ -582,6 +582,11 @@ def read_calculated(parameter: Parameter) -> CalculatedParameter | None:
 
 def dependency_names(parameter: Parameter) -> tuple[str, ...]:
     """Return the names of the parameters that ``parameter``'s values depend on."""
+    indexes = [
+        change.indexing.index.parameter
+        for change in parameter.reform_values
+        if change.indexing is not None
+    ]
     calculated = read_calculated(parameter)
     names = (
         [get_uprating_dependency_name(parameter)]
@@ -590,13 +595,13 @@ def dependency_names(parameter: Parameter) -> tuple[str, ...]:
     )
     return tuple(
         name
-        for name in dict.fromkeys(names)
+        for name in dict.fromkeys([*names, *indexes])
         if name is not None and name != CURRENT_LAW
     )
 
 
 def has_calculated_values(parameter: Parameter) -> bool:
-    """Whether metadata gives ``parameter`` values from others' values."""
+    """Whether metadata or a reform's indexing gives ``parameter`` later values."""
     return parameter.metadata.get("uprating") is not None or follows_own_changes(
         parameter
     )
@@ -605,10 +610,12 @@ def has_calculated_values(parameter: Parameter) -> bool:
 def follows_own_changes(parameter: Parameter) -> bool:
     """Whether a reform's change to ``parameter`` can change its later values too.
 
-    A function can read the change. A grown parameter keeps the law's values outside
-    the change's own dates.
+    A function can read the change, and a change can state how it is indexed. A grown
+    parameter keeps the law's values outside the change's own dates.
     """
-    return parameter.metadata.get("calculated") is not None
+    return parameter.metadata.get("calculated") is not None or any(
+        change.indexing is not None for change in parameter.reform_values
+    )
 
 
 def sort_parameters_by_uprating_dependencies(

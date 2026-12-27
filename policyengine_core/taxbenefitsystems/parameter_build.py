@@ -413,7 +413,9 @@ def _work_out_changed_values(
     value_changed |= law_edited
     to_copy_back = set(law_edited)
     if "grow" in steps:
-        grown, copies_dropped = grow_again(_tree(system), law_edited, value_changed)
+        grown, copies_dropped = grow_again(
+            _tree(system), law_edited, value_changed, system
+        )
         value_changed |= grown
         to_copy_back |= copies_dropped
     if "propagate_metadata_again" in steps:

@@ -15,8 +15,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, NamedTuple, Self, cast
 
+from policyengine_core.parameters._reform_record import values_on_the_laws_dates
 from policyengine_core.parameters._uprating_rule import refuse
-from policyengine_core.parameters.operations._last_value_uprating import law_values
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant as get_instant
@@ -65,21 +65,41 @@ class CalculationInputs:
     """
 
     own_changes: tuple[ParameterChange, ...] = ()
-    """A reform's changes to the parameter. Core doesn't fill this in yet."""
+    """
+    A reform's changes to the parameter, in the order they apply; empty without one.
+    They apply on top of the values that the function returns, so a function reads them
+    only to have the values after a change follow it.
+    """
 
     parameters: Mapping[str, Parameter] = field(default_factory=dict)
     """The declared inputs, by the path that the metadata gives each."""
 
     def __call__(self, path: str, instant: Instant | str) -> float | None:
-        """Return the value at ``instant`` of the declared input ``path``."""
-        return self._input(path)(instant)
+        """Return the value at ``instant`` of the declared input ``path``.
+
+        That is ``None`` before the input's first value, even where core copied that
+        value to an earlier date: core does so after it calls the function.
+        """
+        date = str(get_instant(instant))
+        return next(
+            (entry.value for entry in self.input_values(path) if entry.date <= date),
+            None,
+        )
 
     def input_values(self, path: str) -> tuple[DatedValue, ...]:
-        """Return every dated value of the declared input ``path``, newest first."""
-        return _dated_values(self._input(path).values_list)
+        """Return every dated value of the declared input ``path``, newest first.
+
+        Each has its source. Where a reform changes the input, the reform's values
+        take the place of the law's, on the law's dates too. Where it ends before the
+        law's first value, the input has the value ``None`` from then on.
+        """
+        return _dated_values(values_on_the_laws_dates(self._input(path)))
 
     def law_values(self, path: str) -> tuple[DatedValue, ...]:
-        """Return the law values of the declared input ``path``, newest first."""
+        """Return the law values of the declared input ``path``, newest first.
+
+        They leave out grown and calculated values, and any change that a reform makes.
+        """
         return _dated_values(self._input(path).stated_values)
 
     def _input(self, path: str) -> Parameter:
@@ -91,7 +111,8 @@ class CalculationInputs:
 
 def _dated_values(entries: Iterable[ParameterAtInstant]) -> tuple[DatedValue, ...]:
     return tuple(
-        DatedValue(entry.instant_str, entry.value, entry.metadata) for entry in entries
+        DatedValue(entry.instant_str, entry.value, entry.metadata, entry.source)
+        for entry in entries
     )
 
 
@@ -188,7 +209,8 @@ class CalculatedParameter:
             CalculationInputs(
                 path=parameter.name,
                 arguments=self.arguments,
-                own_values=_dated_values(law_values(parameter)),
+                own_values=_dated_values(parameter.stated_values),
+                own_changes=parameter.reform_values,
                 parameters=inputs,
             )
         )

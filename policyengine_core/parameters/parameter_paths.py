@@ -445,9 +445,15 @@ def resolve_parameter_path(system: DeclaresParameterPaths, path: str) -> str:
 
 
 def declare_parameter_paths(
-    system: DeclaresParameterPaths, tree: ParameterNode
+    system: DeclaresParameterPaths, tree: ParameterNode | None
 ) -> None:
-    """Put the paths that ``system`` declares, if any, on its parameters ``tree``."""
+    """Put the paths that ``system`` declares, if any, on its parameters ``tree``.
+
+    A tree that has declared paths keeps them. Whatever can put another tree in the
+    system's place calls this, since only the tree that was loaded has them.
+    """
+    if tree is None or tree.parameter_aliases is not None:
+        return
     if system.parameter_aliases or system.removed_parameters:
         tree.parameter_aliases = ParameterAliases(
             system.parameter_aliases, system.removed_parameters

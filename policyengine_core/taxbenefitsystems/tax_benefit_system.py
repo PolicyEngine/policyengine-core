@@ -271,6 +271,7 @@ class TaxBenefitSystem(_VariableLoading):
                 reform.apply(self)
             # A modifier can have replaced the tree.
             record_writes_as_reform(self.__dict__.get("parameters"))
+            declare_parameter_paths(self, self.__dict__.get("parameters"))
 
     @property
     def simulation(self) -> Simulation:
@@ -535,9 +536,7 @@ class TaxBenefitSystem(_VariableLoading):
         self,
         path_to_yaml_dir: str,
     ) -> None:
-        """Load the legislation parameters from a directory of YAML parameter files.
-
-        The tree gets the system's ``parameter_aliases`` and ``removed_parameters``.
+        """Load a directory of YAML parameter files, and declare the old paths.
 
         :param path_to_yaml_dir: Absolute path towards the YAML parameter directory.
 
@@ -782,6 +781,7 @@ class TaxBenefitSystem(_VariableLoading):
                     f"module {modifier_function.__module__} must return a "
                     "ParameterNode"
                 )
+            declare_parameter_paths(self, reform_parameters)
             self.parameters = reform_parameters
         return self
 

@@ -208,12 +208,10 @@ def build_parameters(system: TaxBenefitSystem) -> None:
             _run_step_after_repeated_ones(system, step)
         else:
             step.function(system)
-        tree = _tree(system)
-        if tree.parameter_aliases is None:
-            # ``load`` declared the paths, but a step can put another tree in place.
-            declare_parameter_paths(system, tree)
+        # A step can put another tree in place.
+        declare_parameter_paths(system, system.parameters)
         # A step can read the tree through its caches before a later one writes.
-        raise_tree_version(tree)
+        raise_tree_version(_tree(system))
     # Last, since any step can add a parameter that an old path stands for.
     check_parameter_paths(system)
 
@@ -444,6 +442,7 @@ def _work_out_changed_values(
             if step.runs_again_after_changes:
                 raise_tree_version(_tree(system))
                 _run_repeated_step(system, step, sorted(value_changed))
+                declare_parameter_paths(system, system.parameters)
 
 
 def _interpolate_again(

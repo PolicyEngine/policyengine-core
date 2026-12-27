@@ -36,6 +36,7 @@ from policyengine_core.parameters.operations._parameter_paths import (
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
 from policyengine_core.parameters.parameter_paths import (
     current_path_for,
+    declare_parameter_paths,
     find_descendant,
 )
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
@@ -46,7 +47,7 @@ from policyengine_core.taxbenefitsystems._applied_reforms import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
@@ -222,15 +223,20 @@ def _tree_with(system: TaxBenefitSystem, paths: Iterable[str]) -> ParameterNode:
     return cast("ParameterNode", root)  # Each path was found below it.
 
 
-def _checked(change: ParameterChange, root: ParameterNode) -> ParameterChange:
-    """Return ``change`` under its parameter's current path, once its value is checked.
+def _check_values(changes: Iterable[ParameterChange]) -> None:
+    """Raise an error unless a parameter can hold the value of each change."""
+    for change in changes:
+        last_day = "" if change.end is None else f".{change.end}"
+        name = f"{change.path}[{change.start}{last_day}]"
+        ParameterAtInstant.validate_value(name, change.value)
+
+
+def _with_current_path(change: ParameterChange, root: ParameterNode) -> ParameterChange:
+    """Return ``change`` under its parameter's current path.
 
     A country can declare old paths, and the changes to an index are found by one
     path before what is indexed with it.
     """
-    last_day = "" if change.end is None else f".{change.end}"
-    name = f"{change.path}[{change.start}{last_day}]"
-    ParameterAtInstant.validate_value(name, change.value)
     current_path = current_path_for(root, change.path)
     if current_path == change.path:
         return change
@@ -243,24 +249,34 @@ def _changes_from_dict(
     """Return the changes a reform dictionary makes, in the order they apply.
 
     Those of an old path and of its current one are put in one order. Every change is
-    checked, including one that a value with no period replaces.
+    read, and then checked, including one that a value with no period replaces.
     """
+    given_changes: list[ParameterChange] = []
     dated_changes: dict[str, list[tuple[Instant, ParameterChange]]] = {}
     for path, given in parameter_values.items():
         has_periods = isinstance(given, dict)
         period_values = given if has_periods else {_SCALAR_REFORM_PERIOD: given}
-        new_changes = []
-        for period_key, value in period_values.items():
-            update_kwargs = _period_key_update_kwargs(period_key, value)
-            change = _checked(_parameter_change(path, update_kwargs), root)
-            new_changes.append((_update_start_instant(update_kwargs), change))
+        updates = [
+            _period_key_update_kwargs(period_key, value)
+            for period_key, value in period_values.items()
+        ]
+        updates.sort(key=_update_start_instant)
+        new_changes = [
+            (
+                _update_start_instant(update_kwargs),
+                _parameter_change(path, update_kwargs),
+            )
+            for update_kwargs in updates
+        ]
+        given_changes.extend(change for _, change in new_changes)
         current_path = current_path_for(root, path)
         if not has_periods:
             # It replaces what the parameter's other path was given before.
             dated_changes.pop(current_path, None)
         dated_changes.setdefault(current_path, []).extend(new_changes)
+    _check_values(given_changes)
     return [
-        change
+        _with_current_path(change, root)
         for changes in dated_changes.values()
         for _, change in sorted(changes, key=lambda dated_change: dated_change[0])
     ]
@@ -367,8 +383,12 @@ class Reform(TaxBenefitSystem):
         self.decomposition_file_path = baseline.decomposition_file_path
         # ``load_parameters`` in ``apply`` then declares the same paths. These are
         # dictionaries because a country's own mapping may not be copyable.
-        self.parameter_aliases = dict(getattr(baseline, "parameter_aliases", {}))
-        self.removed_parameters = dict(getattr(baseline, "removed_parameters", {}))
+        self.parameter_aliases: Mapping[str, str] = dict(
+            getattr(baseline, "parameter_aliases", {})
+        )
+        self.removed_parameters: Mapping[str, str] = dict(
+            getattr(baseline, "removed_parameters", {})
+        )
         # A class attribute, so ``__getattr__`` never reaches the country's own.
         self.index_reading_day = baseline.index_reading_day
         self.key = self.__class__.__name__
@@ -383,6 +403,8 @@ class Reform(TaxBenefitSystem):
                 self.apply,
                 lambda _arguments, _result: self.parameters,
             )
+        # ``apply`` can have replaced the tree.
+        declare_parameter_paths(self, self.__dict__.get("parameters"))
 
     @property
     def simulation(self) -> Simulation:
@@ -487,6 +509,7 @@ class Reform(TaxBenefitSystem):
                 f"{modifier_function.__module__} must return a "
                 "ParameterNode"
             )
+        declare_parameter_paths(self, reform_parameters)
         self.parameters = reform_parameters
         record_writes_as_reform(reform_parameters)
         return None
@@ -600,7 +623,8 @@ class Reform(TaxBenefitSystem):
                 if not given_changes:
                     return
                 root = _tree_with(self, paths)
-                changes = [_checked(change, root) for change in given_changes]
+                _check_values(given_changes)
+                changes = [_with_current_path(change, root) for change in given_changes]
                 _apply_changes(self, root, changes)
                 if self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()

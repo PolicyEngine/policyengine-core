@@ -105,6 +105,7 @@ def build_system(directory, files=(), reform=None, **declared) -> Any:
         parameter_aliases = declared.get("aliases", {})
         removed_parameters = declared.get("removed", {})
         parameter_steps = declared.get("steps", ())
+        skipped_parameter_steps = declared.get("skipped", ())
         preprocess_parameters = declared.get(
             "preprocess", TaxBenefitSystem.preprocess_parameters
         )
@@ -498,6 +499,104 @@ def test_a_step_that_returns_another_tree_keeps_the_old_paths(tmp_path):
         system.parameters.get_child(REMOVED_SWITCH)
 
 
+def with_another_top_node(tree) -> ParameterNode:
+    """Return a new tree that holds the members of ``tree``."""
+    top_node = ParameterNode("", data={})
+    for name, member in tree.children.items():
+        top_node.add_child(name, member)
+    return top_node
+
+
+def raise_prices(tree) -> ParameterNode:
+    tree.gov.prices.update(start="2016-01-01", value=3)
+    return with_another_top_node(tree)
+
+
+class ReturnsAnotherTree(Reform):
+    def apply(self):
+        self.modify_parameters(raise_prices)
+
+
+class ReturnsAnotherTreeFirst(Reform):
+    def apply(self):
+        self.modify_parameters(with_another_top_node)
+        cast("Any", self.parameters).gov.old_prices.update(start="2016-01-01", value=3)
+
+
+class SetsAnotherTree(Reform):
+    def apply(self):
+        self.parameters = raise_prices(self.parameters)
+
+
+@pytest.mark.parametrize(
+    "reform",
+    [
+        ReturnsAnotherTree,
+        ReturnsAnotherTreeFirst,
+        SetsAnotherTree,
+        (ReturnsAnotherTree, {"gov.old_prices": {"2016-01-01": 3}}),
+        (SetsAnotherTree, {"gov.old_prices": {"2016-01-01": 3}}),
+    ],
+)
+def test_a_reform_that_puts_another_tree_in_place_keeps_the_old_paths(tmp_path, reform):
+    removed = {"gov.gone": "Nothing read it."}
+
+    system = build_growing_system(tmp_path, reform, removed=removed)
+
+    assert in_three_years(system, "gov.old_prices") == [1, 3, 3]
+    assert in_three_years(system, "gov.a_grown") == [100, 300, 300]
+    assert in_three_years(system, "gov.a_calculated") == [2, 6, 6]
+    with pytest.raises(core_parameters.RemovedParameterError, match="Nothing read it"):
+        system.parameters.get_child("gov.gone")
+
+
+@pytest.mark.parametrize("reform", [ReturnsAnotherTree, SetsAnotherTree])
+def test_a_reform_of_a_built_system_that_puts_another_tree_in_place(tmp_path, reform):
+    system = reformed(build_growing_system(tmp_path), reform)
+
+    assert in_three_years(system, "gov.old_prices") == [1, 3, 3]
+
+
+def test_a_step_that_runs_again_and_replaces_the_tree_keeps_the_old_paths(tmp_path):
+    def replace_tree(system, changed_paths):
+        system.parameters = with_another_top_node(system.parameters)
+
+    system = build_system(
+        tmp_path,
+        aliases=ALIASES,
+        steps=(
+            ParameterStep(
+                "replace_tree",
+                replace_tree,
+                after="backdate",
+                runs_again_after_changes=True,
+            ),
+        ),
+        reform={OLD_RATE: {"2020-01-01": 0.3}},
+    )
+
+    assert system.parameters.get_child(OLD_RATE)(INSTANT) == 0.3
+
+
+def test_a_country_can_load_its_parameters_in_a_later_step(tmp_path):
+    def prepare(system):
+        assert system.parameters is None
+
+    def load(system):
+        system.load_parameters(system.parameters_dir)
+
+    system = build_system(
+        tmp_path,
+        skipped=("load",),
+        steps=(
+            ParameterStep("prepare", prepare, after="load"),
+            ParameterStep("load_later", load, after="prepare"),
+        ),
+    )
+
+    assert system.parameters.get_child(RATE)(INSTANT) == 0.12
+
+
 def test_every_wrong_declaration_is_named(tmp_path):
     with pytest.raises(ValueError, match=r"gov\.first") as error:
         build_system(
@@ -750,6 +849,16 @@ def test_a_change_that_another_path_replaces_is_checked(system):
         reformed(system, changes)
 
 
+def test_every_period_is_read_before_any_value_is_checked(system):
+    changes = {
+        RATE: {"2022-01-01": {"not": "a value"}},
+        OLD_INCOME_ELASTICITY: {"x": 1},
+    }
+
+    with pytest.raises(ValueError, match="'x'"):
+        reformed(system, changes)
+
+
 def test_parameter_changes_can_name_an_old_path(system):
     reform = Reform.from_changes(
         [
@@ -836,7 +945,7 @@ def add_calculated(system) -> None:
     )
 
 
-def build_growing_system(directory, reform=None) -> Any:
+def build_growing_system(directory, reform=None, **declared) -> Any:
     """Return a system in which three parameters name ``gov.prices`` by its old path.
 
     Two grow with it, and a function calculates the third from it.
@@ -865,6 +974,7 @@ metadata:
         aliases={"gov.old_prices": "gov.prices", "gov.old_credit": "gov.a_credit"},
         steps=(ParameterStep("add_calculated", add_calculated, after="load"),),
         reform=reform,
+        **declared,
     )
 
 

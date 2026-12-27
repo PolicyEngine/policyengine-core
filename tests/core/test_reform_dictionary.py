@@ -89,6 +89,24 @@ def test_changes_come_in_the_order_they_apply():
     ]
 
 
+def test_all_time_and_the_first_day_start_together():
+    """So the one given last applies, as for any two keys that start together."""
+    all_time = ParameterChange(RATE, "0000-01-01", value=0.1)
+    from_the_first_day = ParameterChange(RATE, "0001-01-01", value=0.2)
+
+    for expected in ([all_time, from_the_first_day], [from_the_first_day, all_time]):
+        keys = {all_time: "ETERNITY", from_the_first_day: "0001-01-01"}
+        reform = {RATE: {keys[change]: change.value for change in expected}}
+        assert parameter_changes_from_dict(reform) == expected
+
+
+def test_unknown_path_is_reported_before_a_key_that_cannot_be_read(baseline):
+    reform: Any = Reform.from_dict({RATE: {"not-a-period": 1}, "taxes.missing": 1})
+
+    with pytest.raises(ValueError, match=r"taxes\.missing"):
+        reform(baseline)
+
+
 def test_caller_can_read_some_keys_its_own_way():
     """A country reads a bare year as its fiscal year, and .py dates a plain value."""
     keys_read = []
@@ -243,6 +261,45 @@ def test_other_reform_classes_give_no_changes(baseline):
     for reform in reforms_with_own_apply:
         assert reform.parameter_changes is None
     assert built.parameter_changes == ()
+
+
+@pytest.mark.parametrize("made_from", ["a dictionary", "changes"])
+def test_subclass_gives_the_changes_only_while_it_applies_them(made_from):
+    """A subclass with an ``apply`` of its own can change something else."""
+    change = ParameterChange(RATE, "2026-01-01", value=0.4)
+    made: Any = {
+        "a dictionary": Reform.from_dict({RATE: {"2026-01-01": 0.4}}),
+        "changes": Reform.from_changes([change]),
+    }[made_from]
+
+    class Renamed(made):
+        name = "The same changes"
+
+    class OwnApply(made):
+        def apply(self) -> None:
+            """Change nothing."""
+
+    class AppliesNothing:
+        def apply(self) -> None:
+            """Change nothing."""
+
+    class ApplyFromAnotherClass(AppliesNothing, made):
+        """Inherits its ``apply`` from a class that isn't a reform."""
+
+    classes: list[Any] = [made, Renamed, OwnApply, ApplyFromAnotherClass]
+    assert [reform.parameter_changes for reform in classes] == [
+        (change,),
+        (change,),
+        None,
+        None,
+    ]
+
+
+def test_from_changes_refuses_what_is_no_change_at_once():
+    records: Any = [{RATE: 0.4}]
+
+    with pytest.raises(AttributeError, match="path"):
+        Reform.from_changes(records)
 
 
 # ---- ranges that don't overlap ----------------------------------------------

@@ -441,6 +441,35 @@ def test_value_that_grows_from_its_rounded_self_cannot_resume():
         separate_overlapping_changes(resumed)
 
 
+@pytest.mark.parametrize(
+    ("later", "expected"),
+    [
+        (
+            {"2027-01-01.2027-12-31": 7, "2028-01-01": 8},
+            [1, 100, 200, 7, 8, 8],
+        ),
+        (
+            {"2027-01-01.2027-12-31": 7, "2027-01-01.2028-12-31": 8, "2029-01-01": 9},
+            [1, 100, 200, 8, 8, 9],
+        ),
+    ],
+)
+def test_value_that_grows_from_its_rounded_self_can_be_replaced_in_steps(
+    later, expected
+):
+    """It would resume after the first later value, but the next ones cover that."""
+    indexing = {**WITH_INDEX, "grow_from": "previous_rounded_value"}
+    given = {"2025-01-01": {"value": 100, "indexing": indexing}, **later}
+    changes = parameter_changes_from_dict({"amount": given})
+    system_class = system_of(
+        {"index": {"values": DOUBLING}, "amount": {"values": {"2024-01-01": 1}}}
+    )
+
+    for applied in (changes, separate_overlapping_changes(changes)):
+        reformed = system_class(reform=Reform.from_changes(applied))
+        assert yearly(reformed, "amount", range(2024, 2030)) == expected
+
+
 def test_current_law_index_stays_the_law_when_the_file_index_changes():
     system_class = system_of(
         {

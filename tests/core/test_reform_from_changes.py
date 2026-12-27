@@ -10,7 +10,7 @@ import pytest
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters import ParameterChange
-from policyengine_core.reforms import Reform
+from policyengine_core.reforms import Reform, set_parameter
 
 RATE = "taxes.income_tax_rate"
 INCOME = "benefits.basic_income"
@@ -123,6 +123,15 @@ def test_country_packages_recognise_a_dictionary_reform():
     assert reform.__qualname__ == "Reform.from_dict.<locals>.reform"
     held = inspect.getclosurevars(reform.apply).nonlocals
     assert held["parameter_values"] is parameter_values
+
+
+def test_country_packages_find_the_parameter_that_set_parameter_changes():
+    """policyengine-uk reads the path from what the two functions hold."""
+    reform: Any = set_parameter(RATE, 0.4, "2026")
+
+    assert reform.apply.__module__ == Reform.__module__
+    modifier = inspect.getclosurevars(reform.apply).nonlocals["modifier"]
+    assert inspect.getclosurevars(modifier).nonlocals["path"] == RATE
 
 
 def test_dictionary_is_read_when_its_reform_applies(baseline):

@@ -77,6 +77,11 @@ COUNTRY_MODULE_NAMES = (
     "ValueSource",
     "get_parameter",
     "load_parameter_file",
+    # Reform dictionaries.
+    "ReformDictionaryError",
+    "parameter_changes_from_dict",
+    "read_period_key",
+    "separate_overlapping_changes",
     # Run information and downloads.
     "get_runtime_metadata",
     "download_huggingface_dataset",
@@ -107,6 +112,10 @@ TOP_LEVEL_NAMES = (
     "ParameterScaleBracket",
     "get_parameter",
     "load_parameter_file",
+    "ReformDictionaryError",
+    "parameter_changes_from_dict",
+    "read_period_key",
+    "separate_overlapping_changes",
     *ERROR_CLASS_NAMES,
     "StepTiming",
     "StepTimings",
@@ -231,7 +240,13 @@ NAME_SOURCES = {
     "policyengine_core.periods": PERIOD_NAMES,
     "policyengine_core.populations": ("Population", "GroupPopulation"),
     "policyengine_core.projectors": ("Projector",),
-    "policyengine_core.reforms": ("Reform",),
+    "policyengine_core.reforms": (
+        "Reform",
+        "ReformDictionaryError",
+        "parameter_changes_from_dict",
+        "read_period_key",
+        "separate_overlapping_changes",
+    ),
     "policyengine_core.simulations": (
         "Simulation",
         "Microsimulation",
@@ -327,7 +342,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
         if inspect.isclass(value) and issubclass(value, BaseException)
     }
 
-    assert len(COUNTRY_MODULE_NAMES) == 55
+    assert len(COUNTRY_MODULE_NAMES) == 59
     assert error_classes_core_defines == set(ERROR_CLASS_NAMES)
     assert_module_exports(country_api, COUNTRY_MODULE_NAMES, tmp_path)
 
@@ -335,7 +350,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
 def test_top_level_package_exports_the_listed_names(tmp_path):
     policyengine_core = importlib.import_module("policyengine_core")
 
-    assert len(TOP_LEVEL_NAMES) == 45
+    assert len(TOP_LEVEL_NAMES) == 49
     assert_module_exports(policyengine_core, TOP_LEVEL_NAMES, tmp_path)
 
 

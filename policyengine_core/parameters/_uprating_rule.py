@@ -11,7 +11,7 @@ import datetime as dt
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Self
+from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn, Protocol, Self
 
 from policyengine_core.parameters._checked_values import (
     instant_of,
@@ -35,6 +35,13 @@ _COMMON_YEAR = 2023
 def refuse(problem: str) -> NoReturn:
     """Refuse a metadata block; the caller's caller names the parameter and its file."""
     raise ValueError(problem)
+
+
+class HasIndexReadingDay(Protocol):
+    """A tax-benefit system, as far as growth reads one."""
+
+    index_reading_day: tuple[int, int]
+    """The month and day an index is read on when a rule leaves them out."""
 
 
 class MonthDay(NamedTuple):

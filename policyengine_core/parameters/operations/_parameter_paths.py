@@ -14,8 +14,8 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
 
     The dictionary's keys are the parameters' ``id`` values. The paths of a scale's
     bracket's parameters start ``<scale path>[<index>]``. A parameter's path differs
-    from its ``name`` when its subtree was cloned to another place, as the
-    ``baseline`` copy of a tax-benefit system's parameters is.
+    from its ``name`` when its subtree was cloned to another place, as in a
+    ``baseline`` copy that a country package adds to its parameters.
     """
     paths = {}
 
@@ -30,7 +30,7 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
         elif isinstance(child, ParameterNode):
             visit_parameter_node(child, path)
         else:
-            brackets = getattr(child, "__dict__", {}).get("brackets")
+            brackets = getattr(child, "brackets", None)
             if brackets is not None:
                 for index, bracket in enumerate(brackets):
                     visit_parameter_node(bracket, f"{path}[{index}]")

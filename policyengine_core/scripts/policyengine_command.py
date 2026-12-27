@@ -4,7 +4,8 @@ Its subcommands are ``test`` (run YAML tests), ``data`` (manage a country
 package's datasets), ``dependency-map`` (trace which variables read each
 parameter and which variables feed which), ``compare-versions`` (compare a
 country package's parameters, variables and calculated values under two
-environments) and ``rules`` (check a repository's ``rules/registry.toml``).
+environments), ``rules`` (check a repository's ``rules/registry.toml``) and
+``check-formulas`` (check what a country package's formulas read and change).
 """
 
 import argparse
@@ -12,6 +13,7 @@ import sys
 import warnings
 
 from policyengine_core.scripts import add_tax_benefit_system_arguments
+from policyengine_core.tools._formula_rules import command as check_formulas
 from policyengine_core.tools._rules import command as rules_command
 
 """
@@ -181,6 +183,12 @@ def get_parser() -> argparse.ArgumentParser:
     )
     rules_command.add_arguments(parser_rules)
 
+    parser_check_formulas = subparsers.add_parser(
+        "check-formulas",
+        help="Check a country package's formulas against core's shared formula rules",
+    )
+    check_formulas.add_arguments(parser_check_formulas)
+
     return parser
 
 
@@ -221,6 +229,9 @@ def main() -> None:
     if args.command == "rules":
         # Unlike the other commands, it refuses an argument it doesn't know.
         return sys.exit(rules_command.main(parser.parse_args()))
+
+    if args.command == "check-formulas":
+        sys.exit(check_formulas.main(parser.parse_args()))
     return None
 
 

@@ -17,9 +17,13 @@ Current skills:
   removed.
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
+- `formula-rules.md`: what a formula may read and change, the 14 shared rules
+  that `policyengine-core check-formulas` checks, and how to accept a finding.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head
   verification, title conventions, and the policyengine-us and
   policyengine-uk compatibility comments to wait for.
+- `parameter_caches.md`: who fills, clears, copies and shares each cache of
+  parameter values, and what a new way to write to a parameter has to do.
 - `rules-registry.md`: the rules registry (`rules/registry.toml`), the rules
   tool that checks it, and how to add or change a rule.
 - `testing.md`: test placement, fixture scope, command, and environment

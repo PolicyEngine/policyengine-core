@@ -15,6 +15,7 @@ from policyengine_core.parameters._checked_values import (
 )
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import Instant, Period, instant
 
 #: Keys a base-mode ``uprating`` block may hold. Base mode rejects the others
@@ -367,9 +368,11 @@ def base_mode_entries(
                 parameter,
                 f"its projected value at {entry.instant_str} is {value!r}.",
             )
-        projections.append(
-            ParameterAtInstant(parameter.name, entry.instant_str, data={"value": value})
+        projection = ParameterAtInstant(
+            parameter.name, entry.instant_str, data={"value": value}
         )
+        projection.source = ValueSource.CALCULATED
+        projections.append(projection)
     return projections
 
 

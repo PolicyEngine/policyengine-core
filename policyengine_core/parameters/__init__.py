@@ -29,10 +29,12 @@ from .growth import read_uprating as read_uprating
 from .helpers import contains_nan, load_parameter_file
 from .parameter import Parameter
 from .parameter_at_instant import ParameterAtInstant
+from .parameter_change import ParameterChange as ParameterChange
 from .parameter_node import ParameterNode
 from .parameter_node_at_instant import ParameterNodeAtInstant
 from .parameter_scale import ParameterScale
 from .parameter_scale_bracket import ParameterScaleBracket
+from .value_sources import ValueSource as ValueSource
 from .vectorial_parameter_node_at_instant import (
     VectorialParameterNodeAtInstant,
 )

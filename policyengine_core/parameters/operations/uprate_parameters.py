@@ -15,6 +15,12 @@ from typing import TYPE_CHECKING, Any
 from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters._checked_values import is_number, is_real_number
+from policyengine_core.parameters._dated_values import (
+    ReplacesRemoval,
+    is_calculated,
+    law_entries,
+)
+from policyengine_core.parameters._reform_record import leaving_out_reform_values
 from policyengine_core.parameters._todays_uprating_forms import (
     TODAYS_KEYS,
     TodaysForm,
@@ -31,6 +37,7 @@ from policyengine_core.parameters.growth import (
     read_uprating,
     sort_parameters_by_uprating_dependencies,
     used_parameter,
+    with_the_laws_dates,
 )
 from policyengine_core.parameters.operations._base_mode_uprating import (
     BASE_MODE_UPRATING_KEYS,
@@ -56,7 +63,7 @@ from policyengine_core.parameters.operations._cadence_uprating import (
     uprate_by_cadence,
 )
 from policyengine_core.parameters.operations._last_value_uprating import (
-    _Projection,
+    dated_value,
     law_values,
 )
 from policyengine_core.parameters.operations._parameter_paths import (
@@ -68,14 +75,16 @@ from policyengine_core.parameters.operations._parameter_paths import (
     join_parameter_path,
     map_original_parameter_path,
 )
+from policyengine_core.parameters.operations.interpolate_parameters import fill_gaps
 from policyengine_core.parameters.parameter import Parameter
+from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.parameter_node import ParameterNode
+from policyengine_core.parameters.value_sources import ValueSource
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
-    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.parameters._uprating_rule import HasIndexReadingDay
 
 __all__ = [
     "BASE_MODE_UPRATING_KEYS",
@@ -119,9 +128,15 @@ logger = logging.getLogger(__name__)
 _LISTED_FILES = 5
 
 
+class _Projection(ParameterAtInstant):
+    """A grown value in a tree pickled by core 3.50 or earlier. Nothing makes one."""
+
+    source = ValueSource.CALCULATED
+
+
 @_timed_step(counted_tree=_returned_tree)
 def uprate_parameters(
-    root: ParameterNode, system: "TaxBenefitSystem | None" = None
+    root: ParameterNode, system: "HasIndexReadingDay | None" = None
 ) -> ParameterNode:
     """Give parameters the values that their metadata grows or calculates.
 
@@ -145,12 +160,29 @@ def uprate_parameters(
         parameters, parameter_paths
     )
     for parameter in ordered_parameters:
-        if parameter.metadata.get("calculated") is not None:
-            calculate_parameter(parameter, root, parameter_paths)
-        else:
-            uprate_parameter(parameter, root, parameter_paths, system)
+        grow_parameter(parameter, root, parameter_paths, system)
     _report_todays_forms(ordered_parameters)
     return root
+
+
+def grow_parameter(
+    parameter: Parameter,
+    root: ParameterNode,
+    parameter_paths: dict[int, str],
+    system: "HasIndexReadingDay | None" = None,
+    *,
+    again: bool = False,
+) -> None:
+    """Give a parameter all the values that growth or a function gives it.
+
+    What the parameter's values depend on already has its own; see
+    :func:`sort_parameters_by_uprating_dependencies`. ``again`` takes the place of the
+    values that growth gave it before.
+    """
+    if parameter.metadata.get("calculated") is not None:
+        calculate_parameter(parameter, root, parameter_paths)
+    elif parameter.metadata.get("uprating") is not None:
+        uprate_parameter(parameter, root, parameter_paths, system, again=again)
 
 
 def _report_todays_forms(parameters: list[Parameter]) -> None:
@@ -240,20 +272,24 @@ def calculate_parameter(
             for path in calculated.inputs
         }
         values = calculated.calculate(parameter, inputs)
-    values = _with_law_none_filled(parameter, values)
-    _fill_values(parameter, values)
+    with leaving_out_reform_values(parameter):
+        _fill_values(parameter, _with_law_none_filled(parameter, values))
 
 
 def uprate_parameter(
     parameter: Parameter,
     root: ParameterNode,
     parameter_paths: dict[int, str] | None = None,
-    system: "TaxBenefitSystem | None" = None,
+    system: "HasIndexReadingDay | None" = None,
+    *,
+    again: bool = False,
 ) -> None:
     """Add grown values to a parameter according to its uprating metadata.
 
     ``growth.read_uprating`` reads the metadata and ``growth.grow_values`` calculates
-    the values. Metadata in one of today's forms keeps that form's arithmetic.
+    the values. Metadata in one of today's forms keeps that form's arithmetic. The
+    values continue the law: a reform's changes to the parameter are left out while it
+    grows, and apply on top of the grown values afterwards.
 
     Args:
         parameter: The parameter to uprate. Its ``values_list`` gains the
@@ -262,15 +298,29 @@ def uprate_parameter(
         parameter_paths: The parameter's path in a cloned subtree, which
             scopes the index lookup; see :func:`get_parameter_paths`.
         system: The system the tree belongs to; see :func:`uprate_parameters`.
+        again: Whether to leave out first what an earlier call added.
 
     """
     if parameter_paths is None:
         parameter_paths = {}
+    with leaving_out_reform_values(parameter):
+        if again:
+            _drop_grown_values(parameter)
+        _add_grown_values(parameter, root, parameter_paths, system)
+
+
+def _add_grown_values(
+    parameter: Parameter,
+    root: ParameterNode,
+    parameter_paths: dict[int, str],
+    system: "HasIndexReadingDay | None",
+) -> None:
     rule, form = read_uprating(parameter.metadata["uprating"], system, parameter)
+    last = _last_law_value(parameter)
     if form is not None:
         entries = _todays_entries(form, parameter, root, parameter_paths)
         _add_entries(parameter, entries)
-    elif _last_law_value(parameter) is not None and isinstance(rule, UpratingRule):
+    elif last is not None and isinstance(rule, UpratingRule):
         # The error for a plain path that names no parameter keeps its text.
         is_plain_path = isinstance(parameter.metadata["uprating"], str)
         with nullcontext() if is_plain_path else named_failure("uprate", parameter):
@@ -278,8 +328,15 @@ def uprate_parameter(
                 root, parameter, rule.index.parameter, parameter_paths
             )
         with named_failure("uprate", parameter):
-            values = grow_values(rule, parameter, index)
-        _fill_values(parameter, values)
+            values = grow_values(rule, parameter, with_the_laws_dates(index))
+        _fill_values(parameter, values, replaces_after=last.instant_str)
+
+
+def _drop_grown_values(parameter: Parameter) -> None:
+    """Go back to what the parameter held before it first grew."""
+    parameter.values_list = law_entries(parameter.values_list)
+    if parameter.interpolated:
+        fill_gaps(parameter)
 
 
 def _last_law_value(parameter: Parameter) -> "ParameterAtInstant | None":
@@ -306,7 +363,7 @@ def _todays_entries(
     else:
         index = used_parameter(root, parameter, meta["parameter"], parameter_paths)
     with named_failure("uprate", parameter):
-        return grow_todays_form(form, parameter, index)
+        return grow_todays_form(form, parameter, with_the_laws_dates(index))
 
 
 def _with_law_none_filled(
@@ -340,27 +397,47 @@ def _add_entries(parameter: Parameter, entries: "list[ParameterAtInstant]") -> N
         _clear_parent_cache(parameter)
 
 
-def _fill_values(parameter: Parameter, values: "Mapping[str, Any]") -> None:
+def _fill_values(
+    parameter: Parameter, values: "Mapping[str, Any]", replaces_after: str = ""
+) -> None:
     """Set the values that growth or a function gives, by date, beside the law's.
 
-    They replace those of an earlier run, and never a law value that isn't ``None``. A
-    value in the place of a law value of ``None`` keeps it, for the next run to read.
+    They replace the calculated values after ``replaces_after``, which an earlier run
+    gave, and never a law value that isn't ``None``. A value in the place of a law value
+    of ``None`` keeps it, for the next run to read. The first value is copied to an
+    earlier date again where it was before.
     """
     law = law_values(parameter)
-    stated = {entry.instant_str for entry in law if entry.value is not None}
+    filled = [entry for entry in law if entry.value is not None]
+    filled += [
+        entry
+        for entry in parameter.values_list
+        if is_calculated(entry) and entry.instant_str <= replaces_after
+    ]
+    stated = {entry.instant_str for entry in filled}
     removals: dict[str, ParameterAtInstant] = {
         entry.instant_str: entry for entry in law if entry.value is None
     }
-    filled = [entry for entry in law if entry.value is not None]
     for date, value in values.items():
-        if date not in stated:
-            projection = _Projection(parameter.name, date, data={"value": value})
-            projection.removal = removals.pop(date, None)
-            filled.append(projection)
+        if date in removals:
+            filled.append(ReplacesRemoval.with_value(removals.pop(date), value))
+        elif date not in stated:
+            filled.append(dated_value(parameter, date, value, ValueSource.CALCULATED))
     filled += removals.values()
-    parameter.values_list = sorted(
-        filled, key=lambda entry: entry.instant_str, reverse=True
-    )
+    filled.sort(key=lambda entry: entry.instant_str, reverse=True)
+    for entry in parameter.values_list:
+        if (
+            entry.source is ValueSource.BACKDATED
+            and filled
+            and entry.instant_str < filled[-1].instant_str
+        ):
+            first_value = filled[-1].value
+            filled.append(
+                dated_value(
+                    parameter, entry.instant_str, first_value, ValueSource.BACKDATED
+                )
+            )
+    parameter.values_list = filled
     if values:
         _clear_parent_cache(parameter)
 
@@ -379,9 +456,10 @@ def _base_mode_index(
 ) -> Parameter:
     """Return the index of a base-mode block, or raise base mode's error."""
     try:
-        return used_parameter(root, parameter, meta["parameter"], parameter_paths)
+        index = used_parameter(root, parameter, meta["parameter"], parameter_paths)
     except ValueError as error:
         raise base_mode_error(parameter, f"its index: {error}") from error
+    return with_the_laws_dates(index)
 
 
 def uprate_parameter_from_base(

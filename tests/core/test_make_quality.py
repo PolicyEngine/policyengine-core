@@ -29,11 +29,19 @@ QUALITY_CHECK_COMMANDS = [
     # --sync: uv sync makes .venv match uv.lock exactly, so a package the
     # lock doesn't list can't change which listed Pyright errors occur.
     f"{LOCKED} python -m scripts.rules pyright --sync",
+    # --no-cache: Import Linter's cache keeps what each import resolved to until
+    # its file changes, though adding or removing another module can change it.
+    f"{LOCKED} lint-imports --no-cache pyproject.toml",
     # Outside GitHub Actions, empty token variables keep the guards from
     # looking up each downgraded rule's tracking issue on GitHub.
     (
         "$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) "
         f"{LOCKED} python scripts/run_quality_guards.py"
+    ),
+    # The base branch in CI, and the last commit in the pre-commit hook.
+    (
+        f"{LOCKED} policyengine-core check-formulas --base-ref "
+        "$(if $(GITHUB_BASE_REF),origin/$(GITHUB_BASE_REF),HEAD)"
     ),
 ]
 QUALITY_COMMANDS = [
@@ -46,6 +54,7 @@ QUALITY_COMMANDS = [
 CHECK_COMMANDS = (
     "ruff",
     "pyright",
+    "lint-imports",
     "run_quality_guards.py",
     "uv lock --check",
     "make quality",

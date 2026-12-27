@@ -82,6 +82,12 @@ Status = LocalBase("Status", names)
     np.testing.assert_array_equal(statuses != package.B, [False, True])
     np.testing.assert_array_equal(np.equal(package.B, statuses), [True, False])
     np.testing.assert_array_equal(np.not_equal(statuses, package.B), [False, True])
+    np.testing.assert_array_equal(np.equal.outer(statuses, system.B), [True, False])
+    np.testing.assert_array_equal(np.not_equal.outer(statuses, system.B), [False, True])
+    np.testing.assert_array_equal(np.equal.outer(package.B, statuses), [True, False])
+    np.testing.assert_array_equal(
+        np.not_equal.outer(statuses, package.B), [False, True]
+    )
     assert package.B in statuses
 
 
@@ -111,7 +117,23 @@ def test_enum_array_distinguishes_integer_codes_from_enum_members() -> None:
     np.testing.assert_array_equal(statuses != Code.FIRST, [True, True])
     np.testing.assert_array_equal(np.equal(statuses, Code.FIRST), [False, False])
     np.testing.assert_array_equal(np.not_equal(Code.FIRST, statuses), [True, True])
+    np.testing.assert_array_equal(np.equal.outer(statuses, Code.FIRST), [False, False])
+    np.testing.assert_array_equal(
+        np.not_equal.outer(statuses, Code.FIRST), [True, True]
+    )
     assert Code.FIRST not in statuses
+
+
+def test_enum_array_outer_comparisons_with_integer_codes() -> None:
+    statuses = housing.HousingOccupancyStatus.encode(np.array(["owner", "tenant"]))
+    codes = np.asarray(statuses)
+    other = np.array([0, 1, 2])
+    for comparison in (np.equal, np.not_equal):
+        np.testing.assert_array_equal(
+            comparison.outer(statuses, other),
+            comparison.outer(codes, other),
+            strict=True,
+        )
 
 
 def test_enum_encode_invalid_values_raises_error():

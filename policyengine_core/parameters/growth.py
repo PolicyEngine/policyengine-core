@@ -22,6 +22,11 @@ from policyengine_core.parameters._checked_values import (
     instant_of,
     is_real_number,
 )
+from policyengine_core.parameters._dated_values import is_calculated
+from policyengine_core.parameters._reform_record import (
+    copy_with_values,
+    values_on_the_laws_dates,
+)
 from policyengine_core.parameters._todays_uprating_forms import (
     GROW_AT_OWN_RATE,
     TodaysForm,
@@ -34,6 +39,7 @@ from policyengine_core.parameters._uprating_rule import (
     CURRENT_LAW,
     FIRST_OF_JANUARY,
     Base,
+    HasIndexReadingDay,
     IndexReading,
     Limits,
     MonthDay,
@@ -63,13 +69,13 @@ from policyengine_core.parameters.operations._parameter_paths import (
     get_uprating_parameter,
 )
 from policyengine_core.parameters.parameter import Parameter
+from policyengine_core.parameters.value_sources import ValueSource
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
     from fractions import Fraction
 
     from policyengine_core.parameters.parameter_node import ParameterNode
-    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 __all__ = [
     "CURRENT_LAW",
@@ -113,7 +119,7 @@ class UpratingReading(NamedTuple):
 
 def read_uprating(
     metadata: object,
-    system: TaxBenefitSystem | None = None,
+    system: HasIndexReadingDay | None = None,
     parameter: Parameter | None = None,
 ) -> UpratingReading:
     """Read a parameter's ``uprating`` metadata into the four-part structure.
@@ -137,7 +143,7 @@ def read_uprating(
 
 
 def _read_block(
-    metadata: object, system: TaxBenefitSystem | None, parameter: Parameter | None
+    metadata: object, system: HasIndexReadingDay | None, parameter: Parameter | None
 ) -> UpratingReading:
     if isinstance(metadata, str) and metadata != "self":
         rule = UpratingRule(IndexReading(metadata), PreviousValue())
@@ -177,7 +183,7 @@ def named_failure(action: str, parameter: Parameter) -> Iterator[None]:
         raise ValueError(message) from error
 
 
-def _complete_rule(metadata: object, system: TaxBenefitSystem | None) -> UpratingRule:
+def _complete_rule(metadata: object, system: HasIndexReadingDay | None) -> UpratingRule:
     """Read the structure from a file: each part it needs, and defaults for the rest."""
     rule = UpratingRule.from_dict(metadata)
     if rule.index.parameter == CURRENT_LAW:
@@ -208,9 +214,10 @@ def grow_values(
 
     Args:
         rule: The rule, as ``read_uprating`` reads it from the parameter's file.
-        parameter: The parameter. Its law values, never a value growth added before,
-            give the amounts the rule grows from.
-        index: The parameter that ``rule.index.parameter`` names, with its values.
+        parameter: The parameter. Its law values and those interpolated between them,
+            never a value growth added before, give the amounts the rule grows from.
+        index: The parameter that ``rule.index.parameter`` names, as
+            ``with_the_laws_dates`` gives it.
         todays_form: The form the rule was read from, when ``read_uprating`` gives
             one: the values then come from that form's own arithmetic.
 
@@ -229,10 +236,19 @@ def grow_values(
     levels = _index_levels(rule.index, index)
     amount = last.value
     if isinstance(rule.grow_from, Base):
-        law_alone = parameter.clone()
-        law_alone.values_list = law
+        # A calculated value between two law values is interpolated, and a later one
+        # is grown.
+        ungrown = copy_with_values(
+            parameter,
+            [
+                entry
+                for entry in parameter.values_list
+                if entry.source is not ValueSource.BACKDATED
+                and (not is_calculated(entry) or entry.instant_str < last.instant_str)
+            ],
+        )
         base_instant = instant_of(levels.start_of(rule.grow_from.period))
-        amount = get_base_value(law_alone, base_instant, rule.grow_from.value)
+        amount = get_base_value(ungrown, base_instant, rule.grow_from.value)
     start = DatedValue(last.instant_str, last.value)
     amount_date = _amount_date(rule, levels, start)
     amount_level = levels.level(amount_date)
@@ -267,7 +283,8 @@ def grow_reform_value(
             rounding the parameter's file declares, else whole units, or cents for an
             amount with cents.
         parameter: The parameter that the reform changes.
-        index: The index; for ``current_law`` the parameter's own current-law values.
+        index: The index, as ``with_the_laws_dates`` gives it; for ``current_law`` the
+            parameter's own current-law values.
         change: The date the change starts and the value it sets, which is always the
             base amount.
         reading_day: The system's ``index_reading_day``.
@@ -563,13 +580,35 @@ def read_calculated(parameter: Parameter) -> CalculatedParameter | None:
         return CalculatedParameter.from_dict(metadata)
 
 
-def _dependency_names(parameter: Parameter) -> tuple[str, ...]:
+def dependency_names(parameter: Parameter) -> tuple[str, ...]:
     """Return the names of the parameters that ``parameter``'s values depend on."""
     calculated = read_calculated(parameter)
-    if calculated is not None:
-        return calculated.inputs
-    index_name = get_uprating_dependency_name(parameter)
-    return () if index_name is None else (index_name,)
+    names = (
+        [get_uprating_dependency_name(parameter)]
+        if calculated is None
+        else calculated.inputs
+    )
+    return tuple(
+        name
+        for name in dict.fromkeys(names)
+        if name is not None and name != CURRENT_LAW
+    )
+
+
+def has_calculated_values(parameter: Parameter) -> bool:
+    """Whether metadata gives ``parameter`` values from others' values."""
+    return parameter.metadata.get("uprating") is not None or follows_own_changes(
+        parameter
+    )
+
+
+def follows_own_changes(parameter: Parameter) -> bool:
+    """Whether a reform's change to ``parameter`` can change its later values too.
+
+    A function can read the change. A grown parameter keeps the law's values outside
+    the change's own dates.
+    """
+    return parameter.metadata.get("calculated") is not None
 
 
 def sort_parameters_by_uprating_dependencies(
@@ -585,10 +624,7 @@ def sort_parameters_by_uprating_dependencies(
     if parameter_paths is None:
         parameter_paths = {}
     parameters_to_uprate = [
-        parameter
-        for parameter in parameters
-        if parameter.metadata.get("uprating") is not None
-        or parameter.metadata.get("calculated") is not None
+        parameter for parameter in parameters if has_calculated_values(parameter)
     ]
     parameters_by_name = {}
     for parameter in parameters_to_uprate:
@@ -650,7 +686,7 @@ def _uprating_dependencies(
     first that names parameters to calculate gives them.
     """
     dependencies = []
-    for dependency_name in _dependency_names(parameter):
+    for dependency_name in dependency_names(parameter):
         for scoped_dependency_name in get_scoped_uprating_dependency_names(
             parameter,
             dependency_name,
@@ -661,6 +697,18 @@ def _uprating_dependencies(
                 dependencies.extend(named)
                 break
     return dependencies
+
+
+def with_the_laws_dates(index: Parameter) -> Parameter:
+    """Return an index as growth reads it, with a value on each of the law's dates.
+
+    See :func:`values_on_the_laws_dates`. Without a reform's change, or a later build
+    step's, that is the index itself.
+    """
+    values = values_on_the_laws_dates(index)
+    if values is index.values_list:
+        return index
+    return copy_with_values(index, values)
 
 
 def used_parameter(
@@ -703,16 +751,16 @@ class ParameterDependencies:
             if isinstance(parameter, Parameter)
         ]
         self._paths = frozenset(paths.values())
-        self._calculated: set[str] = set()
+        self._following_own_changes: set[str] = set()
         self._used_paths: dict[str, frozenset[str]] = {}
         for parameter in sort_parameters_by_uprating_dependencies(parameters, paths):
             path = paths[id(parameter)]
             self._used_paths[path] = frozenset(
                 paths[id(used_parameter(root, parameter, name, paths))]
-                for name in _dependency_names(parameter)
+                for name in dependency_names(parameter)
             )
-            if parameter.metadata.get("calculated") is not None:
-                self._calculated.add(path)
+            if follows_own_changes(parameter):
+                self._following_own_changes.add(path)
 
     @property
     def order(self) -> tuple[str, ...]:
@@ -723,8 +771,8 @@ class ParameterDependencies:
         """Return the paths to calculate again after a change to ``paths``, in order.
 
         Those are the parameters that grow with a changed one or have it as an input,
-        directly or through others, and each changed parameter that is itself
-        calculated, whose function may follow its own changes.
+        directly or through others, and each changed parameter whose later values can
+        follow its own changes: a calculated one, or one that a reform indexes.
 
         Raises:
             ValueError: A path names no parameter of the tree.
@@ -737,9 +785,8 @@ class ParameterDependencies:
         reached = set(changed)
         ordered = []
         for path, used_paths in self._used_paths.items():
-            if (path in changed and path in self._calculated) or not (
-                reached.isdisjoint(used_paths)
-            ):
+            follows_itself = path in changed and path in self._following_own_changes
+            if follows_itself or not reached.isdisjoint(used_paths):
                 reached.add(path)
                 ordered.append(path)
         return ordered

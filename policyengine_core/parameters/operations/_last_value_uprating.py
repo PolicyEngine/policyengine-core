@@ -1,27 +1,30 @@
 """Growth from a parameter's last value, on each date its index has a value."""
 
 from policyengine_core.parameters._checked_values import instant_of
+from policyengine_core.parameters._dated_values import law_entries
 from policyengine_core.parameters.operations._base_mode_uprating import _project
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
 )
+from policyengine_core.parameters.value_sources import ValueSource
 
 
-class _Projection(ParameterAtInstant):
-    """A generated index-date value, never a new anchor, even after cloning."""
-
-    removal: ParameterAtInstant | None = None
-    """The law value of ``None`` whose place this value takes, if there is one."""
+def dated_value(
+    parameter: Parameter, date: str, value: object, source: ValueSource
+) -> ParameterAtInstant:
+    """Return a value of ``parameter`` that starts on ``date``, from ``source``."""
+    dated = ParameterAtInstant(parameter.name, date, data={"value": value})
+    dated.source = source
+    return dated
 
 
 def law_values(parameter: Parameter) -> list[ParameterAtInstant]:
-    """Return the parameter's own dated values, newest first, without grown ones."""
-    own_values = (
-        value.removal if isinstance(value, _Projection) else value
-        for value in parameter.values_list
-    )
-    return [value for value in own_values if value is not None]
+    """Return the dated values that growth starts from, newest first.
+
+    They leave out calculated values and a first value copied to an earlier date.
+    """
+    return law_entries(parameter.values_list)
 
 
 def last_value_entries(
@@ -65,10 +68,11 @@ def last_value_entries(
                 value_at_start, uprater_at_start, uprater_at_entry, meta
             )
             projections.append(
-                _Projection(
-                    parameter.name,
+                dated_value(
+                    parameter,
                     entry.instant_str,
-                    data={"value": uprated_value},
+                    uprated_value,
+                    ValueSource.CALCULATED,
                 )
             )
     return projections

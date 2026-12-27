@@ -1,3 +1,46 @@
+## [3.55.0] - 2026-12-27
+
+### Added
+
+- Build a system's parameters in one named sequence of steps, which a country package can add to, leave steps out of and set the first date of (`parameter_steps`, `skipped_parameter_steps` and `first_parameter_instant` on `TaxBenefitSystem`). Each dated value says whether the law, a reform or a calculation gave it (`ValueSource`), `Parameter.stated_values`, `reform_values` and `values_before_steps` read them apart, `Reform.from_changes` makes a reform from `ParameterChange` records, and a reform dictionary accepts `<start>.onward` for a value with no end date.
+
+### Changed
+
+- Deprecate `parameters.baseline`, which core now copies only when it is read, refuse a reform dictionary's date that isn't written with two-digit months and days, and read a reform dictionary's end on or after 2100-12-31 as no end date.
+
+### Fixed
+
+- A reform given to a system's constructor no longer stops the years before its value from growing, is applied once instead of twice when a simulation builds its system, and has no effect after its range. A reform value with no end date holds on every later day instead of growing, and dates before a reform's value keep current law's values, in interpolated years too. Reading a parameter after `values_list` or `brackets` was replaced, or a child was added, gives the new value, wherever the `parent` links lead.
+
+
+## [3.54.3] - 2026-12-26
+
+### Changed
+
+- The 2.23.1 changelog now lists the test visualization option as a single bullet.
+
+
+## [3.54.2] - 2026-12-26
+
+### Fixed
+
+- Fixed `np.equal.outer` and `np.not_equal.outer` to compare enum members by name and reject matches from unrelated enums with the same integer codes.
+
+
+## [3.54.1] - 2026-12-26
+
+### Changed
+
+- Listed which of core's packages import which others in an Import Linter contract in `pyproject.toml`: `make quality-check` now fails on a new import between two packages until the pull request adds an entry for it with its reason, and on an entry that matches no import.
+
+
+## [3.54.0] - 2026-12-25
+
+### Added
+
+- Add `policyengine-core check-formulas`, which reads a country package's formulas without importing it and finds what core's 14 shared formula rules refuse, such as `simulation.baseline` or a branch, and fails a change that adds a finding.
+
+
 ## [3.53.1] - 2026-12-25
 
 ### Changed
@@ -1823,45 +1866,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- V
-- i
-- s
-- u
-- a
-- l
-- i
-- z
-- a
-- t
-- i
-- o
-- n
--  
-- o
-- p
-- t
-- i
-- o
-- n
--  
-- w
-- h
-- e
-- n
--  
-- r
-- u
-- n
-- n
-- i
-- n
-- g
--  
-- t
-- e
-- s
-- t
-- s
+- Visualization option when running tests
 
 ## [2.23.0] - 2024-06-04 19:43:13
 

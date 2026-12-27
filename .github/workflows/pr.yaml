@@ -48,8 +48,8 @@ jobs:
       # library.
       - name: Test the Ruff baseline check
         run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .
-      # uv lock --check, Ruff, Pyright and every quality guard, as the
-      # pre-commit hook runs them (rule core.quality.make-quality).
+      # uv lock --check, Ruff, Pyright, Import Linter and every quality guard,
+      # as the pre-commit hook runs them (rule core.quality.make-quality).
       - name: Run the quality checks
         env:
           GH_TOKEN: ${{ github.token }}

@@ -39,6 +39,8 @@ def uses_weights(country, package, options):
     for code, month in (("uk", 4), ("us", 1)):
         if country == code:  # refused
             return month
+    if country in {code: 1 for code in ("uk", "us")}:  # refused
+        return True
     names = []
     names += ["uk"]
     if country in names:  # refused

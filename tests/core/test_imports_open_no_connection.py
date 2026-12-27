@@ -78,6 +78,9 @@ def test_rule_proof_no_network_at_import(tmp_path):
                 "socket.sendto ('192.0.2.1', 443)",
                 "socket.connect ('192.0.2.1', 443)",
                 "socket.connect ('192.0.2.1', 443)",
+                "socket.connect ('connect.invalid', 443)",
+                "socket.connect ('connect-ex.invalid', 443)",
+                "socket.sendto ('sendto.invalid', 443)",
                 "socket.getaddrinfo 'example.org'",
             )
         ],

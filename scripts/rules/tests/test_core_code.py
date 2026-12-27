@@ -116,6 +116,7 @@ class TestNamesCountry(unittest.TestCase):
             "policyengine_us.variables",
             "policyengine_us_data",
             "ie",
+            "gb",
             "Singapore",
             "policyengine-ve",
             "ca",
@@ -131,9 +132,10 @@ class TestNamesCountry(unittest.TestCase):
             "status",
             "policyengine_core",
             "policyengine_users",
-            # California and Illinois.
+            # California, Illinois and gigabytes.
             "CA",
             "IL",
+            "GB",
             "the US and the UK",
         ):
             with self.subTest(text=text):

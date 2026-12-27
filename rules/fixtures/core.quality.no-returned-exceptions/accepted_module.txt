@@ -33,6 +33,13 @@ def first_entity(entities, key):
     return None
 
 
+def first_message(paths, messages):
+    texts = [str(problem) for problem in [KeyError(path) for path in paths]]
+    for problem in messages:
+        return problem
+    return texts
+
+
 def described(path):
     try:
         return path.read()

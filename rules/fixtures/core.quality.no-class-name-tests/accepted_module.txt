@@ -32,6 +32,15 @@ def is_first_formula(
     return options.__name__ == "options" or periods.__name__ == "periods"
 
 
+def total(values, rows):
+    kinds = [type(value).__name__ for value in values]
+    width = max(len(name) for name in kinds)
+    for name, amount in rows:
+        if name == "total":
+            return f"{amount:{width}}"
+    return ""
+
+
 def is_random_function(value: object) -> bool:
     return getattr(value, "__name__", None) == "random"
 

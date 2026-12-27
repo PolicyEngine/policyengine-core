@@ -1,3 +1,10 @@
+## [3.59.0] - 2026-12-27
+
+### Added
+
+- List in `rules/public-names.toml` which public names of `Simulation`, `TaxBenefitSystem`, `Holder`, `Population`, `GroupPopulation` and `Variable` stay, which leave and which will be added.
+
+
 ## [3.58.0] - 2026-12-27
 
 ### Added

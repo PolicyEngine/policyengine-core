@@ -308,6 +308,10 @@ def separate_overlapping_changes(
     the years it grows from, and its ``value`` is that amount, not the value on its
     first day.
 
+    A part of a value for all time starts on ``0000-01-01``, which only the key
+    ``ETERNITY`` gives. A key for a part that ends states ``0001-01-01``, the
+    calendar's first day.
+
     A function that calculates the parameter, and reads the changes to it, gets the
     ranges that this returns. It gives the same values for them only if it goes by
     the value in force on a day, not by the days on which changes start.

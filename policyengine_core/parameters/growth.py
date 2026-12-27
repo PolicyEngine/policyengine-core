@@ -350,9 +350,14 @@ def _base_for_change(base: Base, name: str, change: DatedValue) -> Base:
     if base.value is not None and not math.isclose(
         base.value, change.value, rel_tol=1e-9
     ):
+        advice = (
+            "leave it out"
+            if first_year > start_year
+            else "give the same amount for both"
+        )
         problem = (
             f"`value` {base.value!r} isn't the value the reform sets, "
-            f"{change.value!r}; leave it out"
+            f"{change.value!r}; {advice}"
         )
     elif first_year <= start_year and base.value is None:
         problem = (

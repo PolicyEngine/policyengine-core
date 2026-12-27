@@ -45,7 +45,7 @@ from policyengine_core.taxbenefitsystems._applied_reforms import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable
 
     from policyengine_core.periods import Period
     from policyengine_core.reforms.structural_reform_report import (
@@ -68,20 +68,27 @@ def _period_key_update_kwargs(period_key: object, value: object) -> dict:
     return update_kwargs
 
 
-class _DictionaryChanges:
-    """``Reform.parameter_changes`` of a reform made from a dictionary.
+class _AppliedChanges:
+    """``Reform.parameter_changes`` of a class that ``Reform`` made, and its subclasses.
 
-    The dictionary is converted at each read: its reform applies what it holds
-    at that moment.
+    It is ``None`` on a subclass that doesn't keep the class's ``apply``. The changes
+    are read each time: a dictionary's reform applies what it holds at that moment.
     """
 
-    def __init__(self, parameter_values: Mapping) -> None:
-        self._parameter_values = parameter_values
+    def __init__(
+        self,
+        reform: type[Reform],
+        read_changes: Callable[[], Iterable[ParameterChange]],
+    ) -> None:
+        self._apply = vars(reform)["apply"]
+        self._read_changes = read_changes
 
     def __get__(
         self, instance: object, owner: type | None = None
-    ) -> tuple[ParameterChange, ...]:
-        return tuple(parameter_changes_from_dict(self._parameter_values))
+    ) -> tuple[ParameterChange, ...] | None:
+        if getattr(owner, "apply", None) is not self._apply:
+            return None
+        return tuple(self._read_changes())
 
 
 def _parameters_at(
@@ -194,16 +201,6 @@ class Reform(TaxBenefitSystem):
 
     One from :meth:`Reform.from_dict` converts its dictionary at each read, which
     raises ``ReformDictionaryError`` for a key that can't be read."""
-
-    def __init_subclass__(cls, **options: object) -> None:
-        """Give no changes for a class that doesn't apply those it inherits."""
-        super().__init_subclass__(**options)
-        applied_by, changes_of = (
-            next((parent for parent in cls.__mro__ if name in vars(parent)), None)
-            for name in ("apply", "parameter_changes")
-        )
-        if applied_by is not changes_of:
-            cls.parameter_changes = None
 
     @_timed_step()
     def __init__(self, baseline: TaxBenefitSystem) -> None:
@@ -408,7 +405,10 @@ class Reform(TaxBenefitSystem):
         reform.country_id = country_id
         reform.parameter_values = parameter_values
         reform.parameter_changes = cast(
-            "tuple[ParameterChange, ...]", _DictionaryChanges(parameter_values)
+            "tuple[ParameterChange, ...]",
+            _AppliedChanges(
+                reform, lambda: parameter_changes_from_dict(parameter_values)
+            ),
         )
         reform.name = name
 
@@ -448,7 +448,10 @@ class Reform(TaxBenefitSystem):
                     self._parameters_at_instant_cache.clear()
 
         ChangesReform.country_id = country_id
-        ChangesReform.parameter_changes = given_changes
+        ChangesReform.parameter_changes = cast(
+            "tuple[ParameterChange, ...]",
+            _AppliedChanges(ChangesReform, lambda: given_changes),
+        )
         ChangesReform.name = name
 
         return cast("Reform", ChangesReform)

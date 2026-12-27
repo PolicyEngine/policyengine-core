@@ -15,6 +15,7 @@ from policyengine_core.parameters._dated_values import (
     ValueRecord,
     as_written,
     is_stated,
+    law_entries,
     same_values,
     values_after_reform,
 )
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
 
     TreeMember = Parameter | ParameterNode | ParameterScale
 
-GROWTH_SETTINGS = ("interpolation", "uprating")
+GROWTH_SETTINGS = ("calculated", "interpolation", "uprating")
 """The metadata that says how values are worked out from the law's."""
 
 _OWN_SETTINGS = "_own_growth_settings"
@@ -94,9 +95,7 @@ def drop_outdated_values(parameter: Parameter, earlier: Parameter) -> None:
     if all(is_stated(value) for value in law):
         return
     with leaving_out_reform_values(parameter):
-        parameter.values_list = [
-            value for value in parameter.values_list if is_stated(value)
-        ]
+        parameter.values_list = law_entries(parameter.values_list)
 
 
 def keep_own_settings(member: TreeMember) -> None:

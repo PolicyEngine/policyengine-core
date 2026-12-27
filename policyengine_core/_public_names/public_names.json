@@ -233,6 +233,7 @@
     ],
     "ParameterChange": [
       "end",
+      "indexing",
       "path",
       "start",
       "value"
@@ -408,6 +409,7 @@
       "get_variables",
       "group_entities",
       "group_entity_keys",
+      "index_reading_day",
       "instantiate_entities",
       "key",
       "load_extension",
@@ -617,6 +619,7 @@
       "get_variables",
       "group_entities",
       "group_entity_keys",
+      "index_reading_day",
       "instantiate_entities",
       "load_extension",
       "load_parameters",

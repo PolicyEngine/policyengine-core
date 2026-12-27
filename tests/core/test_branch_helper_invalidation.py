@@ -17,19 +17,8 @@ from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
 
-@pytest.mark.parametrize(
-    ("helper", "year_input"),
-    [
-        pytest.param(set_input_divide_by_period, [120.0, 240.0], id="divide"),
-        pytest.param(set_input_dispatch_by_period, [10.0, 20.0], id="dispatch"),
-    ],
-)
-@pytest.mark.parametrize("on_disk", [False, True], ids=["memory", "disk"])
-@pytest.mark.parametrize("year_string", ["2024", "0025"])
-def test_branch_helper_drops_inherited_aggregates_and_dependents(
-    helper, year_input, on_disk, year_string
-):
-    calls = Counter()
+def _helper_variables(helper, calls):
+    """Make a monthly input set through ``helper``, and two annual results."""
 
     class helper_flow(Variable):
         value_type = float
@@ -58,26 +47,43 @@ def test_branch_helper_drops_inherited_aggregates_and_dependents(
             calls[("independent", person.simulation.branch_name)] += 1
             return person.filled_array(7.0)
 
-    system = CountryTaxBenefitSystem()
-    variables = (helper_flow, helper_result, helper_independent)
-    system.add_variables(*variables)
+    return helper_flow, helper_result, helper_independent
 
-    def build():
-        simulation = SimulationBuilder().build_default_simulation(system, count=2)
-        if on_disk:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                simulation.memory_config = MemoryConfig(max_memory_occupation=0)
-            # Holders take their storage configuration when first created.
-            for variable in variables:
-                population = simulation.get_variable_population(variable.__name__)
-                population._holders.pop(variable.__name__, None)
-        return simulation
+
+def _build(system, variables, *, on_disk):
+    simulation = SimulationBuilder().build_default_simulation(system, count=2)
+    if on_disk:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            simulation.memory_config = MemoryConfig(max_memory_occupation=0)
+        # Holders take their storage configuration when first created.
+        for variable in variables:
+            population = simulation.get_variable_population(variable.__name__)
+            population._holders.pop(variable.__name__, None)
+    return simulation
+
+
+@pytest.mark.parametrize(
+    ("helper", "year_input"),
+    [
+        pytest.param(set_input_divide_by_period, [120.0, 240.0], id="divide"),
+        pytest.param(set_input_dispatch_by_period, [10.0, 20.0], id="dispatch"),
+    ],
+)
+@pytest.mark.parametrize("on_disk", [False, True], ids=["memory", "disk"])
+@pytest.mark.parametrize("year_string", ["2024", "0025"])
+def test_branch_helper_drops_inherited_aggregates_and_dependents(
+    helper, year_input, on_disk, year_string
+):
+    calls = Counter()
+    system = CountryTaxBenefitSystem()
+    variables = _helper_variables(helper, calls)
+    system.add_variables(*variables)
 
     year = periods.period(year_string)
     january = year.first_month
     months = [january.offset(index) for index in range(12)]
-    parent = build()
+    parent = _build(system, variables, on_disk=on_disk)
     if year_string == "0025":
         with pytest.raises(ValueError, match="string form cannot be parsed"):
             parent.calculate("helper_independent", year)
@@ -92,7 +98,7 @@ def test_branch_helper_drops_inherited_aggregates_and_dependents(
 
     branch = parent.get_branch("changed")
     branch.set_input("helper_flow", year, np.asarray(year_input))
-    fresh = build()
+    fresh = _build(system, variables, on_disk=on_disk)
     fresh.set_input("helper_flow", year, np.asarray(year_input))
 
     for name in ("helper_flow", "helper_result"):

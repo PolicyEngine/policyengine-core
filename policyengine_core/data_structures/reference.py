@@ -1,3 +1,6 @@
+"""Schema for a reference to legislation or another document."""
+
+
 class Reference:
     """A reference to a piece of legislation or other document."""
 

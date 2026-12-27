@@ -1,14 +1,15 @@
 import os
+from pathlib import Path
 
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import instant
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 year = 2016
 
 
 def test_clone():
-    path = os.path.join(BASE_DIR, "filesystem_hierarchy")
+    path = str(Path(BASE_DIR) / "filesystem_hierarchy")
     parameters = ParameterNode("", directory_path=path)
     parameters_at_instant = parameters("2016-01-01")
     assert parameters_at_instant.node1.param == 1.0
@@ -93,9 +94,11 @@ def test_clone_scale_parent_references(tax_benefit_system):
 
 
 def test_clone_update_invalidates_cloned_cache(tax_benefit_system):
-    """parameter.update() on a cloned tree should invalidate the clone's cache,
-    not the original's. This is the bug that caused NJ reform calculations to
-    silently return null on the API (PolicyEngine/policyengine-us#7742).
+    """Check that ``parameter.update()`` on a cloned tree clears the clone's cache.
+
+    The update should invalidate the clone's cache, not the original's. This is
+    the bug that caused NJ reform calculations to silently return null on
+    API v1 (PolicyEngine/policyengine-us#7742).
     """
     parameters = tax_benefit_system.parameters
     clone = parameters.clone()

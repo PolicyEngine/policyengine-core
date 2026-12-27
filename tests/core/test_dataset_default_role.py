@@ -36,7 +36,12 @@ Household = entities.Household
 
 
 def in_memory_dataset(data, data_format=Dataset.ARRAYS, time_period="2024"):
-    """A dataset whose ``load`` returns ``data``, like ``Dataset.from_dataframe``."""
+    """Build a dataset whose ``load`` returns ``data``.
+
+    It is built as ``Dataset.from_dataframe`` builds one: an instance of a new
+    ``Dataset`` subclass, here with the given ``data_format`` and
+    ``time_period``.
+    """
     return type(
         "InMemoryDataset",
         (Dataset,),

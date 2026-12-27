@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -16,11 +17,26 @@ from ._recorder_simulations import (
 )
 from ._recorder_values import canonical, describe_array, describe_error
 
+if TYPE_CHECKING:
+    from types import ModuleType
+
+    import pandas as pd
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.simulations import Simulation
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
 # The population sample
 
 
-def household_id_column(frame) -> str:
-    """The column of an input frame that holds each person's household."""
+def household_id_column(frame: pd.DataFrame) -> str:
+    """Return the column of an input frame that holds each person's household.
+
+    That is the first column whose name starts with ``household_id__``, or,
+    only when no name does, the first that starts with ``person_household_id__``.
+    ``LookupError`` is raised if there is none, even when the frame has a bare
+    ``household_id`` column.
+    """
     for prefix in ("household_id__", "person_household_id__"):
         for column in frame.columns:
             if str(column).startswith(prefix):
@@ -29,9 +45,11 @@ def household_id_column(frame) -> str:
     raise LookupError(msg)
 
 
-def _household_id_text(household_id) -> str:
-    """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
-    data type does not change which households are chosen.
+def _household_id_text(household_id: object) -> str:
+    """Return the same text for 7, 7.0 and numpy's 7.
+
+    So a change of the ID column's data type does not change which households
+    are chosen.
     """
     if isinstance(household_id, np.generic):
         household_id = household_id.item()
@@ -40,14 +58,16 @@ def _household_id_text(household_id) -> str:
     return str(household_id)
 
 
-def _household_order_key(seed: str, household_id) -> str:
+def _household_order_key(seed: str, household_id: object) -> str:
     return hashlib.sha256(
         f"{seed}|{_household_id_text(household_id)}".encode()
     ).hexdigest()
 
 
 def select_households(frame, size: int, seed: str):
-    """The rows of ``size`` households, chosen by a hash of the seed and each
+    """Return the rows of ``size`` households, chosen by a hash of the seed and ID.
+
+    Households are taken in the order of the SHA-256 hash of the seed and each
     household's ID, so the choice depends on neither row order nor a random
     draw.
     """
@@ -60,8 +80,8 @@ def select_households(frame, size: int, seed: str):
     return frame[frame[column].isin(chosen)]
 
 
-def with_person_ids(frame, person_key: str):
-    """The frame with a person ID column, numbering its rows, if it has none.
+def with_person_ids(frame: pd.DataFrame, person_key: str) -> pd.DataFrame:
+    """Return the frame with a person ID column, numbering its rows, if it has none.
 
     Core sets person IDs while building a simulation rather than as inputs,
     so some country packages export no person ID column, and core cannot
@@ -77,7 +97,7 @@ def with_person_ids(frame, person_key: str):
 _population_samples: dict = {}
 
 
-def _population_sample(plan: dict, package):
+def _population_sample(plan: dict, package: ModuleType) -> tuple:
     population = plan.get("population") or {}
     source = population.get("dataset")
     key = (
@@ -106,10 +126,12 @@ def _population_sample(plan: dict, package):
     return _population_samples[key]
 
 
-def describe_export(frame, system) -> dict:
-    """Describe each column of an input frame. A column of an enum variable
-    holds member indices; it is described by member name, as stored arrays
-    are, so reordering an enum's members does not read as changed inputs.
+def describe_export(frame, system: TaxBenefitSystem) -> dict:
+    """Describe each column of an input frame.
+
+    A column of an enum variable holds member indices; it is described by
+    member name, as stored arrays are, so reordering an enum's members does
+    not read as changed inputs.
     """
     descriptions = {}
     for column in frame.columns:
@@ -117,16 +139,19 @@ def describe_export(frame, system) -> dict:
         variable = system.variables.get(str(column).split("__")[0])
         possible_values = getattr(variable, "possible_values", None)
         if possible_values is not None and values.dtype.kind in "iu":
-            from policyengine_core.enums import EnumArray
+            from policyengine_core.enums import (  # noqa: PLC0415  # the side's core, loaded on use
+                EnumArray,
+            )
 
             values = EnumArray(values, possible_values)
         descriptions[str(column)] = describe_array(values)
     return descriptions
 
 
-def weighted_total(values, weights):
-    """The weighted sum of a numeric array, or ``None`` for an enum, text or
-    other array, which has none.
+def weighted_total(values: ArrayLike, weights: ArrayLike) -> float | None:
+    """Return the weighted sum of a numeric array, or ``None`` for another array.
+
+    An enum, text or other array that is not numeric has no weighted sum.
     """
     if getattr(values, "possible_values", None) is not None:
         return None
@@ -138,12 +163,45 @@ def weighted_total(values, weights):
     )
 
 
-def _weight_variable(system, entity_key: str):
+def _weight_variable(system: TaxBenefitSystem, entity_key: str) -> str | None:
     name = f"{entity_key}_weight"
     return name if system.variables.get(name) is not None else None
 
 
-def _run_population(plan: dict, package, reform_name) -> dict:
+def _record_population_year(
+    record: dict,
+    simulation: Simulation,
+    system: TaxBenefitSystem,
+    variables: list,
+    year: int,
+) -> None:
+    """Record each entity's weights and each variable's weighted total in ``year``."""
+    weights = {}
+    for entity in system.entities:
+        weight_name = _weight_variable(system, entity.key)
+        if weight_name is None:
+            continue
+        try:
+            weights[entity.key] = np.asarray(
+                _calculate(simulation, weight_name, year), dtype=np.float64
+            )
+        except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
+            record["errors"][f"{weight_name}|{year}"] = describe_error(error)
+    for variable_name in variables:
+        key = f"{variable_name}|{year}"
+        try:
+            values = _calculate(simulation, variable_name, year)
+            entity_key = system.get_variable(variable_name).entity.key
+            record["totals"][key] = (
+                canonical(weighted_total(values, weights[entity_key]))
+                if entity_key in weights
+                else None
+            )
+        except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
+            record["errors"][key] = describe_error(error)
+
+
+def _run_population(plan: dict, package: ModuleType, reform_name: str | None) -> dict:
     record = {
         "kind": "population",
         "reform": reform_name,
@@ -184,31 +242,7 @@ def _run_population(plan: dict, package, reform_name) -> dict:
             variables = _household_variables(plan, "population")
             system = simulation.tax_benefit_system
             for year in plan["years"]:
-                weights = {}
-                for entity in system.entities:
-                    weight_name = _weight_variable(system, entity.key)
-                    if weight_name is None:
-                        continue
-                    try:
-                        weights[entity.key] = np.asarray(
-                            _calculate(simulation, weight_name, year), dtype=np.float64
-                        )
-                    except Exception as error:
-                        record["errors"][f"{weight_name}|{year}"] = describe_error(
-                            error
-                        )
-                for variable_name in variables:
-                    key = f"{variable_name}|{year}"
-                    try:
-                        values = _calculate(simulation, variable_name, year)
-                        entity_key = system.get_variable(variable_name).entity.key
-                        record["totals"][key] = (
-                            canonical(weighted_total(values, weights[entity_key]))
-                            if entity_key in weights
-                            else None
-                        )
-                    except Exception as error:
-                        record["errors"][key] = describe_error(error)
+                _record_population_year(record, simulation, system, variables, year)
             arrays = record_simulation_arrays(simulation, log.clones)
         # Arrays the calculation left as they were loaded are already in
         # ``inputs``; listing them twice would report one change twice.
@@ -217,6 +251,6 @@ def _run_population(plan: dict, package, reform_name) -> dict:
             for key, description in arrays.items()
             if inputs.get(key, {}).get("digest") != description["digest"]
         }
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
         record["error"] = describe_error(error)
     return record

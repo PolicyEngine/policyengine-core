@@ -1,12 +1,12 @@
 """The part of ``Holder`` that keeps inputs given for some records only."""
 
 import warnings
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
 
-from policyengine_core import periods, tools
+from policyengine_core import _text_helpers, periods
 from policyengine_core.enums import Enum
 from policyengine_core.errors import PartialInputError, PartialInputNotCarriedWarning
 from policyengine_core.holders import partial_inputs
@@ -21,8 +21,6 @@ from policyengine_core.periods import Period
 from policyengine_core.simulations._input_periods import _latest_input_key
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from policyengine_core.holders.holder import Holder
     from policyengine_core.populations import Population
 
@@ -187,39 +185,13 @@ class _HolderPartialInputs(_HolderInputs):
             if not self._stores(period, branch_name)
         ]
 
-    def _run_custom_handler(
-        self,
-        period: Period,
-        array: ArrayLike,
-        *,
-        before_store: "Callable[[], None]",
-        branch_name: str,
-    ) -> None:
-        # The helper may refuse the input: the partial inputs that
-        # ``before_store`` deletes to spread anew are put back then.
-        spread = self._spread_records(period, branch_name)
-        before_store()
-        simulation = getattr(self, "simulation", None)
-        started = getattr(simulation, "_calculations_started", 0)
-        try:
-            return self.variable.set_input(self, period, array)
-        except Exception:
-            self._restore_spread(spread)
-            raise
-        finally:
-            if simulation is not None and simulation._calculations_started != started:
-                # The handler calculated, maybe between its stores, from inputs
-                # it had not yet replaced (also if it then failed: the inputs it
-                # stored stay).
-                simulation._drop_values_that_may_depend_on(self.variable.name, period)
-
     def _full_input_values(
         self, period: Period, array: ArrayLike
     ) -> tuple[ArrayLike, np.ndarray]:
         """Read and check an input for every record: as given, and as an array."""
         array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
-            array = tools.eval_expression(array)
+            array = _text_helpers.eval_expression(array)
         values = np.asarray(array)
         self._raise_if_input_contains_nan(values)
         _check_input_length(self.variable, values, self.population.count, period)
@@ -254,6 +226,25 @@ class _HolderPartialInputs(_HolderInputs):
             lambda when, given: holder.set_input(when, given, branch_name),
             branch_name,
         )
+
+    def _checked_input_values(
+        self,
+        period: Period,
+        array: ArrayLike,
+        mask: np.ndarray | None,
+        branch_name: str,
+    ) -> tuple[ArrayLike, np.ndarray]:
+        """Read and check the input ``set_input`` stores: as given, and as an array.
+
+        With ``mask``, a partial input. Without it, an input for every record,
+        refused over a partial one it would lose
+        (see ``_refuse_over_partial_inputs``).
+        """
+        if mask is not None:
+            return array, self._partial_input_values(period, array, mask)
+        array, values = self._full_input_values(period, array)
+        self._refuse_over_partial_inputs(period, branch_name)
+        return array, values
 
     def _split_supplied(
         self, period: Period, array: ArrayLike, supplied: ArrayLike | None
@@ -391,6 +382,19 @@ class _HolderPartialInputs(_HolderInputs):
             )
             if records
         ]
+
+    def _forget_replaced_supply(
+        self, period: Period, branch_name: str, *, derived: bool
+    ) -> None:
+        """Forget which records supplied the input a value just stored replaces.
+
+        A ``derived`` value replaces none. ``_set`` calls this once the value
+        is stored: an input refused before that changes nothing.
+        """
+        if derived:
+            return
+        for records in self._supply_masks():
+            records.pop((self._storage_period(period), branch_name), None)
 
     def _forget_partial_inputs(
         self, period: Period | None = None, branch_name: str = "default"
@@ -657,7 +661,7 @@ class _HolderPartialInputs(_HolderInputs):
             raise ValueError(msg)
 
     def _to_array(
-        self, value: Any, validate_nan: bool = False, *, divide: bool = False
+        self, value: ArrayLike, validate_nan: bool = False, *, divide: bool = False
     ) -> np.ndarray:
         if validate_nan and self.variable.value_type is bool:
             value = self.variable.parse_boolean_input(value)
@@ -684,14 +688,14 @@ class _HolderPartialInputs(_HolderInputs):
         if value.dtype != dtype:
             try:
                 value = value.astype(dtype)
-            except ValueError:
+            except ValueError as error:
                 msg = (
                     f'Unable to set value "{value}" for variable '
                     f'"{self.variable.name}", as the variable dtype '
                     f'"{self.variable.dtype}" does not match the value '
                     f'dtype "{value.dtype}".'
                 )
-                raise ValueError(msg)
+                raise ValueError(msg) from error
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         return value

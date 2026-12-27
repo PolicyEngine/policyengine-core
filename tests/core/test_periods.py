@@ -1,3 +1,5 @@
+from typing import Any, cast
+
 import pytest
 
 from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, instant, period
@@ -175,17 +177,17 @@ def test_deprecated_signature():
 
 def test_wrong_argument():
     with pytest.raises(ValueError, match="Expected a period"):
-        period({})
+        period(cast("Any", {}))
 
 
 def test_wrong_argument_1():
     with pytest.raises(ValueError, match="Expected a period"):
-        period([])
+        period(cast("Any", []))
 
 
 def test_none():
     with pytest.raises(ValueError, match="Expected a period"):
-        period(None)
+        period(cast("Any", None))
 
 
 def test_empty_string():

@@ -11,12 +11,16 @@ from policyengine_core.simulations._frames import (
     _simulation_and_branches,
 )
 from policyengine_core.simulations._simulation_stored_values import _StoredValues
+from policyengine_core.tracers.dependency_recorder import (
+    DependencyRecorder,
+    _start_recording,
+    _stop_recording,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from policyengine_core.simulations.simulation import Simulation
-    from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
 
 class _Measurements(_StoredValues):
@@ -26,8 +30,9 @@ class _Measurements(_StoredValues):
     def count_calculations(
         self, peak_memory: bool = False
     ) -> Iterator[CalculationCounts]:
-        """Count calculations, formula times and cache lookups for the length
-        of a ``with`` block::
+        """Count calculations, formula times and cache lookups during a ``with`` block.
+
+        For example::
 
             with simulation.count_calculations() as counts:
                 simulation.calculate("household_net_income", 2026)
@@ -119,7 +124,7 @@ class _Measurements(_StoredValues):
                     "counted by an open count_calculations block."
                 )
                 raise RuntimeError(msg)
-        counts = CalculationCounts(peak_memory)
+        counts = CalculationCounts(peak_memory=peak_memory)
         counts._start()
         try:
             for simulation in counted:
@@ -135,8 +140,9 @@ class _Measurements(_StoredValues):
 
     @contextmanager
     def record_dependencies(self) -> Iterator[DependencyRecorder]:
-        """Record what each value stored during a ``with`` block was
-        calculated from::
+        """Record what each value stored during a ``with`` block was calculated from.
+
+        For example::
 
             with simulation.record_dependencies() as recorder:
                 simulation.calculate("household_net_income", 2026)
@@ -185,12 +191,6 @@ class _Measurements(_StoredValues):
                 recorded by an open block.
 
         """
-        from policyengine_core.tracers.dependency_recorder import (
-            DependencyRecorder,
-            _start_recording,
-            _stop_recording,
-        )
-
         recorded = _simulation_and_branches(cast("Simulation", self))
         for simulation in recorded:
             if simulation.__dict__.get("_dependency_recorder") is not None:
@@ -205,7 +205,7 @@ class _Measurements(_StoredValues):
         try:
             for simulation in recorded:
                 recorder._note_recorded(
-                    simulation, bool(simulation.trace), simulation.tracer
+                    simulation, traced=bool(simulation.trace), tracer=simulation.tracer
                 )
                 simulation.__dict__["_dependency_recorder"] = recorder
                 # The setter gives it the recording tracer standing in for

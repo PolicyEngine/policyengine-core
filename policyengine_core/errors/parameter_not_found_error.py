@@ -1,8 +1,15 @@
+"""The ``ParameterNotFoundError`` exception, for a parameter missing at an instant."""
+
+
 class ParameterNotFoundError(AttributeError):
     """Exception raised when a parameter is not found in the parameters."""
 
-    def __init__(self, name, instant_str, variable_name=None):
-        """:param name: Name of the parameter
+    def __init__(
+        self, name: str, instant_str: str, variable_name: str | None = None
+    ) -> None:
+        """Store the parameter's name, instant and variable, and build the message.
+
+        :param name: Name of the parameter
         :param instant_str: Instant where the parameter does not exist, in the format
             `YYYY-MM-DD`.
         :param variable_name: If the parameter was queried during the computation of a

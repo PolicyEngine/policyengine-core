@@ -48,7 +48,7 @@ def test_missing_input_household_id_uses_recorded_membership(
     for simulation in (fresh, used):
         selected = {}
 
-        def choose_households(*args, **kwargs):
+        def choose_households(*args, selected=selected, **kwargs):
             selected["ids"] = choice(*args, **kwargs)
             return selected["ids"]
 
@@ -80,7 +80,7 @@ def test_missing_input_household_id_uses_recorded_membership(
             f"base__{DATASET_YEAR}"
         ].transform("sum")
         totals_by_person = dict(
-            zip(data[f"person_id__{DATASET_YEAR}"], expected_totals)
+            zip(data[f"person_id__{DATASET_YEAR}"], expected_totals, strict=False)
         )
         np.testing.assert_array_equal(
             simulation.calculate("household_total", DATASET_YEAR, map_to="person"),

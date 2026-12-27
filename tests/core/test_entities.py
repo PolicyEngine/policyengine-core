@@ -29,7 +29,7 @@ TEST_CASE: dict[str, dict[str, Any]] = {
 
 TEST_CASE_AGES = deepcopy(TEST_CASE)
 AGES = [40, 37, 7, 9, 54, 20]
-for individu, age in zip(TEST_CASE_AGES["persons"].values(), AGES):
+for individu, age in zip(TEST_CASE_AGES["persons"].values(), AGES, strict=False):
     individu["age"] = age
 
 FIRST_PARENT = entities.Household.FIRST_PARENT
@@ -290,8 +290,8 @@ def test_any(tax_benefit_system):
     tools.assert_near(has_household_member_with_age_inf_18, [True, False])
 
     condition_age_2 = age > 18
-    has_household_CHILD_with_age_sup_18 = household.any(condition_age_2, role=CHILD)
-    tools.assert_near(has_household_CHILD_with_age_sup_18, [False, True])
+    has_household_child_with_age_sup_18 = household.any(condition_age_2, role=CHILD)
+    tools.assert_near(has_household_child_with_age_sup_18, [False, True])
 
 
 def test_all(tax_benefit_system):

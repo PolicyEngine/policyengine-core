@@ -86,9 +86,8 @@ Pyright's messages and checks change between releases, and the baseline quotes
 messages, so a new release can report a listed error with different text. A
 pinned version means a new Pyright release can't change the check's result.
 
-To upgrade Pyright, change `PYRIGHT_VERSION` in its own pull request (it is part
-of the rules tool, copied from PolicyEngine/microcosm-emitter, so change it
-there first). The new version may report listed errors with different text,
+To upgrade Pyright, change `PYRIGHT_VERSION` in its own pull request. The new
+version may report listed errors with different text,
 which a person rewrites the list for (see "When errors stay but their entries
 change" below), and may report errors that are new: fix them, or stop and
 report them.
@@ -116,7 +115,7 @@ After fixing errors, or when the check reports entries that no longer occur:
    isn't already listed;
 2. set `count` under the rule's `[rule.baseline]` in `rules/registry.toml` to
    the number of entries left;
-3. run `python -m scripts.rules render`. `docs/generated/rules.md` shows the
+3. run `policyengine-core rules render`. `docs/generated/rules.md` shows the
    count, and `make quality-check` fails when that page is out of date.
 
 What stops the baseline growing is the rules guard (run by
@@ -126,7 +125,7 @@ when:
 
 - the rule's baseline count doesn't match its file, or is higher than on the
   base branch (to compare with `master` locally, run
-  `python -m scripts.rules guard --base-ref origin/master`);
+  `policyengine-core rules guard --base-ref origin/master`);
 - the rule becomes weaker than on the base branch (`enforced` to `ratcheted`,
   or `ratcheted` to `advisory`) without a `[rule.downgrade]` section that
   gives a `reason` and the number of an open issue that tracks restoring the
@@ -184,7 +183,7 @@ Without a list, `--write-baseline` writes every error and a header of its own;
 the commands after it put the old header back. If a command fails, the rest
 don't run; restore the list with `git checkout -- "$baseline"`. Then set the
 count and render as above, check that the count is no higher than on `master`
-(`python -m scripts.rules guard --base-ref origin/master`), and read the list's
+(`policyengine-core rules guard --base-ref origin/master`), and read the list's
 diff: each added entry should replace a removed entry for the same error.
 
 On 2026-12-16 Anthony Volk approved that the agents preparing the pull requests

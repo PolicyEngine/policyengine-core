@@ -233,7 +233,7 @@ def _declared_simulation(reform=REFORM, **options):
 
 
 def _current_law_values(entity_key, variable, period):
-    """What a simulation without a reform calculates."""
+    """Return what a simulation without a reform calculates."""
     plain = _declared_simulation(reform=None)
     return plain.populations[entity_key](variable, period)
 

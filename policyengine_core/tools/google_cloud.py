@@ -1,7 +1,16 @@
+"""Download files from, and upload files to, Google Cloud Storage (``gs://`` URLs)."""
+
 import os
 import tempfile
 from getpass import getpass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from google.auth.credentials import Credentials
+
+# A gs:// URL names a bucket and a file path in it.
+_GS_URL_PARTS = 2
 
 
 def parse_gs_url(url: str) -> tuple[str, str, str | None]:
@@ -26,7 +35,7 @@ def parse_gs_url(url: str) -> tuple[str, str, str | None]:
     path = url[5:]
     parts = path.split("/", 1)
 
-    if len(parts) < 2 or not parts[1]:
+    if len(parts) < _GS_URL_PARTS or not parts[1]:
         msg = (
             f"Invalid gs:// URL format: {url}. "
             "Expected format: gs://bucket/path/to/file[@version]"
@@ -48,7 +57,7 @@ def download_gcs_file(
     file_path: str,
     version: str | None = None,
     local_path: str | None = None,
-):
+) -> str:
     """Download a file from Google Cloud Storage.
 
     Args:
@@ -63,14 +72,14 @@ def download_gcs_file(
 
     """
     try:
-        import google.auth
-        from google.cloud import storage
-    except ImportError:
+        import google.auth  # noqa: PLC0415  # the optional gcs extra
+        from google.cloud import storage  # noqa: PLC0415  # the optional gcs extra
+    except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
-        raise ImportError(msg)
+        raise ImportError(msg) from error
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -85,7 +94,7 @@ def download_gcs_file(
     if local_path is None:
         # Download to a temp directory, preserving the filename
         filename = Path(file_path).name
-        local_path = os.path.join(tempfile.gettempdir(), filename)
+        local_path = str(Path(tempfile.gettempdir()) / filename)
 
     blob.download_to_filename(local_path)
     return local_path
@@ -96,7 +105,7 @@ def upload_gcs_file(
     file_path: str,
     local_path: str,
     version_metadata: str | None = None,
-):
+) -> str:
     """Upload a file to Google Cloud Storage.
 
     Args:
@@ -107,14 +116,14 @@ def upload_gcs_file(
 
     """
     try:
-        import google.auth
-        from google.cloud import storage
-    except ImportError:
+        import google.auth  # noqa: PLC0415  # the optional gcs extra
+        from google.cloud import storage  # noqa: PLC0415  # the optional gcs extra
+    except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
-        raise ImportError(msg)
+        raise ImportError(msg) from error
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -131,7 +140,7 @@ def upload_gcs_file(
     return f"gs://{bucket}/{file_path}"
 
 
-def _get_gcs_credentials():
+def _get_gcs_credentials() -> tuple["Credentials", str | None]:
     """Get GCS credentials, prompting for service account key path if needed.
 
     Returns:
@@ -139,14 +148,16 @@ def _get_gcs_credentials():
 
     """
     try:
-        import google.auth
-        from google.auth import exceptions as auth_exceptions
-    except ImportError:
+        import google.auth  # noqa: PLC0415  # the optional gcs extra
+        from google.auth import (  # noqa: PLC0415  # the optional gcs extra
+            exceptions as auth_exceptions,
+        )
+    except ImportError as error:
         msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
-        raise ImportError(msg)
+        raise ImportError(msg) from error
 
     # First try default credentials (e.g., from gcloud auth, service account, etc.)
     try:

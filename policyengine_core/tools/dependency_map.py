@@ -81,6 +81,7 @@ as a lower bound on the model's dependencies.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 import json
@@ -100,6 +101,7 @@ from policyengine_core.tracers import FullTracer, TraceNode
 
 if TYPE_CHECKING:
     import argparse
+    from _hashlib import HASH
 
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -179,26 +181,33 @@ def iter_output_variables(
         return
     singular_keys = set() if system is None else {e.key for e in system.entities}
     plural_keys = set() if system is None else {e.plural for e in system.entities}
-
-    def variable_periods(name: str, expected: object, period: object = None):
-        if isinstance(expected, dict):
-            for nested_period, nested_expected in expected.items():
-                yield from variable_periods(name, nested_expected, nested_period)
-        else:
-            yield name, period
-
     for key, value in output.items():
         if system is None or system.get_variable(key) is not None:
-            yield from variable_periods(key, value)
+            yield from _variable_periods(key, value)
         elif key in singular_keys and isinstance(value, dict):
-            for name, expected in value.items():
-                yield from variable_periods(name, expected)
+            yield from _entity_block_variables(value)
         elif key in plural_keys and isinstance(value, dict):
             for instance in value.values():
                 if isinstance(instance, dict):
-                    for name, expected in instance.items():
-                        yield from variable_periods(name, expected)
+                    yield from _entity_block_variables(instance)
         # Any other key fails the YAML runner as an unknown variable.
+
+
+def _variable_periods(
+    name: str, expected: object, period: YamlPeriod | None = None
+) -> Iterator[tuple[str, YamlPeriod | None]]:
+    """Yield ``(name, period)`` for each period an expected value is given for."""
+    if isinstance(expected, dict):
+        for nested_period, nested_expected in expected.items():
+            yield from _variable_periods(name, nested_expected, nested_period)
+    else:
+        yield name, period
+
+
+def _entity_block_variables(block: dict) -> Iterator[tuple[str, YamlPeriod | None]]:
+    """Yield ``(variable, period)`` for each variable one entity's block checks."""
+    for name, expected in block.items():
+        yield from _variable_periods(name, expected)
 
 
 def _yaml_files(path: Path) -> list[Path]:
@@ -212,7 +221,7 @@ def _yaml_files(path: Path) -> list[Path]:
 
 
 def _load_yaml_tests(file: Path) -> list[object]:
-    """The tests of a YAML file; like the runner, a lone mapping is one test."""
+    """Return the tests of a YAML file; like the runner, a lone mapping is one test."""
     tests = yaml.load(file.read_text(), Loader=YamlLoader)
     if tests is None:
         return []
@@ -259,7 +268,7 @@ def iter_yaml_tests(
 
 
 def _formula_key(
-    system: TaxBenefitSystem, variable_name: str, period: object
+    system: TaxBenefitSystem, variable_name: str, period: YamlPeriod | None
 ) -> FormulaKey:
     variable = system.get_variable(variable_name)
     if variable is None:
@@ -332,12 +341,12 @@ def trace_yaml_tests(
                     calculated_formulas.add(
                         _formula_key(system, name, calculation_period)
                     )
-                except Exception:  # what ran before the error is still traced
+                except Exception:  # noqa: BLE001  # what ran before the error is still traced
                     stats["outputErrors"] += 1
             collect_edges(simulation, readers, consumers)
             covered_formulas |= calculated_formulas & _formulas_run(system, simulation)
             stats["tests"] += 1
-        except Exception:  # unbuildable situation: skip it
+        except Exception:  # noqa: BLE001  # unbuildable situation: skip it
             stats["failed"] += 1
         if progress and index % 500 == 0:
             progress(f"  {index} tests traced ({file.name})")
@@ -350,6 +359,16 @@ def trace_microdata(
     year: int = 2026,
     progress: Progress | None = None,
 ) -> tuple[Edges, dict[str, int]]:
+    """Trace every variable over a microdata subsample, and return the edges and counts.
+
+    ``microsimulation_class`` is built with its default dataset, and reduced
+    with ``subsample`` to a sample of ``households`` households (seed 0). A
+    yearly variable is calculated for ``year`` (or, if that fails, for its
+    January), a monthly one for January of ``year``, and an eternal one for all
+    time. The counts are the variables calculated (``variables``) and those
+    that failed for every period (``failed``); ``progress`` is told every 500
+    variables.
+    """
     simulation = microsimulation_class()
     simulation = simulation.subsample(n=households, seed=0) or simulation
     _enable_tracing(simulation)
@@ -364,12 +383,11 @@ def trace_microdata(
         else:
             periods = [year, f"{year}-01"]
         for period in periods:
-            try:
+            # A formula failure goes on to the next period.
+            with contextlib.suppress(Exception):
                 simulation.calculate(name, period)
                 stats["variables"] += 1
                 break
-            except Exception:  # any formula failure just skips the variable
-                continue
         else:
             stats["failed"] += 1
         if progress and index % 500 == 0:
@@ -378,6 +396,7 @@ def trace_microdata(
 
 
 def merge_edges(*edge_sets: Edges) -> Edges:
+    """Return the union of several ``(readers, consumers)`` edge sets."""
     readers: dict[str, set[str]] = defaultdict(set)
     consumers: dict[str, set[str]] = defaultdict(set)
     for edge_readers, edge_consumers in edge_sets:
@@ -399,7 +418,7 @@ def _hashable_files(root: Path) -> list[Path]:
     )
 
 
-def _hash_files(digest: Any, root: Path, files: Iterable[Path], label: str) -> None:
+def _hash_files(digest: HASH, root: Path, files: Iterable[Path], label: str) -> None:
     for file in files:
         digest.update(f"{label}/{file.relative_to(root).as_posix()}".encode())
         digest.update(b"\0")
@@ -408,12 +427,13 @@ def _hash_files(digest: Any, root: Path, files: Iterable[Path], label: str) -> N
 
 
 def model_fingerprint(package_root: Path, tests_root: Path | None = None) -> str:
-    """sha256 over what the map depends on, so a consumer can tell whether a
-    map still matches the model it runs against.
+    """Return a sha256 digest over the files the map depends on.
 
-    It covers every file of the package except its ``tests`` directory, since
-    formulas import helpers from anywhere in the package, and the files under
-    ``tests_root``, which decide what the map traced.
+    A consumer can then tell whether a map still matches the model it runs
+    against. The result is ``sha256:<hex digest>``. It covers every file of the
+    package except its ``tests`` directory, since formulas import helpers from
+    anywhere in the package, and the files under ``tests_root``, which decide
+    what the map traced.
     """
     package_tests = package_root / "tests"
     digest = hashlib.sha256()
@@ -452,6 +472,14 @@ def build_dependency_map(
     year: int = 2026,
     progress: Progress | None = None,
 ) -> dict:
+    """Trace a country package, and return its dependency map as a JSON-ready dict.
+
+    ``population`` is ``tests``, ``microdata`` or ``both`` (see the module
+    docstring); any other value raises ``ValueError``. ``tests_root`` defaults
+    to the package's ``tests`` folder. ``every_test``, ``households``,
+    ``year`` and ``progress`` are passed on to ``trace_yaml_tests`` and
+    ``trace_microdata``.
+    """
     package = importlib.import_module(country_package_name)
     package_root = Path(package.__file__).resolve().parent
     tests_root = tests_root or package_root / "tests"
@@ -498,12 +526,23 @@ def build_dependency_map(
 
 
 def write_dependency_map(payload: dict, output: Path = DEFAULT_OUTPUT) -> Path:
+    """Write ``payload`` to ``output`` as compact JSON, and return ``output``.
+
+    The folders leading to ``output`` are created if need be.
+    """
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(payload, separators=(",", ":")) + "\n")
     return output
 
 
 def main(parser: argparse.ArgumentParser) -> int:
+    """Build and write the map from ``parser``'s arguments, and return 0.
+
+    The country package is the one given, or the one detected. A summary of
+    each population traced and of the file written is printed to standard
+    error. A ``--tests-root`` that does not exist is reported with
+    ``parser.error``, which exits.
+    """
     args = parser.parse_args()
     if args.tests_root and not Path(args.tests_root).exists():
         parser.error(f"--tests-root does not exist: {args.tests_root}")
@@ -511,7 +550,9 @@ def main(parser: argparse.ArgumentParser) -> int:
     def progress(message: str) -> None:
         print(message, file=sys.stderr, flush=True)  # noqa: T201  # the command's progress on standard error, which users read
 
-    from policyengine_core.scripts import detect_country_package
+    from policyengine_core.scripts import (  # noqa: PLC0415  # not loaded by import policyengine_core
+        detect_country_package,
+    )
 
     country_package_name = args.country_package or detect_country_package(
         "Microsimulation" if args.population in ("microdata", "both") else None

@@ -1,18 +1,22 @@
+"""Draw the variables a full tracer's calculations read as an HTML graph."""
+
 from __future__ import annotations
 
 import contextlib
 import os
 import typing
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from pyvis.network import Network
-from pyvis.node import Node
 
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
-    from numpy.typing import ArrayLike
+    from typing import Any
+
+    from numpy.typing import ArrayLike, NDArray
+    from pyvis.network import Network
 
     from policyengine_core import tracers
 
@@ -20,6 +24,18 @@ if typing.TYPE_CHECKING:
 
 
 class VariableGraph:
+    """The graph of the variables a ``FullTracer``'s calculations read.
+
+    ``visualize`` writes it as an HTML page with pyvis. Each variable is a
+    graph node, and each edge points from a variable read to the variable
+    whose calculation read it. A node's hover text lists, by period, the
+    values of the variable's calculations the drawing reaches. Only the first
+    calculation of a variable it reaches has its reads followed: a later one
+    adds its value to the hover text, but the calculations it read get no
+    values or edges from it, and are missing unless another calculation
+    reached reads them.
+    """
+
     _full_tracer: tracers.FullTracer
 
     NETWORK_OPTIONS = """
@@ -40,35 +56,54 @@ class VariableGraph:
     """
 
     def __init__(self, full_tracer: tracers.FullTracer) -> None:
+        """Create the graph of what ``full_tracer`` recorded."""
         self._full_tracer = full_tracer
 
     def tree(
         self,
         aggregate: bool = False,
         max_depth: int | None = None,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
     ) -> VisualizeNode:
+        """Return a list of ``VisualizeNode``, one for each of the tracer's trees.
+
+        Each node holds the nodes of the calculations it read, down to
+        ``max_depth`` levels: a calculation deeper than that is replaced by an
+        empty list. With ``aggregate``, each node's value text gives the
+        average, maximum and minimum of the value. A node whose variable is in
+        ``output_vars`` gets the root color.
+        """
+        if output_vars is None:
+            output_vars = []
         depth = 1
 
         return [
-            self._get_node(node, depth, aggregate, max_depth, output_vars)
+            self._get_node(
+                node,
+                depth,
+                aggregate=aggregate,
+                max_depth=max_depth,
+                output_vars=output_vars,
+            )
             for node in self._full_tracer.trees
         ]
 
     def visualize(
         self,
         name: str,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
         aggregate=False,
         max_depth: int | None = None,
-        dir="_variable_graphs",
+        dir: str = "_variable_graphs",
     ) -> None:
         """Visualize the computation log of a simulation as a relationship graph.
 
         The graph opens in the web browser.
         """
+        if output_vars is None:
+            output_vars = []
         with contextlib.suppress(FileExistsError):
-            os.mkdir(dir)
+            Path(dir).mkdir()
         os.chdir(dir)
 
         try:
@@ -80,12 +115,17 @@ class VariableGraph:
             file_name = f"{self._to_snake_case(name)}.html"
 
             # Send what net.show prints (the file name) nowhere.
-            with open(os.devnull, "w") as devnull, contextlib.redirect_stdout(devnull):
+            with (
+                Path(os.devnull).open("w") as devnull,
+                contextlib.redirect_stdout(devnull),
+            ):
                 net.show(file_name, notebook=False)
         finally:
             os.chdir("..")
 
     def _network(self) -> Network:
+        from pyvis.network import Network
+
         net = Network(
             height="100vh",
             directed=True,
@@ -96,34 +136,34 @@ class VariableGraph:
 
         return net
 
-    def _add_nodes_and_edges(self, net: Network, root_node: VisualizeNode):
+    def _add_nodes_and_edges(self, net: Network, root_node: VisualizeNode) -> None:
         stack = [root_node]
         edges: set[tuple[str, str]] = set()
 
         while len(stack) > 0:
             node = stack.pop()
-            id = node.name
+            node_id = node.name
 
-            net_node = self._get_network_node(net, id)
+            net_node = self._get_network_node(net, node_id)
             if net_node is not None:
                 if node.value not in net_node["title"]:
                     net_node["title"] += "\n" + node.value
 
                 continue
 
-            net.add_node(id, color=node.color(), title=node.value, label=node.name)
+            net.add_node(node_id, color=node.color(), title=node.value, label=node.name)
 
             for child in node.children:
-                edge = (id, child.name)
+                edge = (node_id, child.name)
                 edges.add(edge)
                 stack.append(child)
 
         for parent, child in edges:
             net.add_edge(child, parent)
 
-    def _get_network_node(self, net: Network, id: str):
+    def _get_network_node(self, net: Network, node_id: str) -> dict[str, Any] | None:
         try:
-            return net.get_node(id)
+            return net.get_node(node_id)
         except KeyError:
             return None
 
@@ -131,6 +171,7 @@ class VariableGraph:
         self,
         node: tracers.TraceNode,
         depth: int,
+        *,
         aggregate: bool,
         max_depth: int | None,
         output_vars: list[str],
@@ -139,7 +180,13 @@ class VariableGraph:
             return []
 
         children = [
-            self._get_node(child, depth + 1, aggregate, max_depth, output_vars)
+            self._get_node(
+                child,
+                depth + 1,
+                aggregate=aggregate,
+                max_depth=max_depth,
+                output_vars=output_vars,
+            )
             for child in node.children
         ]
 
@@ -152,11 +199,19 @@ class VariableGraph:
             output_vars=output_vars,
         )
 
-    def _to_snake_case(self, string: str):
+    def _to_snake_case(self, string: str) -> str:
         return string.replace(" ", "_").lower()
 
 
 class VisualizeNode:
+    """One traced calculation as a node of the variable graph.
+
+    It holds the variable's ``name``, the nodes of the calculations it read
+    (``children``), its value as text (``period: value``), and whether it is
+    a leaf (it read no other calculation) or a root (its variable is in
+    ``output_vars``).
+    """
+
     DEFAULT_COLOR = "#BFD0DF"
     LEAF_COLOR = "#0099FF"
     ROOT_COLOR = "#7B61FF"
@@ -167,14 +222,21 @@ class VisualizeNode:
         children: list[VisualizeNode],
         is_leaf=False,
         aggregate=False,
-        output_vars: list[str] = [],
-    ):
+        output_vars: list[str] | None = None,
+    ) -> None:
+        """Make the graph node of ``node``'s calculation, with ``children``.
+
+        With ``aggregate``, the value text gives the average, maximum and
+        minimum of the value instead of the value.
+        """
+        if output_vars is None:
+            output_vars = []
         self.node = node
         self.name = node.name
         self.children = children
         self.is_leaf = is_leaf
         self.is_root = self.name in output_vars
-        self.value = self._value(aggregate)
+        self.value = self._value(aggregate=aggregate)
 
     def _display(
         self,
@@ -183,9 +245,12 @@ class VisualizeNode:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return np.array2string(value, max_line_width=float("inf"))
+        # A traced value is the array a calculation gave.
+        return np.array2string(
+            typing.cast("NDArray[Any]", value), max_line_width=float("inf")
+        )
 
-    def _value(self, aggregate: bool) -> str:
+    def _value(self, *, aggregate: bool) -> str:
         value = self.node.value
 
         if value is None:
@@ -210,6 +275,11 @@ class VisualizeNode:
         return f"{self.node.period}: {formatted_value}"
 
     def color(self) -> str:
+        """Return the node's color, by whether it is a root or a leaf.
+
+        That is ``ROOT_COLOR`` for a root, else ``LEAF_COLOR`` for a leaf, else
+        ``DEFAULT_COLOR``.
+        """
         if self.is_root:
             return self.ROOT_COLOR
         if self.is_leaf:

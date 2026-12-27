@@ -1,3 +1,5 @@
+"""The ``PeriodMismatchError`` exception, for a period a variable cannot use."""
+
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -16,6 +18,10 @@ class PeriodMismatchError(ValueError):
         *,
         input_index: int | None = None,
     ) -> None:
+        """Store the variable's name, the period, the definition period and the message.
+
+        ``input_index`` is the position of the input row at fault, if one is.
+        """
         self.variable_name = variable_name
         self.period = period
         self.definition_period = definition_period

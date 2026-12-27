@@ -7,7 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.rules.load import load_text
+from policyengine_core.tools._rules.load import load_text
+from policyengine_core.tools._rules.model import Repository
 from scripts.rules.locked_installs import (
     REPO_ROOT,
     find_violations,
@@ -16,8 +17,7 @@ from scripts.rules.locked_installs import (
     scan,
     tracked_files,
 )
-from scripts.rules.model import Repository
-from scripts.rules.tests.support import REPOSITORY_TABLE
+from tests.core.tools.rules.support import REPOSITORY_TABLE
 
 FIXTURES = Path(__file__).parent / "fixtures" / "locked_installs"
 # The example repository's rule ids, from its rule_prefix "ex".

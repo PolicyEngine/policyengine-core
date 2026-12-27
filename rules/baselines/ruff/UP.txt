@@ -2,7 +2,7 @@
 # one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
-# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+# Update with `python -m scripts.ruff_baselines --write`, then `policyengine-core rules render`.
 policyengine_core/_calculation_counts.py: UP035
 policyengine_core/_calculation_counts.py: UP035
 policyengine_core/_calculation_counts.py: UP035
@@ -10,9 +10,6 @@ policyengine_core/_step_timings.py: UP035
 policyengine_core/_step_timings.py: UP035
 policyengine_core/_step_timings.py: UP035
 policyengine_core/build_metadata.py: UP035
-policyengine_core/commons/formulas.py: UP035
-policyengine_core/commons/formulas.py: UP035
-policyengine_core/commons/formulas.py: UP035
 policyengine_core/country_template/__init__.py: UP035
 policyengine_core/country_template/__init__.py: UP035
 policyengine_core/data/dataset.py: UP035
@@ -42,6 +39,9 @@ policyengine_core/enums/enum_array.py: UP035
 policyengine_core/experimental/memory_config.py: UP035
 policyengine_core/holders/holder.py: UP035
 policyengine_core/holders/holder.py: UP035
+policyengine_core/model_api.py: UP035
+policyengine_core/model_api.py: UP035
+policyengine_core/model_api.py: UP035
 policyengine_core/parameters/operations/homogenize_parameters.py: UP035
 policyengine_core/parameters/operations/homogenize_parameters.py: UP035
 policyengine_core/parameters/operations/homogenize_parameters.py: UP035

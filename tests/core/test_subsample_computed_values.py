@@ -163,7 +163,9 @@ def test_a_dataset_value_of_a_formula_backed_variable_is_kept():
     supplied = np.arange(10, dtype=float) * 7
     df = _dataframe(**{f"income_tax__{PERIOD}": supplied})
     simulation = _simulation(RATE_REFORM, df=df)
-    by_person = dict(zip(_values(simulation, "person_id", ETERNITY), supplied))
+    by_person = dict(
+        zip(_values(simulation, "person_id", ETERNITY), supplied, strict=False)
+    )
 
     _subsample(simulation)
 

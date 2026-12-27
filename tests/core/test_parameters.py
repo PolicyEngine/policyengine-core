@@ -142,7 +142,9 @@ def test_update_through_last_instant() -> None:
 
 def test_param_before_it_is_defined(tax_benefit_system):
     with pytest.raises(ParameterNotFoundError):
-        tax_benefit_system.get_parameters_at_instant("1997-12-31").taxes.income_tax_rate
+        _ = tax_benefit_system.get_parameters_at_instant(
+            "1997-12-31"
+        ).taxes.income_tax_rate
 
 
 # The placeholder should have no effect on the parameter computation
@@ -164,7 +166,7 @@ def test_stopped_parameter_before_end_value(tax_benefit_system):
 
 def test_stopped_parameter_after_end_value(tax_benefit_system):
     with pytest.raises(ParameterNotFoundError):
-        tax_benefit_system.get_parameters_at_instant(
+        _ = tax_benefit_system.get_parameters_at_instant(
             "2016-12-01"
         ).benefits.housing_allowance
 
@@ -237,3 +239,9 @@ def test_name():
     }
     parameter = ParameterNode("root", data=parameter_data)
     assert parameter.children["2010"].name == "root.2010"
+
+
+def test_an_empty_parameter_path_does_not_exist() -> None:
+    # Path("") is the current folder; os.path.exists("") was False.
+    with pytest.raises(ValueError, match="does not exist"):
+        load_parameter_file("")

@@ -50,8 +50,8 @@ def test_calc_preserves_boolean_dtype():
     # must return a boolean array, not an int64 0/1 array. Otherwise logical
     # NOT (~) silently becomes a bitwise negation on the result.
     tax_scale = taxscales.SingleAmountTaxScale()
-    tax_scale.add_bracket(0, True)
-    tax_scale.add_bracket(16, False)
+    tax_scale.add_bracket(0, amount=True)
+    tax_scale.add_bracket(16, amount=False)
 
     result = tax_scale.calc(np.array([10.0, 20.0]))
 
@@ -64,8 +64,8 @@ def test_calc_boolean_result_supports_logical_not():
     # (~1 == -2, ~0 == -1, both truthy), so negating a bool bracket produced
     # wrong results. On a real bool array, ~ is the intended logical NOT.
     tax_scale = taxscales.SingleAmountTaxScale()
-    tax_scale.add_bracket(0, True)
-    tax_scale.add_bracket(16, False)
+    tax_scale.add_bracket(0, amount=True)
+    tax_scale.add_bracket(16, amount=False)
 
     result = tax_scale.calc(np.array([10.0, 20.0]))
     negated = ~result
@@ -106,7 +106,7 @@ def test_calc_out_of_range_bool_returns_false_sentinel():
     # digitize guards with [-inf, threshold..., inf]; the -inf..first-threshold
     # cell is a real bracket, so use a scale where only interior cells map to a
     # bracket and confirm the sentinel dtype anyway via a below-all base.
-    tax_scale.add_bracket(0, True)
+    tax_scale.add_bracket(0, amount=True)
 
     result = tax_scale.calc(np.array([-5.0]))
 

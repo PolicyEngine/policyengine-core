@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.rules.load import load_registry
-from scripts.rules.workflows import parse_jobs
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.workflows import parse_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"

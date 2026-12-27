@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,7 +11,7 @@ from policyengine_core.parameters import (
 )
 from policyengine_core.tools import assert_near
 
-LOCAL_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCAL_DIR = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 
 parameters = ParameterNode(directory_path=LOCAL_DIR)
 

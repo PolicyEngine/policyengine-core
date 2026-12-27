@@ -1,3 +1,5 @@
+"""Tax scales: brackets of thresholds with rates or amounts, applied to tax bases."""
+
 from policyengine_core.errors import EmptyArgumentError
 
 from .abstract_rate_tax_scale import AbstractRateTaxScale

@@ -2,23 +2,33 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from ._recorder_simulations import _default_system
 from ._recorder_values import canonical, canonical_text, describe_array, describe_error
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable, Iterator
+    from types import ModuleType
+
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 # YAML test cases
 
 
 def _load_yaml_tests(path: Path) -> list:
     try:
-        from policyengine_core.tools.test_runner import import_yaml
+        from policyengine_core.tools.test_runner import (  # noqa: PLC0415  # the side's core, loaded on use
+            import_yaml,
+        )
 
         yaml, loader = import_yaml()
         tests = yaml.load(path.read_text(), Loader=loader)
     except ImportError:
-        import yaml
+        import yaml  # noqa: PLC0415  # for cores without import_yaml
 
         tests = yaml.safe_load(path.read_text())
     if tests is None:
@@ -26,10 +36,11 @@ def _load_yaml_tests(path: Path) -> list:
     return tests if isinstance(tests, list) else [tests]
 
 
-def _checked_names(output, entity_keys) -> set:
-    """Each name a test's ``output`` block checks: its keys, and the keys one
-    and two levels inside an entity's key (``household: {x: …}`` and
-    ``households: {home: {x: …}}``).
+def _checked_names(output: object, entity_keys: Collection[str]) -> set:
+    """Return each name a test's ``output`` block checks.
+
+    That is its keys, and the keys one and two levels inside an entity's key
+    (``household: {x: ...}`` and ``households: {home: {x: ...}}``).
     """
     names = set()
     if not isinstance(output, dict):
@@ -45,9 +56,14 @@ def _checked_names(output, entity_keys) -> set:
     return names
 
 
-def find_test_cases(tests_root, variables, entity_keys) -> list:
-    """The YAML test cases under ``tests_root`` whose output checks one of
-    ``variables``, as ``{"file", "index", "name"}``, in file order.
+def find_test_cases(
+    tests_root: str | Path, variables: Iterable[str], entity_keys: Iterable[str]
+) -> list:
+    """Return the YAML test cases under ``tests_root`` that check one of ``variables``.
+
+    A test checks a variable when its output does. Each case is given as
+    ``{"file", "index", "name"}``, in file order; a file that cannot be read
+    is skipped.
     """
     tests_root = Path(tests_root)
     variables = set(variables)
@@ -62,10 +78,10 @@ def find_test_cases(tests_root, variables, entity_keys) -> list:
         key=lambda path: path.relative_to(tests_root).as_posix(),
     )
     for path in files:
-        try:
+        # A file that fails to load gives no cases.
+        tests = []
+        with contextlib.suppress(Exception):
             tests = _load_yaml_tests(path)
-        except Exception:
-            continue
         for index, test in enumerate(tests):
             if (
                 isinstance(test, dict)
@@ -81,42 +97,61 @@ def find_test_cases(tests_root, variables, entity_keys) -> list:
     return cases
 
 
-def _output_variables(output, system):
-    """``(variable, period or None)`` for each variable a test's output
-    checks, read as core's YAML runner reads it.
+def _variable_periods(
+    name: str, expected: object, period: object = None
+) -> Iterator[tuple[str, Any]]:
+    """Yield ``(name, period)`` for each period an expected value is given for."""
+    if isinstance(expected, dict):
+        for nested_period, nested_expected in expected.items():
+            yield from _variable_periods(name, nested_expected, nested_period)
+    else:
+        yield name, period
+
+
+def _entity_block_variables(block: dict) -> Iterator[tuple[str, Any]]:
+    """Yield ``(variable, period)`` for each variable one entity's block checks."""
+    for name, expected in block.items():
+        yield from _variable_periods(name, expected)
+
+
+def _output_variables(
+    output: object, system: TaxBenefitSystem
+) -> Iterator[tuple[str, Any]]:
+    """Yield ``(variable, period or None)`` for each variable a test's output checks.
+
+    The output is read as core's YAML runner reads it.
     """
     singular_keys = {entity.key for entity in system.entities}
     plural_keys = {entity.plural for entity in system.entities}
-
-    def variable_periods(name, expected, period=None):
-        if isinstance(expected, dict):
-            for nested_period, nested_expected in expected.items():
-                yield from variable_periods(name, nested_expected, nested_period)
-        else:
-            yield name, period
-
     if not isinstance(output, dict):
         return
     for key, value in output.items():
         if system.variables.get(key) is not None:
-            yield from variable_periods(key, value)
+            yield from _variable_periods(key, value)
         elif key in singular_keys and isinstance(value, dict):
-            for name, expected in value.items():
-                yield from variable_periods(name, expected)
+            yield from _entity_block_variables(value)
         elif key in plural_keys and isinstance(value, dict):
             for instance in value.values():
                 if isinstance(instance, dict):
-                    for name, expected in instance.items():
-                        yield from variable_periods(name, expected)
+                    yield from _entity_block_variables(instance)
         else:
             yield key, None
 
 
-def _test_system(baseline, test: dict, systems: dict):
-    """The system core's YAML runner builds for a test: its named reforms,
-    then its inline parameter values (dotted input keys), then extensions.
+def _test_system(
+    baseline: TaxBenefitSystem, test: dict, systems: dict
+) -> TaxBenefitSystem:
+    """Return the system core's YAML runner builds for a test.
+
+    That is the baseline with the test's named reforms, then its inline
+    parameter values (dotted input keys), then its extensions. Each system is
+    kept in ``systems`` for later tests with the same reforms, values and
+    extensions.
     """
-    from policyengine_core.reforms import Reform, set_parameter
+    from policyengine_core.reforms import (  # noqa: PLC0415  # the side's core, loaded on use
+        Reform,
+        set_parameter,
+    )
 
     inline = [
         (key, value) for key, value in (test.get("input") or {}).items() if "." in key
@@ -150,7 +185,7 @@ def _test_system(baseline, test: dict, systems: dict):
             modifiers = make_modifiers(inline)
 
         class InlineReform(Reform):
-            def apply(self):
+            def apply(self) -> None:
                 for modifier in modifiers:
                     self.parameters = modifier(self.parameters)
 
@@ -178,11 +213,17 @@ def _check_case_exists(tests_root: Path, case: dict, tests: list | None) -> None
         raise LookupError(msg)
 
 
-def run_test_cases(package, tests_root, cases) -> dict:
-    """Build each case as core's YAML runner does and calculate each output
-    it checks, keeping the values. Expected values are not checked.
+def run_test_cases(
+    package: ModuleType, tests_root: str | Path, cases: Iterable[dict]
+) -> dict:
+    """Build each case as core's YAML runner does, and calculate each output it checks.
+
+    The values are kept, by case (``file#index``) and by ``variable|period``.
+    Expected values are not checked.
     """
-    from policyengine_core.simulations import SimulationBuilder
+    from policyengine_core.simulations import (  # noqa: PLC0415  # the side's core, loaded on use
+        SimulationBuilder,
+    )
 
     tests_root = Path(tests_root)
     if package.__name__ not in _test_case_systems:
@@ -212,7 +253,7 @@ def run_test_cases(package, tests_root, cases) -> dict:
             builder.set_default_period(period)
             simulation = builder.build_from_dict(system, inputs)
             simulation.default_calculation_period = builder.default_period
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
             result["error"] = describe_error(error)
             continue
         for variable_name, output_period in _output_variables(
@@ -225,7 +266,7 @@ def run_test_cases(package, tests_root, cases) -> dict:
                     simulation.calculate(variable_name, calculation_period),
                     keep_values=True,
                 )
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                 result["outputs"][key] = {"error": describe_error(error)}
     return results
 
@@ -234,7 +275,7 @@ def _tests_root(package) -> Path:
     return Path(package.__file__).resolve().parent / "tests"
 
 
-def _entity_keys(package) -> set:
+def _entity_keys(package: ModuleType) -> set:
     system = _default_system(package)
     return {entity.key for entity in system.entities} | {
         entity.plural for entity in system.entities

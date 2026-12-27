@@ -3,7 +3,6 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import h5py
 from numpy.typing import ArrayLike
 
 from policyengine_core.enums import Enum, EnumArray
@@ -50,6 +49,8 @@ class SimulationMacroCache:
         )
 
     def set_cache_value(self, cache_file_path: Path, value: ArrayLike):
+        import h5py
+
         # Reading a file from another version removes the folder (see ``clear_cache``).
         cache_file_path.parent.mkdir(exist_ok=True)
         with h5py.File(cache_file_path, "w") as f:
@@ -67,6 +68,8 @@ class SimulationMacroCache:
         return self.cache_file_path
 
     def get_cache_value(self, cache_file_path: Path):
+        import h5py
+
         with h5py.File(cache_file_path, "r") as f:
             # Validate both core version and country package metadata are up-to-date, otherwise flush the cache
             if "metadata:core_version" in f and "metadata:country_version" in f:

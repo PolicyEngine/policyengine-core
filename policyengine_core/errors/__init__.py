@@ -1,3 +1,5 @@
+"""Exceptions that policyengine-core raises."""
+
 from .current_law_values_mismatch_error import CurrentLawValuesMismatchError
 from .cycle_error import CycleError
 from .empty_argument_error import EmptyArgumentError

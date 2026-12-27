@@ -85,11 +85,13 @@ import os
 import shutil
 import tempfile
 import weakref
+from collections.abc import Callable
+from pathlib import Path
 from typing import Optional
 
 
 def path_key(path: str) -> str:
-    """The key ``path`` is looked up by: absolute, with links resolved."""
+    """Return the key ``path`` is looked up by: absolute, with links resolved."""
     return os.path.normcase(os.path.realpath(path))
 
 
@@ -103,15 +105,18 @@ _LIVE: "weakref.WeakValueDictionary[str, TemporaryStorageDirectory]" = (
 
 
 def directory_containing(path: str) -> Optional["TemporaryStorageDirectory"]:
-    """The live directory made in this process that is ``path`` or contains
-    it, the innermost if several do; ``None`` if none does.
+    """Return the live directory object that is or contains ``path``.
+
+    The directory objects searched are those made in this process and, in a
+    process forked from another, its copies of those made before the fork.
+    The innermost is returned if several do; ``None`` if none does.
     """
     key = path_key(path)
     while True:
         directory = _LIVE.get(key)
         if directory is not None:
             return directory
-        parent = os.path.dirname(key)
+        parent = str(Path(key).parent)
         if parent == key:
             return None
         key = parent
@@ -133,15 +138,16 @@ def _remove_directory(path: str, key: str, creator_pid: int, kept: set) -> None:
 
 
 def _remove_all_but(folder: str, kept: set) -> None:
-    """Remove everything in ``folder`` (a ``path_key``) but the paths in
-    ``kept`` and the folders leading to them.
+    """Remove everything in ``folder`` but ``kept`` and the folders leading to them.
+
+    ``folder`` is a ``path_key``, and ``kept`` a set of them.
     """
     try:
         entries = list(os.scandir(folder))
     except OSError:
         return
     for entry in entries:
-        key = os.path.join(folder, os.path.normcase(entry.name))
+        key = str(Path(folder) / os.path.normcase(entry.name))
         if key in kept:
             continue
         is_folder = entry.is_dir(follow_symlinks=False)
@@ -153,7 +159,7 @@ def _remove_all_but(folder: str, kept: set) -> None:
             shutil.rmtree(entry.path, ignore_errors=True)
         else:
             with contextlib.suppress(OSError):
-                os.unlink(entry.path)
+                Path(entry.path).unlink()
 
 
 class TemporaryStorageDirectory:
@@ -180,7 +186,7 @@ class TemporaryStorageDirectory:
     # The live directory this one was made in, if any (see ``__init__``).
     _container = None
 
-    def __init__(self, parent: str | None = None):
+    def __init__(self, parent: str | None = None) -> None:
         """Create the directory, in ``parent`` or the default temporary directory."""
         self.path = tempfile.mkdtemp(prefix="openfisca_", dir=parent)
         self._creator_pid = os.getpid()
@@ -192,7 +198,7 @@ class TemporaryStorageDirectory:
         # another's folder made this one in it, say) would remove this one
         # with it, so this one keeps that one alive, and has it leave what
         # this one keeps (see ``keep``). That one may keep another, and so on.
-        self._container = directory_containing(os.path.dirname(self.path))
+        self._container = directory_containing(str(Path(self.path).parent))
         self._finalizer = weakref.finalize(
             self, _remove_directory, self.path, key, self._creator_pid, self._kept
         )
@@ -209,8 +215,10 @@ class TemporaryStorageDirectory:
         )
 
     def keep(self, path: str) -> None:
-        """Leave ``path``, a folder in the directory, when removing it, or
-        any live directory this one was made in.
+        """Leave ``path``, a folder in the directory, when the directory is removed.
+
+        Every live directory this one was made in leaves it too when it is
+        removed.
         """
         key = path_key(path)
         directory = self
@@ -226,21 +234,27 @@ class TemporaryStorageDirectory:
             directory._kept.discard(key)
             directory = directory._container
 
-    def __reduce__(self):
+    def __reduce__(
+        self,
+    ) -> tuple[Callable[[str], "TemporaryStorageDirectory"], tuple[str]]:
+        """Pickle as the path, so that unpickling calls ``_attach`` with it."""
         return _attach, (self.path,)
 
     def __copy__(self) -> "TemporaryStorageDirectory":
+        """Return this object: a copy is the same directory object."""
         return self
 
     def __deepcopy__(self, memo: dict) -> "TemporaryStorageDirectory":
+        """Return this object: a deep copy is the same directory object."""
         return self
 
     def __repr__(self) -> str:
+        """Return the class name and the directory's path."""
         return f"<{type(self).__name__} {self.path!r}>"
 
 
 def _attach(path: str) -> TemporaryStorageDirectory:
-    """The live directory object for ``path``, or one that never removes it."""
+    """Return the live directory object for ``path``, or one that never removes it."""
     directory = _LIVE.get(path_key(path))
     if directory is None:
         directory = TemporaryStorageDirectory.__new__(TemporaryStorageDirectory)

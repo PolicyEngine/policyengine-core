@@ -18,7 +18,7 @@ from policyengine_core import periods
 from policyengine_core.enums import Enum
 from policyengine_core.errors import UnknownColumnWarning
 from policyengine_core.holders import partial_inputs
-from policyengine_core.periods import Period
+from policyengine_core.periods import Instant, Period
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
@@ -139,7 +139,7 @@ def set_inputs_from_table(
     simulation: "Simulation",
     entity_key: str,
     table: pd.DataFrame,
-    period: object = None,
+    period: Period | Instant | str | int | None = None,
     *,
     missing: str = "error",
 ) -> list[str]:
@@ -311,7 +311,7 @@ def _exported_values(
 def to_entity_dataframe(
     simulation: "Simulation",
     entity_key: str,
-    period: object = None,
+    period: Period | Instant | str | int | None = None,
     *,
     export: "ExportMode",
     input_readers: InputReaders,

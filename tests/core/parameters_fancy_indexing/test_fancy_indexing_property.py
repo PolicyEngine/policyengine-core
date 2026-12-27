@@ -41,7 +41,7 @@ def _tree_and_paths(draw):
         )
     )
     data = {}
-    for leaf, value in zip(leaves, values):
+    for leaf, value in zip(leaves, values, strict=False):
         node = data
         for depth, child in enumerate(leaf[:-1]):
             node = node.setdefault(f"k{depth}_{child}", {})

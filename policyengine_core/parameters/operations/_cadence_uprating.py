@@ -20,11 +20,22 @@ from policyengine_core.parameters.parameter_at_instant import (
 )
 from policyengine_core.periods import instant
 
+# The form of a cadence date, YYYY-MM-DD: its parts, the digits in each part,
+# and the largest month and day numbers.
+_DATE_PARTS = 3
+_YEAR_DIGITS = 4
+_MONTH_DIGITS = 2
+_DAY_DIGITS = 2
+_MONTHS_PER_YEAR = 12
+_MAX_DAYS_PER_MONTH = 31
+
 
 def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
-    """Find first value to uprate. This should be the same (month, day) as
-    the uprating enactment date, but occurring after the last value within
-    the default parameter. This is overriden by the "effective" date option
+    """Find the date of the first value to uprate.
+
+    This should be the same (month, day) as the uprating enactment date, but
+    occurring after the last value within the default parameter. This is overriden
+    by the "effective" date option.
 
     >>> if enactment: "0002-04-01", last value: "2022-10-01"
     "2023-04-01"
@@ -89,8 +100,10 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
 def find_cadence_last(
     uprater: Parameter, cadence_options: dict, *, validate_pair: bool = True
 ) -> datetime:
-    """Determine latest date to uprate until. This should be first (month, day) to
-    occur after the last defined uprating end value
+    """Determine the latest date to uprate until.
+
+    This should be first (month, day) to occur after the last defined uprating end
+    value.
 
     >>> if enactment: "0002-04-01", end: "0001-10-01", last uprating value: "2022-10-01"
     "2023-04-01"
@@ -287,28 +300,28 @@ def uprate_by_cadence(
 def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> dict:
     # Define all settings with fixed input options
     # so as to test that input is valid
-    FIXED_OPTIONS = {"interval": ["year", "month", "day"]}
+    fixed_options = {"interval": ["year", "month", "day"]}
 
     # All of these will be converted to datetime objects
-    DATE_KEYS = ["start", "end", "enactment", "effective"]
+    date_keys = ["start", "end", "enactment", "effective"]
 
     # All of these will remain strings
-    STRING_KEYS = ["interval"]
+    string_keys = ["interval"]
 
     cadence_options = {}
-    for key in DATE_KEYS:
+    for key in date_keys:
         if cadence_settings.get(key) is None:
             continue
 
         # Ensure that date is YYYY-MM-DD
         date_test = cadence_settings[key].split("-")
         if (
-            len(date_test) != 3
-            or len(date_test[0]) != 4
-            or len(date_test[1]) != 2
-            or len(date_test[2]) != 2
-            or int(date_test[1]) > 12
-            or int(date_test[2]) > 31
+            len(date_test) != _DATE_PARTS
+            or len(date_test[0]) != _YEAR_DIGITS
+            or len(date_test[1]) != _MONTH_DIGITS
+            or len(date_test[2]) != _DAY_DIGITS
+            or int(date_test[1]) > _MONTHS_PER_YEAR
+            or int(date_test[2]) > _MAX_DAYS_PER_MONTH
         ):
             msg = (
                 f"Unable to uprate {parameter.name} using setting '{key}': "
@@ -318,14 +331,14 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
 
         cadence_options[key] = parse(cadence_settings[key])
 
-    for key in STRING_KEYS:
+    for key in string_keys:
         if cadence_settings.get(key) is None:
             continue
 
-        if FIXED_OPTIONS.get(key):
+        if fixed_options.get(key):
             value = cadence_settings.get(key)
-            if str(value).lower() not in FIXED_OPTIONS[key]:
-                valid_options = ", ".join(str(x) for x in FIXED_OPTIONS[key])
+            if str(value).lower() not in fixed_options[key]:
+                valid_options = ", ".join(str(x) for x in fixed_options[key])
                 msg = (
                     f"Unable to uprate {parameter.name}: {key} in cadence "
                     "settings contains invalid value; valid options are "

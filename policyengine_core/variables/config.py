@@ -1,3 +1,13 @@
+"""Settings for each value type a variable can have, and the formula name prefix.
+
+``VALUE_TYPES`` maps each type a ``Variable``'s ``value_type`` can be to the
+numpy dtype of its arrays, its default value (an Enum has none: its
+variables must set one), its JSON type, its formatted type name, and the
+default of the variable's ``is_period_size_independent`` attribute.
+``FORMULA_NAME_PREFIX`` starts the name of every formula method of a
+``Variable`` subclass.
+"""
+
 import datetime
 
 import numpy as np

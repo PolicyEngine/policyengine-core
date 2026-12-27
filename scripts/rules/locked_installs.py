@@ -34,14 +34,14 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from scripts.rules.load import load_registry
-from scripts.rules.model import Violation, normalized_package
-from scripts.rules.workflows import called_workflow, parse_jobs
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import Violation, normalized_package
+from policyengine_core.tools._rules.workflows import called_workflow, parse_jobs
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from scripts.rules.model import Registry, Repository, RuleException
+    from policyengine_core.tools._rules.model import Registry, Repository, RuleException
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

@@ -8,9 +8,9 @@ disk-backed and a memory-backed simulation family side by side.
 from __future__ import annotations
 
 import gc
-import os
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -64,8 +64,10 @@ class _Member:
 class _Family:
     """A simulation and every branch or clone made from it, still in use."""
 
-    def __init__(self, on_disk: bool):
-        self.members = [_Member(build_simulation(on_disk, count=COUNT), None, None)]
+    def __init__(self, *, on_disk: bool):
+        self.members = [
+            _Member(build_simulation(on_disk=on_disk, count=COUNT), None, None)
+        ]
 
     def pick(self, index: int) -> _Member:
         return self.members[index % len(self.members)]
@@ -73,6 +75,19 @@ class _Family:
     def apply(self, operation: tuple):
         kind, index, *arguments = operation
         member = self.pick(index)
+        simulation = member.simulation
+        if kind == "calculate":
+            variable, period = arguments
+            return _outcome(lambda: simulation.calculate(variable, period))
+        if kind == "derivative":
+            (period,) = arguments
+            return _outcome(
+                lambda: simulation.derivative("income_tax", "salary", period, delta=100)
+            )
+        self._change(kind, member, arguments)
+        return None
+
+    def _change(self, kind: str, member: _Member, arguments: list) -> None:
         simulation = member.simulation
         if kind == "branch":
             (name,) = arguments
@@ -84,14 +99,6 @@ class _Family:
         elif kind == "set":
             variable, period, seed = arguments
             simulation.set_input(variable, period, _input_value(variable, seed))
-        elif kind == "calculate":
-            variable, period = arguments
-            return _outcome(lambda: simulation.calculate(variable, period))
-        elif kind == "derivative":
-            (period,) = arguments
-            return _outcome(
-                lambda: simulation.derivative("income_tax", "salary", period, delta=100)
-            )
         elif kind == "reform":
             (rate,) = arguments
             simulation.apply_reform({"taxes.income_tax_rate": rate})
@@ -103,7 +110,6 @@ class _Family:
                 population._holders = {}
         elif kind == "drop" and member.parent is not None:
             self.drop(member)
-        return None
 
     def drop(self, member: _Member) -> None:
         dropped = [member]
@@ -129,14 +135,14 @@ class _Family:
             for holder in population._holders.values()
             if holder._disk_storage is not None
             for path in holder._disk_storage._files.values()
-            if not os.path.isfile(path)
+            if not Path(path).is_file()
         ]
 
 
 def _outcome(calculate):
     try:
         return np.asarray(calculate()).tolist()
-    except Exception as error:  # Both storages must fail the same way.
+    except Exception as error:  # noqa: BLE001  # Both storages must fail the same way.
         return type(error).__name__
 
 
@@ -193,7 +199,9 @@ _operations = st.lists(
 )
 @hypothesis.given(operations=_operations)
 def test_disk_storage_gives_the_results_memory_storage_gives(operations):
-    """For any sequence of branching, cloning, inputs, calculations,
+    """Check that disk storage gives the results memory storage gives.
+
+    For any sequence of branching, cloning, inputs, calculations,
     derivatives, reforms and drops:
 
     - every calculation returns what it returns with values held in memory;
@@ -209,7 +217,9 @@ def test_disk_storage_gives_the_results_memory_storage_gives(operations):
             assert on_disk.apply(operation) == expected, operation
             assert on_disk.missing_files() == [], operation
 
-        for member_in_memory, member_on_disk in zip(in_memory.members, on_disk.members):
+        for member_in_memory, member_on_disk in zip(
+            in_memory.members, on_disk.members, strict=False
+        ):
             for variable in CALCULATED:
                 for period in MONTHS:
                     assert _outcome(
@@ -227,4 +237,4 @@ def test_disk_storage_gives_the_results_memory_storage_gives(operations):
         gc.collect()
 
     assert errors == []
-    assert [directory for directory in directories if os.path.exists(directory)] == []
+    assert [directory for directory in directories if Path(directory).exists()] == []

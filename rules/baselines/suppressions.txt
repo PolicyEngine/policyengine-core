@@ -4,8 +4,6 @@
 # Comments go on lines of their own. This list may only shrink: give a
 # suppression its codes and reason (or remove it), then remove its line and
 # lower the rule's baseline count.
-policyengine_core/_step_timings.py :: return timed  # type: ignore[return-value]
-scripts/benchmark_country_packages.py :: import yaml  # type: ignore[import-untyped]
 tests/core/parameters/operations/test_base_uprating_property.py :: except Exception as error:  # noqa: BLE001 - the error is the outcome
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: except Exception as error:  # noqa: BLE001 - recorded for the assertion
 tests/core/simulations/test_formula_randomness_concurrency.py :: except Exception as exc:  # noqa: BLE001 - captured for the assertion

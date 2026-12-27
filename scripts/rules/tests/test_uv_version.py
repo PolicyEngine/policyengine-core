@@ -13,8 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.rules.tests.support import REPOSITORY_TABLE
 from scripts.rules.uv_version import ROOT_PROJECT, VERSION_FILE, run_check, scan
+from tests.core.tools.rules.support import REPOSITORY_TABLE
 
 FIXTURES = Path(__file__).parent / "fixtures" / "uv_version"
 PINNED = "0.13.6"

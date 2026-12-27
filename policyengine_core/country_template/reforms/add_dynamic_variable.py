@@ -1,4 +1,4 @@
-"""This file defines a reform to add a dynamic variable, based on input data.
+"""Reform that adds a dynamic variable: a ``Variable`` class built from attributes.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system
 to carry out experiments.
@@ -16,7 +16,7 @@ from policyengine_core.reforms import Reform
 from policyengine_core.variables import Variable
 
 
-def create_dynamic_variable(name, **variable):
+def create_dynamic_variable(name: str, **variable: object) -> type[Variable]:
     """Create new variable dynamically."""
     return type(
         name,
@@ -33,7 +33,12 @@ def create_dynamic_variable(name, **variable):
 
 
 class add_dynamic_variable(Reform):
-    def apply(self):
+    """Reform that adds ``goes_to_school``, built by ``create_dynamic_variable``.
+
+    The variable is a monthly boolean for each person, ``True`` by default.
+    """
+
+    def apply(self) -> None:
         """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax
@@ -41,7 +46,7 @@ class add_dynamic_variable(Reform):
 
         See https://openfisca.org/doc/coding-the-legislation/reforms.html#writing-a-reform
         """
-        NewVariable = create_dynamic_variable(
+        new_variable = create_dynamic_variable(
             name="goes_to_school",
             value_type=bool,
             entity=Person,
@@ -51,4 +56,4 @@ class add_dynamic_variable(Reform):
             reference="https://law.gov.example/goes_to_school",
         )
 
-        self.add_variable(NewVariable)
+        self.add_variable(new_variable)

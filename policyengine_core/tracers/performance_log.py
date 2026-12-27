@@ -1,10 +1,12 @@
+"""Write the calculation times a full tracer recorded as an HTML graph or CSV tables."""
+
 from __future__ import annotations
 
 import csv
 import importlib.resources
 import json
-import os
 import typing
+from pathlib import Path
 
 from policyengine_core import tracers
 
@@ -13,11 +15,20 @@ if typing.TYPE_CHECKING:
 
 
 class PerformanceLog:
+    """The calculation times a ``FullTracer`` recorded, as a graph or tables."""
+
     def __init__(self, full_tracer: tracers.FullTracer) -> None:
+        """Create the log of the times ``full_tracer`` recorded."""
         self._full_tracer = full_tracer
 
     def generate_graph(self, dir_path: str) -> None:
-        with open(os.path.join(dir_path, "performance_graph.html"), "w") as f:
+        """Write ``performance_graph.html``, a graph of the times, to ``dir_path``.
+
+        The page is the ``index.html`` template of
+        ``policyengine_core.scripts.assets``, with the tracer's trees of
+        calculation times, as JSON, in place of ``{{data}}``.
+        """
+        with (Path(dir_path) / "performance_graph.html").open("w") as f:
             template = importlib.resources.read_text(
                 "policyengine_core.scripts.assets",
                 "index.html",
@@ -31,8 +42,7 @@ class PerformanceLog:
             f.write(perf_graph_html)
 
     def generate_performance_tables(self, dir_path: str) -> None:
-        """Write two CSV files of the traced calculations' times to
-        ``dir_path``.
+        """Write two CSV files of the traced calculations' times to ``dir_path``.
 
         ``performance_table.csv`` has one row per calculation of a variable
         at a period in a branch, named ``variable<period, (branch)>``.
@@ -53,7 +63,7 @@ class PerformanceLog:
         ]
 
         self._write_csv(
-            os.path.join(dir_path, "performance_table.csv"),
+            Path(dir_path) / "performance_table.csv",
             csv_rows,
             fieldnames=["name", "calculation_time", "formula_time"],
         )
@@ -65,7 +75,7 @@ class PerformanceLog:
         ]
 
         self._write_csv(
-            os.path.join(dir_path, "aggregated_performance_table.csv"),
+            Path(dir_path) / "aggregated_performance_table.csv",
             aggregated_csv_rows,
             fieldnames=[
                 "name",
@@ -195,8 +205,8 @@ class PerformanceLog:
             "children": children,
         }
 
-    def _write_csv(self, path: str, rows: list[dict], fieldnames: list[str]) -> None:
-        with open(path, "w", encoding="utf-8", newline="") as csv_file:
+    def _write_csv(self, path: Path, rows: list[dict], fieldnames: list[str]) -> None:
+        with path.open("w", encoding="utf-8", newline="") as csv_file:
             writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(rows)

@@ -1,16 +1,27 @@
+"""The ``Dataset`` base class: input data for simulations, kept in a local file.
+
+A dataset's file holds arrays (HDF5, by variable, or by variable and time
+period), tables (an HDF5 store of DataFrames) or one CSV table. ``Dataset``
+reads and writes that file, downloads it (from a GitHub release, Hugging Face,
+Google Cloud Storage or any HTTP address) and uploads it (to Hugging Face or
+Google Cloud Storage).
+"""
+
 import os
 import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Union
+from typing import TYPE_CHECKING, Dict, List, Union
 
-import h5py
 import numpy as np
 import pandas as pd
-import requests
-from huggingface_hub import HfApi
 
+from policyengine_core.data.hdf_store import (
+    _replace_tables,
+    _require_read_only,
+    open_hdf_store,
+)
 from policyengine_core.tools.google_cloud import (
     download_gcs_file,
     parse_gs_url,
@@ -23,6 +34,12 @@ from policyengine_core.tools.hugging_face import (
     parse_hf_url,
 )
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
+
+if TYPE_CHECKING:
+    import h5py
+
+# The HTTP status code of a successful request.
+_HTTP_STATUS_OK = 200
 
 
 def atomic_write(file: Path, content: bytes) -> None:
@@ -52,18 +69,51 @@ def atomic_write(file: Path, content: bytes) -> None:
             try:
                 f.write(content)
                 f.close()
-                os.rename(f.name, file.absolute().as_posix())
+                Path(f.name).rename(file.absolute().as_posix())
             except:
                 f.delete = True
                 f.close()
                 raise
 
 
+_FileIdentity = tuple[int, int, int, int]
+
+
+def _store_array(h5_file: "h5py.File", key: str, value: object, file: Path) -> None:
+    """Write one array at ``key``, replacing any array already there."""
+    if key in h5_file:
+        del h5_file[key]
+    try:
+        h5_file.create_dataset(key, data=value)
+    except Exception as error:
+        msg = f"Could not save {key} to {file}. The value is {value}."
+        raise ValueError(msg) from error
+
+
+def _write_time_period_arrays(data: dict, file: Path) -> None:
+    """Replace ``file`` with one array for each variable and time period."""
+    import h5py
+
+    with h5py.File(file, "w") as h5_file:
+        for variable, values in data.items():
+            for time_period, value in values.items():
+                _store_array(h5_file, f"{variable}/{time_period}", value, file)
+
+
+def _write_arrays(data: dict, file: Path) -> None:
+    """Write one array for each variable to ``file``, keeping its other arrays."""
+    import h5py
+
+    with h5py.File(file, "a" if file.exists() else "w") as h5_file:
+        for variable, value in data.items():
+            _store_array(h5_file, variable, value, file)
+
+
 class Dataset:
-    """The `Dataset` class is a base class for datasets used directly or indirectly
-    for microsimulation models.
-    A dataset defines a generation function to create it from other data, and this
-    class provides common features like storage, metadata and loading.
+    """Base class for datasets used directly or indirectly by microsimulation models.
+
+    A dataset defines a generation function to create it from other data, and
+    this class provides common features like storage, metadata and loading.
     """
 
     name: str = None
@@ -115,9 +165,16 @@ class Dataset:
     TIME_PERIOD_ARRAYS = "time_period_arrays"
     FLAT_FILE = "flat_file"
 
-    _table_cache: dict[str, pd.DataFrame] = None
+    def __init__(self, require: bool = False) -> None:
+        """Check the class attributes and create the folder that holds the file.
 
-    def __init__(self, require: bool = False):
+        Raises ``ValueError`` if ``file_path`` is not set, and
+        ``AssertionError`` if ``name`` or ``label`` is empty or ``data_format``
+        is not one of the four formats. A string ``file_path`` is converted to
+        a ``Path``. With ``require``, a dataset whose file does not exist is
+        downloaded from ``url``, or made with ``generate`` if it has no
+        ``url``.
+        """
         # Setup dataset
         if self.file_path is None:
             msg = "Dataset file_path must be specified in the dataset class definition."
@@ -127,24 +184,34 @@ class Dataset:
 
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        assert self.name, (
-            "You tried to instantiate a Dataset object, but no name has been provided."
-        )
-        assert self.label, (
-            "You tried to instantiate a Dataset object, but no label has been provided."
-        )
+        if not self.name:
+            msg = (
+                "You tried to instantiate a Dataset object, "
+                "but no name has been provided."
+            )
+            raise AssertionError(msg)
+        if not self.label:
+            msg = (
+                "You tried to instantiate a Dataset object, "
+                "but no label has been provided."
+            )
+            raise AssertionError(msg)
 
-        assert self.data_format in [
+        if self.data_format not in [
             Dataset.TABLES,
             Dataset.ARRAYS,
             Dataset.TIME_PERIOD_ARRAYS,
             Dataset.FLAT_FILE,
-        ], (
-            "You tried to instantiate a Dataset object, but your "
-            f"data_format attribute is invalid ({self.data_format})."
-        )
+        ]:
+            msg = (
+                "You tried to instantiate a Dataset object, but your "
+                f"data_format attribute is invalid ({self.data_format})."
+            )
+            raise AssertionError(msg)
 
-        self._table_cache = {}
+        self._table_cache: dict[
+            str, tuple[_FileIdentity, pd.Series | pd.DataFrame]
+        ] = {}
 
         if not self.exists and require:
             if self.url is not None:
@@ -154,13 +221,26 @@ class Dataset:
 
     def load(
         self, key: str | None = None, mode: str = "r"
-    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
-        """Loads the dataset for a given year, returning a H5 file reader. You can then
-        access the dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
+    ) -> "h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore":
+        """Open the dataset's file, or read the value stored under ``key``.
+
+        With no ``key``, return a reader for the whole file, which can be
+        accessed like a dictionary (for example
+        ``dataset.load()["variable"]``): an open ``h5py.File`` for the array
+        formats, a read-only ``pd.HDFStore`` for tables, or the CSV file read into a
+        DataFrame for a flat file. With ``key``, return the HDF5 entry at that
+        path read into a numpy array, or that table; a table read is cached
+        until the file changes, so a change made to the returned table in place
+        shows up in the next ``load(key)``. In the ``TIME_PERIOD_ARRAYS`` format a
+        variable's key holds a group of arrays, one per time period, so
+        ``load("salary")`` returns the group's time period names (such as
+        ``2022-01``), and ``load("salary/2022-01")`` returns that period's
+        values. A flat file raises ``ValueError`` when given a key.
 
         Args:
             key (str, optional): The key to load. Defaults to None.
-            mode (str, optional): The mode to open the file with. Defaults to "r".
+            mode (str, optional): The mode to open the file with. Table datasets
+                accept only "r" and return a read-only store when key is omitted.
 
         Returns:
             Union[h5py.File, np.array, pd.DataFrame, pd.HDFStore]: The dataset.
@@ -168,6 +248,8 @@ class Dataset:
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             if key is None:
                 # If no key provided, return the basic H5 reader.
                 return h5py.File(file, mode=mode)
@@ -175,17 +257,10 @@ class Dataset:
             with h5py.File(file, mode=mode) as f:
                 return np.array(f[key])
         if self.data_format == Dataset.TABLES:
+            _require_read_only(mode)
             if key is None:
-                # Non-openfisca datasets are assumed to be of the format (table name:
-                # [table], ...).
-                return pd.HDFStore(file)
-            if key in self._table_cache:
-                return self._table_cache[key]
-            # If a table name is provided, return that table.
-            with pd.HDFStore(file) as f:
-                values = f[key]
-            self._table_cache[key] = values
-            return values
+                return open_hdf_store(file)
+            return self._load_table(key)
         if self.data_format == Dataset.FLAT_FILE:
             if key is None:
                 return pd.read_csv(file)
@@ -197,25 +272,51 @@ class Dataset:
         msg = f"Invalid data format {self.data_format} for dataset {self.label}."
         raise ValueError(msg)
 
-    def save(self, key: str, values: np.ndarray | pd.DataFrame):
-        """Overwrites the values for `key` with `values`.
+    def _load_table(self, key: str) -> pd.Series | pd.DataFrame:
+        try:
+            stat = Path(self.file_path).stat()
+        except FileNotFoundError:
+            self._table_cache.clear()
+            raise
+        identity = (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        cached = self._table_cache.get(key)
+        if cached is not None:
+            if cached[0] == identity:
+                return cached[1]
+            del self._table_cache[key]
+        with open_hdf_store(self.file_path) as store:
+            frame = store.get(key)
+        self._table_cache[key] = (identity, frame)
+        return frame
+
+    def save(self, key: str, values: np.ndarray | pd.DataFrame | pd.Series) -> None:
+        """Overwrite the values for ``key`` with ``values``.
+
+        A table is saved to a copy of the file in the same folder, which then
+        replaces the file. The folder must be writable, and only one save may
+        run at a time: when two overlap, one of the tables can be lost without
+        an error.
 
         Args:
             key (str): The key to save.
-            values (Union[np.array, pd.DataFrame]): The values to save.
+            values (Union[np.array, pd.DataFrame, pd.Series]): The values to save.
 
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             with h5py.File(file, "a") as f:
                 # Overwrite if existing
                 if key in f:
                     del f[key]
                 f.create_dataset(key, data=values)
         elif self.data_format == Dataset.TABLES:
-            with pd.HDFStore(file, "a") as f:
-                f.put(key, values)
-            self._table_cache = {}
+            if not isinstance(values, pd.DataFrame | pd.Series):
+                message = "Table datasets require a pandas DataFrame or Series."
+                raise TypeError(message)
+            _replace_tables(file, {key: values}, keep_existing=True)
+            self._table_cache.clear()
         elif self.data_format == Dataset.FLAT_FILE:
             values.to_csv(file, index=False)
         else:
@@ -223,10 +324,12 @@ class Dataset:
             raise ValueError(msg)
 
     def save_dataset(self, data, file_path: str | None = None) -> None:
-        """Writes a complete dataset to disk.
+        """Write a complete dataset to disk.
 
         Args:
             data: The data to save.
+            file_path: Not used: the data is always written to the dataset's
+                own ``file_path``.
 
         >>> example_data: Dict[str, Dict[str, Sequence]] = {
         ...     "employment_income": {
@@ -242,54 +345,36 @@ class Dataset:
             self.file_path = Path(self.file_path)
         file = self.file_path
         if self.data_format == Dataset.TABLES:
-            for table_name, dataframe in data.items():
-                self.save(table_name, dataframe)
+            _replace_tables(file, data, keep_existing=False)
+            self._table_cache.clear()
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
-            with h5py.File(file, "w") as f:
-                for variable, values in data.items():
-                    for time_period, value in values.items():
-                        key = f"{variable}/{time_period}"
-                        # Overwrite if existing
-                        if key in f:
-                            del f[key]
-                        try:
-                            f.create_dataset(key, data=value)
-                        except Exception as error:
-                            msg = (
-                                f"Could not save {key} to {file}. The value is {value}."
-                            )
-                            raise ValueError(msg) from error
+            _write_time_period_arrays(data, file)
         elif self.data_format == Dataset.ARRAYS:
-            with h5py.File(file, "a" if file.exists() else "w") as f:
-                for variable, value in data.items():
-                    # Overwrite if existing
-                    if variable in f:
-                        del f[variable]
-                    try:
-                        f.create_dataset(variable, data=value)
-                    except Exception as error:
-                        msg = (
-                            f"Could not save {variable} to {file}. The "
-                            f"value is {value}."
-                        )
-                        raise ValueError(msg) from error
+            _write_arrays(data, file)
         elif self.data_format == Dataset.FLAT_FILE:
             data.to_csv(file, index=False)
 
     def load_dataset(
         self,
-    ):
-        """Loads a complete dataset from disk.
+    ) -> dict:
+        """Load a complete dataset from disk.
 
         Returns:
-            Dict[str, Dict[str, Sequence]]: The dataset.
+            dict: The dataset. Its shape depends on the format: for
+            ``TIME_PERIOD_ARRAYS``, a dict of variable names to dicts of time
+            periods to numpy arrays; for ``ARRAYS``, variable names to numpy
+            arrays; for ``TABLES``, table keys to DataFrames. A ``FLAT_FILE``
+            dataset raises ``UnboundLocalError``, as the method has no case for
+            that format.
 
         """
         file = self.file_path
         if self.data_format == Dataset.TABLES:
-            with pd.HDFStore(file) as f:
+            with open_hdf_store(file, "r") as f:
                 data = {table_name: f[table_name] for table_name in f}
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            import h5py
+
             with h5py.File(file, "r") as f:
                 data = {}
                 for variable in f:
@@ -298,14 +383,14 @@ class Dataset:
                         key = f"{variable}/{time_period}"
                         data[variable][time_period] = np.array(f[key])
         elif self.data_format == Dataset.ARRAYS:
+            import h5py
+
             with h5py.File(file, "r") as f:
                 data = {variable: np.array(f[variable]) for variable in f}
         return data
 
-    def generate(self):
-        """Generates the dataset for a given year.
-
-        All datasets should implement this method.
+    def generate(self) -> None:
+        """Generate the dataset (all datasets should implement this method).
 
         Raises:
             NotImplementedError: If the function has not been overriden.
@@ -337,9 +422,11 @@ class Dataset:
 
         """
         if self.data_format == Dataset.TABLES:
-            with pd.HDFStore(self.file_path) as f:
+            with open_hdf_store(self.file_path, "r") as f:
                 return list(f.keys())
         elif self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             with h5py.File(self.file_path, "r") as f:
                 return list(f.keys())
         elif self.data_format == Dataset.FLAT_FILE:
@@ -348,8 +435,16 @@ class Dataset:
             msg = f"Invalid data format {self.data_format} for dataset {self.label}."
             raise ValueError(msg)
 
-    def __getattr__(self, name):
-        """Allows the dataset to be accessed like a dictionary.
+    def __getattr__(
+        self, name: str
+    ) -> "h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore":
+        """Load the key ``name``, so that a dataset's keys can be read as attributes.
+
+        This returns ``self.load(name)``. In the ``TIME_PERIOD_ARRAYS`` format a
+        variable's key holds a group of arrays, one per time period, so
+        ``dataset.salary`` returns the group's time period names, not the
+        variable's values. A name that starts with an underscore raises
+        ``AttributeError`` instead.
 
         Args:
             name (str): The key to access.
@@ -369,11 +464,14 @@ class Dataset:
             raise AttributeError(msg)
         return self.load(name)
 
-    def store_file(self, file_path: str):
-        """Moves a file to the dataset's file path.
+    def store_file(self, file_path: str) -> None:
+        """Move a file to the dataset's file path.
 
         Args:
             file_path (str): The file path to move.
+
+        Raises:
+            FileNotFoundError: If no file exists at ``file_path``.
 
         """
         file_path = Path(file_path)
@@ -383,12 +481,22 @@ class Dataset:
         shutil.move(file_path, self.file_path)
 
     def download(self, url: str | None = None, version: str | None = None) -> None:
-        """Downloads a file to the dataset's file path.
+        """Download the dataset's file from a URL.
+
+        A ``release://``, ``gs://`` or HTTP URL's file is saved at the dataset's
+        file path. An ``hf://`` URL's file is saved at its path in the
+        repository, inside the folder of the dataset's file: unless that path
+        is the dataset file's own name, the dataset's file is not written.
 
         Args:
-            url (str): The url to download.
+            url (str): The url to download. Defaults to the dataset's ``url``.
+            version (str): The revision (Hugging Face) or generation (Google
+                Cloud Storage) to download when ``url`` names none. Not used
+                for other URLs.
 
         """
+        import requests
+
         if url is None:
             url = self.url
 
@@ -414,7 +522,7 @@ class Dataset:
                 f"https://api.github.com/repos/{org}/{repo}/releases/tags/{release_tag}"
             )
             response = requests.get(url, headers=auth_headers, timeout=60)
-            if response.status_code != 200:
+            if response.status_code != _HTTP_STATUS_OK:
                 msg = f"Invalid response code {response.status_code} for url {url}."
                 raise ValueError(msg)
             assets = response.json()["assets"]
@@ -447,8 +555,6 @@ class Dataset:
                 local_path=str(self.file_path),
             )
             return
-        else:
-            url = url
 
         response = requests.get(
             url,
@@ -461,14 +567,17 @@ class Dataset:
             timeout=300,
         )
 
-        if response.status_code != 200:
+        if response.status_code != _HTTP_STATUS_OK:
             msg = f"Invalid response code {response.status_code} for url {url}."
             raise ValueError(msg)
 
         atomic_write(self.file_path, response.content)
 
-    def upload(self, url: str | None = None):
-        """Uploads the dataset to a URL.
+    def upload(self, url: str | None = None) -> None:
+        """Upload the dataset to a URL.
+
+        Only ``hf://`` and ``gs://`` URLs upload anything: any other URL does
+        nothing.
 
         Args:
             url (str): The url to upload.
@@ -492,17 +601,20 @@ class Dataset:
                 local_path=str(self.file_path),
             )
 
-    def remove(self):
-        """Removes the dataset from disk."""
+    def remove(self) -> None:
+        """Remove the dataset's file from disk, if it exists."""
         if self.exists:
             self.file_path.unlink()
 
     @staticmethod
-    def from_file(file_path: str, time_period: str | None = None):
-        """Creates a dataset from a file.
+    def from_file(file_path: str, time_period: str | None = None) -> "Dataset":
+        """Create a dataset from a file.
 
         Args:
             file_path (str): The file path to create the dataset from.
+            time_period (str): The dataset's time period. For an HDF5 file of
+                arrays by time period, the first time period stored under the
+                file's first key replaces it.
 
         Returns:
             Dataset: The dataset.
@@ -513,6 +625,8 @@ class Dataset:
         # If it's a h5 file, check the first key
 
         if file_path.suffix == ".h5":
+            import h5py
+
             with h5py.File(file_path, "r") as f:
                 keys = list(f.keys())
                 first_key = keys[0]
@@ -544,8 +658,8 @@ class Dataset:
         time_period: str | None = None,
         root_tables: dict[str, pd.DataFrame] | None = None,
         missing: str = "error",
-    ):
-        """Creates a dataset from a DataFrame.
+    ) -> "Dataset":
+        """Create a dataset from a DataFrame.
 
         Args:
             dataframe: One row per person.
@@ -570,18 +684,23 @@ class Dataset:
                 "time_period": time_period,
                 "root_tables": root_tables,
                 "missing": missing,
-                "load": lambda self: dataframe,
+                "load": lambda _self: dataframe,
             },
         )()
 
-    def upload_to_huggingface(self, owner_name: str, model_name: str, file_name: str):
-        """Uploads the dataset to HuggingFace.
+    def upload_to_huggingface(
+        self, owner_name: str, model_name: str, file_name: str
+    ) -> None:
+        """Upload the dataset to HuggingFace.
 
         Args:
             owner_name (str): The owner name.
             model_name (str): The model name.
+            file_name (str): The path of the file in the repository.
 
         """
+        from huggingface_hub import HfApi
+
         print(  # noqa: T201  # transfer progress on standard error, which users read
             f"Uploading to HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,
@@ -604,12 +723,16 @@ class Dataset:
         model_name: str,
         file_name: str,
         version: str | None = None,
-    ):
-        """Downloads the dataset from HuggingFace.
+    ) -> None:
+        """Download the dataset from HuggingFace.
 
         Args:
             owner_name (str): The owner name.
             model_name (str): The model name.
+            file_name (str): The path of the file in the repository. The file
+                is saved at that path in the folder of the dataset's file.
+            version (str): The revision to download (a branch, tag or commit
+                hash). Defaults to the repository's default revision.
 
         """
         print(  # noqa: T201  # transfer progress on standard error, which users read

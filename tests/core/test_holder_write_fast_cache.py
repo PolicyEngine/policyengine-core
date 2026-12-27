@@ -232,7 +232,7 @@ def test_a_write_replaces_an_eternity_value_requested_without_a_period(system):
 
 
 def _disk_simulation(system):
-    """A simulation that stores every value on disk."""
+    """Build a simulation that stores every value on disk."""
     simulation = build_simulation(system)
     with pytest.warns(MemoryConfigWarning):
         simulation.memory_config = MemoryConfig(max_memory_occupation=0)

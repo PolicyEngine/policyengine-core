@@ -1,3 +1,5 @@
+"""Parameter trees loaded from YAML files, and the values they give at an instant."""
+
 from policyengine_core.errors import (
     ParameterNotFoundError,
     ParameterParsingError,

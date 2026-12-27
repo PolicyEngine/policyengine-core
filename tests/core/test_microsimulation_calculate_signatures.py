@@ -21,7 +21,7 @@ from policyengine_core.simulations import Microsimulation, Simulation
 
 
 def calculate_overrides() -> list:
-    """The ``Simulation`` calculate methods that ``Microsimulation`` overrides."""
+    """List the ``Simulation`` calculate methods that ``Microsimulation`` overrides."""
     return sorted(
         name
         for name, member in vars(Microsimulation).items()

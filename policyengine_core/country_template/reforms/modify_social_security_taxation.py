@@ -1,4 +1,4 @@
-"""This file defines a reform.
+"""Reform that changes the brackets of the social security contribution scale.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system
 to carry out experiments.
@@ -13,7 +13,14 @@ from policyengine_core.reforms import Reform
 
 
 class modify_social_security_taxation(Reform):
-    def apply(self):
+    """Reform that changes the brackets of ``taxes.social_security_contribution``.
+
+    It adds 0.1 to every rate of the second bracket, removes the first bracket,
+    and adds a bracket with a rate of 0.4 from a threshold of 40,000, starting on
+    2017-01-01.
+    """
+
+    def apply(self) -> None:
         """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax and

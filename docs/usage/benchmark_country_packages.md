@@ -34,6 +34,10 @@ running the command).
 `import`
 : `import <package>`. policyengine-us and policyengine-uk build their
   tax-benefit system when imported, so this stage includes one system build.
+  Core's country template builds its system when `Simulation` or
+  `Microsimulation` is first read, so its import includes none. Before every
+  other stage's timed part, the script reads the package's `Simulation` and
+  `Microsimulation`, so no stage is timed building that system.
 
 `system_build`
 : Building another `CountryTaxBenefitSystem()` after the import.

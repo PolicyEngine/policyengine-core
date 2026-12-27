@@ -1,3 +1,5 @@
+"""The records a full tracer keeps of calculations and of current-law calls."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -32,6 +34,14 @@ class CurrentLawCall:
 
 @dataclasses.dataclass
 class TraceNode:
+    """The record of one traced calculation, or of one parameter read.
+
+    A calculation's node holds the variable's ``name``, the ``period`` and
+    the ``branch_name``, its ``parent``, the calculations it read
+    (``children``), the parameters it read (``parameters``, as nodes with a
+    ``value``), its ``value``, and its ``start`` and ``end`` times.
+    """
+
     name: str
     period: str
     branch_name: str = "default"
@@ -54,6 +64,11 @@ class TraceNode:
     current_law_calls: list[CurrentLawCall] = dataclasses.field(default_factory=list)
 
     def calculation_time(self, round_: bool = True) -> Time:
+        """Return the seconds from the calculation's start to its end.
+
+        The time includes the calculations it read. With ``round_``, it is
+        rounded to four significant figures.
+        """
         result = self.end - self.start
 
         if round_:
@@ -62,6 +77,10 @@ class TraceNode:
         return result
 
     def formula_time(self) -> float:
+        """Return the calculation's time less the time of the calculations it read.
+
+        The result is rounded to four significant figures.
+        """
         children_calculation_time = sum(
             child.calculation_time(round_=False) for child in self.children
         )
@@ -71,8 +90,10 @@ class TraceNode:
         return self.round(result)
 
     def append_child(self, node: TraceNode) -> None:
+        """Add ``node`` to the calculations this one read."""
         self.children.append(node)
 
     @staticmethod
     def round(time: Time) -> float:
+        """Return ``time`` rounded to four significant figures, as a float."""
         return float(f"{time:.4g}")  # Keep only 4 significant figures

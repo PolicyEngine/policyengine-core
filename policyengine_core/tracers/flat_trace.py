@@ -1,3 +1,5 @@
+"""List a full tracer's calculations in one dictionary, keyed by calculation."""
+
 from __future__ import annotations
 
 import typing
@@ -17,17 +19,33 @@ if typing.TYPE_CHECKING:
 
 
 class FlatTrace:
+    """The calculations a ``FullTracer`` recorded, in one flat dictionary.
+
+    Each key, ``variable<period, (branch)>``, names a calculation. Its entry
+    lists the calculations it read (``dependencies``), the parameters it read
+    with their values, its value, and its ``calculation_time`` and
+    ``formula_time``. A calculation requested more than once is described by
+    its first request.
+    """
+
     _full_tracer: tracers.FullTracer
 
     def __init__(self, full_tracer: tracers.FullTracer) -> None:
+        """Create the flat trace of what ``full_tracer`` recorded."""
         self._full_tracer = full_tracer
 
     def key(self, node: tracers.TraceNode) -> str:
+        """Return ``node``'s key: ``name<period, (branch_name)>``."""
         name = node.name
         period = node.period
         return f"{name}<{period}, ({node.branch_name})>"
 
     def get_trace(self) -> dict:
+        """Return the flat trace, with each calculation's value as recorded.
+
+        The parameters' values are serialized (see ``serialize``), but not the
+        calculations' values: ``get_serialized_trace`` serializes those too.
+        """
         trace = {}
 
         for node in self._get_kept_nodes().values():
@@ -36,8 +54,10 @@ class FlatTrace:
         return trace
 
     def _get_kept_nodes(self) -> dict[str, tracers.TraceNode]:
-        """The trace node that ``get_trace`` describes for each key, in the
-        order ``browse_trace`` first reaches each key.
+        """Return the trace node that ``get_trace`` describes for each key.
+
+        That is the first node ``browse_trace`` reaches for the key, and the
+        keys are in the order ``browse_trace`` first reaches each key.
         """
         kept_nodes = {}
 
@@ -51,6 +71,10 @@ class FlatTrace:
         return kept_nodes
 
     def get_serialized_trace(self) -> dict:
+        """Return the flat trace with each calculation's value serialized.
+
+        See ``serialize`` for how a value is serialized.
+        """
         return {
             key: {**flat_trace, "value": self.serialize(flat_trace["value"])}
             for key, flat_trace in self.get_trace().items()
@@ -60,6 +84,11 @@ class FlatTrace:
         self,
         value: Array | None,
     ) -> Array | list | None:
+        """Return ``value`` as a list of plain Python values if it is an array.
+
+        An ``EnumArray`` gives the names of its values, and an array of bytes
+        gives strings. Any other value is returned as it is.
+        """
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 

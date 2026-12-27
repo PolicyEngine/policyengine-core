@@ -1,3 +1,9 @@
+"""The ``UndeclaredCurrentLawReadError`` exception.
+
+It is raised for a formula's read of a current-law value it did not declare.
+"""
+
+
 class UndeclaredCurrentLawReadError(ValueError):
     """A formula read the current-law value of a variable not declared for it.
 

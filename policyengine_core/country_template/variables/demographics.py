@@ -1,4 +1,4 @@
-"""This file defines variables for the modelled legislation.
+"""Demographic variables of the country template: birth date and age.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -7,6 +7,8 @@ See https://openfisca.org/doc/key-concepts/variables.html
 
 from datetime import date
 
+import numpy as np
+
 # Import from numpy the operations you need to apply on OpenFisca's population vectors
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
@@ -14,12 +16,19 @@ from numpy import where
 
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
-from policyengine_core.periods import ETERNITY, MONTH
+from policyengine_core.parameters import ParameterNode
+from policyengine_core.periods import ETERNITY, MONTH, Period
+from policyengine_core.tracers import TracingParameterNode
 from policyengine_core.variables import Variable
 
 
 # This variable is a pure input: it doesn't have a formula
 class birth(Variable):
+    """Person's birth date: an input that does not change over time.
+
+    It is 1970-01-01 by default.
+    """
+
     value_type = date
     default_value = date(
         1970,
@@ -35,12 +44,16 @@ class birth(Variable):
 
 
 class age(Variable):
+    """Person's age in whole years on the month's first day, from the birth date."""
+
     value_type = int
     entity = Person
     definition_period = MONTH
     label = "Person's age (in years)"
 
-    def formula(person, period, _parameters):
+    def formula(
+        person, period: Period, _parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Person's age (in years).
 
         A person's age is computed according to its birth date.

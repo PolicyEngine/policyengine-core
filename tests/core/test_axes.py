@@ -52,7 +52,9 @@ def test_boolean_axis_parses_both_bounds(
     axis = {"name": "has_car", "count": 2, "min": "false", "max": "true"}
     builder.add_parallel_axis(axis)
     builder.expand_axes()
-    assert builder.get_input("has_car", "2024-01").tolist() == [False, True]
+    has_car = builder.get_input("has_car", "2024-01")
+    assert has_car is not None
+    assert has_car.tolist() == [False, True]
     assert axis == {"name": "has_car", "count": 2, "min": "false", "max": "true"}
 
 

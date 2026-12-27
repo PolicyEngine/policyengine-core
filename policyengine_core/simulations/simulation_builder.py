@@ -1,3 +1,5 @@
+"""The ``SimulationBuilder`` class, which builds a simulation from a situation."""
+
 from __future__ import annotations
 
 import copy
@@ -198,6 +200,12 @@ def _supplied_records(
     return supplied
 
 
+def _gives_roots(root_entities: list, input_dict: dict) -> bool:
+    # Whether a situation gives records of a root entity (``firms:``, say).
+    # One that gives no people has no groups either.
+    return any(input_dict.get(entity.plural) for entity in root_entities)
+
+
 def _refuse_axes_on_roots(
     tax_benefit_system: TaxBenefitSystem, root_entities: list, axes: list
 ) -> None:
@@ -259,7 +267,18 @@ def _read_boolean_text(
 
 
 class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
-    def __init__(self):
+    """Builds a ``Simulation`` from a situation dictionary.
+
+    A situation lists entities and their inputs (:meth:`build_from_entities`)
+    or only variables' inputs (:meth:`build_from_variables`);
+    :meth:`build_from_dict` takes either kind. A situation with entities may
+    have axes, which repeat it with inputs spaced evenly over ranges. Its
+    inputs are kept in ``input_buffer`` and set on the populations once all
+    are read.
+    """
+
+    def __init__(self) -> None:
+        """Make a builder with no inputs, no entities and one empty group of axes."""
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
         )
@@ -402,28 +421,10 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             raise TypeError(msg)
         axes = input_dict.pop("axes", None)
 
-        unexpected_entities = [
-            entity
-            for entity in input_dict
-            if entity not in tax_benefit_system.entities_plural()
-        ]
-        if unexpected_entities:
-            unexpected_entity = unexpected_entities[0]
-            defined_entities = ", ".join(tax_benefit_system.entities_plural())
-            raise SituationParsingError(
-                [unexpected_entity],
-                "Some entities in the situation are not defined in the loaded tax "
-                "and benefit system."
-                f"These entities are not found: {', '.join(unexpected_entities)}."
-                f"The defined entities are: {defined_entities}.",
-            )
+        self._refuse_unknown_entities(tax_benefit_system, input_dict)
         persons_json = input_dict.get(tax_benefit_system.person_entity.plural, None)
         root_entities = list(getattr(tax_benefit_system, "root_entities", ()))
-        # A situation of root entities alone (``firms:``, say) has no people,
-        # and so no groups.
-        roots_only = not persons_json and any(
-            input_dict.get(entity.plural) for entity in root_entities
-        )
+        roots_only = not persons_json and _gives_roots(root_entities, input_dict)
 
         if not persons_json and not roots_only:
             raise SituationParsingError(
@@ -437,19 +438,9 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             simulation.persons.entity, persons_json or {}
         )
 
-        for entity_class in tax_benefit_system.group_entities:
-            instances_json = input_dict.get(entity_class.plural)
-            if roots_only:
-                self._add_empty_group_entity(entity_class, instances_json)
-            elif instances_json is not None:
-                self.add_group_entity(
-                    self.persons_plural,
-                    persons_ids,
-                    entity_class,
-                    instances_json,
-                )
-            else:
-                self.add_default_group_entity(persons_ids, entity_class)
+        self._add_group_entities(
+            tax_benefit_system, persons_ids, input_dict, roots_only=roots_only
+        )
 
         if axes:
             _refuse_axes_on_roots(tax_benefit_system, root_entities, axes)
@@ -477,6 +468,26 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         self._finalize_roots(simulation, root_entities, input_dict)
 
         return simulation
+
+    def _refuse_unknown_entities(
+        self, tax_benefit_system: TaxBenefitSystem, input_dict: dict
+    ) -> None:
+        """Raise if ``input_dict`` names an entity the system doesn't define."""
+        unexpected_entities = [
+            entity
+            for entity in input_dict
+            if entity not in tax_benefit_system.entities_plural()
+        ]
+        if unexpected_entities:
+            unexpected_entity = unexpected_entities[0]
+            defined_entities = ", ".join(tax_benefit_system.entities_plural())
+            raise SituationParsingError(
+                [unexpected_entity],
+                "Some entities in the situation are not defined in the loaded tax "
+                "and benefit system."
+                f"These entities are not found: {', '.join(unexpected_entities)}."
+                f"The defined entities are: {defined_entities}.",
+            )
 
     def _add_roots(self, root_entities: list, input_dict: dict) -> None:
         for entity_class in root_entities:
@@ -554,13 +565,23 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         count: int = 1,
         simulation: Simulation = None,
     ) -> Simulation:
-        """Build a simulation where:
+        """Build a simulation of ``count`` persons, each in groups of their own.
+
+        Given ``simulation``, its populations are resized instead of building a
+        new simulation. In the simulation:
+
             - There are ``count`` persons
             - There are ``count`` instances of each group entity, containing one person
-            - Every person has, in each entity, the first role
             - There are ``count`` instances of each root entity (see
               ``RootEntity``), with no members. (A situation with entities
               gives a root only the instances of its own block, if any.)
+
+        Roles are not set. In a new simulation, every person gets, in each
+        entity, the default ``GroupPopulation.members_role`` gives on first read:
+        ``flattened_roles[0]`` (``first_parent`` in the country template). A
+        ``simulation`` passed in keeps any ``members_role`` array it already has:
+        persons keep their earlier roles, and when ``count`` differs from the
+        earlier number of persons, the array keeps the earlier length.
 
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``
@@ -597,12 +618,37 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         return simulation
 
     def create_entities(self, tax_benefit_system: TaxBenefitSystem) -> None:
+        """Set ``populations`` to new populations of the system's entities."""
         self.populations = tax_benefit_system.instantiate_entities()
 
     def build(self, tax_benefit_system: TaxBenefitSystem) -> Simulation:
+        """Return a new simulation of ``tax_benefit_system`` over ``populations``."""
         return Simulation(
             tax_benefit_system=tax_benefit_system, populations=self.populations
         )
+
+    def _add_group_entities(
+        self,
+        tax_benefit_system: TaxBenefitSystem,
+        persons_ids: list,
+        input_dict: dict,
+        *,
+        roots_only: bool,
+    ) -> None:
+        """Add each group entity's block, or its default groups without one."""
+        for entity_class in tax_benefit_system.group_entities:
+            instances_json = input_dict.get(entity_class.plural)
+            if roots_only:
+                self._add_empty_group_entity(entity_class, instances_json)
+            elif instances_json is not None:
+                self.add_group_entity(
+                    self.persons_plural,
+                    persons_ids,
+                    entity_class,
+                    instances_json,
+                )
+            else:
+                self.add_default_group_entity(persons_ids, entity_class)
 
     def _add_empty_group_entity(self, entity: Entity, instances_json: object) -> None:
         # A group entity with no records, in a situation with no people.
@@ -651,14 +697,30 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             self.init_variable_values(entity, instance_object, str(instance_id))
 
     def set_default_period(self, period_str: str) -> None:
+        """Set ``default_period``, the period of inputs given without one.
+
+        Without ``period_str``, the current calendar year is used.
+        """
         if period_str:
             self.default_period = _input_key(period_str)
         else:
             # If at absolute worst, no period is specified anywhere,
             # use current year
-            self.default_period = periods.period(datetime.now().year)
+            self.default_period = periods.period(datetime.now().astimezone().year)
 
-    def finalize_variables_init(self, population):
+    def finalize_variables_init(self, population) -> None:
+        """Set ``population``'s size, IDs, memberships, roles and buffered inputs.
+
+        The count and IDs (and a group's memberships and roles) come from the
+        builder, axes copies included. Each buffered input of the
+        population's entity is set on its holder, months before years,
+        repeated to fill the population if it has fewer rows; an input for a
+        period that starts after the variable's ``end`` is skipped. Where records
+        gave a variable for different periods, ``set_mixed_inputs`` sets each
+        group of records with the same periods on its own. Raises
+        ``ReadOnlySimulationError`` if the population's simulation is
+        read-only.
+        """
         # Due to set_input mechanism, we must bufferize all inputs, then actually set
         # them,
         # so that the months are set first and the years last.
@@ -729,5 +791,6 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                     raise SituationParsingError(path, e.message) from e
         raise SituationParsingError([entity.plural], e.message) from e
 
-    def register_variable(self, variable_name, entity):
+    def register_variable(self, variable_name: str, entity: Entity) -> None:
+        """Record that ``variable_name`` belongs to ``entity``."""
         self.variable_entities[variable_name] = entity

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from policyengine_core import periods, tools
+from policyengine_core import _text_helpers, periods, tools
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     entities,
@@ -734,6 +734,7 @@ def test_add_variable_value(persons):
         persons, salary, instance_index, "Alicia", "2018-11", 3000
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 
@@ -746,6 +747,7 @@ def test_add_variable_value_as_expression(persons):
         persons, salary, instance_index, "Alicia", "2018-11", "3 * 1000"
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 
@@ -942,7 +944,7 @@ def test_numeric_expression_preserves_unrelated_errors(int_variable, monkeypatch
     def fail_evaluation(expression):
         raise failure
 
-    monkeypatch.setattr(tools, "eval_expression", fail_evaluation)
+    monkeypatch.setattr(_text_helpers, "eval_expression", fail_evaluation)
     with pytest.raises(RuntimeError, match="unexpected evaluator failure") as error:
         int_variable.check_set_value("1+1")
     assert error.value is failure

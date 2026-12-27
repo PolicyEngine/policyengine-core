@@ -262,7 +262,7 @@ def test_values_unpickled_from_another_process_stay_earlier(monkeypatch):
     payloads = pickle.dumps(storage), pickle.dumps(history)
 
     monkeypatch.setattr(store_history, "_sequence", itertools.count(1))  # a new process
-    restored_storage, restored_history = (pickle.loads(p) for p in payloads)
+    restored_storage, restored_history = (pickle.loads(p) for p in payloads)  # noqa: S301  # reads a pickle this test wrote itself
     restored_storage.put(np.array([2.0]), periods.period("2021"))
 
     numbers = restored_storage._sequence_numbers
@@ -278,7 +278,7 @@ def test_storage_pickled_before_stores_were_numbered_still_stores():
     storage = InMemoryStorage(is_eternal=False)
     storage.put(np.array([1.0]), periods.period("2020"), derived=True)
     del storage._sequence_numbers  # as pickled before
-    restored = pickle.loads(pickle.dumps(storage))
+    restored = pickle.loads(pickle.dumps(storage))  # noqa: S301  # reads a pickle this test wrote itself
 
     restored.put(np.array([2.0]), periods.period("2021"), derived=True)
 
@@ -291,7 +291,7 @@ def test_storage_pickled_before_stores_were_numbered_still_stores():
 # ----- Reads outside a frame, reads before settling, idle simulations ----- #
 
 
-def _in_thread(call, copy_context=False):
+def _in_thread(call, *, copy_context=False):
     """Run ``call`` in a thread started with an empty (or a copied) context."""
     import contextvars
     import threading
@@ -301,7 +301,7 @@ def _in_thread(call, copy_context=False):
     def target():
         try:
             returned.append(call())
-        except BaseException as error:  # re-raised in the caller
+        except BaseException as error:  # noqa: BLE001  # re-raised in the caller
             failures.append(error)
 
     context = contextvars.copy_context() if copy_context else contextvars.Context()
@@ -327,13 +327,15 @@ def test_value_read_from_own_branch_in_a_thread_is_read_again_after_a_change(
 
     def result(person, period):
         worker = person.simulation.branches["worker"]
-        doubled = _in_thread(lambda: worker.calculate("doubled", period), copy_context)
+        doubled = _in_thread(
+            lambda: worker.calculate("doubled", period), copy_context=copy_context
+        )
 
         def change():
             return worker.calculate("changes_source", period)
 
         if change_in_a_thread:
-            _in_thread(change, copy_context)
+            _in_thread(change, copy_context=copy_context)
         else:
             change()
         return doubled
@@ -391,7 +393,12 @@ def test_fast_cache_hit_in_a_thread_counts_as_a_read():
 
 
 def _consumer_of(worker, result_2020):
-    """A simulation in another family whose ``result`` for 2020 reads ``worker``."""
+    """Build a simulation whose ``result`` for 2020 calls ``result_2020``.
+
+    The simulation is a new root, in another family than ``worker``'s. Callers
+    pass a ``result_2020`` that reads ``worker``; this function does not use
+    ``worker`` itself.
+    """
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 

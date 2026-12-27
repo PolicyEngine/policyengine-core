@@ -9,6 +9,7 @@ parts:
     - file: usage/simulation
     - file: usage/branches
     - file: usage/country
+    - file: usage/public_modules
     - file: usage/cli
     - file: usage/parameters
     - file: usage/datasets
@@ -19,6 +20,7 @@ parts:
   - caption: Python API
     chapters:
     - file: python_api/commons
+    - file: python_api/country_api
     - file: python_api/country_template
     - file: python_api/data
     - file: python_api/data_storage

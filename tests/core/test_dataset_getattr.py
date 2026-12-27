@@ -20,9 +20,9 @@ class _FakeDataset(Dataset):
     label = "fake"
     data_format = Dataset.ARRAYS
     time_period = 2020
-    file_path = "/tmp/nonexistent-policyengine-test-dataset.h5"
 
-    def __init__(self):  # bypass the parent's file-existence check.
+    def __init__(self, file_path):  # bypass the parent's file-existence check.
+        self.file_path = file_path
         self._table_cache = {}
         self.loaded_keys = []
 
@@ -34,8 +34,8 @@ class _FakeDataset(Dataset):
         raise RuntimeError(msg)
 
 
-def test_dunder_attribute_lookup_does_not_trigger_load():
-    ds = _FakeDataset()
+def test_dunder_attribute_lookup_does_not_trigger_load(tmp_path):
+    ds = _FakeDataset(tmp_path / "nonexistent-policyengine-test-dataset.h5")
     # hasattr does ``try: getattr; except AttributeError: False``. Before
     # the fix these lookups went through load(), which raised a
     # RuntimeError (under our fake) or opened a real H5 file (for real
@@ -48,8 +48,8 @@ def test_dunder_attribute_lookup_does_not_trigger_load():
     assert ds.loaded_keys == []
 
 
-def test_private_attribute_lookup_does_not_trigger_load():
-    ds = _FakeDataset()
+def test_private_attribute_lookup_does_not_trigger_load(tmp_path):
+    ds = _FakeDataset(tmp_path / "nonexistent-policyengine-test-dataset.h5")
     with pytest.raises(AttributeError):
         _ = ds._not_a_real_attribute
     assert ds.loaded_keys == []

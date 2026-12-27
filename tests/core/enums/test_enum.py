@@ -18,9 +18,10 @@ if TYPE_CHECKING:
 
 
 def test_enum_creation():
-    """Test to make sure that various types of numpy arrays
-    are correctly encoded to int-typed EnumArray instances;
-    check enum_array.py to see why int-typed
+    """Check that numpy arrays of several types encode to int-typed ``EnumArray``.
+
+    The arrays hold strings, enum members and bytes (dtype ``S``). See
+    ``enum_array.py`` for why the encoded arrays are int-typed.
     """
     test_simple_array = ["MAXWELL", "DWORKIN", "MAXWELL"]
 
@@ -81,6 +82,12 @@ Status = LocalBase("Status", names)
     np.testing.assert_array_equal(statuses != package.B, [False, True])
     np.testing.assert_array_equal(np.equal(package.B, statuses), [True, False])
     np.testing.assert_array_equal(np.not_equal(statuses, package.B), [False, True])
+    np.testing.assert_array_equal(np.equal.outer(statuses, system.B), [True, False])
+    np.testing.assert_array_equal(np.not_equal.outer(statuses, system.B), [False, True])
+    np.testing.assert_array_equal(np.equal.outer(package.B, statuses), [True, False])
+    np.testing.assert_array_equal(
+        np.not_equal.outer(statuses, package.B), [False, True]
+    )
     assert package.B in statuses
 
 
@@ -110,7 +117,23 @@ def test_enum_array_distinguishes_integer_codes_from_enum_members() -> None:
     np.testing.assert_array_equal(statuses != Code.FIRST, [True, True])
     np.testing.assert_array_equal(np.equal(statuses, Code.FIRST), [False, False])
     np.testing.assert_array_equal(np.not_equal(Code.FIRST, statuses), [True, True])
+    np.testing.assert_array_equal(np.equal.outer(statuses, Code.FIRST), [False, False])
+    np.testing.assert_array_equal(
+        np.not_equal.outer(statuses, Code.FIRST), [True, True]
+    )
     assert Code.FIRST not in statuses
+
+
+def test_enum_array_outer_comparisons_with_integer_codes() -> None:
+    statuses = housing.HousingOccupancyStatus.encode(np.array(["owner", "tenant"]))
+    codes = np.asarray(statuses)
+    other = np.array([0, 1, 2])
+    for comparison in (np.equal, np.not_equal):
+        np.testing.assert_array_equal(
+            comparison.outer(statuses, other),
+            comparison.outer(codes, other),
+            strict=True,
+        )
 
 
 def test_enum_encode_invalid_values_raises_error():
@@ -155,19 +178,17 @@ def test_enum_encode_utf8_byte_string_array():
 
     The ñ mirrors values like DOÑA_ANA_COUNTY_NM. It is a non-ASCII
     character, so NumPy's default byte-string conversion cannot decode it
-    as ASCII.
+    as ASCII. The enum is defined with the functional API, so the non-ASCII
+    member name is a string rather than a Python identifier.
     """
-
-    class Sample(Enum):
-        DOÑA_ANA = "Doña Ana"
-        DWORKIN = "dworkin"
+    sample_enum = Enum("Sample", {"DOÑA_ANA": "Doña Ana", "DWORKIN": "dworkin"})
 
     byte_string_array = np.array(
         ["DOÑA_ANA".encode(), b"DWORKIN"],
         dtype="S10",
     )
 
-    encoded_array = Sample.encode(byte_string_array)
+    encoded_array = sample_enum.encode(byte_string_array)
 
     assert isinstance(encoded_array, EnumArray)
     assert list(encoded_array) == [0, 1]

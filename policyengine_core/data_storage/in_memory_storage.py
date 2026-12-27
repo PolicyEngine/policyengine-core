@@ -1,3 +1,5 @@
+"""``InMemoryStorage``: one variable's arrays kept in memory, by branch and period."""
+
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple, Union
 
 import numpy as np
@@ -55,7 +57,11 @@ _INPUTS_RECORDED = "_inputs_recorded"
 
 
 class InMemoryStorage:
-    """Low-level class that stores and retrieves calculated vectors in memory"""
+    """Low-level class responsible for storing and retrieving vectors in memory.
+
+    It holds one variable's arrays, inputs and calculated values alike, keyed by
+    branch name and period.
+    """
 
     _arrays: dict[Period, ArrayLike]
     # Keys of ``_arrays`` whose array still belongs to the storage this one
@@ -89,7 +95,12 @@ class InMemoryStorage:
     read_only: bool = False
     is_eternal: bool
 
-    def __init__(self, is_eternal: bool):
+    def __init__(self, is_eternal: bool) -> None:
+        """Create an empty storage.
+
+        With ``is_eternal``, every value is stored and read under the eternity
+        period, whatever period the caller gives.
+        """
         self._arrays = {}
         # When each array was stored (see ``store_history``). A number
         # describes the stored value, as its input mark does, so ``clone``
@@ -98,11 +109,21 @@ class InMemoryStorage:
         self.is_eternal = is_eternal
 
     def __getstate__(self) -> dict:
+        """Return the attributes to pickle, with a key saying inputs are recorded."""
         state = self.__dict__.copy()
         state[_INPUTS_RECORDED] = True
         return state
 
     def __setstate__(self, state: dict) -> None:
+        """Restore a pickled storage, including one pickled by an earlier version.
+
+        In a state pickled before inputs were recorded (without the key
+        ``__getstate__`` adds), every stored value counts as an input, except
+        those listed in an old ``_derived`` attribute. A state pickled before
+        stores were numbered gets no sequence numbers. The process's sequence
+        counter is moved past the largest number restored, and a read-only
+        storage marks its arrays non-writable again.
+        """
         if not state.pop(_INPUTS_RECORDED, False):
             # Pickled before storages recorded their inputs, when nothing
             # marked a calculated value: every stored value counts as an
@@ -124,19 +145,20 @@ class InMemoryStorage:
             self.make_read_only()
 
     def make_read_only(self) -> None:
-        """Mark every array this storage holds non-writable, and every array
-        it stores or copies from here on (see ``put`` and ``get``).
+        """Mark every array held, and every array stored or copied later, non-writable.
 
-        An array still shared with the storage this one was cloned from (see
-        ``clone``) is copied first: the other storage can write into its own
-        array in place, which would change what this one reads.
+        From here on, ``put`` and ``get`` mark the arrays they store or copy
+        too. An array still shared with the storage this one was cloned from
+        (see ``clone``) is copied first: the other storage can write into its
+        own array in place, which would change what this one reads.
         """
         self.read_only = True
         shared = self._shared
-        for key, array in list(self._arrays.items()):
+        for key, stored_array in list(self._arrays.items()):
+            own_array = stored_array
             if key in shared:
-                array = self._arrays[key] = array.copy()
-            make_non_writable(array)
+                own_array = self._arrays[key] = stored_array.copy()
+            make_non_writable(own_array)
         # Nothing is shared any more (see ``_release_if_empty``).
         self.__dict__.pop("_shared", None)
 
@@ -198,6 +220,12 @@ class InMemoryStorage:
         return clone
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
+        """Return the array stored for ``period`` on ``branch_name``, or ``None``.
+
+        An eternal storage reads its eternity value, whatever ``period`` is.
+        The first read of an array shared by ``clone`` replaces it with a copy,
+        which is returned and kept.
+        """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
@@ -228,8 +256,11 @@ class InMemoryStorage:
         return f"{branch_name}:{periods.period(period)}" in self._arrays
 
     def is_derived(self, period: Period, branch_name: str = "default") -> bool:
-        """Whether the value stored for ``period`` under ``branch_name`` was
-        stored with ``derived=True``; ``False`` if none is stored.
+        """Whether the value stored for ``period`` under ``branch_name`` is derived.
+
+        That is, whether it was stored with ``derived=True``, or stored as an
+        input and later marked derived by ``mark_derived_except``; ``False`` if
+        none is stored.
         """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
@@ -268,8 +299,10 @@ class InMemoryStorage:
             self.__dict__.pop("_shared", None)
 
     def _own_inputs(self) -> set[str]:
-        """This storage's inputs as a set that only it changes, made from the
-        inputs it shares, or from nothing, if need be.
+        """Return the storage's inputs as a set that only it changes.
+
+        The set is made from the inputs it shares, or from nothing, if need
+        be, and kept as the storage's own ``_inputs``.
         """
         inputs = self.__dict__.get("_inputs")
         if inputs is None:
@@ -299,8 +332,10 @@ class InMemoryStorage:
             self._release_inputs_if_empty(inputs)
 
     def _release_inputs_if_empty(self, inputs: set[str]) -> None:
-        """Go back to the class's no-inputs object once no stored value is an
-        input, as ``_release_if_empty`` does for ``_shared``.
+        """Go back to the class's no-inputs object once no stored value is an input.
+
+        This does for ``_inputs`` what ``_release_if_empty`` does for
+        ``_shared``.
         """
         if not inputs:
             self.__dict__.pop("_inputs", None)
@@ -365,7 +400,10 @@ class InMemoryStorage:
         return len(dropped)
 
     def inputs_since(self, since: int | None = None) -> list[tuple[Period, int]]:
-        """The period and number of each input stored at ``since`` or later, or ever."""
+        """Return the period and number of each input numbered ``since`` or later.
+
+        Without ``since``, every input that has a number is listed.
+        """
         numbers = self._sequence_numbers
         return [
             (_period_from_storage_key(key.split(":", 1)[1]), numbers[key])
@@ -393,6 +431,13 @@ class InMemoryStorage:
             }
 
     def delete(self, period: Period = None, branch_name: str = "default") -> None:
+        """Delete the values stored on ``branch_name`` for periods within ``period``.
+
+        Without ``period``, every value stored on ``branch_name`` is deleted.
+        An eternal storage deletes its eternity value. Values on other branches
+        are kept. The shared-array, input and sequence-number records of the
+        deleted values are dropped with them.
+        """
         if period is None:
             # Only wipe arrays belonging to the requested branch (previously
             # this wiped every branch regardless of ``branch_name`` — bug C2).
@@ -427,18 +472,20 @@ class InMemoryStorage:
         self._forget_dropped_numbers()
 
     def get_known_periods(self) -> list:
+        """Return the period of every stored value, on every branch."""
         # Split on the first colon only: an anchored period's string form
         # itself contains colons (e.g. "default:year:2027-11").
         return [periods.period(key.split(":", 1)[1]) for key in self._arrays]
 
     def get_known_branch_periods(self) -> list:
+        """Return a ``(branch_name, period)`` pair for every stored value."""
         return [
             (branch_name, periods.period(period))
             for branch_name, period in (key.split(":", 1) for key in self._arrays)
         ]
 
     def get_memory_usage(self) -> dict:
-        """The memory this storage's arrays keep in use.
+        """Return the memory this storage's arrays keep in use.
 
         ``total_nb_bytes`` counts each block of memory once: an array stored
         for several periods, an array shared with the storage this one was

@@ -1,3 +1,9 @@
+"""The ``ReadOnlySimulationError`` exception, for a change to a read-only simulation.
+
+``refuse_on_read_only`` raises it when given a read-only simulation.
+"""
+
+
 class ReadOnlySimulationError(RuntimeError):
     """An operation would change a simulation made read-only.
 
@@ -8,7 +14,7 @@ class ReadOnlySimulationError(RuntimeError):
     """
 
 
-def refuse_on_read_only(simulation, operation: str) -> None:
+def refuse_on_read_only(simulation: object, operation: str) -> None:
     """Raise :class:`ReadOnlySimulationError` if ``simulation`` is read-only.
 
     ``operation`` names what was refused, for the message. ``simulation`` may

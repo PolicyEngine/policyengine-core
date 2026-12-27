@@ -1,3 +1,9 @@
+"""Type aliases for formulas and the arguments a formula receives.
+
+A ``Formula`` takes a population (``People``), a period and a callable that
+returns the parameters at an instant (``Params``), and returns a numpy array.
+"""
+
 from collections.abc import Callable
 
 import numpy as np

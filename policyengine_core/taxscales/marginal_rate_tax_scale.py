@@ -1,3 +1,5 @@
+"""Tax scale that taxes the part of a base in each bracket at that bracket's rate."""
+
 from __future__ import annotations
 
 import bisect
@@ -14,13 +16,23 @@ if typing.TYPE_CHECKING:
 
 
 class MarginalRateTaxScale(RateTaxScaleLike):
+    """Tax scale that taxes the part of a base in each bracket at the bracket's rate."""
+
     def add_tax_scale(self, tax_scale: RateTaxScaleLike) -> None:
+        """Add the rates of ``tax_scale`` to this scale's rates, bracket by bracket.
+
+        Each bracket's rate is added, with ``combine_bracket``, from its
+        threshold up to the next threshold of ``tax_scale``; the last bracket's
+        rate is added from its threshold up. An empty ``tax_scale`` changes
+        nothing.
+        """
         # So as not to have problems with empty scales
         if len(tax_scale.thresholds) > 0:
             for threshold_low, threshold_high, rate in zip(
                 tax_scale.thresholds[:-1],
                 tax_scale.thresholds[1:],
                 tax_scale.rates,
+                strict=False,
             ):
                 self.combine_bracket(rate, threshold_low, threshold_high)
 
@@ -100,6 +112,16 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         threshold_low: int = 0,
         threshold_high: int | bool | None = False,
     ) -> None:
+        """Add ``rate`` to the rates from ``threshold_low`` to ``threshold_high``.
+
+        Each of the two thresholds not in the scale yet is first inserted with
+        the rate of the bracket it falls in, which splits that bracket without
+        changing its rate (below the lowest threshold, the inserted rate is the
+        top rate). ``rate`` is then added to every bracket from ``threshold_low``
+        up to, but not including, ``threshold_high``, or to every bracket from
+        ``threshold_low`` up if ``threshold_high`` is ``False`` or ``None``. A
+        ``threshold_high`` of 0 is a limit.
+        """
         # A limit of 0 is a limit, although 0 == False.
         limit = None if threshold_high is False else threshold_high
 
@@ -211,7 +233,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         return self.rate_from_bracket_indice(self.bracket_indices(tax_base))
 
     def inverse(self) -> MarginalRateTaxScale:
-        """Returns a new instance of MarginalRateTaxScale.
+        """Return a new MarginalRateTaxScale that inverts this one.
 
         Invert a taxscale:
 
@@ -246,7 +268,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
 
         thresholds, rates = self._open_brackets()
 
-        for threshold, rate in zip(thresholds, rates):
+        for threshold, rate in zip(thresholds, rates, strict=False):
             if threshold == 0:
                 previous_rate = 0
                 theta = 0
@@ -331,7 +353,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         previous_rate = rates[0]
 
         for threshold, rate in itertools.islice(
-            zip(thresholds, rates),
+            zip(thresholds, rates, strict=False),
             1,
             None,
         ):

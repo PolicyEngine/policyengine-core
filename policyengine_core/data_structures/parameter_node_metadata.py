@@ -1,3 +1,5 @@
+"""Schema for a parameter node's metadata, including how its children are listed."""
+
 from typing import List, Union
 
 from .reference import Reference

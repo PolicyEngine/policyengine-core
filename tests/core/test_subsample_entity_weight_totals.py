@@ -287,8 +287,12 @@ def test_entity_total_invariant_across_deterministic_random_partitions(
     data = weight_data(
         households=households,
         families=families,
-        household_weights=dict(zip([10, 20, 30, 40], rng.integers(1, 100, 4))),
-        family_weights=dict(zip(family_ids, rng.integers(1, 100, len(family_ids)))),
+        household_weights=dict(
+            zip([10, 20, 30, 40], rng.integers(1, 100, 4), strict=False)
+        ),
+        family_weights=dict(
+            zip(family_ids, rng.integers(1, 100, len(family_ids)), strict=False)
+        ),
         person_weights=rng.integers(1, 100, len(households)),
     )
     chosen = rng.choice([10, 20, 30, 40], size=5, replace=True)

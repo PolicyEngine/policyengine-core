@@ -1,5 +1,6 @@
 import os
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -7,13 +8,13 @@ import policyengine_core.extension_template as openfisca_extension_template
 from policyengine_core.tools.test_runner import run_tests
 from tests.fixtures import yaml_tests
 
-yaml_tests_dir = os.path.dirname(yaml_tests.__file__)
+yaml_tests_dir = str(Path(yaml_tests.__file__).parent)
 EXIT_OK = 0
 EXIT_TESTSFAILED = 1
 
 
 def run_yaml_test(tax_benefit_system, path, options=None):
-    yaml_path = os.path.join(yaml_tests_dir, path)
+    yaml_path = str(Path(yaml_tests_dir) / path)
 
     if options is None:
         options = {}
@@ -56,7 +57,7 @@ def test_absolute_error_margin_fail(tax_benefit_system):
 
 
 def test_run_tests_from_directory(tax_benefit_system):
-    dir_path = os.path.join(yaml_tests_dir, "directory")
+    dir_path = str(Path(yaml_tests_dir) / "directory")
     assert run_yaml_test(tax_benefit_system, dir_path) == EXIT_OK
 
 
@@ -88,7 +89,7 @@ def test_name_filter(tax_benefit_system):
 
 
 def test_shell_script():
-    yaml_path = os.path.join(yaml_tests_dir, "test_success.yml")
+    yaml_path = str(Path(yaml_tests_dir) / "test_success.yml")
     command = [
         "policyengine-core",
         "test",
@@ -102,7 +103,7 @@ def test_shell_script():
 
 
 def test_failing_shell_script():
-    yaml_path = os.path.join(yaml_tests_dir, "test_failure.yaml")
+    yaml_path = str(Path(yaml_tests_dir) / "test_failure.yaml")
     command = [
         "policyengine-core",
         "test",
@@ -111,14 +112,14 @@ def test_failing_shell_script():
         "openfisca_dummy_country",
     ]
     with (
-        open(os.devnull, "wb") as devnull,
+        Path(os.devnull).open("wb") as devnull,
         pytest.raises(subprocess.CalledProcessError),
     ):
         subprocess.check_call(command, stdout=devnull, stderr=devnull)
 
 
 def test_shell_script_with_extension():
-    tests_dir = os.path.join(openfisca_extension_template.__path__[0], "tests")
+    tests_dir = str(Path(openfisca_extension_template.__path__[0]) / "tests")
     command = [
         "policyengine-core",
         "test",

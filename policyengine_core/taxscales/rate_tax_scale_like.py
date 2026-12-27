@@ -1,3 +1,5 @@
+"""Base class for tax scales whose brackets hold rates."""
+
 from __future__ import annotations
 
 import abc
@@ -7,7 +9,7 @@ import typing
 
 import numpy as np
 
-from policyengine_core import tools
+from policyengine_core import _text_helpers
 from policyengine_core.errors import EmptyArgumentError
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
@@ -16,27 +18,29 @@ if typing.TYPE_CHECKING:
 
 
 class RateTaxScaleLike(TaxScaleLike, abc.ABC):
-    """Base class for various types of rate-based tax scales: marginal rate,
-    linear average rate...
-    """
+    """Base class for rate-based tax scales: marginal rate, linear average rate, etc."""
 
     rates: list
 
     def __init__(
         self,
         name: str | None = None,
-        option: typing.Any = None,
-        unit: typing.Any = None,
+        option: object = None,
+        unit: object = None,
     ) -> None:
+        """Store the name, option and unit, and start with no thresholds or rates."""
         super().__init__(name, option, unit)
         self.rates = []
 
     def __repr__(self) -> str:
-        return tools.indent(
+        """Return the thresholds and rates as indented YAML-style text."""
+        return _text_helpers.indent(
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  rate: {rate}"
-                    for (threshold, rate) in zip(self.thresholds, self.rates)
+                    for (threshold, rate) in zip(
+                        self.thresholds, self.rates, strict=False
+                    )
                 ]
             )
         )
@@ -46,6 +50,12 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         threshold: float,
         rate: float,
     ) -> None:
+        """Add ``rate`` to the bracket at ``threshold``, or insert a bracket there.
+
+        Where brackets share ``threshold``, ``rate`` goes to the last of them.
+        Thresholds stay in ascending order. ``insert_bracket`` adds a new bracket
+        at a threshold already in the scale instead.
+        """
         if threshold in self.thresholds:
             # The last bracket there: see insert_bracket.
             i = self.thresholds.index(threshold) + self.thresholds.count(threshold) - 1
@@ -73,8 +83,16 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         inplace: bool = True,
         new_name: str | None = None,
     ) -> RateTaxScaleLike:
+        """Multiply every rate by ``factor``, in this scale or in a new one.
+
+        With ``inplace`` (the default), ``new_name`` must be ``None`` and this
+        scale is changed and returned. Otherwise the function returns a new
+        scale of the same class, named ``new_name`` or this scale's name, with
+        the same thresholds.
+        """
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, rate in enumerate(self.rates):
                 self.rates[i] = rate * factor
@@ -87,7 +105,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        for threshold, rate in zip(self.thresholds, self.rates, strict=False):
             new_tax_scale.thresholds.append(threshold)
             new_tax_scale.rates.append(rate * factor)
 
@@ -99,9 +117,18 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         decimals: int | None = None,
         inplace: bool = True,
         new_name: str | None = None,
-    ) -> RateTaxScaleLike:
+    ) -> typing.Self:
+        """Multiply every threshold by ``factor``, in this scale or in a new one.
+
+        With ``decimals``, each new threshold is rounded to that many decimals.
+        With ``inplace`` (the default), ``new_name`` must be ``None`` and this
+        scale is changed and returned. Otherwise the function returns a new
+        scale of the same class, named ``new_name`` or this scale's name, with
+        the same rates.
+        """
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, threshold in enumerate(self.thresholds):
                 if decimals is not None:
@@ -121,7 +148,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        for threshold, rate in zip(self.thresholds, self.rates, strict=False):
             if decimals is not None:
                 new_tax_scale.thresholds.append(
                     np.around(threshold * factor, decimals=decimals),
@@ -215,6 +242,10 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         return np.array(self.thresholds)[self.bracket_indices(tax_base)]
 
     def to_dict(self) -> dict:
+        """Return a dictionary from each threshold, as a string, to its rate.
+
+        Where brackets share a threshold, the last one's rate is kept.
+        """
         # Where brackets share a threshold, the last one applies.
         rates = {
             threshold: self.rates[index]

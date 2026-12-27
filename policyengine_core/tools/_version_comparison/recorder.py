@@ -29,6 +29,7 @@ import platform
 import sys
 import time
 import types
+from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -58,6 +59,8 @@ def _part(name: str) -> types.ModuleType:
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
+
     from policyengine_core.tools._version_comparison import (
         _recorder_population as _population,
     )
@@ -178,9 +181,7 @@ __all__ = [
 
 
 def _versions(country_package: str) -> dict:
-    from importlib import metadata
-
-    def version(*names):
+    def version(*names: str) -> str | None:
         for name in names:
             try:
                 return metadata.version(name)
@@ -199,9 +200,13 @@ def _versions(country_package: str) -> dict:
     }
 
 
-def run_jobs(plan: dict, job_ids, output_dir, worker: int = 0) -> None:
-    """Run the plan's jobs named in ``job_ids``, writing one record each, and
-    ``meta-<worker>.json`` with the versions imported and each job's time.
+def run_jobs(
+    plan: dict, job_ids: Iterable[str], output_dir: str | Path, worker: int = 0
+) -> None:
+    """Run the plan's jobs named in ``job_ids``, writing one record each.
+
+    Also write ``meta-<worker>.json``, with the versions imported and each
+    job's time.
     """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -249,7 +254,7 @@ def run_jobs(plan: dict, job_ids, output_dir, worker: int = 0) -> None:
     (output_dir / f"meta-{worker}.json").write_text(json.dumps(meta, indent=2))
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Record one side of a version comparison."
     )

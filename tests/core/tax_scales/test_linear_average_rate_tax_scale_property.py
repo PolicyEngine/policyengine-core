@@ -34,12 +34,11 @@ BASES = st.lists(
     st.floats(min_value=-1e7, max_value=1e7, allow_nan=False),
     max_size=20,
 )
+FIRST_THRESHOLDS = st.integers(min_value=0, max_value=1_000)
 
 
 @st.composite
-def _brackets(
-    draw, first_threshold=st.integers(min_value=0, max_value=1_000), min_size=1
-):
+def _brackets(draw, first_threshold=FIRST_THRESHOLDS, min_size=1):
     first = draw(first_threshold)
     upper_thresholds = draw(
         st.lists(
@@ -56,7 +55,7 @@ def _brackets(
 
 def _scale(thresholds, rates):
     tax_scale = taxscales.LinearAverageRateTaxScale()
-    for threshold, rate in zip(thresholds, rates):
+    for threshold, rate in zip(thresholds, rates, strict=False):
         tax_scale.add_bracket(threshold, rate)
     return tax_scale
 

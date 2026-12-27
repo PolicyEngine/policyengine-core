@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -19,6 +19,9 @@ if TYPE_CHECKING:
     from policyengine_core.periods import Instant, Period
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
+
+# A formula with this many arguments takes no parameters: (population, period).
+_FORMULA_ARGUMENTS_WITHOUT_PARAMETERS = 2
 
 
 class _FormulaRuns(_ReformApplication):
@@ -169,7 +172,7 @@ class _FormulaRuns(_ReformApplication):
         # A rules-engine formula must be a pure, deterministic function of its
         # inputs. Randomness is forbidden statically at variable registration
         # (check_formula_determinism), so no runtime guard is needed here.
-        if formula.__code__.co_argcount == 2:
+        if formula.__code__.co_argcount == _FORMULA_ARGUMENTS_WITHOUT_PARAMETERS:
             array = formula(population, period)
         else:
             array = formula(population, period, parameters_at)
@@ -177,7 +180,13 @@ class _FormulaRuns(_ReformApplication):
         return array
 
     def _check_period_consistency(self, period: Period, variable: Variable) -> None:
-        """Check that a period matches the variable definition_period"""
+        """Check that a period matches the variable definition_period.
+
+        Raise ``ValueError`` if a monthly or yearly variable's period has
+        another unit, or if the period's size isn't 1. A variable defined for
+        eternity accepts every period. A variable defined by day is only
+        checked for size, so a one-month or one-year period passes for it.
+        """
         if variable.definition_period == periods.ETERNITY:
             # For variables which values are constant in time, all periods are accepted
             return
@@ -218,7 +227,7 @@ class _FormulaRuns(_ReformApplication):
             )
             raise ValueError(msg)
 
-    def _cast_formula_result(self, value: Any, variable: str) -> ArrayLike:
+    def _cast_formula_result(self, value: object, variable: str) -> ArrayLike:
         if variable.value_type == Enum and not isinstance(value, EnumArray):
             return variable.possible_values.encode(value)
 
@@ -234,10 +243,16 @@ class _FormulaRuns(_ReformApplication):
     # ----- Handle circular dependencies in a calculation ----- #
 
     def _check_for_cycle(self, variable: str, period: Period) -> None:
-        """Raise an exception in the case of a circular definition, where evaluating a
-        variable for a given period loops around to evaluating the same variable/period
-        pair. Also guards, as a heuristic, against "quasicircles", where the evaluation
-        of a variable at a period involves the same variable at a different period.
+        """Raise an error if calculating ``variable`` for ``period`` runs in a circle.
+
+        A circular definition, where evaluating a variable for a given period
+        loops around to evaluating the same variable/period pair, raises
+        ``CycleError``. Also guards, as a heuristic, against "quasicircles",
+        where the evaluation of a variable at a period involves the same
+        variable at a different period: once the variable is already being
+        calculated at least ``max_spiral_loops`` times in this branch, the
+        values calculated in the spiral are marked for deletion and
+        ``SpiralError`` is raised.
         """
         # The last frame is the current calculation, so it should be ignored from cycle
         # detection

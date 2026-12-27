@@ -8,20 +8,21 @@ from policyengine_core import periods
 from policyengine_core.periods.config import ETERNITY, MONTH
 
 if TYPE_CHECKING:
-    from policyengine_core.periods import Period
+    from policyengine_core.parameters import Parameter
+    from policyengine_core.periods import Instant, Period
 
 
-def _uprating_index_value(parameter, instant) -> float | None:
-    """Value of a variable's uprating index at ``instant``, held flat where
-    the index has no value.
+def _uprating_index_value(parameter: Parameter, instant: Instant | str) -> float | None:
+    """Return an uprating index's value at ``instant``, held flat where it has none.
 
-    Before the index's first value this returns that first value, as if the
-    earliest value had been extended backward (country packages backdate
-    parameters this way; a parameter itself returns ``None`` there). After an
-    explicit null it returns the last value before the null. A value known
-    for a period the index does not reach is therefore carried over
-    unchanged until the index starts, then uprated with it. Returns ``None``
-    only if the index has no non-null value at all.
+    ``parameter`` is a variable's uprating index. Before the index's first
+    value this returns that first value, as if the earliest value had been
+    extended backward (country packages backdate parameters this way; a
+    parameter itself returns ``None`` there). After an explicit null it
+    returns the last value before the null. A value known for a period the
+    index does not reach is therefore carried over unchanged until the index
+    starts, then uprated with it. Returns ``None`` only if the index has no
+    non-null value at all.
     """
     value = parameter(instant)
     if value is not None:
@@ -43,10 +44,15 @@ def _uprating_index_value(parameter, instant) -> float | None:
 
 _DAYS_BEFORE_MONTH = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
 
+# A leap year's extra day falls in this month, so later months start a day later.
+_FEBRUARY = 2
+
 
 def _end_order(period: Period) -> float:
-    """Sorts periods by when they end: the number of the day after the
-    period's last day, counting days as ``date.toordinal`` does.
+    """Return a key that sorts periods by when they end.
+
+    The key is the number of the day after the period's last day, counting
+    days as ``date.toordinal`` does, and infinity for an eternity period.
 
     ``period.stop`` gives the same order wherever it has a value, but it
     raises for a period that ends after 9999-12-31 (``day:9999-12-30:3``),
@@ -70,7 +76,12 @@ def _end_order(period: Period) -> float:
     days_before_year = (
         (year - 1) * 365 + (year - 1) // 4 - (year - 1) // 100 + (year - 1) // 400
     )
-    return days_before_year + _DAYS_BEFORE_MONTH[month - 1] + (leap and month > 2) + day
+    return (
+        days_before_year
+        + _DAYS_BEFORE_MONTH[month - 1]
+        + (leap and month > _FEBRUARY)
+        + day
+    )
 
 
 def _latest_input_key(period: Period, definition_period: str) -> tuple:

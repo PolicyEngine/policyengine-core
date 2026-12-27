@@ -1,4 +1,7 @@
-from typing import List, Union
+"""The ``build_entity`` function, which makes a person entity or a group entity."""
+
+from collections.abc import Mapping, Sequence
+from typing import Any, List, Union, cast
 
 from policyengine_core import entities
 from policyengine_core.entities.entity import Entity
@@ -9,18 +12,18 @@ def build_entity(
     plural: str,
     label: str,
     doc: str = "",
-    roles: list | None = None,
+    roles: Sequence[Mapping[str, Any]] | None = None,
     is_person: bool = False,
-    containing_entities: list[str] = (),
+    containing_entities: Sequence[str] = (),
     *,
     is_root: bool = False,
 ) -> Entity:
     """Build the person entity, a root entity or, by default, a group entity.
 
-    ``is_person`` builds the person entity. ``is_root`` builds a root entity
-    (see :class:`.RootEntity`): a population of its own, with no members, so
-    no roles or containing entities. Otherwise the entity is a group of
-    persons with ``roles``.
+    ``is_person`` returns an ``Entity``. ``is_root`` returns a
+    :class:`.RootEntity`: a population of its own, with no members, so no
+    roles or containing entities. Otherwise return a ``GroupEntity``, a group
+    of persons; ``roles`` and ``containing_entities`` are passed only to it.
     """
     if is_root:
         if is_person:
@@ -43,6 +46,7 @@ def build_entity(
         plural,
         label,
         doc,
-        roles,
+        # Every group entity is built with its roles.
+        cast("Sequence[Mapping[str, Any]]", roles),
         containing_entities=containing_entities,
     )

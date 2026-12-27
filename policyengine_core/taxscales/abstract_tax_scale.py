@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import typing
-import warnings
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 if typing.TYPE_CHECKING:
@@ -11,6 +14,12 @@ if typing.TYPE_CHECKING:
     NumericalArray = typing.Union[numpy.int_, numpy.float64]
 
 
+@deprecated(
+    "policyengine_core.taxscales.AbstractTaxScale is deprecated and will be "
+    "removed in a later release: use policyengine_core.taxscales.TaxScaleLike "
+    "instead.",
+    category=CoreDeprecationWarning,
+)
 class AbstractTaxScale(TaxScaleLike):
     """Base class for various types of tax scales: amount-based tax scales,
     rate-based tax scales...
@@ -22,12 +31,6 @@ class AbstractTaxScale(TaxScaleLike):
         option: typing.Any = None,
         unit: numpy.int_ = None,
     ) -> None:
-        message = [
-            "The 'AbstractTaxScale' class has been deprecated since",
-            "version 34.7.0, and will be removed in the future.",
-        ]
-
-        warnings.warn(" ".join(message), DeprecationWarning)
         super().__init__(name, option, unit)
 
     def __repr__(self) -> typing.NoReturn:

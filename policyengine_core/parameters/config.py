@@ -1,3 +1,9 @@
+"""The YAML loader for parameter files, and the types and keys those files may use.
+
+The loader is libyaml's when it is installed, and warns otherwise. It loads dates as
+strings and refuses mappings with a duplicate key.
+"""
+
 import os
 import typing
 import warnings
@@ -18,7 +24,7 @@ except ImportError:
         ),
         "so that it is used in your Python environment." + os.linesep,
     ]
-    warnings.warn(" ".join(message), LibYAMLWarning)
+    warnings.warn(" ".join(message), LibYAMLWarning, stacklevel=1)
     from yaml import (
         SafeLoader as Loader,
     )
@@ -33,14 +39,23 @@ LEGACY_COMPAT_KEYS = {"reference", "unit"}
 FILE_EXTENSIONS = {".yaml", ".yml"}
 
 
-def date_constructor(_loader, node):
+def date_constructor(_loader: yaml.constructor.BaseConstructor, node: yaml.Node) -> str:
+    """Return the text of the YAML timestamp ``node``, so dates load as strings."""
     return node.value
 
 
 yaml.add_constructor("tag:yaml.org,2002:timestamp", date_constructor, Loader=Loader)
 
 
-def dict_no_duplicate_constructor(loader, node, deep=False):
+def dict_no_duplicate_constructor(
+    loader: yaml.constructor.SafeConstructor, node, deep=False
+) -> dict:
+    """Build a dictionary from the YAML mapping ``node``, refusing duplicate keys.
+
+    Raises ``yaml.parser.ParserError`` for a key given twice, and
+    ``yaml.constructor.ConstructorError`` for a key that can't be hashed. Merge keys
+    (``<<``) are not counted as keys; the mapping is flattened to apply them first.
+    """
     explicit_keys = {}
     for key_node, _value_node in node.value:
         if key_node.tag == "tag:yaml.org,2002:merge":

@@ -377,7 +377,11 @@ when <code class="docutils literal notranslate"><span class="pre">period</span><
 <dd><p>Apply <code class="docutils literal notranslate"><span class="pre">reform</span></code> to this system, in place.</p>
 <p><code class="docutils literal notranslate"><span class="pre">reform</span></code> is a <code class="docutils literal notranslate"><span class="pre">Reform</span></code> subclass (the class, not an instance), a
 dictionary of parameter changes (read with <code class="docutils literal notranslate"><span class="pre">Reform.from_dict</span></code>), or a
-tuple of reforms, applied in order.</p>
+tuple of reforms, applied in order. The system keeps a record of each,
+so that a simulation given the system and the reform doesn’t apply it
+again, unless the reform reads <code class="docutils literal notranslate"><span class="pre">simulation</span></code>. From here on,
+<code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code> records what it writes to this system’s parameters
+as a reform’s.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -434,6 +438,7 @@ empty, and every other attribute is shared with this system.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_parameters_at_instant">
 <span class="sig-name descname"><span class="pre">get_parameters_at_instant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instant</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant" title="policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant"><span class="pre">ParameterNodeAtInstant</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_parameters_at_instant" title="Permalink to this definition">#</a></dt>
 <dd><p>Get the parameters of the legislation at a given instant.</p>
+<p>This is the node the top node of <code class="docutils literal notranslate"><span class="pre">parameters</span></code> holds for the instant.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>instant</strong> – <code class="xref py py-obj docutils literal notranslate"><span class="pre">str</span></code> of the format ‘YYYY-MM-DD’ or <a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><code class="xref py py-class docutils literal notranslate"><span class="pre">Instant</span></code></a>
@@ -586,6 +591,15 @@ Variable.</p>
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.simulation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">simulation</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="simulations.html#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></em><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.simulation" title="Permalink to this definition">#</a></dt>
+<dd><p>The simulation that last used this system.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code> while there is none, as when a reform is
+applied in the system’s constructor. A reform that reads it is applied
+again to each simulation that is given the system and the reform.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.structural_reform_report">
 <span class="sig-name descname"><span class="pre">structural_reform_report</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="reforms.html#policyengine_core.reforms.StructuralReformReport" title="policyengine_core.reforms.StructuralReformReport"><span class="pre">StructuralReformReport</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.structural_reform_report" title="Permalink to this definition">#</a></dt>
@@ -624,6 +638,69 @@ error will be raised and the new variable will be simply added.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>variable</strong> (<a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><em>Variable</em></a>) – Variable class to add. Must be a subclass of Variable.</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="parameterstep">
+<h2>ParameterStep<a class="headerlink" href="#parameterstep" title="Permalink to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.parameter_build.ParameterStep">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxbenefitsystems.parameter_build.</span></span><span class="sig-name descname"><span class="pre">ParameterStep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">object</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">after</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">runs_again_after_changes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.parameter_build.ParameterStep" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One step of building a system’s parameters.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.name">
+<span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.name" title="Permalink to this definition">#</a></dt>
+<dd><p>The step’s name, which no other step of the system has.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.function">
+<span class="sig-name descname"><span class="pre">function</span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.function" title="Permalink to this definition">#</a></dt>
+<dd><p>What the step does. It is called with the system, and
+changes <code class="docutils literal notranslate"><span class="pre">system.parameters</span></code> or replaces it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Callable[…, object]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.after">
+<span class="sig-name descname"><span class="pre">after</span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.after" title="Permalink to this definition">#</a></dt>
+<dd><p>The name of the step this one follows: one of core’s, or a
+country step declared earlier. Steps that follow the same one run
+in the order they are declared.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str | None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.runs_again_after_changes">
+<span class="sig-name descname"><span class="pre">runs_again_after_changes</span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.parameter_build.ParameterStep.runs_again_after_changes" title="Permalink to this definition">#</a></dt>
+<dd><p>Whether the step runs again after a reform’s
+changes. Such a step follows <code class="docutils literal notranslate"><span class="pre">backdate</span></code> or a later step. Its
+function is called with the system and the list of the paths whose
+values changed, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when the system is built. The build
+keeps each parameter’s values from before the step (see
+<code class="docutils literal notranslate"><span class="pre">Parameter.values_before_steps</span></code>), and the changes apply to those.
+No step that runs once may change those parameters after it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>bool</p>
 </dd>
 </dl>
 </dd></dl>
@@ -709,6 +786,7 @@ error will be raised and the new variable will be simply added.</p>
             <ul>
 <li><a class="reference internal" href="#">Tax-benefit systems</a><ul>
 <li><a class="reference internal" href="#taxbenefitsystem">TaxBenefitSystem</a></li>
+<li><a class="reference internal" href="#parameterstep">ParameterStep</a></li>
 </ul>
 </li>
 </ul>

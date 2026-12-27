@@ -278,6 +278,7 @@
 <p><strong>Period formats:</strong></p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">'YYYY-MM-DD.YYYY-MM-DD'</span></code> - Date range (start date, end date separated by <code class="docutils literal notranslate"><span class="pre">.</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">'YYYY-MM-DD.onward'</span></code> - From a date, with no end date</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">'year:YYYY:N'</span></code> - N years starting from YYYY (e.g., <code class="docutils literal notranslate"><span class="pre">'year:2024:10'</span></code> for 2024-2033)</p></li>
 <li><p>Simple value (no dict) - Applies for 100 years from 2000 (convenience shorthand)</p></li>
 </ul>
@@ -418,7 +419,8 @@
 </section>
 <section id="creating-reforms-with-a-reform-subclass">
 <h2>Creating reforms with a Reform subclass<a class="headerlink" href="#creating-reforms-with-a-reform-subclass" title="Permalink to this heading">#</a></h2>
-<p>For more complex reforms that need to modify variable logic or simulation data, define a class inheriting from <code class="docutils literal notranslate"><span class="pre">Reform</span></code> with an <code class="docutils literal notranslate"><span class="pre">apply(self)</span></code> method. Inside it, <code class="docutils literal notranslate"><span class="pre">self</span></code> is the tax-benefit system attached to the simulation with loaded data via <code class="docutils literal notranslate"><span class="pre">self.simulation:</span> <span class="pre">Simulation</span></code>.</p>
+<p>For more complex reforms that need to modify variable logic or simulation data, define a class inheriting from <code class="docutils literal notranslate"><span class="pre">Reform</span></code> with an <code class="docutils literal notranslate"><span class="pre">apply(self)</span></code> method. Inside it, <code class="docutils literal notranslate"><span class="pre">self</span></code> is the tax-benefit system. Once there is a simulation, <code class="docutils literal notranslate"><span class="pre">self.simulation</span></code> is that simulation, with its data loaded.</p>
+<p>A simulation’s system applies the reform while it is built, when there is no simulation yet. A reform that reads <code class="docutils literal notranslate"><span class="pre">self.simulation</span></code> is applied again once there is one, so it has to do without the simulation the first time.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.model_api</span><span class="w"> </span><span class="kn">import</span> <span class="n">Reform</span>
@@ -431,10 +433,13 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">apply</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Set the housing tax rate to 20 and raise the 2022-01 salaries by 10%.&quot;&quot;&quot;</span>
-        <span class="n">simulation</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">simulation</span>
-
         <span class="c1"># Modify parameters</span>
-        <span class="n">simulation</span><span class="o">.</span><span class="n">tax_benefit_system</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">taxes</span><span class="o">.</span><span class="n">housing_tax</span><span class="o">.</span><span class="n">rate</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">taxes</span><span class="o">.</span><span class="n">housing_tax</span><span class="o">.</span><span class="n">rate</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>
+
+        <span class="c1"># There is no simulation yet while its tax-benefit system is built</span>
+        <span class="n">simulation</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">&quot;simulation&quot;</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">simulation</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span>
 
         <span class="c1"># Modify simulation data</span>
         <span class="n">salary</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>

@@ -525,7 +525,8 @@ may reuse), <code class="docutils literal notranslate"><span class="pre">paramet
 <code class="docutils literal notranslate"><span class="pre">system_parameters_at_date</span></code> (parameter values at a date, of a
 parameter node and of the whole tax-benefit system, counted for
 the innermost counted calculation running in the thread that reads
-them), and the period-parsing caches <code class="docutils literal notranslate"><span class="pre">instant_from_string</span></code>,
+them; the system’s are its top node’s, so reading them counts for
+both), and the period-parsing caches <code class="docutils literal notranslate"><span class="pre">instant_from_string</span></code>,
 <code class="docutils literal notranslate"><span class="pre">parse_simple_period</span></code> and <code class="docutils literal notranslate"><span class="pre">period_from_string</span></code>, which serve the
 whole process (<code class="docutils literal notranslate"><span class="pre">branch</span></code> and <code class="docutils literal notranslate"><span class="pre">parent_branches</span></code> are <code class="docutils literal notranslate"><span class="pre">None</span></code>;
 their figures are the change in <code class="docutils literal notranslate"><span class="pre">functools.lru_cache</span></code>’s
@@ -1065,9 +1066,9 @@ comes back writable.</p>
 (<code class="docutils literal notranslate"><span class="pre">neutralize_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">update_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">add_variable</span></code>), by
 a branch that shares the system (<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> without
 <code class="docutils literal notranslate"><span class="pre">clone_system</span></code>) or anything else holding it;</p></li>
-<li><p>parameter edits that record no change: assigning <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or
-a <code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code>’s value, or <code class="docutils literal notranslate"><span class="pre">add_child</span></code>, outside
-<code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.modify_parameters</span></code>;</p></li>
+<li><p>parameter edits that record no change: assigning a
+<code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code>’s value, or changing <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or
+<code class="docutils literal notranslate"><span class="pre">children</span></code> in place, outside <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.modify_parameters</span></code>;</p></li>
 <li><p>writes made through a holder’s low-level <code class="docutils literal notranslate"><span class="pre">_set</span></code> or
 <code class="docutils literal notranslate"><span class="pre">put_in_cache</span></code>, or straight into its storage, which still store
 (non-writable) values, replacing what is stored;</p></li>
@@ -2010,7 +2011,8 @@ may reuse), <code class="docutils literal notranslate"><span class="pre">paramet
 <code class="docutils literal notranslate"><span class="pre">system_parameters_at_date</span></code> (parameter values at a date, of a
 parameter node and of the whole tax-benefit system, counted for
 the innermost counted calculation running in the thread that reads
-them), and the period-parsing caches <code class="docutils literal notranslate"><span class="pre">instant_from_string</span></code>,
+them; the system’s are its top node’s, so reading them counts for
+both), and the period-parsing caches <code class="docutils literal notranslate"><span class="pre">instant_from_string</span></code>,
 <code class="docutils literal notranslate"><span class="pre">parse_simple_period</span></code> and <code class="docutils literal notranslate"><span class="pre">period_from_string</span></code>, which serve the
 whole process (<code class="docutils literal notranslate"><span class="pre">branch</span></code> and <code class="docutils literal notranslate"><span class="pre">parent_branches</span></code> are <code class="docutils literal notranslate"><span class="pre">None</span></code>;
 their figures are the change in <code class="docutils literal notranslate"><span class="pre">functools.lru_cache</span></code>’s
@@ -2556,9 +2558,9 @@ comes back writable.</p>
 (<code class="docutils literal notranslate"><span class="pre">neutralize_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">update_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">add_variable</span></code>), by
 a branch that shares the system (<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> without
 <code class="docutils literal notranslate"><span class="pre">clone_system</span></code>) or anything else holding it;</p></li>
-<li><p>parameter edits that record no change: assigning <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or
-a <code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code>’s value, or <code class="docutils literal notranslate"><span class="pre">add_child</span></code>, outside
-<code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.modify_parameters</span></code>;</p></li>
+<li><p>parameter edits that record no change: assigning a
+<code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code>’s value, or changing <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or
+<code class="docutils literal notranslate"><span class="pre">children</span></code> in place, outside <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.modify_parameters</span></code>;</p></li>
 <li><p>writes made through a holder’s low-level <code class="docutils literal notranslate"><span class="pre">_set</span></code> or
 <code class="docutils literal notranslate"><span class="pre">put_in_cache</span></code>, or straight into its storage, which still store
 (non-writable) values, replacing what is stored;</p></li>

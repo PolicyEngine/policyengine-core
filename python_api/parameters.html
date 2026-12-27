@@ -256,7 +256,8 @@
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.values_list">
 <span class="sig-name descname"><span class="pre">values_list</span></span><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.values_list" title="Permalink to this definition">#</a></dt>
-<dd><p>List of the values, in reverse chronological order.</p>
+<dd><p>List of the values, in reverse chronological order. Each says
+where it comes from (see <a class="reference internal" href="#policyengine_core.parameters.value_sources.ValueSource" title="policyengine_core.parameters.value_sources.ValueSource"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueSource</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -315,12 +316,12 @@ parameter’s values.</p>
 <span class="sig-name descname"><span class="pre">interpolated</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#id0" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
-<dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.mark_as_modified">
-<span class="sig-name descname"><span class="pre">mark_as_modified</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.mark_as_modified" title="Permalink to this definition">#</a></dt>
-<dd><p>Set <code class="docutils literal notranslate"><span class="pre">modified</span></code> on this parameter and on each node above it.</p>
-<p>Each <code class="docutils literal notranslate"><span class="pre">ParameterNode</span></code> above, brackets included, also adds one to its
-<code class="docutils literal notranslate"><span class="pre">_change_count</span></code>; a <code class="docutils literal notranslate"><span class="pre">ParameterScale</span></code> in the chain has no count.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.reform_values">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">reform_values</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_change.ParameterChange" title="policyengine_core.parameters.parameter_change.ParameterChange"><span class="pre">policyengine_core.parameters.parameter_change.ParameterChange</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.reform_values" title="Permalink to this definition">#</a></dt>
+<dd><p>The changes a reform made, in the order they were applied.</p>
+<p>Each has the dates the reform gave it. Where two cover the same day,
+the later one applies. Empty when no reform changed the parameter.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -330,6 +331,15 @@ parameter’s values.</p>
 <p>The change is relative: <code class="docutils literal notranslate"><span class="pre">end</span> <span class="pre">/</span> <span class="pre">start</span> <span class="pre">-</span> <span class="pre">1</span></code>. Returns <code class="docutils literal notranslate"><span class="pre">None</span></code> when the
 parameter has no value at one of the two instants, or at both. A start
 value of <code class="docutils literal notranslate"><span class="pre">0</span></code> raises <code class="docutils literal notranslate"><span class="pre">ZeroDivisionError</span></code>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.stated_values">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">stated_values</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant" title="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant"><span class="pre">policyengine_core.parameters.parameter_at_instant.ParameterAtInstant</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.stated_values" title="Permalink to this definition">#</a></dt>
+<dd><p>The law’s own dated values, newest first.</p>
+<p>They leave out a reform’s changes, values calculated from others and
+values copied to earlier dates. Where a country’s build step runs again
+after changes, they are the values from before it.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -353,6 +363,29 @@ the parameter history (uprating will apply on the next interval if only
 </ul>
 </dd>
 </dl>
+<p>The value counts as the law’s until a reform is applied to the
+parameter’s system, and as a reform’s from then on (see
+<code class="docutils literal notranslate"><span class="pre">reform_values</span></code>). With <code class="docutils literal notranslate"><span class="pre">remove_after</span></code>, it always counts as the law’s.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.values_before_steps">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">values_before_steps</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant" title="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant"><span class="pre">policyengine_core.parameters.parameter_at_instant.ParameterAtInstant</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.values_before_steps" title="Permalink to this definition">#</a></dt>
+<dd><p>The dated values from before the build steps that run again after changes.</p>
+<p>These are the steps a country declares with <code class="docutils literal notranslate"><span class="pre">runs_again_after_changes</span></code>.
+A reform’s changes and the values grown after them are included. For a
+parameter those steps left as it was, this is <code class="docutils literal notranslate"><span class="pre">values_list</span></code> itself.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="id1">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">values_list</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant" title="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant"><span class="pre">policyengine_core.parameters.parameter_at_instant.ParameterAtInstant</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#id1" title="Permalink to this definition">#</a></dt>
+<dd><p>The parameter’s dated values, newest first, a reform’s included.</p>
+<p>A dated value set in place, or a new one in a list assigned here, counts
+as the law’s. One set in place of a value a reform gave, or of a
+calculated one, counts as the reform’s until the next dated value, as
+does a new one on a day that a change of the reform covers. A
+list that lacks a date the parameter had replaces everything it held.</p>
 </dd></dl>
 
 </dd></dl>
@@ -383,8 +416,6 @@ method or class attribute of its class; it then stays reachable through
 </ul>
 </dd>
 </dl>
-<p>Nodes at instant cached by this node and by every node above it were
-built without the new child, so they are cleared.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -393,20 +424,33 @@ built without the new child, so they are cleared.</p>
 <dd><p>Set <code class="docutils literal notranslate"><span class="pre">parent</span></code> as this node’s parent, without adding it to its children.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.baseline">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.parameters.parameter.Parameter" title="policyengine_core.parameters.parameter.Parameter"><span class="pre">Parameter</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.parameters.parameter_scale.ParameterScale" title="policyengine_core.parameters.parameter_scale.ParameterScale"><span class="pre">ParameterScale</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.baseline" title="Permalink to this definition">#</a></dt>
+<dd><p>The law’s parameters, without a reform’s changes. Deprecated.</p>
+<p>A child named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>, which a country package can add, comes
+first, then what a country package assigned here. Without either, the
+top node of a tree makes a copy of its law the first time this is read,
+and keeps it. Where a reform is applied to a system that is built
+already, the copy leaves out what <code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code> changed and keeps
+what the reform changed directly. Read the parameters of the current-law
+system instead.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.clear_parent_cache">
 <span class="sig-name descname"><span class="pre">clear_parent_cache</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.clear_parent_cache" title="Permalink to this definition">#</a></dt>
-<dd><p>Clear the cached nodes at instant of this node and of each node above it.</p>
+<dd><p>Raise the version of the tree, so that its cached nodes are made again.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.clone" title="Permalink to this definition">#</a></dt>
 <dd><p>Copy this node and everything below it.</p>
-<p>The copy has no parent: it is the top node of a tree of its own, so
-changes made in it do not mark the tree this node is in modified, nor
-clear its caches. Cloning the node holding this one sets the parent
-of the copy it makes.</p>
+<p>The copy has no parent: it is the top node of a tree of its own, with
+its own version and nothing cached, so a change made in it leaves the
+tree this node is in as it is. Cloning the node holding this one sets
+the parent of the copy it makes.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -422,14 +466,6 @@ index is malformed.</p>
 <span class="sig-name descname"><span class="pre">get_descendants</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.parameters.parameter.Parameter" title="policyengine_core.parameters.parameter.Parameter"><span class="pre">Parameter</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.get_descendants" title="Permalink to this definition">#</a></dt>
 <dd><p>Return a generator of every parameter and node under this <cite>ParameterNode</cite>.</p>
 <p>Each child comes before its own descendants, recursively.</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.mark_as_modified">
-<span class="sig-name descname"><span class="pre">mark_as_modified</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.mark_as_modified" title="Permalink to this definition">#</a></dt>
-<dd><p>Record a change: set <code class="docutils literal notranslate"><span class="pre">modified</span></code> on this node and on each node above it.</p>
-<p>Each <code class="docutils literal notranslate"><span class="pre">ParameterNode</span></code> among them, brackets included, also adds one to
-its <code class="docutils literal notranslate"><span class="pre">_change_count</span></code>; a <code class="docutils literal notranslate"><span class="pre">ParameterScale</span></code> in the chain has no count.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -462,6 +498,11 @@ children added before it stay.</p>
 <dd><p>Return a copy of this value, with its own <code class="docutils literal notranslate"><span class="pre">metadata</span></code> dictionary.</p>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.source">
+<span class="sig-name descname"><span class="pre">source</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.parameters.value_sources.ValueSource" title="policyengine_core.parameters.value_sources.ValueSource"><span class="pre">ValueSource</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'law'</span></em><a class="headerlink" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.source" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.validate">
 <span class="sig-name descname"><span class="pre">validate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_at_instant.ParameterAtInstant.validate" title="Permalink to this definition">#</a></dt>
@@ -477,6 +518,79 @@ except <code class="docutils literal notranslate"><span class="pre">reference</s
 <dd><p>Check a history or reform value before writing it.</p>
 </dd></dl>
 
+</dd></dl>
+
+</section>
+<section id="parameterchange">
+<h2>ParameterChange<a class="headerlink" href="#parameterchange" title="Permalink to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_change.ParameterChange">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.parameter_change.</span></span><span class="sig-name descname"><span class="pre">ParameterChange</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One value a reform gives a parameter, from one date to another.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_change.ParameterChange.path">
+<span class="sig-name descname"><span class="pre">path</span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange.path" title="Permalink to this definition">#</a></dt>
+<dd><p>The parameter’s path in the tree, such as <code class="docutils literal notranslate"><span class="pre">gov.tax.rate</span></code> or
+<code class="docutils literal notranslate"><span class="pre">gov.tax.scale[1].threshold</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_change.ParameterChange.start">
+<span class="sig-name descname"><span class="pre">start</span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange.start" title="Permalink to this definition">#</a></dt>
+<dd><p>The first day the value applies, <code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code>. <code class="docutils literal notranslate"><span class="pre">0000-01-01</span></code>
+is before every other date.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_change.ParameterChange.end">
+<span class="sig-name descname"><span class="pre">end</span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange.end" title="Permalink to this definition">#</a></dt>
+<dd><p>The last day it applies, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for no end date. With no end
+date, the value stays as it is on every later day.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Optional[str]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_change.ParameterChange.value">
+<span class="sig-name descname"><span class="pre">value</span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange.value" title="Permalink to this definition">#</a></dt>
+<dd><p>The value.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>object</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the path is empty, a date isn’t a full date, or
+the end is before the start.</p>
+</dd></dl>
+
+</section>
+<section id="valuesource">
+<h2>ValueSource<a class="headerlink" href="#valuesource" title="Permalink to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.parameters.value_sources.ValueSource">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.value_sources.</span></span><span class="sig-name descname"><span class="pre">ValueSource</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.value_sources.ValueSource" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">StrEnum</span></code></p>
+<p>Where one dated value of a parameter comes from.</p>
+<p>On a day that several could give, a parameter reads, in this order: a
+reform’s value inside its own dates, the law’s value, a value calculated
+after the last law value, and the first law value copied to earlier dates.
+Between two law values the earlier one applies.</p>
 </dd></dl>
 
 </section>
@@ -530,10 +644,16 @@ parameters. Raises <code class="docutils literal notranslate"><span class="pre">
 another’s. The scale at that date keeps both brackets, the one that applies
 last. Reading a date on which the scale’s own file repeats a threshold raises
 ValueError. Retired brackets can share an infinite threshold.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.brackets">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">brackets</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket" title="policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket"><span class="pre">policyengine_core.parameters.parameter_scale_bracket.ParameterScaleBracket</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.brackets" title="Permalink to this definition">#</a></dt>
+<dd><p>The scale’s brackets, in the order its file gives them.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.clear_parent_cache">
 <span class="sig-name descname"><span class="pre">clear_parent_cache</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.clear_parent_cache" title="Permalink to this definition">#</a></dt>
-<dd><p>Clear the cached nodes at instant of each node above the scale.</p>
+<dd><p>Raise the version of the tree, so that its cached nodes are made again.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -548,13 +668,6 @@ brackets’ <code class="docutils literal notranslate"><span class="pre">loaded_
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.get_descendants">
 <span class="sig-name descname"><span class="pre">get_descendants</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterable</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.get_descendants" title="Permalink to this definition">#</a></dt>
 <dd><p>Return a generator of the brackets, each followed by its components.</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.mark_as_modified">
-<span class="sig-name descname"><span class="pre">mark_as_modified</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.mark_as_modified" title="Permalink to this definition">#</a></dt>
-<dd><p>Set <code class="docutils literal notranslate"><span class="pre">modified</span></code> on this scale and on each node above it.</p>
-<p>Each node above also adds one to its <code class="docutils literal notranslate"><span class="pre">_change_count</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -652,12 +765,12 @@ be <code class="docutils literal notranslate"><span class="pre">None</span></cod
 <h2>AtInstantLike<a class="headerlink" href="#atinstantlike" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.parameters.at_instant_like.AtInstantLike">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.at_instant_like.</span></span><span class="sig-name descname"><span class="pre">AtInstantLike</span></span><a class="reference internal" href="../_modules/policyengine_core/parameters/at_instant_like.html#AtInstantLike"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.parameters.at_instant_like.AtInstantLike" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.at_instant_like.</span></span><span class="sig-name descname"><span class="pre">AtInstantLike</span></span><a class="headerlink" href="#policyengine_core.parameters.at_instant_like.AtInstantLike" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">ABC</span></code></p>
 <p>Base class for types of parameters implementing the at instant protocol.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.at_instant_like.AtInstantLike.get_at_instant">
-<span class="sig-name descname"><span class="pre">get_at_instant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instant</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">date</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="reference internal" href="../_modules/policyengine_core/parameters/at_instant_like.html#AtInstantLike.get_at_instant"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.parameters.at_instant_like.AtInstantLike.get_at_instant" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">get_at_instant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instant</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">date</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#policyengine_core.parameters.at_instant_like.AtInstantLike.get_at_instant" title="Permalink to this definition">#</a></dt>
 <dd><p>Return the value at <code class="docutils literal notranslate"><span class="pre">instant</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">instant</span></code> may be an <code class="docutils literal notranslate"><span class="pre">Instant</span></code>, or anything <code class="docutils literal notranslate"><span class="pre">periods.instant</span></code> reads,
 such as a string, a tuple, a year as an int, a date or a <code class="docutils literal notranslate"><span class="pre">Period</span></code>. The
@@ -665,6 +778,18 @@ string form of a string, tuple, int or date is cached in a module-level
 dictionary. A string or tuple is the key as it is, an int is keyed as
 <code class="docutils literal notranslate"><span class="pre">(year,)</span></code> and a date as <code class="docutils literal notranslate"><span class="pre">(year,</span> <span class="pre">month,</span> <span class="pre">day)</span></code>.</p>
 </dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.parameters.at_instant_like.AtInstantLike.mark_as_modified">
+<span class="sig-name descname"><span class="pre">mark_as_modified</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.parameters.at_instant_like.AtInstantLike.mark_as_modified" title="Permalink to this definition">#</a></dt>
+<dd><p>Record a change: raise the tree’s version, and set <code class="docutils literal notranslate"><span class="pre">modified</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">modified</span></code> is set on this object and on everything above it.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.parameters.at_instant_like.AtInstantLike.modified">
+<span class="sig-name descname"><span class="pre">modified</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.parameters.at_instant_like.AtInstantLike.modified" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 
@@ -800,6 +925,8 @@ Calls <code class="docutils literal notranslate"><span class="pre">check_node_ve
 <li><a class="reference internal" href="#parameter">Parameter</a></li>
 <li><a class="reference internal" href="#parameternode">ParameterNode</a></li>
 <li><a class="reference internal" href="#parameteratinstant">ParameterAtInstant</a></li>
+<li><a class="reference internal" href="#parameterchange">ParameterChange</a></li>
+<li><a class="reference internal" href="#valuesource">ValueSource</a></li>
 <li><a class="reference internal" href="#parameternodeatinstant">ParameterNodeAtInstant</a></li>
 <li><a class="reference internal" href="#parameterscale">ParameterScale</a></li>
 <li><a class="reference internal" href="#parameterscalebracket">ParameterScaleBracket</a></li>

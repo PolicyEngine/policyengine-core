@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, NamedTuple, cast
 from policyengine_core import periods
 from policyengine_core.errors import UndeclaredCurrentLawReadError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.parameters._reform_record import drop_reform_values
+from policyengine_core.parameters._reform_record import take_values_of
 from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY
 from policyengine_core.reforms import Reform
@@ -88,7 +88,10 @@ def _system_with_index_changes(
             set_later.extend(now[len(earlier) :])
         else:
             # A later reform replaced them, once other values had grown from them.
-            drop_reform_values(cast("Parameter", tree.get_child(path)))
+            take_values_of(
+                cast("Parameter", tree.get_child(path)),
+                cast("Parameter", shared_tree.get_child(path)),
+            )
             set_later.extend(now)
     if set_later:
         system.apply_reform_set(Reform.from_changes(set_later))

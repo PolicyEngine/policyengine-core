@@ -19,9 +19,6 @@ from policyengine_core.parameters import (
     ParameterNode,
 )
 from policyengine_core.parameters._reform_record import worked_out_from
-from policyengine_core.parameters.operations._parameter_paths import (
-    get_parameter_paths,
-)
 from policyengine_core.parameters.parameter_change import indexed_values_of
 
 if TYPE_CHECKING:
@@ -64,15 +61,26 @@ def index_parameter_paths(system: TaxBenefitSystem) -> tuple[str, ...]:
         return ()
     paths = _paths_by_tree.get(tree)
     if paths is None:
-        path_of = get_parameter_paths(tree)
-        paths = tuple(
-            path_of[id(parameter)]
-            for parameter in tree.get_descendants()
-            if isinstance(parameter, Parameter)
-            and parameter.metadata.get(INDEX_PARAMETER_KEY) is True
-        )
+        paths = tuple(_marked_paths(tree))
         _paths_by_tree[tree] = paths
     return paths
+
+
+def _marked_paths(node: ParameterNode, prefix: str = "") -> Iterator[str]:
+    """Yield the path of each marked parameter below ``node``, after ``prefix``.
+
+    A country's tree can have 100,000 parameters, so a path is made only for
+    the nodes and the marked parameters.
+    """
+    for name, child in node.children.items():
+        if isinstance(child, Parameter):
+            if child.metadata.get(INDEX_PARAMETER_KEY) is True:
+                yield f"{prefix}{name}"
+        elif isinstance(child, ParameterNode):
+            yield from _marked_paths(child, f"{prefix}{name}.")
+        else:
+            for index, bracket in enumerate(getattr(child, "brackets", ())):
+                yield from _marked_paths(bracket, f"{prefix}{name}[{index}].")
 
 
 def index_parameter_changes(

@@ -68,12 +68,15 @@ class AtInstantLike(abc.ABC):
     def __getstate__(self) -> dict | tuple[dict, dict]:
         """Return the state to deep copy or pickle: a tree of its own.
 
-        It holds neither the ``parent`` nor the state of the tree this is in.
+        It holds no ``parent``. A copy of a whole tree starts at the version the
+        tree has, so a count recorded before still tells whether the parameters
+        changed since (see ``Simulation.make_read_only``). A copy of a part of
+        one starts at version 0.
         """
         attributes, slots = _attributes_and_slots(object.__getstate__(self))
-        if "parent" in attributes:
+        if attributes.get("parent") is not None:
             attributes["parent"] = None
-        slots.pop("_tree_state", None)
+            slots.pop("_tree_state", None)
         return (attributes, slots) if slots else attributes
 
     def __setstate__(self, state: dict | tuple[dict | None, dict]) -> None:

@@ -137,6 +137,20 @@ def drop_reform_values(parameter: Parameter) -> None:
         vars(parameter).pop(_RECORD)
 
 
+def take_values_of(parameter: Parameter, original: Parameter) -> None:
+    """Give ``parameter`` the dated values of ``original``, and their record.
+
+    ``parameter`` keeps what was worked out from it (:func:`worked_out_from`).
+    """
+    parameter.values_list = original.values_list
+    record = record_of(original)
+    if record is None:
+        vars(parameter).pop(_RECORD, None)
+    else:
+        vars(parameter)[_RECORD] = record
+    give_own_values(parameter)
+
+
 def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
     """Note that other values now follow from these parameters' changes.
 

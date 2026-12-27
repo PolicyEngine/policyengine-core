@@ -24,7 +24,7 @@ import weakref
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
     from policyengine_core.parameters.at_instant_like import AtInstantLike
 
@@ -47,6 +47,10 @@ class TreeState:
         # ``id``. Weak, so that a tree no longer used isn't kept for this one.
         self._read_by: dict[int, weakref.ref[TreeState]] = {}
 
+    def __reduce__(self) -> tuple[Callable[[int], TreeState], tuple[int]]:
+        """Deep copy or pickle the version alone: no other tree reads the copy's."""
+        return _state_at, (self.version,)
+
     def raise_with_this(self, reader: TreeState) -> None:
         """Raise ``reader``'s version too, whenever this one is raised."""
         known = self._read_by.get(id(reader))
@@ -63,6 +67,13 @@ class TreeState:
         # Listed in one step, as a read in another thread can add to them.
         known = [reference() for reference in list(self._read_by.values())]
         return [reader for reader in known if reader is not None]
+
+
+def _state_at(version: int) -> TreeState:
+    """Return the state of a copied tree, which starts at ``version``."""
+    state = TreeState()
+    state.version = version
+    return state
 
 
 def _raise_versions(states: Iterable[TreeState]) -> None:

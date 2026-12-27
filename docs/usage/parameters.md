@@ -74,7 +74,7 @@ A run that changes a marked parameter compares its policy with current law grown
 - current law's values of every other parameter;
 - the amounts that grow or are calculated from the marked parameters, calculated again from those. A reform applied to a system that is already built calculates none of them again (see "Growth and reforms" below), so they stay as they were on both sides.
 
-A reform's value is one set with `Parameter.update` or a reform dictionary. The current-law side doesn't take a change of another kind, such as an edit of the law's own values, the removal of its later ones, or another parameter put in the place of a marked one.
+A reform's value is one set with `Parameter.update` or a reform dictionary. The current-law side doesn't take a change of another kind, such as an edit of the law's own values, the removal of its later ones, a value set together with `remove_after=True`, or another parameter put in the place of a marked one.
 
 `parameters.current_law(period)`, `simulation.current_law_system`, `simulation.current_law_simulation()` and the branch named `baseline` all use this one system. Core builds it the first time something reads current law, as a copy, so the system that a country package's simulations share is never changed. A run that changes no marked parameter uses the shared system itself. If `simulation.apply_reform` changes a marked parameter later, current law takes the new values too: the next read builds a new current-law simulation from the run's inputs. What was set on the one before is lost, and code that kept it still has the earlier values.
 

@@ -742,9 +742,9 @@ def test_changes_through_two_paths_apply_in_the_order_given(system, paths):
 
 
 def test_a_change_that_another_path_replaces_is_checked(system):
-    changes = {OLD_RATE: {"2022-02-30": 0.2}, RATE: 0.3}
+    changes = {OLD_RATE: {"year:2022:0": 0.2}, RATE: 0.3}
 
-    with pytest.raises(ValueError, match="day 30 must be in range"):
+    with pytest.raises(ValueError, match="must be positive"):
         reformed(system, changes)
 
 

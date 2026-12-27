@@ -9,6 +9,7 @@ names (rule core.compatibility.deprecated-names-recorded).
 
 import contextlib
 import sys
+import types
 import warnings
 from typing import Any
 from urllib.parse import urlsplit
@@ -95,25 +96,21 @@ def test_an_ordinary_run_warns_nothing():
     assert [str(warning.message) for warning in deprecations] == []
 
 
-def test_memory_config_warns_once():
-    """MemoryConfig gives the deprecation in place of a MemoryConfigWarning."""
+def test_memory_config_warns_beside_its_own_warning():
+    """Tests of country packages still expect the MemoryConfigWarning."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         config = MemoryConfig(max_memory_occupation=0.5)
 
     assert config.max_memory_occupation == 0.5
+    deprecations = [
+        warning for warning in caught if warning.category is CoreDeprecationWarning
+    ]
     assert_warns_once(
-        caught, "policyengine_core.experimental.MemoryConfig", NO_REPLACEMENT
+        deprecations, "policyengine_core.experimental.MemoryConfig", NO_REPLACEMENT
     )
-
-
-def test_memory_config_warning_warns():
-    with recorded_deprecations() as deprecations:
-        MemoryConfigWarning("Memory configuration")
-
-    assert_warns_once(
-        deprecations, "policyengine_core.warnings.MemoryConfigWarning", NO_REPLACEMENT
-    )
+    others = [warning.category for warning in caught if warning not in deprecations]
+    assert others == [MemoryConfigWarning]
 
 
 @pytest.mark.parametrize("setting", ["macro_cache_read", "macro_cache_write"])
@@ -129,6 +126,57 @@ def test_a_macro_cache_setting_warns_once_when_it_is_on(setting):
 
     assert_warns_once(
         deprecations, f"policyengine_core.Simulation.{setting}", NO_REPLACEMENT
+    )
+
+
+def test_a_macro_cache_setting_turned_on_after_the_other_warns():
+    simulation = one_person_simulation()
+    simulation.macro_cache_read = True
+    with recorded_deprecations():
+        simulation.calculate("income_tax", "2017-01")
+
+    simulation.macro_cache_write = True
+    with recorded_deprecations() as deprecations:
+        simulation.calculate("income_tax", "2017-02")
+
+    assert_warns_once(
+        deprecations, "policyengine_core.Simulation.macro_cache_write", NO_REPLACEMENT
+    )
+
+
+def test_a_macro_cache_warning_raised_as_an_error_is_raised_again():
+    """Until it has been given once, each calculation gives it."""
+    simulation = one_person_simulation()
+    simulation.macro_cache_read = True
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", CoreDeprecationWarning)
+        for _ in range(2):
+            with pytest.raises(CoreDeprecationWarning, match="macro_cache_read"):
+                simulation.calculate("income_tax", "2017-01")
+
+
+def test_a_macro_cache_warning_points_past_a_package_that_wraps_core(monkeypatch):
+    """policyengine-us puts a function of its own around core's _calculate."""
+    calculate_in_core: Any = Simulation._calculate
+
+    def _calculate(self, *args, **kwargs):
+        return calculate_in_core(self, *args, **kwargs)
+
+    in_the_package = types.FunctionType(
+        _calculate.__code__.replace(co_filename="country_package.py"),
+        {"__name__": "country_package"},
+        closure=_calculate.__closure__,
+    )
+    monkeypatch.setattr(Simulation, "_calculate", in_the_package)
+    simulation = one_person_simulation()
+    simulation.macro_cache_read = True
+
+    with recorded_deprecations() as deprecations:
+        simulation.calculate("income_tax", "2017-01")
+
+    assert_warns_once(
+        deprecations, "policyengine_core.Simulation.macro_cache_read", NO_REPLACEMENT
     )
 
 
@@ -407,7 +455,7 @@ def test_a_scale_with_average_rates_warns_once_when_it_is_built():
     with recorded_deprecations() as deprecations:
         ParameterScale("scale", AVERAGE_RATE_SCALE, "")
 
-    assert_warns_once(deprecations, "average_rate", NO_REPLACEMENT)
+    assert_warns_once(deprecations, "The parameter key average_rate", NO_REPLACEMENT)
 
 
 def test_a_parameter_folder_with_average_rates_warns_at_the_code_that_loads_it(
@@ -426,7 +474,7 @@ def test_a_parameter_folder_with_average_rates_warns_at_the_code_that_loads_it(
         parameters = ParameterNode("", directory_path=str(tmp_path))
 
     assert "scale" in parameters.children
-    assert_warns_once(deprecations, "average_rate", NO_REPLACEMENT)
+    assert_warns_once(deprecations, "The parameter key average_rate", NO_REPLACEMENT)
 
 
 def test_make_simulation_warns():
@@ -453,6 +501,20 @@ def test_importing_the_extension_template_warns(monkeypatch):
         import policyengine_core.extension_template
 
     assert policyengine_core.extension_template.__doc__
+    assert_warns_once(
+        deprecations, "policyengine_core.extension_template", NO_REPLACEMENT
+    )
+
+
+def test_loading_the_extension_template_points_at_the_caller(monkeypatch):
+    """load_extension imports it through importlib, in core's own function."""
+    monkeypatch.delitem(
+        sys.modules, "policyengine_core.extension_template", raising=False
+    )
+    system = CountryTaxBenefitSystem()
+    with recorded_deprecations() as deprecations:
+        system.load_extension("policyengine_core.extension_template")
+
     assert_warns_once(
         deprecations, "policyengine_core.extension_template", NO_REPLACEMENT
     )

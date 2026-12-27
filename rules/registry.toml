@@ -1948,7 +1948,7 @@ nodes = [
   "tests/core/test_deprecation.py::test_recorded_public_names_use_their_public_path",
   "tests/core/test_deprecation.py::test_core_declares_no_subclass_of_a_deprecated_class",
   "tests/core/test_deprecation.py::test_record_and_warn_deprecated_calls_agree",
-  "tests/core/test_deprecation.py::test_outside_core_points_at_the_nearest_caller_outside_core",
+  "tests/core/test_deprecation.py::test_outside_core_points_at_a_caller_outside_core",
   "tests/core/test_deprecation.py::test_the_release_can_fill_every_unreleased_entry_of_the_record",
   "tests/core/test_check_distributions.py::test_a_wheel_without_a_file_core_reads_once_installed_is_refused",
 ]

@@ -673,10 +673,20 @@ def function_of(module: str, call: Callable[[], None]) -> Callable[[], None]:
     return types.FunctionType(code, {"__name__": module, "call": call})
 
 
-def test_outside_core_points_at_the_nearest_caller_outside_core(monkeypatch):
+@pytest.mark.parametrize(
+    ("which_caller", "module"),
+    [
+        ("nearest", "policyengine_core_extension.system"),
+        ("outermost", "application"),
+    ],
+)
+def test_outside_core_points_at_a_caller_outside_core(
+    monkeypatch, which_caller: Any, module
+):
     """The calls core makes, and the imports, before it warns don't count.
 
-    A package whose name only starts with policyengine_core is outside core.
+    A package whose name only starts with policyengine_core is outside core,
+    and core can call it back.
     """
     entry = DeprecatedName(
         name="old_key",
@@ -687,24 +697,44 @@ def test_outside_core_points_at_the_nearest_caller_outside_core(monkeypatch):
     )
     monkeypatch.setattr(deprecation, "deprecated_names", lambda: {entry.name: entry})
     call: Callable[[], None] = functools.partial(
-        warn_deprecated, entry.name, outside_core=True
+        warn_deprecated, entry.name, outside_core=which_caller
     )
-    for module in (
+    for calling_module in (
         "policyengine_core.parameters.example",
         "importlib._bootstrap",
         "importlib",
         "policyengine_core",
         "policyengine_core_extension.system",
+        "policyengine_core.simulations.example",
         "application",
+        "importlib",
+        "runner",
     ):
-        call = function_of(module, call)
+        call = function_of(calling_module, call)
 
     with pytest.warns(CoreDeprecationWarning) as caught:
         call()
 
     assert [
         (str(warning.message), warning.filename, warning.lineno) for warning in caught
-    ] == [(deprecation_message(entry.name), "policyengine_core_extension.system.py", 1)]
+    ] == [(deprecation_message(entry.name), f"{module}.py", 1)]
+
+
+def test_the_message_of_a_parameter_key_says_what_it_is(monkeypatch):
+    """A key's name alone can also be a function's, as average_rate is."""
+    entry = DeprecatedName(
+        name="old_key",
+        kind="parameter key",
+        replacement="new_key",
+        first_release="next",
+        covered_by=None,
+    )
+    monkeypatch.setattr(deprecation, "deprecated_names", lambda: {entry.name: entry})
+
+    assert deprecation_message(entry.name) == (
+        "The parameter key old_key is deprecated and will be removed in a later "
+        "release: use new_key instead."
+    )
 
 
 def test_warn_deprecated_refuses_a_name_the_record_lacks():

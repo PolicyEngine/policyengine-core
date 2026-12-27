@@ -9,7 +9,8 @@ with ``ast``, apart from the two example packages core ships
 - ``core.quality.no-country-names`` (``country_names``): no comparison,
   membership test, ``match`` case, ``startswith`` or ``endswith`` call, or
   dictionary key holds the name of a country with a PolicyEngine package, its
-  code or its package's name. Any other text may, such as a help text.
+  code or its package's name. A code counts next to a separator too, as in
+  ``startswith("uk_")``. Any other text may name a country, such as a help text.
 - ``core.quality.no-class-name-tests`` (``class_name_tests``): nothing is
   compared with a class's ``__name__`` or ``__qualname__``, or with text made
   from one, looked for in such text, or matched with it by ``match``,

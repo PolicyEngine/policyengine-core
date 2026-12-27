@@ -141,14 +141,20 @@ def importable_modules(files: Iterable[str]) -> set[str]:
 def removed_modules(base_files: Iterable[str], head_files: Iterable[str]) -> list[str]:
     """Return the modules ``base_files`` has and ``head_files`` doesn't, sorted.
 
-    The modules of a package that is gone are left out: the package is the
+    The modules of a package that is gone whole are left out: the package is the
     removed module. A module that becomes a package of the same name isn't gone.
     """
-    gone = importable_modules(base_files) - importable_modules(head_files)
+    head_modules = importable_modules(head_files)
+    gone = importable_modules(base_files) - head_modules
+    gone_whole = [
+        package
+        for package in gone
+        if not any(module.startswith(f"{package}.") for module in head_modules)
+    ]
     return sorted(
         module
         for module in gone
-        if not any(module.startswith(f"{package}.") for package in gone)
+        if not any(module.startswith(f"{package}.") for package in gone_whole)
     )
 
 

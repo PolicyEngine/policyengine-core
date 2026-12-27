@@ -673,51 +673,70 @@ def function_of(module: str, call: Callable[[], None]) -> Callable[[], None]:
     return types.FunctionType(code, {"__name__": module, "call": call})
 
 
-@pytest.mark.parametrize(
-    ("which_caller", "module"),
-    [
-        ("nearest", "policyengine_core_extension.system"),
-        ("outermost", "application"),
-    ],
+OLD_KEY = DeprecatedName(
+    name="old_key",
+    kind="parameter key",
+    replacement=NO_REPLACEMENT,
+    first_release="next",
+    covered_by=None,
 )
-def test_outside_core_points_at_a_caller_outside_core(
-    monkeypatch, which_caller: Any, module
-):
+
+
+def test_outside_core_points_at_a_caller_outside_core(monkeypatch):
     """The calls core makes, and the imports, before it warns don't count.
 
-    A package whose name only starts with policyengine_core is outside core,
-    and core can call it back.
+    A package whose name only starts with policyengine_core is outside core.
     """
-    entry = DeprecatedName(
-        name="old_key",
-        kind="parameter key",
-        replacement=NO_REPLACEMENT,
-        first_release="next",
-        covered_by=None,
+    monkeypatch.setattr(
+        deprecation, "deprecated_names", lambda: {OLD_KEY.name: OLD_KEY}
     )
-    monkeypatch.setattr(deprecation, "deprecated_names", lambda: {entry.name: entry})
     call: Callable[[], None] = functools.partial(
-        warn_deprecated, entry.name, outside_core=which_caller
+        warn_deprecated, OLD_KEY.name, outside_core=True
     )
-    for calling_module in (
+    for module in (
         "policyengine_core.parameters.example",
         "importlib._bootstrap",
         "importlib",
         "policyengine_core",
         "policyengine_core_extension.system",
-        "policyengine_core.simulations.example",
         "application",
-        "importlib",
-        "runner",
     ):
-        call = function_of(calling_module, call)
+        call = function_of(module, call)
 
     with pytest.warns(CoreDeprecationWarning) as caught:
         call()
 
     assert [
         (str(warning.message), warning.filename, warning.lineno) for warning in caught
-    ] == [(deprecation_message(entry.name), f"{module}.py", 1)]
+    ] == [
+        (deprecation_message(OLD_KEY.name), "policyengine_core_extension.system.py", 1)
+    ]
+
+
+class Calculator:
+    """Stands for a simulation of a class that a country package extends."""
+
+    def calculate(self, call: Callable[[], None]) -> None:
+        """Call ``call`` from a method, outside core."""
+        call()
+
+
+def test_the_methods_of_an_object_are_no_callers_outside_core(monkeypatch):
+    """Those of another object of its class are."""
+    monkeypatch.setattr(
+        deprecation, "deprecated_names", lambda: {OLD_KEY.name: OLD_KEY}
+    )
+    calculator, another = Calculator(), Calculator()
+    warn = functools.partial(
+        warn_deprecated, OLD_KEY.name, outside_core=True, methods_of=calculator
+    )
+    in_core = function_of("policyengine_core.simulations.example", warn)
+
+    for called, filename in ((calculator, "application.py"), (another, __file__)):
+        call = function_of("application", functools.partial(called.calculate, in_core))
+        with pytest.warns(CoreDeprecationWarning) as caught:
+            call()
+        assert [warning.filename for warning in caught] == [filename]
 
 
 def test_warn_deprecated_refuses_a_name_the_record_lacks():

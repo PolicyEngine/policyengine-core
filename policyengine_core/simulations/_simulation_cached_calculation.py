@@ -703,20 +703,22 @@ class _CachedCalculation(_FormulaRuns):
 
         Warn that the macro cache is deprecated the first time this is called
         with ``macro_cache_read`` on, and the first time with
-        ``macro_cache_write`` on. A country package can wrap core's
-        ``_calculate``, so the warning points past it, at the code that asked
-        core for a value.
+        ``macro_cache_write`` on. Country packages override ``calculate`` and
+        ``_calculate``, so the warning points past every method of this
+        simulation, at the code that asked it for a value.
         """
         if self.macro_cache_read and not self._macro_cache_read_warned:
             warn_deprecated(
                 "policyengine_core.Simulation.macro_cache_read",
-                outside_core="outermost",
+                outside_core=True,
+                methods_of=self,
             )
             self._macro_cache_read_warned = True
         if self.macro_cache_write and not self._macro_cache_write_warned:
             warn_deprecated(
                 "policyengine_core.Simulation.macro_cache_write",
-                outside_core="outermost",
+                outside_core=True,
+                methods_of=self,
             )
             self._macro_cache_write_warned = True
         return _dataset_allows_macro_cache(self) and _parameters_unmodified(

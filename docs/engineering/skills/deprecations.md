@@ -159,22 +159,19 @@ fails on a name the record doesn't have, or whose entry has no
 `first_release`, on a name that isn't a literal, and on an entry of these
 kinds, with a `first_release` and without `covered_by`, that no call names.
 
-Pass `outside_core` for a name that core itself reads on its users' behalf.
-Core's own functions lie between the user and the call, so a fixed `stacklevel`
-would attribute the warning to a module of core, and `pytest.ini` would turn it
-into an error.
+Pass `outside_core=True` for a name that core itself reads on its users' behalf:
+a key in a parameter file (`average_rate`, the older forms of `uprating`), an
+attribute of a variable (`exhaustive_parameter_dependencies`) or a setting of a
+simulation (`macro_cache_read`). Core's own functions lie between the user and
+the call, so a fixed `stacklevel` would attribute the warning to a module of
+core, and `pytest.ini` would turn it into an error. With `outside_core=True` the
+warning is attributed to the nearest caller outside core. `pytest.ini` then
+can't catch core's own use of the name, so don't pass it where core could stop
+using the name.
 
-- `outside_core="nearest"` attributes the warning to the nearest caller outside
-  core. Use it for what a country package declares: a key in a parameter file
-  (`average_rate`, the older forms of `uprating`), or an attribute of a variable
-  (`exhaustive_parameter_dependencies`).
-- `outside_core="outermost"` attributes it to what called core first. Use it
-  for a setting of the simulation (`macro_cache_read`): policyengine-us puts
-  functions of its own around core's `_calculate`, and the nearest caller would
-  be one of those.
-
-`pytest.ini` then can't catch core's own use of the name, so don't pass
-`outside_core` where core could stop using the name.
+For a setting of a simulation, pass `methods_of=self` too. Country packages
+override `calculate`, and the nearest caller outside core would be their
+function; with `methods_of` it is the code that called the simulation.
 
 The warning for the older forms of `uprating` metadata
 (`policyengine_core/parameters/operations/uprate_parameters.py`) is given once

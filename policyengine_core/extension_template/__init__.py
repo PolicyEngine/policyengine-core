@@ -15,4 +15,4 @@ policyengine_core imports it, so only code outside core gets the warning.
 from policyengine_core._public_names.deprecation import warn_deprecated
 
 # TaxBenefitSystem.load_extension imports an extension for its caller.
-warn_deprecated("policyengine_core.extension_template", outside_core="nearest")
+warn_deprecated("policyengine_core.extension_template", outside_core=True)

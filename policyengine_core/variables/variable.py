@@ -326,7 +326,7 @@ class Variable(_VariableAttributes):
             # Core builds the variable, so point at the package that adds it.
             warn_deprecated(
                 "policyengine_core.Variable.exhaustive_parameter_dependencies",
-                outside_core="nearest",
+                outside_core=True,
             )
         self.exhaustive_parameter_dependencies = self.set(
             attr, "exhaustive_parameter_dependencies"

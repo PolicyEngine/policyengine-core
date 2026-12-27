@@ -206,7 +206,7 @@ def _report_todays_forms(parameters: list[Parameter]) -> None:
         )
         warn_deprecated(
             "An older form of `uprating` metadata in a parameter file",
-            outside_core="nearest",
+            outside_core=True,
         )
 
 

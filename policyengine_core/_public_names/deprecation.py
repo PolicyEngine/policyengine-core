@@ -11,8 +11,8 @@
   literal message. Pyright and mypy then report each use of the name.
 - ``warn_deprecated``: for what a decorator can't mark, such as a constant, an
   attribute, a way of calling a method or a key in a parameter file. With
-  outside_core it points at a caller outside core, for a name that core itself
-  reads for a country package.
+  outside_core it points at the nearest caller outside core, for a name that
+  core itself reads on its users' behalf.
 
 Every deprecated name has an entry in deprecated_names.toml, from which each
 message comes (rule core.compatibility.deprecated-names-recorded);
@@ -28,7 +28,7 @@ import functools
 import inspect
 import types
 import warnings
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from typing_extensions import deprecated
 
@@ -84,37 +84,30 @@ def deprecation_message(name: str) -> str:
     return f"{message}: use {entry.replacement} instead."
 
 
-def _caller_outside_core(
-    which_caller: Literal["nearest", "outermost"],
-) -> types.FrameType | None:
-    """Return the frame of a caller outside core of core's running code, or None.
+def _caller_outside_core(methods_of: object | None) -> types.FrameType | None:
+    """Return the frame of the nearest caller outside core, or None.
 
-    ``nearest`` is the first one found from here outwards. ``outermost`` is the
-    last: when core has called a country package that called core again, it is
-    what called core first. Python's import system doesn't count as a caller,
-    so that a module core runs by importing it finds what imports it.
+    Python's import system doesn't count as a caller, so that a module core
+    runs by importing it finds what imports it, and neither does a method, or
+    any other function with a ``self``, that runs on ``methods_of``.
     """
-    caller = None
-    called_core = False
     frame = inspect.currentframe()
     while frame is not None:
         package = str(frame.f_globals.get("__name__", "")).partition(".")[0]
-        if package == "policyengine_core":
-            called_core = True
-        elif called_core and package != "importlib":
-            caller = frame
-            if which_caller == "nearest":
-                break
-            called_core = False
+        if package not in {"policyengine_core", "importlib"} and (
+            methods_of is None or frame.f_locals.get("self") is not methods_of
+        ):
+            return frame
         frame = frame.f_back
-    return caller
+    return None
 
 
 def warn_deprecated(
     name: str,
     stacklevel: int = 2,
     *,
-    outside_core: Literal["nearest", "outermost"] | None = None,
+    outside_core: bool = False,
+    methods_of: object | None = None,
 ) -> None:
     """Warn that the recorded name ``name`` is deprecated, with the record's message.
 
@@ -122,16 +115,17 @@ def warn_deprecated(
     warn_deprecated: 2, the default, attributes the warning to that function's
     caller. Raise KeyError when the record has no entry for ``name``.
 
-    ``outside_core`` attributes the warning to a caller outside core instead,
-    however many of core's functions lie between; ``stacklevel`` then has no
-    effect. Use ``"nearest"`` for what a country package declares and core
-    reads, such as a key in its parameter files, and ``"outermost"`` for what
-    the code that called core first set, even if a country package's function
-    runs in between. The error filter in pytest.ini doesn't catch core's own
-    use of such a name, so don't use this where core could stop using the name.
+    ``outside_core`` attributes the warning to the nearest caller outside core
+    instead, however many of core's functions lie between; ``stacklevel`` then
+    counts only if there is no such caller. Use it for what core reads on its
+    users' behalf, such as a key in a country package's parameter files. The
+    error filter in pytest.ini doesn't catch core's own use of such a name, so
+    don't use this where core could stop using the name. ``methods_of`` is an
+    object whose methods don't count as callers either: a simulation, whose
+    class a country package extends, for a setting its user made.
     """
     message = deprecation_message(name)
-    caller = _caller_outside_core(outside_core) if outside_core else None
+    caller = _caller_outside_core(methods_of) if outside_core else None
     if caller is None:
         warnings.warn(message, CoreDeprecationWarning, stacklevel=stacklevel + 1)
         return
@@ -140,6 +134,7 @@ def warn_deprecated(
         CoreDeprecationWarning,
         filename=caller.f_code.co_filename,
         lineno=caller.f_lineno,
-        module=caller.f_globals.get("__name__"),
+        # As warnings.warn does. With None, warn_explicit gives no warning.
+        module=caller.f_globals.get("__name__", "<string>"),
         registry=caller.f_globals.setdefault("__warningregistry__", {}),
     )

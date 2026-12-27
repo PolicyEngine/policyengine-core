@@ -1,6 +1,6 @@
 # Experimental features
 
-`policyengine_core.experimental` houses new features that aren't fully stable yet, and may be removed in future versions. 
+`policyengine_core.experimental` holds one feature, `MemoryConfig`, which is deprecated with no replacement. Making one gives a `CoreDeprecationWarning`. [Core's record of deprecated names](https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml) gives the first release that warned. Core 4.0.0 removes `MemoryConfig` and what only it uses: `Simulation.memory_config`, `Simulation.data_storage_dir`, `Holder.create_disk_storage` and `OnDiskStorage`.
 
 ## MemoryConfig
 

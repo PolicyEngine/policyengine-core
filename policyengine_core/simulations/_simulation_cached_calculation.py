@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, ClassVar, cast
 import numpy as np
 
 from policyengine_core._calculation_counts import RETRY_RESULTS, STORED_VALUES
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import next_sequence_number
@@ -84,6 +85,9 @@ class _CachedCalculation(_FormulaRuns):
     Results built on it can reach any simulation here, so none writes the
     macro cache again. Copies sent to another process don't carry this.
     """
+
+    _macro_cache_warned: bool = False
+    """Whether this simulation has warned that its macro cache is deprecated."""
 
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
         """Calculate ``variable_name`` for ``period``, with its formula if it has one.
@@ -693,9 +697,33 @@ class _CachedCalculation(_FormulaRuns):
         over a dataset that isn't a flat file, and the variable lists its
         parameter dependencies (``exhaustive_parameter_dependencies``), none
         of them modified.
+
+        Warn that the macro cache is deprecated the first time this is called
+        with ``macro_cache_read`` or ``macro_cache_write`` on.
         """
+        if not self._macro_cache_warned and (
+            self.macro_cache_read or self.macro_cache_write
+        ):
+            self._macro_cache_warned = True
+            _warn_macro_cache_is_deprecated(self)
         return _dataset_allows_macro_cache(self) and _parameters_unmodified(
             self, variable_name
+        )
+
+
+def _warn_macro_cache_is_deprecated(simulation: _CachedCalculation) -> None:
+    """Warn for each macro cache setting that ``simulation`` has on.
+
+    Core calls ``check_macro_cache`` for a value the user asked for, so the
+    warning points at the nearest caller outside core.
+    """
+    if simulation.macro_cache_read:
+        warn_deprecated(
+            "policyengine_core.Simulation.macro_cache_read", outside_core=True
+        )
+    if simulation.macro_cache_write:
+        warn_deprecated(
+            "policyengine_core.Simulation.macro_cache_write", outside_core=True
         )
 
 

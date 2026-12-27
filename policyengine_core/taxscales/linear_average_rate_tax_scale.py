@@ -6,6 +6,10 @@ import typing
 
 import numpy
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.taxscales.marginal_rate_tax_scale import (
     MarginalRateTaxScale,
 )
@@ -17,6 +21,11 @@ if typing.TYPE_CHECKING:
     NumericalArray = typing.Union[numpy.int_, numpy.float64]
 
 
+@deprecated(
+    "policyengine_core.taxscales.LinearAverageRateTaxScale is deprecated and will be "
+    "removed in a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)
 class LinearAverageRateTaxScale(RateTaxScaleLike):
     def _check_thresholds_differ(self) -> None:
         for low, high in itertools.pairwise(self.thresholds):

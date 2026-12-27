@@ -10,7 +10,9 @@
   ``deprecation_message`` gives, written out, since type checkers read only a
   literal message. Pyright and mypy then report each use of the name.
 - ``warn_deprecated``: for what a decorator can't mark, such as a constant, an
-  attribute, a way of calling a method or a key in a parameter file.
+  attribute, a way of calling a method or a key in a parameter file. With
+  outside_core=True it points at the nearest caller outside core, for a name
+  that core itself reads for a country package.
 
 Every deprecated name has an entry in deprecated_names.toml, from which each
 message comes (rule core.compatibility.deprecated-names-recorded);
@@ -23,13 +25,18 @@ Python 3.13, so core uses typing_extensions' on every version.
 from __future__ import annotations
 
 import functools
+import inspect
 import types
 import warnings
 from typing import TYPE_CHECKING
 
 from typing_extensions import deprecated
 
-from policyengine_core._public_names.deprecated_names import RECORD_FILE, read_record
+from policyengine_core._public_names.deprecated_names import (
+    NO_REPLACEMENT,
+    RECORD_FILE,
+    read_record,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -71,19 +78,52 @@ def deprecation_message(name: str) -> str:
             "docs/engineering/skills/deprecations.md says"
         )
         raise KeyError(message)
-    return (
-        f"{entry.name} is deprecated and will be removed in a later release: "
-        f"use {entry.replacement} instead."
-    )
+    message = f"{entry.name} is deprecated and will be removed in a later release"
+    if entry.replacement == NO_REPLACEMENT:
+        return f"{message}. It has no replacement."
+    return f"{message}: use {entry.replacement} instead."
 
 
-def warn_deprecated(name: str, stacklevel: int = 2) -> None:
+def _is_core_or_import_system(frame: types.FrameType) -> bool:
+    """Check whether ``frame`` runs core's code, or Python's import of a module."""
+    module = str(frame.f_globals.get("__name__", ""))
+    return module.partition(".")[0] in {"policyengine_core", "importlib"}
+
+
+def _nearest_frame_outside_core() -> types.FrameType | None:
+    """Return the nearest calling frame that isn't core's, or None."""
+    frame = inspect.currentframe()
+    while frame is not None and _is_core_or_import_system(frame):
+        frame = frame.f_back
+    return frame
+
+
+def warn_deprecated(
+    name: str, stacklevel: int = 2, *, outside_core: bool = False
+) -> None:
     """Warn that the recorded name ``name`` is deprecated, with the record's message.
 
     ``stacklevel`` counts as warnings.warn's does, from the function that calls
     warn_deprecated: 2, the default, attributes the warning to that function's
     caller. Raise KeyError when the record has no entry for ``name``.
+
+    ``outside_core`` attributes the warning to the nearest caller outside core
+    instead, however many of core's functions lie between. Use it for what a
+    country package declares and core reads, such as a key in its parameter
+    files. Core's own use of such a name isn't caught by the error filter in
+    pytest.ini, so don't use it where core could stop using the name.
+    ``stacklevel`` then has no effect.
     """
-    warnings.warn(
-        deprecation_message(name), CoreDeprecationWarning, stacklevel=stacklevel + 1
+    message = deprecation_message(name)
+    caller = _nearest_frame_outside_core() if outside_core else None
+    if caller is None:
+        warnings.warn(message, CoreDeprecationWarning, stacklevel=stacklevel + 1)
+        return
+    warnings.warn_explicit(
+        message,
+        CoreDeprecationWarning,
+        filename=caller.f_code.co_filename,
+        lineno=caller.f_lineno,
+        module=caller.f_globals.get("__name__"),
+        registry=caller.f_globals.setdefault("__warningregistry__", {}),
     )

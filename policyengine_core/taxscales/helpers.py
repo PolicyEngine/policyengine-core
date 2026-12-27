@@ -6,6 +6,10 @@ import logging
 import typing
 
 from policyengine_core import taxscales
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 
 log = logging.getLogger(__name__)
 
@@ -15,6 +19,11 @@ if typing.TYPE_CHECKING:
     TaxScales = taxscales.MarginalRateTaxScale | None
 
 
+@deprecated(
+    "policyengine_core.taxscales.combine_tax_scales is deprecated and will be removed "
+    "in a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)
 def combine_tax_scales(
     node: ParameterNodeAtInstant,
     combined_tax_scales: TaxScales = None,

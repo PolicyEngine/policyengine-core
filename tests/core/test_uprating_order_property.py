@@ -44,13 +44,13 @@ from __future__ import annotations
 
 import pytest
 
+from tests.fixtures.retired_names import ALLOW_MEMORY_CONFIG
+
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-# A simulation given inputs on disk warns that MemoryConfig is experimental.
-pytestmark = pytest.mark.filterwarnings(
-    "ignore::policyengine_core.warnings.memory_config_warning.MemoryConfigWarning"
-)
+# A simulation given inputs on disk warns that MemoryConfig is deprecated.
+pytestmark = pytest.mark.filterwarnings(ALLOW_MEMORY_CONFIG)
 
 from datetime import date  # noqa: E402
 
@@ -674,7 +674,7 @@ def _stored_months(built, variable, months):
     return stored
 
 
-@pytest.mark.filterwarnings("ignore:Memory configuration is a feature")
+@pytest.mark.filterwarnings(ALLOW_MEMORY_CONFIG)
 @settings(
     max_examples=300,
     deadline=None,

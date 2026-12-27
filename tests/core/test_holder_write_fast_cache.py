@@ -18,10 +18,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from policyengine_core import periods
+from policyengine_core import CoreDeprecationWarning, periods
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.variables import Variable
-from policyengine_core.warnings import MemoryConfigWarning
 from tests.fixtures.uprated_inputs import build_simulation, build_system
 
 
@@ -195,7 +194,7 @@ def test_write_under_an_ancestor_branch_name_replaces_what_a_nested_branch_read(
 
 def test_a_write_to_disk_storage_replaces_a_calculated_value(system):
     simulation = build_simulation(system)
-    with pytest.warns(MemoryConfigWarning):
+    with pytest.warns(CoreDeprecationWarning, match="MemoryConfig"):
         simulation.memory_config = MemoryConfig(max_memory_occupation=0)
     holder = simulation.get_holder("doubled_amount")
     holder._disk_storage = holder.create_disk_storage()
@@ -234,7 +233,7 @@ def test_a_write_replaces_an_eternity_value_requested_without_a_period(system):
 def _disk_simulation(system):
     """Build a simulation that stores every value on disk."""
     simulation = build_simulation(system)
-    with pytest.warns(MemoryConfigWarning):
+    with pytest.warns(CoreDeprecationWarning, match="MemoryConfig"):
         simulation.memory_config = MemoryConfig(max_memory_occupation=0)
     for population in simulation.populations.values():
         population._holders.clear()

@@ -52,6 +52,7 @@ class _SimulationState:
     invalidated_caches: set[Any] | set[tuple[str, Period]]
     is_over_dataset: bool
     macro_cache_read: bool
+    macro_cache_write: bool
     max_spiral_loops: int
     persons: Population
     populations: dict[str, Population]

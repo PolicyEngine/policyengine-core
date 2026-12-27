@@ -8,11 +8,13 @@ message comes from it (rule core.compatibility.deprecated-names-recorded).
 """
 
 import ast
+import functools
 import importlib
 import inspect
 import json
 import types
 import warnings
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,7 @@ import pytest
 
 from policyengine_core._public_names import deprecation
 from policyengine_core._public_names.deprecated_names import (
+    NO_REPLACEMENT,
     RECORD_FILE,
     UNRELEASED,
     DeprecatedName,
@@ -641,6 +644,67 @@ def test_warn_deprecated_takes_the_message_from_the_record(monkeypatch):
         "policyengine_core.example.OLD_CONSTANT is deprecated and will be removed "
         "in a later release: use policyengine_core.example.NEW_CONSTANT instead."
     )
+
+
+def test_the_message_of_a_name_with_no_replacement_says_so(monkeypatch):
+    """The record writes replacement = "none" for a name that nothing replaces."""
+    entry = DeprecatedName(
+        name="policyengine_core.example.old_function",
+        kind="function",
+        replacement=NO_REPLACEMENT,
+        first_release="next",
+        covered_by=None,
+    )
+    monkeypatch.setattr(deprecation, "deprecated_names", lambda: {entry.name: entry})
+
+    assert deprecation_message(entry.name) == (
+        "policyengine_core.example.old_function is deprecated and will be removed "
+        "in a later release. It has no replacement."
+    )
+
+
+def function_of(module: str, call: Callable[[], None]) -> Callable[[], None]:
+    """Return a function of ``module``, in a file named after it, that calls ``call``.
+
+    A warning is attributed to the module whose global names the calling
+    function reads, and to the file its code was compiled from.
+    """
+    code = compile("call()", f"{module}.py", "exec")
+    return types.FunctionType(code, {"__name__": module, "call": call})
+
+
+def test_outside_core_points_at_the_nearest_caller_outside_core(monkeypatch):
+    """The calls core makes, and the imports, before it warns don't count.
+
+    A package whose name only starts with policyengine_core is outside core.
+    """
+    entry = DeprecatedName(
+        name="old_key",
+        kind="parameter key",
+        replacement=NO_REPLACEMENT,
+        first_release="next",
+        covered_by=None,
+    )
+    monkeypatch.setattr(deprecation, "deprecated_names", lambda: {entry.name: entry})
+    call: Callable[[], None] = functools.partial(
+        warn_deprecated, entry.name, outside_core=True
+    )
+    for module in (
+        "policyengine_core.parameters.example",
+        "importlib._bootstrap",
+        "importlib",
+        "policyengine_core",
+        "policyengine_core_extension.system",
+        "application",
+    ):
+        call = function_of(module, call)
+
+    with pytest.warns(CoreDeprecationWarning) as caught:
+        call()
+
+    assert [
+        (str(warning.message), warning.filename, warning.lineno) for warning in caught
+    ] == [(deprecation_message(entry.name), "policyengine_core_extension.system.py", 1)]
 
 
 def test_warn_deprecated_refuses_a_name_the_record_lacks():

@@ -63,6 +63,22 @@ REQUIRED_KEYS = ("name", "kind", "replacement")
 OPTIONAL_KEYS = ("first_release", "covered_by")
 
 
+class ImportPaths(NamedTuple):
+    """The record's rule on import paths: core's other modules are deprecated.
+
+    A path in a module of core that isn't one of the three public ones is
+    deprecated, in ``import`` statements of other packages, without an entry
+    of its own.
+    """
+
+    # Modules that stay importable beside the three public ones, with the
+    # modules below them.
+    kept: tuple[str, ...]
+    # For each name or module that other packages import and no public module
+    # exports, by the path of its definition, what to do instead.
+    no_public_path: dict[str, str]
+
+
 class DeprecatedName(NamedTuple):
     """One entry of the record: a deprecated name, and what replaces it."""
 
@@ -190,6 +206,11 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
     if problems:
         raise ValueError("\n".join(problems))
     return entries
+
+
+def read_import_paths(text: str) -> ImportPaths:
+    """Return the record's rule on import paths, its [import_paths] table."""
+    raise NotImplementedError(text)
 
 
 def _text_or_none(value: object) -> str | None:

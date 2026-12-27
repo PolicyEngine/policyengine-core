@@ -5,7 +5,8 @@ warned about it is at least 90 days old, and only with a breaking changelog
 fragment (rule core.compatibility.removed-names-waited). The check compares
 the snapshot of public names at the merge base with the pull request's, and
 reads the record of deprecated names at the merge base and the release dates
-in CHANGELOG.md.
+in CHANGELOG.md. A module that other packages can import counts as a name too, so the
+check also compares the package's files.
 """
 
 import importlib.util
@@ -50,8 +51,8 @@ def load_script():
 removal_check = load_script()
 
 
-def record_text(*entries: tuple[str, str | None]) -> str:
-    """Return a record holding a function entry per (name, first_release)."""
+def record_text(*entries: tuple[str, str | None], kind: str = "function") -> str:
+    """Return a record holding an entry of ``kind`` per (name, first_release)."""
     tables = []
     for name, first_release in entries:
         released = (
@@ -60,7 +61,7 @@ def record_text(*entries: tuple[str, str | None]) -> str:
         tables.append(
             "[[deprecated_name]]\n"
             f'name = "{name}"\n'
-            'kind = "function"\n'
+            f'kind = "{kind}"\n'
             f"{released}"
             'replacement = "policyengine_core.kept_function"\n'
         )
@@ -184,6 +185,50 @@ def test_a_removed_class_counts_once_not_once_per_member():
     assert removal_check.removed_names(BASE_SNAPSHOT, removed_class) == [
         "policyengine_core.Simulation"
     ]
+
+
+@pytest.mark.parametrize(
+    ("base", "head", "removed"),
+    [
+        pytest.param(
+            ["tools/old.py", "tools/__init__.py"],
+            ["tools/__init__.py"],
+            ["policyengine_core.tools.old"],
+            id="module",
+        ),
+        pytest.param(
+            ["charts/__init__.py", "charts/bar.py", "charts/styles/lines.py"],
+            [],
+            ["policyengine_core.charts"],
+            id="package-counts-once",
+        ),
+        pytest.param(
+            ["tools/old.py"],
+            ["tools/new.py"],
+            ["policyengine_core.tools.old"],
+            id="rename",
+        ),
+        pytest.param(
+            ["old.py"], ["old/__init__.py"], [], id="module-becomes-a-package"
+        ),
+        pytest.param(
+            ["_old.py", "tools/_usage/scan.py", "tools/_usage/__init__.py"],
+            [],
+            [],
+            id="private",
+        ),
+        pytest.param(
+            ["country_template/tests/test_old.py", "charts/colours.json"],
+            [],
+            [],
+            id="tests-and-other-files",
+        ),
+    ],
+)
+def test_a_module_that_is_gone_counts_as_removed(base, head, removed):
+    files = [[f"policyengine_core/{name}" for name in names] for names in (base, head)]
+
+    assert removal_check.removed_modules(*files) == removed
 
 
 def test_release_dates_read_each_heading_with_or_without_a_time():
@@ -595,3 +640,55 @@ def test_the_check_reports_a_record_the_pull_request_makes_unreadable(tmp_path):
     assert result.returncode == 1, result.stdout + result.stderr
     assert "can't be read" in result.stdout
     assert "variable" in result.stdout
+
+
+IMPORT_PATHS = (
+    "[import_paths]\n"
+    'kept = ["policyengine_core.country_template"]\n'
+    "[import_paths.no_public_path]\n"
+    '"policyengine_core.old_module" = "Write your own."\n'
+)
+OLD_MODULE = Path("policyengine_core") / "old_module.py"
+
+
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        pytest.param(IMPORT_PATHS, "no entry for it", id="no-entry-of-its-own"),
+        pytest.param(
+            record_text(("policyengine_core.old_module", "next"), kind="module"),
+            "nothing has warned yet",
+            id="not-released",
+        ),
+        pytest.param(
+            record_text(("policyengine_core.old_module", "3.49.0"), kind="module"),
+            None,
+            id="waited",
+        ),
+        pytest.param(
+            record_text(("policyengine_core.old_module", "3.49.0")),
+            "no entry for it",
+            id="entry-of-a-function",
+        ),
+    ],
+)
+@pytest.mark.parametrize("has_snapshot", [True, False])
+def test_the_check_reads_the_modules_that_a_pull_request_removes(
+    tmp_path, record, expected, has_snapshot
+):
+    """[import_paths] deprecates every internal module, but none of them warns yet."""
+    base_files = {OLD_MODULE: "", RECORD_FILE: record}
+    if has_snapshot:
+        base_files[SNAPSHOT_FILE] = json.dumps(BASE_SNAPSHOT)
+    repository = repository_with_base(tmp_path, base_files)
+    write_files(repository, {Path("changelog.d") / "drop.breaking.md": "Removed.\n"})
+    git(repository, "rm", "--quiet", OLD_MODULE.as_posix())
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Remove old_module")
+
+    result = run_check(repository)
+
+    assert result.returncode == (0 if expected is None else 1), result.stdout
+    assert "policyengine_core.old_module" in result.stdout
+    if expected is not None:
+        assert expected in result.stdout

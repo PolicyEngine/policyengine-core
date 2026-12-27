@@ -1,0 +1,13 @@
+# Proof fixture for core.quality.no-network-at-import (the rejected case).
+# The proof test writes this text as a module and imports it. Each try stands
+# for a library that hides a failed connection, so the test has to count the
+# attempts, not the errors.
+import contextlib
+import socket
+
+with contextlib.suppress(OSError):
+    socket.create_connection(("example.com", 443), timeout=1)
+with contextlib.suppress(OSError), socket.socket() as connection:
+    connection.connect(("192.0.2.1", 443))
+with socket.socket() as connection:
+    connection.connect_ex(("192.0.2.1", 443))

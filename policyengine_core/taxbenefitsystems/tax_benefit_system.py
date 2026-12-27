@@ -26,6 +26,7 @@ from typing import (
 import yaml
 
 from policyengine_core import _calculation_counts, commons, periods, variables
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.errors import VariableNotFoundError
@@ -746,8 +747,10 @@ class TaxBenefitSystem(_VariableLoading):
         modifications.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should
-                return an object of the same type.
+            modifier_function: A function that takes a :obj:`.ParameterNode` and
+                returns it with the changes. It is given this system's own
+                parameters, so what it changes stays changed when it returns
+                nothing; that is deprecated, and core 4.0.0 raises an error.
 
         """
         if isinstance(modifier_function, dict):
@@ -766,13 +769,16 @@ class TaxBenefitSystem(_VariableLoading):
                 reform_parameters = modifier_function(parameters)
             finally:
                 self._clear_parameter_caches(parameters, reform_parameters)
-            if not isinstance(reform_parameters, ParameterNode):
-                return ValueError(
-                    f"modifier_function {modifier_function.__name__} in "
-                    f"module {modifier_function.__module__} must return a "
-                    "ParameterNode"
+            if isinstance(reform_parameters, ParameterNode):
+                self.parameters = reform_parameters
+            else:
+                # Name the reform's own file: _timed_step puts two functions of
+                # core's, timed and _run_step, between it and this method.
+                warn_deprecated(
+                    "policyengine_core.TaxBenefitSystem.modify_parameters with a "
+                    "function that returns no parameter tree",
+                    stacklevel=4,
                 )
-            self.parameters = reform_parameters
         return self
 
     @_timed_step()

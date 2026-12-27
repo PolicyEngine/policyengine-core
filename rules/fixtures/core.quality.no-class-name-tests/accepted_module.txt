@@ -1,0 +1,32 @@
+# Proof fixture for core.quality.no-class-name-tests (the accepted case).
+# The proof test reads this text as a module of core, and expects no finding.
+import numpy
+
+
+def options(simulation, package: ModuleType, formula: Callable[..., object]):
+    if isinstance(simulation, Microsimulation) or type(simulation) is Simulation:
+        return {"weights": simulation.uses_weights}
+    if package.__name__ == "policyengine_core" or numpy.__name__ == "numpy":
+        return {}
+    if formula.__name__ == "formula_2020":
+        return {}
+    if simulation.name == "Microsimulation":
+        return {}
+    raise TypeError(f"{type(simulation).__name__} has no options")
+
+
+def is_random_function(value: object) -> bool:
+    return getattr(value, "__name__", None) == "random"
+
+
+def register(self, variable):
+    # A system finds a variable by its class's name.
+    name = variable.__name__
+    if name in self.variables or variable.__name__ in self.variables:
+        return self.variables[variable.__name__]
+    self.variables[name] = variable
+    return variable
+
+
+if __name__ == "__main__":
+    print(options.__name__)

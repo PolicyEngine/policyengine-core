@@ -1,0 +1,31 @@
+# Proof fixture for core.quality.no-returned-exceptions (the rejected case).
+# The proof test reads this text as a module of core, and expects a finding on
+# each row that ends in "refused". It is a .txt file so that Ruff and Pyright
+# don't read it.
+class Refused(ValueError):
+    pass
+
+
+def modify_parameters(self, modifier_function):
+    parameters = modifier_function(self.parameters)
+    if not isinstance(parameters, ParameterNode):
+        return ValueError("modifier_function must return a ParameterNode")  # refused
+    self.parameters = parameters
+    return self
+
+
+def read(path) -> dict | ValueError:
+    if path is None:
+        return errors.ParameterParsingError("no path", path)  # refused
+    return Refused(path) if path.empty else path.read()  # refused
+
+
+def read_later(path):
+    def read_now():
+        error = KeyError(path)
+        return error  # refused
+
+    try:
+        return read_now()
+    except KeyError as error:
+        return error  # refused

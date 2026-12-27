@@ -60,8 +60,9 @@ requires a Pyright rule for every package; `file-length`
 ([File length](#file-length)); `locked-installs` and `uv-version`
 ([Dependencies](#dependencies)); `ci-scripts`
 ([Workflow scripts](#workflow-scripts)); `declared-dependencies`
-([Declared dependencies](#declared-dependencies)); and `asserting-tests`
-([Every test checks something](testing.md#every-test-checks-something)).
+([Declared dependencies](#declared-dependencies)); `asserting-tests`
+([Every test checks something](testing.md#every-test-checks-something)); and
+`core-code` ([Core's own code](#cores-own-code)).
 
 ## Adding or changing a rule
 
@@ -647,6 +648,50 @@ The entries without a comment are the imports core had when the contract was
 added, circular ones included. They aren't a design to keep: remove one whenever
 a change ends its imports. Nothing checks that a new entry has a comment, or that
 its reason is good. That is for the reviewer.
+
+## Core's own code
+
+Four rules hold for the modules under `policyengine_core`. The first three are
+checked by the `core-code` guard (`scripts/rules/core_code.py`), which reads the
+code without running it, and leaves out the two example packages,
+`country_template` and `extension_template`. Each message names the file, the
+rule and what to do instead.
+
+- **`core.quality.no-country-names`: core decides nothing by a country's
+  name.** A comparison, a membership test, a `match` case, a `startswith` or
+  `endswith` call and a dictionary key may not hold the name or the code of a
+  country with a PolicyEngine package, or the package's name. Any other text
+  may, such as a help text or an error message. Instead, let the country package
+  say what differs: core reads an attribute or calls a method of its tax-benefit
+  system or its simulation, with a default in core's own class, or takes an
+  argument. When a new country gets a package, add its names to `COUNTRY_NAMES`
+  in the guard.
+- **`core.quality.no-class-name-tests`: core decides nothing by the name of a
+  class.** A test such as `type(simulation).__name__ == "Microsimulation"`
+  passes for an unrelated class of that name, and fails for a subclass. Use
+  `isinstance`, or an attribute or a method that each class defines. A class's
+  name may still go into a message, and be the key a variable is registered
+  under. If the guard takes a module or a function for a class, annotate the
+  parameter as `ModuleType` or `Callable`.
+- **`core.quality.no-returned-exceptions`: a function raises an exception
+  instead of returning it.** The caller of a function that returns one goes on
+  as if nothing had failed. A function that builds the error for its caller to
+  raise says so with its return type, such as `-> ValueError`.
+- **`core.quality.no-network-at-import`: importing a module of core opens no
+  connection.** `tests/core/test_imports_open_no_connection.py` imports every
+  module, the example packages' too, in a new process in which connections and
+  host lookups are refused, and lists each attempt. Open the connection in the
+  function that needs it.
+
+The class-name rule starts with the two tests core had when the check was added,
+in `rules/baselines/core-class-name-tests.txt`, one `<module>:<function>` each,
+without a row number, so that moving code within a module changes nothing. A
+test that is gone comes off the list, and the rule's `count` goes down with it.
+
+The guard follows a plain name to what the same module assigns to it, but no
+attribute, argument or call. So it doesn't see, for example, a country's name
+that reaches a comparison through an argument, or code that picks a function
+from a dictionary by a class's name: those are for the reviewer.
 
 ## Dependencies
 

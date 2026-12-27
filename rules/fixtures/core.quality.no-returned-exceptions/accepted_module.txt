@@ -1,0 +1,26 @@
+# Proof fixture for core.quality.no-returned-exceptions (the accepted case).
+# The proof test reads this text as a module of core, and expects no finding.
+def modify_parameters(self, modifier_function):
+    parameters = modifier_function(self.parameters)
+    if not isinstance(parameters, ParameterNode):
+        raise ValueError("modifier_function must return a ParameterNode")
+    return self
+
+
+def base_mode_error(parameter, reason) -> ValueError:
+    return ValueError(f"Failed to uprate {parameter.name}: {reason}")
+
+
+def problem(path) -> "errors.ParameterParsingError | None":
+    if path is None:
+        return errors.ParameterParsingError("no path", path)
+    return None
+
+
+def first_problem(paths) -> Optional[ValueError]:
+    error = next((ValueError(path) for path in paths), None)
+    return error
+
+
+def standard_error(values):
+    return numpy.sqrt(variance(values))

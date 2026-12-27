@@ -1,0 +1,45 @@
+# Proof fixture for core.quality.no-country-names (the rejected case).
+# The proof test reads this text as a module of core, and expects a finding on
+# each row that ends in "refused". It is a .txt file so that Ruff and Pyright
+# don't read it.
+WEIGHTED = ("us", "uk")
+DEFAULT_COUNTRY = "United Kingdom"
+FIRST_MONTHS = {  # refused
+    "uk": 4,
+    "us": 1,
+}
+OPTIONS = dict(us=True)  # refused
+
+
+def uses_weights(country, package, options):
+    if country == "uk":  # refused
+        return True
+    if "US" != country:  # refused
+        return True
+    if country in ("us", "nz"):  # refused
+        return True
+    if country in WEIGHTED:  # refused
+        return True
+    if country == DEFAULT_COUNTRY:  # refused
+        return True
+    if "policyengine_uk" in package.__name__:  # refused
+        return True
+    if package.__name__.startswith("policyengine_us."):  # refused
+        return True
+    if options.get("policyengine-canada"):  # refused
+        return True
+    return options["it"]  # refused
+
+
+def first_month(country):
+    match country:
+        case "uk":  # refused
+            return 4
+        case _:
+            return 1
+
+
+class Simulation:
+    def period(self, country):
+        code = "us" if self.default else None
+        return country == code  # refused

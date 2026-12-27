@@ -1,0 +1,518 @@
+"""The steps that build a system's parameters, and the ones a reform repeats.
+
+``TaxBenefitSystem.__init__`` calls :func:`build_parameters` for the law's
+parameters, then :func:`apply_parameter_changes` when it was given a reform.
+
+A country package adds its own steps with ``TaxBenefitSystem.parameter_steps``,
+and leaves out steps of core's with ``TaxBenefitSystem.skipped_parameter_steps``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
+
+from policyengine_core.parameters import (
+    Parameter,
+    ParameterNode,
+    _direct_edits,
+    _reform_record,
+    homogenize_parameter_structures,
+    interpolate_parameters,
+    propagate_parameter_metadata,
+    uprate_parameters,
+)
+from policyengine_core.parameters._dated_values import (
+    as_written,
+    same_values,
+    without_copied_values,
+)
+from policyengine_core.parameters._tree_state import raise_tree_version
+from policyengine_core.parameters.operations._regrowth import grow_again
+from policyengine_core.parameters.operations.uprate_parameters import (
+    get_parameter_paths,
+)
+from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+from policyengine_core.parameters.parameter_node import LAW_TREE
+from policyengine_core.parameters.value_sources import ValueSource
+from policyengine_core.periods import instant
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+    from policyengine_core.reforms import Reform
+    from policyengine_core.taxbenefitsystems.tax_benefit_system import (
+        TaxBenefitSystem,
+    )
+    from policyengine_core.variables import Variable
+
+
+@dataclass(frozen=True)
+class ParameterStep:
+    """One step of building a system's parameters.
+
+    Attributes:
+        name: The step's name, which no other step of the system has.
+        function: What the step does. It is called with the system, and
+            changes ``system.parameters`` or replaces it.
+        after: The name of the step this one follows: one of core's, or a
+            country step declared earlier. Steps that follow the same one run
+            in the order they are declared.
+        runs_again_after_changes: Whether the step runs again after a reform's
+            changes. Such a step follows ``backdate`` or a later step. Its
+            function is called with the system and the list of the paths whose
+            values changed, or ``None`` when the system is built. The build
+            keeps each parameter's values from before the step (see
+            ``Parameter.values_before_steps``), and the changes apply to those.
+            No step that runs once may change those parameters after it.
+
+    """
+
+    name: str
+    function: Callable[..., object]
+    after: str | None
+    runs_again_after_changes: bool = False
+
+
+def _tree(system: TaxBenefitSystem) -> ParameterNode:
+    """Return the system's parameters, which every step after ``load`` has."""
+    return cast("ParameterNode", system.parameters)
+
+
+# ----- Core's steps ----- #
+
+
+def _load(system: TaxBenefitSystem) -> None:
+    system.load_parameters(system.parameters_dir)
+
+
+def _match_variable_structure(system: TaxBenefitSystem) -> None:
+    system.parameters = homogenize_parameter_structures(_tree(system), system.variables)
+
+
+def _propagate_metadata(system: TaxBenefitSystem) -> None:
+    system.parameters = propagate_parameter_metadata(_tree(system))
+
+
+def _interpolate(system: TaxBenefitSystem) -> None:
+    system.parameters = interpolate_parameters(_tree(system))
+
+
+def _grow(system: TaxBenefitSystem) -> None:
+    system.parameters = uprate_parameters(_tree(system))
+
+
+def _backdate(system: TaxBenefitSystem) -> None:
+    _copy_first_values_back(
+        system,
+        (
+            parameter
+            for parameter in _tree(system).get_descendants()
+            if isinstance(parameter, Parameter)
+        ),
+    )
+
+
+def _add_abolition_switches(system: TaxBenefitSystem) -> None:
+    system.add_abolition_parameters()
+
+
+PARAMETER_BUILD_STEPS = (
+    ParameterStep("load", _load, after=None),
+    ParameterStep("match_variable_structure", _match_variable_structure, after="load"),
+    ParameterStep(
+        "propagate_metadata", _propagate_metadata, after="match_variable_structure"
+    ),
+    ParameterStep("interpolate", _interpolate, after="propagate_metadata"),
+    ParameterStep("grow", _grow, after="interpolate"),
+    ParameterStep("propagate_metadata_again", _propagate_metadata, after="grow"),
+    ParameterStep("backdate", _backdate, after="propagate_metadata_again"),
+    ParameterStep("add_abolition_switches", _add_abolition_switches, after="backdate"),
+)
+"""Core's steps, in the order they run."""
+
+
+def parameter_steps_of(system: TaxBenefitSystem) -> list[ParameterStep]:
+    """Return the steps that build ``system``'s parameters, in order.
+
+    Raises ``ValueError`` for a country step with another step's name, one that
+    follows a step that doesn't exist or is declared later, one that would run
+    again after changes but comes before ``backdate``, and for a skipped step
+    that isn't one of core's.
+    """
+    core_names = [step.name for step in PARAMETER_BUILD_STEPS]
+    for name in system.skipped_parameter_steps:
+        if name not in core_names:
+            message = (
+                f"'{name}' in skipped_parameter_steps is not a step of core's. "
+                f"Core's steps are: {', '.join(core_names)}."
+            )
+            raise ValueError(message)
+    steps = list(PARAMETER_BUILD_STEPS)
+    for step in system.parameter_steps:
+        names = [placed.name for placed in steps]
+        if step.name in names:
+            message = f"Two parameter steps are named '{step.name}'."
+            raise ValueError(message)
+        if step.after not in names:
+            message = (
+                f"Parameter step '{step.name}' follows '{step.after}', which is "
+                f"neither a step of core's nor one declared earlier. Those are: "
+                f"{', '.join(names)}."
+            )
+            raise ValueError(message)
+        position = _position_after(steps, step.after)
+        if step.runs_again_after_changes and position <= names.index("backdate"):
+            message = (
+                f"Parameter step '{step.name}' runs again after changes, so it "
+                "has to follow 'backdate' or a later step."
+            )
+            raise ValueError(message)
+        steps.insert(position, step)
+    return [step for step in steps if step.name not in system.skipped_parameter_steps]
+
+
+def _position_after(steps: list[ParameterStep], name: str) -> int:
+    """Return the place after a step and the country steps that already follow it."""
+    followers = {name}
+    position = [step.name for step in steps].index(name) + 1
+    for step in steps[position:]:
+        if step in PARAMETER_BUILD_STEPS or step.after not in followers:
+            break
+        followers.add(step.name)
+        position += 1
+    return position
+
+
+# ----- Building the law's parameters ----- #
+
+
+def build_parameters(system: TaxBenefitSystem) -> None:
+    """Build ``system.parameters`` from the law's parameter files.
+
+    No reform is applied here: see :func:`apply_parameter_changes`.
+    """
+    may_undo_a_step = False
+    for step in parameter_steps_of(system):
+        if step.runs_again_after_changes:
+            _run_repeated_step(system, step, None)
+            may_undo_a_step = True
+        elif may_undo_a_step:
+            _run_step_after_repeated_ones(system, step)
+        else:
+            step.function(system)
+        # A step can read the tree through its caches before a later one writes.
+        raise_tree_version(_tree(system))
+
+
+def _run_repeated_step(
+    system: TaxBenefitSystem, step: ParameterStep, changed_paths: list[str] | None
+) -> None:
+    """Run a country's step, and keep what each parameter held before it.
+
+    What the step writes counts as calculated, whichever way it writes it. A
+    reform's changes, and the values from before the first such step, stay as
+    they are.
+    """
+    before = {
+        path: _reform_record.recorded_values(parameter)
+        for path, parameter in _parameters_by_path(_tree(system)).items()
+    }
+    step.function(system, changed_paths)
+    for path, parameter in _parameters_by_path(_tree(system)).items():
+        if path in before:
+            _reform_record.record_step_values(parameter, before[path])
+
+
+def _run_step_after_repeated_ones(
+    system: TaxBenefitSystem, step: ParameterStep
+) -> None:
+    """Run a step once, and refuse a change that a reform would take back.
+
+    A reform's changes apply to the values from before the steps that run again,
+    which don't have what a later step wrote.
+    """
+    written = {
+        path: as_written(parameter.values_list)
+        for path, parameter in _parameters_by_path(_tree(system)).items()
+        if _reform_record.is_changed_by_steps(parameter)
+    }
+    step.function(system)
+    parameters = _parameters_by_path(_tree(system))
+    for path, earlier in written.items():
+        if path in parameters and as_written(parameters[path].values_list) != earlier:
+            message = (
+                f"Parameter step '{step.name}' changes '{path}' after a step that "
+                "runs again after changes did, so a reform would take its change "
+                "back. Declare it before that step, or with "
+                "runs_again_after_changes=True."
+            )
+            raise ValueError(message)
+
+
+def _parameters_by_path(root: ParameterNode) -> dict[str, Parameter]:
+    paths = get_parameter_paths(root)
+    return {
+        paths[id(parameter)]: parameter
+        for parameter in root.get_descendants()
+        if isinstance(parameter, Parameter) and id(parameter) in paths
+    }
+
+
+def _copy_first_values_back(
+    system: TaxBenefitSystem, parameters: Iterable[Parameter]
+) -> None:
+    """Copy each parameter's first law value to the system's first instant.
+
+    A copy made before is replaced. A parameter with no law value, which only
+    a reform gives values, gets the reform's first value there.
+    """
+    if system.first_parameter_instant is None:
+        return
+    first_date = str(instant(system.first_parameter_instant))
+    for parameter in parameters:
+        reform_values = parameter.reform_values
+        with _reform_record.leaving_out_reform_values(parameter):
+            values = without_copied_values(parameter.values_list)
+            copies: list[tuple[str, object]] = []
+            if values:
+                if first_date < values[-1].instant_str:
+                    copies = [(first_date, values[-1].value)]
+            elif reform_values:
+                first_change = min(reform_values, key=lambda change: change.start)
+                if first_date < first_change.start:
+                    # The null value ends the copy where the reform's value starts,
+                    # so nothing applies once a value with an end date has ended.
+                    copies = [
+                        (first_change.start, None),
+                        (first_date, first_change.value),
+                    ]
+            if copies or len(values) < len(parameter.values_list):
+                parameter.values_list = [
+                    *values,
+                    *(_copied_value(parameter, *copy) for copy in copies),
+                ]
+
+
+def _copied_value(parameter: Parameter, date: str, value: object) -> ParameterAtInstant:
+    copied = ParameterAtInstant(parameter.name, date, {"value": value})
+    copied.source = ValueSource.BACKDATED
+    return copied
+
+
+# ----- Applying a reform ----- #
+
+
+def apply_parameter_changes(
+    system: TaxBenefitSystem, reform: Reform | dict | tuple
+) -> None:
+    """Apply ``reform`` to a built system, and work out what follows from it.
+
+    The system gets a clone of its parameters, so another system that reads
+    the same tree keeps its own. The reform is applied once. Parameters grow
+    again where the values they grow from changed, and the country's steps
+    declared with ``runs_again_after_changes`` run again for the changed paths.
+    """
+    law = system.parameters
+    if law is None:
+        system.apply_reform_set(reform)
+        return
+    tree = law.clone()
+    vars(tree)[LAW_TREE] = law.__dict__.get(LAW_TREE, law)
+    parameters_before = _parameters_by_path(tree)
+    system.parameters = tree
+    system.apply_reform_set(reform)
+    reformed_tree = _tree(system)
+    if reformed_tree is not tree:
+        # A modifier can return another tree than the one it was given.
+        vars(reformed_tree).setdefault(LAW_TREE, vars(tree)[LAW_TREE])
+        _reform_record.record_writes_as_reform(reformed_tree)
+    steps = {step.name: step for step in parameter_steps_of(system)}
+    law_parameters = _parameters_by_path(law)
+    came_from = _LawParameters(law_parameters, parameters_before)
+    for path, parameter in _parameters_by_path(reformed_tree).items():
+        law_parameter = came_from.of(path, parameter)
+        if law_parameter is not None:
+            _direct_edits.record_edits(parameter, law_parameter)
+    if "match_variable_structure" in steps:
+        steps["match_variable_structure"].function(system)
+    if "propagate_metadata" in steps:
+        _take_back_growth_settings(law, reformed_tree)
+        steps["propagate_metadata"].function(system)
+    _work_out_changed_values(system, came_from, steps)
+    if "add_abolition_switches" in steps:
+        _add_missing_abolition_switches(system)
+    raise_tree_version(system.parameters)
+
+
+class _LawParameters:
+    """The law's parameters, by which each reformed one can be compared.
+
+    A reform can move a parameter to another path, as when it removes a scale's
+    first bracket. Such a parameter is still compared with the one it came from.
+    """
+
+    def __init__(
+        self, by_path: dict[str, Parameter], clones: dict[str, Parameter]
+    ) -> None:
+        """Keep the law's parameters, and the clones that a reform is applied to."""
+        self.by_path = by_path
+        # The clones are kept with the ids, so no other object can get their ids.
+        self._clones = clones
+        self._path_of_clone = {id(clone): path for path, clone in clones.items()}
+
+    def of(self, path: str, parameter: Parameter) -> Parameter | None:
+        """Return the law's parameter that a reformed one came from, if any."""
+        law_path = self._path_of_clone.get(id(parameter), path)
+        return self.by_path.get(law_path)
+
+
+def _take_back_growth_settings(law: ParameterNode, reformed: ParameterNode) -> None:
+    """Take the settings that a node no longer passes on from its members.
+
+    The build gave them to the members. Propagating the metadata again only
+    adds and replaces settings.
+    """
+    for node in law.get_descendants():
+        if not node.metadata.get("propagate_metadata_to_children"):
+            continue
+        try:
+            reformed_node = reformed.get_child(node.name)
+        except ValueError:
+            continue
+        metadata = reformed_node.metadata
+        passes_on = metadata.get("propagate_metadata_to_children")
+        for setting in _direct_edits.GROWTH_SETTINGS:
+            if setting not in node.metadata or (passes_on and setting in metadata):
+                continue
+            for member in reformed_node.get_descendants():
+                _direct_edits.take_back_setting(
+                    member, setting, passed_on=node.metadata[setting]
+                )
+
+
+def _work_out_changed_values(
+    system: TaxBenefitSystem,
+    came_from: _LawParameters,
+    steps: dict[str, ParameterStep],
+) -> None:
+    """Work out the values that follow from a reform's changes.
+
+    Those are the interpolated and grown values, the copies of first values, and
+    what the country's steps that run again write.
+    """
+    parameters = _parameters_by_path(_tree(system))
+    law_edited, value_changed = _changed_paths(parameters, came_from)
+    values_after_steps = {
+        path: values
+        for path, parameter in parameters.items()
+        if (values := _reform_record.go_back_before_steps(parameter)) is not None
+    }
+    _interpolate_again(system, law_edited, came_from, steps)
+    # An index's own values can have changed with its metadata only now.
+    value_changed |= law_edited
+    to_copy_back = set(law_edited)
+    if "grow" in steps:
+        grown, copies_dropped = grow_again(_tree(system), law_edited, value_changed)
+        value_changed |= grown
+        to_copy_back |= copies_dropped
+    if "propagate_metadata_again" in steps:
+        steps["propagate_metadata_again"].function(system)
+    if "backdate" in steps:
+        _copy_first_values_back(
+            system, (parameters[path] for path in sorted(to_copy_back))
+        )
+    for path, values in values_after_steps.items():
+        if path not in value_changed:
+            _reform_record.go_forward_after_steps(parameters[path], values)
+    if value_changed:
+        for step in steps.values():
+            if step.runs_again_after_changes:
+                raise_tree_version(_tree(system))
+                _run_repeated_step(system, step, sorted(value_changed))
+
+
+def _interpolate_again(
+    system: TaxBenefitSystem,
+    law_edited: set[str],
+    came_from: _LawParameters,
+    steps: dict[str, ParameterStep],
+) -> None:
+    """Interpolate the edited parameters again, without their outdated values.
+
+    Those are taken out only where core's own steps can add them again.
+    """
+    if "grow" in steps:
+        parameters = _parameters_by_path(_tree(system))
+        for path in law_edited:
+            law_parameter = came_from.of(path, parameters[path])
+            if law_parameter is not None:
+                _direct_edits.drop_outdated_values(parameters[path], law_parameter)
+    if "interpolate" in steps:
+        steps["interpolate"].function(system)
+
+
+def _changed_paths(
+    parameters: dict[str, Parameter], came_from: _LawParameters
+) -> tuple[set[str], set[str]]:
+    """Return the paths whose law values, and whose values, a reform changed.
+
+    A parameter's growth and interpolation metadata count as part of its law
+    values. A parameter that moved to another path changed the values there.
+    """
+    law_edited: set[str] = set()
+    value_changed: set[str] = set()
+    for path, parameter in parameters.items():
+        earlier = came_from.of(path, parameter)
+        if earlier is None:
+            law_edited.add(path)
+            value_changed.add(path)
+            continue
+        if came_from.by_path.get(path) is not earlier or not same_values(
+            parameter.values_list, earlier.values_list
+        ):
+            value_changed.add(path)
+        if not same_values(
+            _reform_record.values_without_reform(parameter),
+            _reform_record.values_without_reform(earlier),
+        ) or _direct_edits.settings_differ(parameter, earlier):
+            law_edited.add(path)
+    return law_edited, value_changed
+
+
+def abolition_switches(variables: Iterable[Variable]) -> dict[str, dict]:
+    """Return the data of a switch for each calculated numeric variable, by name."""
+    return {
+        variable.name: {
+            "description": f"Set all values of {variable.label} to zero.",
+            "values": {
+                "0000-01-01": False,
+            },
+            "metadata": {
+                "label": f"Abolish {variable.label}",
+                "unit": "bool",
+            },
+        }
+        for variable in variables
+        if not variable.is_input_variable()
+        and variable.value_type in (bool, float, int)
+    }
+
+
+def _add_missing_abolition_switches(system: TaxBenefitSystem) -> None:
+    """Add a switch for each variable a reform added, where core made the switches."""
+    system.add_abolition_parameters()
+    government = _tree(system).children.get("gov")
+    if not isinstance(government, ParameterNode):
+        return
+    switches = government.children.get("abolitions")
+    # A country package's own switches come from its files.
+    if not isinstance(switches, ParameterNode) or switches.file_path is not None:
+        return
+    missing = abolition_switches(
+        variable
+        for name, variable in system.variables.items()
+        if name not in switches.children
+    )
+    if missing:
+        switches.merge(ParameterNode(name="gov.abolitions", data=missing))

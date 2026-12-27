@@ -318,6 +318,8 @@ ignored_imports = [
     "policyengine_core.model_api -> policyengine_core.types",
     "policyengine_core.model_api -> policyengine_core.variables",
     "policyengine_core.parameters.** -> policyengine_core._calculation_counts",
+    # ParameterNode.baseline is deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.parameters.** -> policyengine_core._public_names.**",
     "policyengine_core.parameters.** -> policyengine_core._step_timings",
     "policyengine_core.parameters.** -> policyengine_core._text_helpers",
     "policyengine_core.parameters.** -> policyengine_core.commons",
@@ -351,6 +353,10 @@ ignored_imports = [
     "policyengine_core.reforms.** -> policyengine_core.periods",
     "policyengine_core.reforms.** -> policyengine_core.simulations",
     "policyengine_core.reforms.** -> policyengine_core.taxbenefitsystems",
+    # A Reform is a TaxBenefitSystem that applies itself when it is made, so it writes to
+    # that package's record of applied reforms. With the record in reforms, each of the two
+    # packages would import the other at the top of a module.
+    "policyengine_core.reforms.** -> policyengine_core.taxbenefitsystems.**",
     "policyengine_core.scripts -> policyengine_core.country_template",
     "policyengine_core.scripts.** -> policyengine_core.data.**",
     "policyengine_core.scripts.** -> policyengine_core.simulations",
@@ -399,6 +405,8 @@ ignored_imports = [
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.populations",
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.reforms",
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.reforms.**",
+    # The type of TaxBenefitSystem.simulation, for type checkers only.
+    "policyengine_core.taxbenefitsystems.** -> policyengine_core.simulations",
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.tools.**",
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.variables",
     "policyengine_core.taxbenefitsystems.** -> policyengine_core.variables.**",

@@ -500,7 +500,12 @@ def test_from_dict_bad_key_is_atomic(tax_benefit_system):
         ("policy.other", {"2020-01-01.2019-12-31": 2}, ValueError, "before"),
         ("policy.other", {"day:2020-01-01:0": 2}, ValueError, "positive"),
         ("policy.other", {"year:2020:-1": 2}, ValueError, "positive"),
-        ("policy.other", {"year:9999:2": 2}, ValueError, "year"),
+        ("policy.other", {"year:10000:1": 2}, ValueError, "not a valid instant"),
+        ("policy.other", {"2020-1-1": 2}, ValueError, "not a valid instant"),
+        ("policy.other", {"year:2020-1-1:1": 2}, ValueError, "not a valid instant"),
+        ("policy.other", {"onward": 2}, ValueError, "not a valid instant"),
+        ("policy.other", {"onward.2021": 2}, ValueError, "not a valid instant"),
+        ("policy.other", {"2020.onwards": 2}, ValueError, "2026-01-01.onward"),
         ("policy.other", "bad", ParameterParsingError, "allowed types"),
         ("policy.other", {"2020": {}}, ParameterParsingError, "allowed types"),
     ],
@@ -554,6 +559,7 @@ def test_empty_in_place_reform_does_not_read_the_parameters(
 
 
 def test_in_place_reform_ranges_at_last_date() -> None:
+    """A range that ends on the calendar's last day, or near it, has no end."""
     system = TaxBenefitSystem([Person])
     root = ParameterNode(data={"a": {"2020-01-01": 0}, "b": {"2020-01-01": 0}})
     system.parameters = root
@@ -564,7 +570,7 @@ def test_in_place_reform_ranges_at_last_date() -> None:
     system.apply_reform_set({"a": {"2020.9999-12-30": 1}, "b": {"2020.9999-12-31": 2}})
 
     assert root(last) is not cached
-    assert root(last).a == 0
+    assert root(last).a == 1
     assert root(last).b == 2
     assert system.get_parameters_at_instant(last).b == 2
     assert root(Instant((9999, 12, 30))).a == 1

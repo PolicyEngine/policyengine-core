@@ -1,7 +1,10 @@
+from typing import Any
+
 import pytest
 
 from policyengine_core.parameters import (
     Parameter,
+    ParameterAtInstant,
     ParameterNode,
     get_parameter,
     uprate_parameters,
@@ -70,6 +73,17 @@ def test_chained_projection_skips_null_index() -> None:
         {"2024-01-01": 1, "2025-01-01": None, "2026-01-01": 2},
     )
     assert _history(uprate_parameters(root)) == [("2026-01-01", 20), ("2024-01-01", 10)]
+
+
+def test_chained_projection_reads_the_first_of_two_index_values_on_one_date() -> None:
+    root = _amount_tree({"2024-01-01": 10}, "index", {"2024-01-01": 1, "2025-01-01": 3})
+    index = get_parameter(root, "index")
+    index.values_list.insert(
+        1, ParameterAtInstant("index", "2025-01-01", data={"value": 7})
+    )
+    assert index("2025-06-01") == 3
+    uprate_parameters(root)
+    assert get_parameter(root, "amount")("2025-06-01") == 30
 
 
 def test_zero_index_projects_zero_amounts() -> None:
@@ -286,7 +300,7 @@ def test_parameter_uprating_processes_cloned_subtrees_with_duplicate_names():
     )
     root.add_child("baseline", root.clone())
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.middle("2026-01-01") == pytest.approx(110)
     assert uprated.target("2026-01-01") == pytest.approx(110)
@@ -315,7 +329,7 @@ def test_parameter_uprating_uses_cloned_subtree_upraters():
     root.add_child("baseline", root.clone())
     root.base.update(start="2026-01-01", value=120)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.middle("2026-01-01") == pytest.approx(120)
     assert uprated.target("2026-01-01") == pytest.approx(120)
@@ -346,7 +360,7 @@ def test_parameter_uprating_uses_reattached_cloned_subtree_upraters():
     root.add_child("baseline", root.gov.clone())
     root.gov.base.update(start="2026-01-01", value=120)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.middle("2026-01-01") == pytest.approx(120)
     assert uprated.gov.target("2026-01-01") == pytest.approx(120)
@@ -379,7 +393,7 @@ def test_parameter_uprating_keeps_external_upraters_root_scoped_in_clones():
     )
     root.add_child("baseline", root.gov.clone())
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.target("2026-01-01") == pytest.approx(120)
     assert uprated.baseline.target("2026-01-01") == pytest.approx(120)

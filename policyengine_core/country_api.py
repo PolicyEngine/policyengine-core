@@ -37,9 +37,11 @@ from policyengine_core.parameters import (
     ParameterNode,
     ParameterScale,
     ParameterScaleBracket,
+    RemovedParameterError,
     ValueSource,
     get_parameter,
     load_parameter_file,
+    resolve_parameter_path,
 )
 from policyengine_core.periods import (
     DAY,
@@ -109,6 +111,7 @@ __all__ = [
     "QuantityType",
     "ReadOnlySimulationError",
     "Reform",
+    "RemovedParameterError",
     "Simulation",
     "SimulationBuilder",
     "SituationParsingError",
@@ -128,4 +131,5 @@ __all__ = [
     "instant",
     "load_parameter_file",
     "period",
+    "resolve_parameter_path",
 ]

@@ -92,10 +92,14 @@ def zones_simulation_class() -> Any:
     return ZonesSimulation
 
 
-def simulation_with(formulas, reform_values=None, *, trace=False) -> Any:
+def simulation_with(
+    formulas, reform_values=None, *, trace=False, old_paths=None
+) -> Any:
     """Return a simulation whose system also has a variable for each formula."""
 
     class SystemWithFormulas(SystemWithZones):
+        parameter_aliases = old_paths or {}
+
         def __init__(self, reform=None):
             super().__init__(reform=reform)
             for name, formula in formulas.items():
@@ -369,6 +373,26 @@ def test_current_law_parameter_reads_are_recorded_apart(tmp_path):
 
     record.save(tmp_path / "record.json.gz")
     assert DependencyRecord.load(tmp_path / "record.json.gz") == record
+
+
+def test_current_law_reads_by_an_old_name_are_recorded_at_the_current_path():
+    def reads_by_the_old_name(person, period, parameters):
+        return person("salary", period) * parameters.current_law(period).taxes.old_rate
+
+    simulation = simulation_with(
+        {"reader": reads_by_the_old_name},
+        RATE_REFORM,
+        old_paths={"taxes.old_rate": INCOME_TAX_RATE},
+    )
+    with simulation.record_dependencies() as recorder:
+        current_law_values = simulation.calculate("reader", PERIOD)
+
+    np.testing.assert_allclose(
+        current_law_values, np.array(SALARIES) * CURRENT_LAW_RATE, rtol=1e-6
+    )
+    reader = recorder.record().keys[key("reader")]
+    assert reader.current_law_parameter_paths == (INCOME_TAX_RATE,)
+    assert reader.parameter_paths == ()
 
 
 def test_value_stored_for_another_key_keeps_the_current_law_reads_before_it():

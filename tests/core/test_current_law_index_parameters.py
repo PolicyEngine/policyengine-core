@@ -671,6 +671,26 @@ def test_a_marked_parameter_is_found_by_its_path():
     assert index_values(current_law) == values_with_index(LAW_INDEX)
 
 
+OLD_INDEX_PATHS = {"economy.old_index": PRICE_INDEX}
+
+
+class SystemWithAnOldIndexName(SystemWithIndex):
+    parameter_aliases = OLD_INDEX_PATHS
+
+
+@pytest.mark.parametrize("make_run", [give_the_class_a_reform, apply_to_a_simulation])
+def test_an_index_that_a_reform_names_by_its_old_path_is_found(make_run):
+    class SimulationWithAnOldIndexName(index_simulation_class()):
+        default_tax_benefit_system = SystemWithAnOldIndexName
+        default_tax_benefit_system_instance = SystemWithAnOldIndexName()
+
+    reform = Reform.from_dict({"economy.old_index": {"2022-01-01": 220}})
+    simulation = make_run(SimulationWithAnOldIndexName, reform)
+
+    assert own_values_of(simulation)[0] == 220
+    assert current_law_of(simulation)[:3] == own_values_of(simulation)[:3]
+
+
 @pytest.mark.parametrize("name", [PRICE_INDEX, "chained_index", INCOME_TAX_RATE])
 def test_a_parameter_put_in_an_index_s_place_is_found_by_its_path(name):
     """Its name can be another parameter's, or none's."""

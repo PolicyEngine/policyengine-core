@@ -61,9 +61,9 @@ tracer):
 - `simulation.compares_with_current_law` says whether the simulation compares
   with current law.
 - `simulation.current_law_system` is the current-law tax-benefit system. In a
-  run that changes a parameter marked `index_parameter: true`, it holds the
-  run's values of those parameters ("Current law in a run that changes an
-  index" in the parameters guide).
+  run whose reform sets values on parameters marked `index_parameter: true`, it
+  has those values ("Current law in a run that changes an index" in the
+  parameters guide).
 - `simulation.current_law_simulation()` is the simulation that calculates
   current-law values: the simulation itself without a reform.
 
@@ -118,7 +118,9 @@ can read, it also maps each Enum value to the variable's Enum class in the
 current-law system by member name and checks each array's length against its
 variable's entity. Any of these failing raises `CurrentLawValuesMismatchError`,
 naming the entity or the variable. Every other check on where the values came
-from belongs to the caller.
+from belongs to the caller. In a run that changes a parameter marked
+`index_parameter: true`, current law has the run's values of it, so supply only
+values that were calculated with the same ones.
 
 While the simulation compares with current law, `population.current_law(...)`
 without options returns a supplied value, not writable, without building the

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, NamedTuple, cast
 
 from policyengine_core import periods
@@ -28,19 +29,46 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from numpy.typing import ArrayLike
 
-    from policyengine_core.parameters import ParameterChange, ParameterNode
+    from policyengine_core.parameters import ParameterNode
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.taxbenefitsystems.index_parameters import (
+        IndexParameterChange,
+    )
     from policyengine_core.variables import Variable
 
 
 class _IndexedSystem(NamedTuple):
     """Current law's system with a run's changes to index parameters."""
 
-    changes: tuple[ParameterChange, ...]
+    changes: tuple[IndexParameterChange, ...]
     system: TaxBenefitSystem
+
+
+def _system_with_index_changes(
+    current_law_system: TaxBenefitSystem, changes: tuple[IndexParameterChange, ...]
+) -> TaxBenefitSystem:
+    """Return a copy of current law's system with a run's changes to indexes.
+
+    Amounts grow and are calculated from a change where the run's own were, so
+    that the change alone makes no difference between the two.
+    """
+    system = current_law_system.clone()
+    # The simulation that last used the shared system, which this one doesn't need.
+    vars(system).pop("simulation", None)
+    worked_out = [change for change, is_worked_out in changes if is_worked_out]
+    if worked_out:
+        # The shared tree is read, not written: the changes apply to a clone of it.
+        system.parameters = current_law_system.parameters
+        apply_parameter_changes(system, Reform.from_changes(worked_out))
+    set_later = [change for change, is_worked_out in changes if not is_worked_out]
+    if set_later:
+        system.apply_reform_set(Reform.from_changes(set_later))
+    return system
 
 
 class _CurrentLawSource:
@@ -61,6 +89,9 @@ class _CurrentLawSource:
     record made from this one is given it, so it is not built again.
     """
 
+    # A record pickled by a core without index parameters lacks its own.
+    indexed_system: _IndexedSystem | None = None
+
     def __init__(
         self,
         owner: Simulation,
@@ -77,14 +108,14 @@ class _CurrentLawSource:
         self.building = False
         self.indexed_system = indexed_system
 
-    def index_changes(self) -> tuple[ParameterChange, ...]:
-        """Return the owner's changes to index parameters, which current law takes.
+    def index_changes(self) -> tuple[IndexParameterChange, ...]:
+        """Return the owner's changes to index parameters.
 
-        There are none for a simulation assigned to ``baseline``: core keeps
-        the system it was built with.
+        A copy core builds takes them. A simulation assigned to ``baseline``
+        keeps the system it was built with.
         """
         current_law_system = self.owner.default_tax_benefit_system_instance
-        if self.assigned or current_law_system is None:
+        if current_law_system is None:
             return ()
         return index_parameter_changes(
             self.owner.tax_benefit_system, current_law_system
@@ -98,9 +129,10 @@ class _CurrentLawSource:
         ``default_tax_benefit_system_instance``, which every simulation of a
         country package shares and nothing writes to. A run that changes a
         parameter marked ``index_parameter: true`` has a system of its own
-        instead: a copy of the default system with the run's values of those
-        parameters, and with the amounts that grow or are calculated from them
-        calculated again. It is built when first asked for.
+        instead: a copy of the default system with the values the run's reform
+        sets on those parameters, and with what grows or is calculated from
+        them (see :func:`_system_with_index_changes`). It is built when first
+        asked for.
         """
         if self.simulation is not None:
             return self.simulation.tax_benefit_system
@@ -109,10 +141,29 @@ class _CurrentLawSource:
         if not changes:
             return current_law_system
         if self.indexed_system is None or self.indexed_system.changes != changes:
-            system = current_law_system.clone()
-            apply_parameter_changes(system, Reform.from_changes(changes))
+            system = _system_with_index_changes(current_law_system, changes)
             self.indexed_system = _IndexedSystem(changes, system)
         return self.indexed_system.system
+
+    @contextlib.contextmanager
+    def forgetting_an_outdated_copy(self) -> Iterator[None]:
+        """Forget the current-law copy if the block changes an index parameter.
+
+        The copy calculated with the index values from before. Another one is
+        built, from the inputs held then, when it is next needed. A simulation
+        assigned to ``baseline`` is kept.
+        """
+        copy = self.simulation
+        if copy is None or self.assigned:
+            yield
+            return
+        earlier_changes = self.index_changes()
+        yield
+        if self.index_changes() == earlier_changes:
+            return
+        self.simulation = None
+        if self.owner.branches.get(copy.branch_name) is copy:
+            del self.owner.branches[copy.branch_name]
 
     def has_parameters_of(self, system: TaxBenefitSystem) -> bool:
         """Return whether current law's parameters equal ``system``'s at every date."""
@@ -137,11 +188,18 @@ class _CurrentLawSource:
                     "read current-law values or the baseline alias."
                 )
                 raise RuntimeError(msg)
+            # The builder asks the owner for current law's system. This can be
+            # the record from before a simulation was assigned to the owner's
+            # ``baseline``, which branches made before it still read.
+            owner_attributes = vars(self.owner)
+            owners_record = owner_attributes.get("_current_law")
+            owner_attributes["_current_law"] = self
             self.building = True
             try:
                 copy = self.owner._build_current_law_simulation()
             finally:
                 self.building = False
+                owner_attributes["_current_law"] = owners_record
             # The copy is current law: it compares with nothing.
             copy.__dict__["_current_law"] = _CurrentLawSource(copy, compares=False)
             # It starts from the values supplied to the simulation it is
@@ -282,12 +340,11 @@ class _CurrentLawReads(_Measurements):
         For a simulation that compares with current law, the system its
         current-law copy calculates with: the copy's, once built or assigned,
         and before that the ``default_tax_benefit_system_instance`` of the
-        simulation it will be built from. In a run that changes a parameter
-        marked ``index_parameter: true``, it is instead a copy of that system
-        with the run's values of those parameters, and with the amounts that
-        grow or are calculated from them calculated again. Otherwise this
-        simulation's own system. A declared call, reported to the simulation's
-        tracer.
+        simulation it will be built from. In a run whose reform sets values on
+        parameters marked ``index_parameter: true``, it is instead a copy of
+        that system with those values, and with what grew or was calculated
+        from them in the run. Otherwise this simulation's own system. A
+        declared call, reported to the simulation's tracer.
         """
         self._report_current_law_call("current_law_system")
         return self._current_law_system()
@@ -334,7 +391,10 @@ class _CurrentLawReads(_Measurements):
         these failing raises ``CurrentLawValuesMismatchError``, naming the
         entity or the variable, and leaves the simulation as it was. Every
         other check on where the values came from (current law, dataset,
-        year, model version and settings) belongs to the caller.
+        year, model version and settings) belongs to the caller. In a run that
+        changes an index parameter, current law has the run's values of it (see
+        :attr:`current_law_system`), so the caller supplies only values that
+        were calculated with the same ones.
 
         While the simulation compares with current law,
         ``Population.current_law`` (called without options) and

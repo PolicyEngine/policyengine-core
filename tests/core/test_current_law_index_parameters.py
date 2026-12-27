@@ -23,6 +23,7 @@ from policyengine_core.taxbenefitsystems import ParameterStep
 from policyengine_core.taxbenefitsystems.index_parameters import (
     index_parameter_paths,
 )
+from tests.fixtures.announced_clones import clone_announced_as_a_branch
 from tests.fixtures.index_parameters import (
     INCOME_TAX_RATE,
     PERIOD,
@@ -95,9 +96,19 @@ def read_the_alias(simulation):
     return simulation.baseline
 
 
+def read_the_branch(simulation):
+    return simulation.get_branch("baseline")
+
+
 @pytest.mark.parametrize(
     "read_current_law",
-    [read_nothing, read_the_system, read_the_simulation, read_the_alias],
+    [
+        read_nothing,
+        read_the_system,
+        read_the_simulation,
+        read_the_alias,
+        read_the_branch,
+    ],
 )
 @pytest.mark.parametrize("first_reform", [rate_reform(0.42), index_reform(200)])
 def test_current_law_follows_an_index_reform_applied_after_it_was_read(
@@ -108,10 +119,10 @@ def test_current_law_follows_an_index_reform_applied_after_it_was_read(
 
     simulation.apply_reform(index_reform(300))
 
+    copy = simulation.get_branch("baseline")
+    assert copy is simulation.current_law_simulation()
     assert current_law_of(simulation)[0] == 300
-    copy = simulation.current_law_simulation()
     assert copy.tax_benefit_system is simulation.current_law_system
-    assert simulation.branches["baseline"] is copy
     np.testing.assert_allclose(
         copy.calculate("income_tax", PERIOD), np.array(SALARIES) * 0.15, rtol=1e-6
     )
@@ -209,8 +220,20 @@ def take_a_branch(simulation):
     return simulation.get_branch("other", clone_system=True)
 
 
+def take_an_announced_clone_of_a_clone(simulation):
+    return clone_announced_as_a_branch(simulation.clone())
+
+
 @pytest.mark.parametrize("read_first", [read_the_system, read_the_simulation])
-@pytest.mark.parametrize("take", [take_a_clone, take_a_branch])
+@pytest.mark.parametrize(
+    "take",
+    [
+        take_a_clone,
+        take_a_branch,
+        clone_announced_as_a_branch,
+        take_an_announced_clone_of_a_clone,
+    ],
+)
 def test_a_run_s_current_law_system_is_made_once(
     indexed_systems_built, read_first, take
 ):

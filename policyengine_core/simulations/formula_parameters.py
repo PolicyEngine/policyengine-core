@@ -78,8 +78,11 @@ class FormulaParameters:
         ``KeyRecord.current_law_parameter_paths``). It is not a declared
         current-law call: a reform that changes a parameter leaves current
         law's value of it unchanged, so a value calculated from it can be
-        reused. A dependency record notes the read as such a call only where
-        it can give something else in a reform run (see ``KeyRecord``).
+        reused. The exception is a parameter marked ``index_parameter: true``,
+        whose value current law takes from the run: ``classify_keys`` reuses
+        nothing for a reform that changes one. A dependency record notes the
+        read as such a call only where it can give something else in a reform
+        run (see ``KeyRecord``).
 
         Raises ``ValueError`` if the simulation compares with current law and
         there is no current-law system, or it has no parameters.

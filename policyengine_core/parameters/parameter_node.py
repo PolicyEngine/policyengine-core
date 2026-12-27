@@ -15,7 +15,7 @@ from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
 
-from ._reform_record import RECORDS_REFORM, drop_reform_values
+from ._reform_record import RECORDS_REFORM, WORKED_OUT, drop_reform_values
 from ._tree_state import TreeState, hand_state_down, raise_tree_version, tree_state
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS, FILE_EXTENSIONS
@@ -63,6 +63,7 @@ NODE_OWN_ATTRIBUTE_NAMES = frozenset(
         LAW_TREE,
         _BASELINE_COPY,
         RECORDS_REFORM,
+        WORKED_OUT,
     }
 )
 

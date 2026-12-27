@@ -70,13 +70,15 @@ metadata:
 
 A run that changes a marked parameter compares its policy with current law grown the same way. Its current-law side has:
 
-- the run's own values of the marked parameters it changes, on the dates it changes them, with the later values of a change that states its `indexing`;
+- the values that the run's reform sets on marked parameters, on the dates it sets them, with the later values of a change that states its `indexing`;
 - current law's values of every other parameter;
-- the amounts that grow or are calculated from the marked parameters, calculated again from those.
+- the amounts that grow or are calculated from the marked parameters, calculated again from those. A reform applied to a system that is already built calculates none of them again (see "Growth and reforms" below), so they stay as they were on both sides.
 
-`parameters.current_law(period)`, `simulation.current_law_system`, `simulation.current_law_simulation()` and the branch named `baseline` all use this one system. Core builds it the first time something reads current law, as a copy, so the system that a country package's simulations share is never changed. A run that changes no marked parameter uses the shared system itself.
+A reform's value is one set with `Parameter.update` or a reform dictionary. The current-law side doesn't take a change of another kind, such as an edit of the law's own values or the removal of its later ones.
 
-Mark the parameters that a run changes, not what core works out from them: an index with `uprating` or `calculated` metadata is calculated again without a mark of its own, as long as the parameters it follows are marked. The mark counts on a parameter, or on a bracket's rate, amount or threshold. It has no effect on a folder or a whole scale. A simulation that a country package assigns to `simulation.baseline` keeps the system it was built with.
+`parameters.current_law(period)`, `simulation.current_law_system`, `simulation.current_law_simulation()` and the branch named `baseline` all use this one system. Core builds it the first time something reads current law, as a copy, so the system that a country package's simulations share is never changed. A run that changes no marked parameter uses the shared system itself. If `simulation.apply_reform` changes a marked parameter later, current law takes the new values too.
+
+Mark the parameters that a run changes, not what core works out from them: an index with `uprating` or `calculated` metadata is calculated again without a mark of its own, as long as the parameters it follows are marked. The mark counts on a parameter, or on a bracket's rate, amount or threshold. On a folder it has an effect only if the folder passes its metadata on with `propagate_metadata_to_children`. Core finds a marked parameter by its path, so a reform that removes a scale's bracket puts another bracket's values in its place. A simulation that a country package assigns to `simulation.baseline` keeps the system it was built with.
 
 ## Metadata
 

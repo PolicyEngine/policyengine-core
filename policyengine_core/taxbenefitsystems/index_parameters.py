@@ -2,8 +2,8 @@
 
 Amounts and inputs grow from these parameters. A run that changes one compares
 its policy with current law grown the same way: the run's current-law system
-holds the run's own values of these parameters, current law's values of every
-other one, and what core grows or calculates from them
+has the values that the run's reform sets on these parameters, current law's
+values of every other one, and what core grows or calculates from them
 (``Simulation.current_law_system``). A country package marks each such
 parameter with ``index_parameter: true`` in its metadata.
 """
@@ -11,12 +11,16 @@ parameter with ``index_parameter: true`` in its metadata.
 from __future__ import annotations
 
 import weakref
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from policyengine_core.parameters import (
     Parameter,
     ParameterChange,
     ParameterNode,
+)
+from policyengine_core.parameters._reform_record import count_worked_out
+from policyengine_core.parameters.operations._parameter_paths import (
+    get_parameter_paths,
 )
 from policyengine_core.parameters.parameter_change import indexed_values_of
 
@@ -34,6 +38,17 @@ _paths_by_tree: weakref.WeakKeyDictionary[ParameterNode, tuple[str, ...]] = (
 )
 
 
+class IndexParameterChange(NamedTuple):
+    """A value that a run's reform sets on an index parameter."""
+
+    change: ParameterChange
+    """The value and its dates, without ``indexing``, at the parameter's path."""
+
+    worked_out: bool
+    """Whether the run's other values were grown and calculated from it. They
+    weren't if the reform was applied to a system that was already built."""
+
+
 def index_parameter_paths(system: TaxBenefitSystem) -> tuple[str, ...]:
     """Return the paths of ``system``'s parameters marked ``index_parameter: true``.
 
@@ -46,8 +61,9 @@ def index_parameter_paths(system: TaxBenefitSystem) -> tuple[str, ...]:
         return ()
     paths = _paths_by_tree.get(tree)
     if paths is None:
+        path_of = get_parameter_paths(tree)
         paths = tuple(
-            parameter.name
+            path_of[id(parameter)]
             for parameter in tree.get_descendants()
             if isinstance(parameter, Parameter)
             and parameter.metadata.get(INDEX_PARAMETER_KEY) is True
@@ -58,37 +74,42 @@ def index_parameter_paths(system: TaxBenefitSystem) -> tuple[str, ...]:
 
 def index_parameter_changes(
     system: TaxBenefitSystem, current_law_system: TaxBenefitSystem
-) -> tuple[ParameterChange, ...]:
-    """Return what ``system``'s reforms change in current law's index parameters.
+) -> tuple[IndexParameterChange, ...]:
+    """Return the values that ``system``'s reforms set on index parameters.
 
-    Each is a change a reform made, with the dates it gave, not a value core
-    grew or calculated from one. A change that states how it is indexed is
-    given with the later values it has in ``system``, each as a change of its
-    own, because they can follow a parameter that current law doesn't take
+    Each has the dates the reform gave it. Values that core grew or calculated
+    are left out, and so is what a reform changes without setting a value, as
+    when it edits the law's own values. A change that states how it is indexed
+    is given with the later values it has in ``system``, each as a change of
+    its own, because they can follow a parameter that current law doesn't take
     from the run. The marks are read from ``current_law_system``, which every
-    run of a country package shares. A parameter that a reform removed has no
-    change to give.
+    run of a country package shares, and a parameter is found by its path. One
+    that a reform removed has no change to give.
     """
     tree = system.parameters
     if system is current_law_system or tree is None:
         return ()
-    changes: list[ParameterChange] = []
+    changes: list[IndexParameterChange] = []
     for path in index_parameter_paths(current_law_system):
         try:
             parameter = tree.get_child(path)
         except ValueError:
             continue
         if isinstance(parameter, Parameter):
-            for change in parameter.reform_values:
-                changes.extend(_with_dated_values(change))
+            worked_out = count_worked_out(tree, path)
+            for position, change in enumerate(parameter.reform_values):
+                changes.extend(
+                    IndexParameterChange(dated_value, worked_out=position < worked_out)
+                    for dated_value in _dated_values_of(change, path)
+                )
     return tuple(changes)
 
 
-def _with_dated_values(change: ParameterChange) -> Iterator[ParameterChange]:
-    """Yield a change without ``indexing`` for each value that ``change`` gives.
+def _dated_values_of(change: ParameterChange, path: str) -> Iterator[ParameterChange]:
+    """Yield a change at ``path``, without ``indexing``, for each of its values.
 
     They apply in this order, each until the change's end, so a later value
     takes the place of the one before it.
     """
     for start, value in ((change.start, change.value), *indexed_values_of(change)):
-        yield ParameterChange(change.path, start, change.end, value=value)
+        yield ParameterChange(path, start, change.end, value=value)

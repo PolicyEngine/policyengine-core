@@ -939,6 +939,37 @@ code reads it with <code class="docutils literal notranslate"><span class="pre">
 <p>The file lists what is public today, not what should be: a pull request can
 still add a public name by regenerating the file, and the reviewer sees it in
 the diff.</p>
+<section id="the-chosen-names">
+<h3>The chosen names<a class="headerlink" href="#the-chosen-names" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">rules/public-names.toml</span></code> says which public names <code class="docutils literal notranslate"><span class="pre">Simulation</span></code> (with the one
+that <code class="docutils literal notranslate"><span class="pre">Microsimulation</span></code> adds), <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem</span></code>, <code class="docutils literal notranslate"><span class="pre">Holder</span></code>, <code class="docutils literal notranslate"><span class="pre">Population</span></code>,
+<code class="docutils literal notranslate"><span class="pre">GroupPopulation</span></code>, <code class="docutils literal notranslate"><span class="pre">Variable</span></code> and the <code class="docutils literal notranslate"><span class="pre">parameters</span></code> argument of a formula should
+have, while the snapshot lists the names they have today. Nothing checks the
+file until core compares it with the snapshot, so a pull request changes the
+rows by hand. One that adds a public name gives it a row, in place of its <code class="docutils literal notranslate"><span class="pre">add</span></code>
+row or of the row that described it, if there is one: <code class="docutils literal notranslate"><span class="pre">keep</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">core-internal</span></code> if only core should call it. One that renames a name gives the
+new name a row, unless it starts with an underscore. One that makes a name
+warn, an old name included, marks it <code class="docutils literal notranslate"><span class="pre">deprecate</span></code>, unless it is <code class="docutils literal notranslate"><span class="pre">private</span></code> or
+<code class="docutils literal notranslate"><span class="pre">retired</span></code> already. One that removes a name removes its row.</p>
+<p>A row changes nothing about how its name behaves. Its <code class="docutils literal notranslate"><span class="pre">decision</span></code> is one of these
+marks:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">keep</span></code>: the name stays public. With <code class="docutils literal notranslate"><span class="pre">read_only</span> <span class="pre">=</span> <span class="pre">true</span></code>, it is a fact that
+code outside core should read and not set.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">add</span></code>: a later change adds the name, and changes the mark to <code class="docutils literal notranslate"><span class="pre">keep</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">deprecate</span></code>: the name will warn, and be removed later, as
+<code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/deprecations.md</span></code> describes. The row says who uses
+the name (<code class="docutils literal notranslate"><span class="pre">used_by</span></code>), what to use instead (<code class="docutils literal notranslate"><span class="pre">replacement</span></code>) and why (<code class="docutils literal notranslate"><span class="pre">reason</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core-internal</span></code>: only core’s own classes and modules should call the name. It
+stays without a warning, because core would warn about its own calls.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">private</span></code>: only its own class calls the name. It will start with an
+underscore, and the old name will stay for a while as an alias that warns.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">retired</span></code>: the name belongs to a part of core that will be removed, the macro
+cache or storage on disk. It will warn first, as a deprecated name does.</p></li>
+</ul>
+<p>Every row that isn’t <code class="docutils literal notranslate"><span class="pre">keep</span></code> has a <code class="docutils literal notranslate"><span class="pre">reason</span></code>.</p>
+</section>
 </section>
 <section id="imports-between-packages">
 <h2>Imports between packages<a class="headerlink" href="#imports-between-packages" title="Permalink to this heading">#</a></h2>
@@ -1597,7 +1628,10 @@ commit) and is no longer kept in step with it: change the tool here.</p>
 </li>
 <li><a class="reference internal" href="#file-length">File length</a></li>
 <li><a class="reference internal" href="#coverage-of-changed-lines">Coverage of changed lines</a></li>
-<li><a class="reference internal" href="#public-names">Public names</a></li>
+<li><a class="reference internal" href="#public-names">Public names</a><ul>
+<li><a class="reference internal" href="#the-chosen-names">The chosen names</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#imports-between-packages">Imports between packages</a></li>
 <li><a class="reference internal" href="#core-s-own-code">Core’s own code</a></li>
 <li><a class="reference internal" href="#dependencies">Dependencies</a><ul>

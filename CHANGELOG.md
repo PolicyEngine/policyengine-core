@@ -1,3 +1,10 @@
+## [3.56.0] - 2026-12-27
+
+### Added
+
+- Added one four-part structure for `uprating` metadata, with a deprecation warning for its older forms, `calculated` metadata that names a function for a parameter's values, and an `indexing` rule in the same four parts for a value that a reform sets.
+
+
 ## [3.55.0] - 2026-12-27
 
 ### Added

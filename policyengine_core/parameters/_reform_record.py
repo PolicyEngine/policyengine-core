@@ -13,6 +13,7 @@ country package reads ``Parameter.stated_values``, ``reform_values`` and
 from __future__ import annotations
 
 import contextlib
+import copy
 import dataclasses
 from typing import TYPE_CHECKING
 
@@ -21,11 +22,14 @@ from policyengine_core.parameters._dated_values import (
     RecordedValues,
     ValueRecord,
     as_written,
+    ends_with_copied_value,
     same_values,
     values_after_reform,
+    without_copied_values,
 )
 from policyengine_core.parameters._edited_values import law_and_changes
 from policyengine_core.parameters._tree_state import top_of_tree
+from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.value_sources import ValueSource
 
 if TYPE_CHECKING:
@@ -164,6 +168,43 @@ def values_before_steps(parameter: Parameter) -> DatedValues:
     return values_after_reform(
         record.without_reform, record.changes, parameter_name=parameter.name
     )
+
+
+def values_on_the_laws_dates(parameter: Parameter) -> DatedValues:
+    """Return the values that growth reads, with one on each of the law's dates.
+
+    A reform's change removes the law's values from the days it covers. Here the
+    value in effect is stated on each of their dates too, so a parameter that grows
+    or is calculated from this one still has a value on every date that it has
+    without the reform. As when the system is built, the values are those from before
+    the build steps that run again after changes, without a first value copied to an
+    earlier date: where a reform's change ends on such a day, the value is ``None``.
+    """
+    values = values_before_steps(parameter)
+    law = values_without_reform(parameter)
+    if law is values and not ends_with_copied_value(values):
+        return values
+    values_by_date = {entry.instant_str: entry for entry in values}
+    law_dates = {entry.instant_str for entry in without_copied_values(law)}
+    entries: DatedValues = []
+    for date in sorted(law_dates.union(values_by_date)):
+        entry = values_by_date.get(date)
+        if entry is None and entries:
+            entry = entries[-1].clone()
+            entry.instant_str = date
+        elif entry is not None and entry.source is ValueSource.BACKDATED:
+            ended = ParameterAtInstant(parameter.name, date, {"value": None})
+            entry = ended if entries else None
+        if entry is not None:
+            entries.append(entry)
+    return entries[::-1]
+
+
+def copy_with_values(parameter: Parameter, values: DatedValues) -> Parameter:
+    """Return a shallow copy of the parameter that has only ``values``, as its law's."""
+    copied = copy.copy(parameter)
+    write_reform(copied, values, values, ())
+    return copied
 
 
 def is_changed_by_steps(parameter: Parameter) -> bool:

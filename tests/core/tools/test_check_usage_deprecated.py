@@ -5,11 +5,16 @@ to use instead, and the imports from another module than core's public ones. Mos
 tests of the record write one of their own, with the name that they need.
 """
 
+import ast
 import sys
 
 import pytest
 
 from policyengine_core._public_names import deprecated_names
+from policyengine_core.tools._usage_check.core_names import CoreNames
+from policyengine_core.tools._usage_check.follow import Place, Sources
+from policyengine_core.tools._usage_check.parameter_files import ENTRIES_BY_FORM
+from policyengine_core.tools._usage_check.source import read_module
 from tests.fixtures.check_usage_command import (
     SIMULATION_IMPORT,
     check_usage,
@@ -652,6 +657,20 @@ def test_a_function_that_returns_no_parameter_tree_is_reported(
     ]
 
 
+def test_only_calls_that_can_have_an_entry_are_kept(tmp_path):
+    source = RETURNS_NONE + IN_A_REFORM + "print(modify)\nround(1, 2)\n"
+    folder = write_package(tmp_path, {"module.py": source})
+    core = CoreNames.installed()
+
+    module = read_module(
+        "country.module", folder / "module.py", "module.py", core.sources.watched
+    )
+
+    assert [ast.unparse(call) for call, _ in module.watched_calls] == [
+        "self.modify_parameters(modify)"
+    ]
+
+
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="needs type parameters")
 def test_a_type_parameter_isnt_cores_name(tmp_path):
     source = (
@@ -670,6 +689,52 @@ def test_a_type_parameter_isnt_cores_name(tmp_path):
     assert deprecated(tmp_path, {"module.py": source}) == [
         "module.py :: <module> :: T :: use a typing.TypeVar of your own"
     ]
+
+
+def test_star_imports_in_a_circle_are_followed_once(tmp_path, monkeypatch):
+    names = [f"part_{number}" for number in range(12)]
+    circle = {
+        f"{name}.py": "".join(
+            f"from country.{other} import *\n" for other in names if other != name
+        )
+        + "def count(values):\n    return len(values)\n"
+        for name in names
+    }
+    circle["part_0.py"] += "from policyengine_core.simulations import *\n"
+    read_module, asked = Sources.module, []
+
+    def counted(self, name):
+        asked.append(name)
+        assert len(asked) < 1_000_000, "each way through the circle is followed"
+        return read_module(self, name)
+
+    monkeypatch.setattr(Sources, "module", counted)
+
+    assert len(deprecated(tmp_path, circle)) == 1
+
+
+def test_each_entry_of_the_record_can_be_found():
+    """An entry whose name isn't a path in core gives no row, and no error."""
+    names = CoreNames.installed().deprecated
+    record = deprecated_names.read_record(
+        deprecated_names.RECORD_FILE.read_text(encoding="utf-8")
+    )
+    found = {
+        *(entry.name for entries in names.members.values() for _, entry in entries),
+        *(argument.entry.name for argument in names.arguments),
+        *ENTRIES_BY_FORM,
+        *(entry.name for _, entry in names.calls_by_form),
+    }
+
+    missing = [
+        name
+        for name, entry in record.items()
+        if name not in found
+        and names.entry(Place(*name.rpartition(".")[::2])) != entry
+        and not (entry.kind == "parameter key" and " " not in name)
+    ]
+
+    assert missing == []
 
 
 # --- parameter files --------------------------------------------------------

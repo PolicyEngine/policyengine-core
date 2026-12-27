@@ -18,7 +18,12 @@ class SourceError(Exception):
 
 
 def python_files(folder: Path) -> list[Path]:
-    """Return a folder's Python files, sorted.
+    """Return a folder's Python files, sorted."""
+    return files_ending(folder, (".py",))
+
+
+def files_ending(folder: Path, endings: tuple[str, ...]) -> list[Path]:
+    """Return the files in a folder whose names end in one of a few ways, sorted.
 
     Hidden files and folders are left out, and those of installed packages.
     """
@@ -34,7 +39,7 @@ def python_files(folder: Path) -> list[Path]:
         found.extend(
             here / name
             for name in files
-            if name.endswith(".py") and not name.startswith(".")
+            if name.endswith(endings) and not name.startswith(".")
         )
     return sorted(found)
 

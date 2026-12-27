@@ -91,7 +91,9 @@ modules export, such as `from policyengine_core.simulations import Simulation`.
 Only core's example country, `policyengine_core.country_template`, and the modules
 inside it can be imported too.
 
-Nothing warns about these imports yet, and they keep working. Core warns with a
+Nothing warns about these imports yet, and they keep working.
+[`policyengine-core check-usage`](check_usage.md) lists the ones in your package,
+each with the name's public path. Core warns with a
 `CoreDeprecationWarning` for at least 90 days before it removes or renames one of
 its modules, unless a part of the module's path starts with an underscore. Inside
 a module, a name that none of the three modules exports may change or go without

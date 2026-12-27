@@ -166,7 +166,7 @@ into an error.
 
 - `outside_core="nearest"` attributes the warning to the nearest caller outside
   core. Use it for what a country package declares: a key in a parameter file
-  (`average_rate`), or an attribute of a variable
+  (`average_rate`, the older forms of `uprating`), or an attribute of a variable
   (`exhaustive_parameter_dependencies`).
 - `outside_core="outermost"` attributes it to what called core first. Use it
   for a setting of the simulation (`macro_cache_read`): policyengine-us puts
@@ -176,13 +176,11 @@ into an error.
 `pytest.ini` then can't catch core's own use of the name, so don't pass
 `outside_core` where core could stop using the name.
 
-The warning for the older forms of `uprating`
-metadata passes `stacklevel=_stacklevel_outside_core()`
-(`policyengine_core/parameters/operations/uprate_parameters.py`), which counts the
-calls up to the first one outside `policyengine_core`. It warns once for each
-build, and logs which files use the key, since the warning's text holds only what
-the record says. `test_todays_uprating_forms_warn` in
-`tests/core/test_parameter_growth.py` tests all three.
+The warning for the older forms of `uprating` metadata
+(`policyengine_core/parameters/operations/uprate_parameters.py`) is given once
+for each build, and the log says which files use them, since the warning's text
+holds only what the record says. `test_todays_uprating_forms_warn` in
+`tests/core/test_parameter_growth.py` tests both.
 
 ### Tests
 

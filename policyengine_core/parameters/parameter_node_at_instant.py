@@ -7,7 +7,7 @@ the child is read, holding a lock that all threads share.
 import os
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Union
 
@@ -17,8 +17,13 @@ from policyengine_core import _text_helpers, parameters, periods
 from policyengine_core.errors import ParameterNotFoundError
 
 if TYPE_CHECKING:
+    from policyengine_core.parameters._tree_state import TreeState
     from policyengine_core.parameters.parameter_node import ParameterNode
 
+from policyengine_core.parameters.parameter_paths import (
+    OldNamesAtInstant,
+    RemovedParameterError,
+)
 from policyengine_core.parameters.vectorial_parameter_node_at_instant import (
     VectorialParameterNodeAtInstant,
 )
@@ -29,6 +34,8 @@ _STATE = "_ParameterNodeAtInstant__state"
 # Attributes a node sets on itself, which a child of the same name shadows.
 _OWN_NAMES = frozenset({"_name", "_instant_str", "_children", "_vectorial_node"})
 _MISSING = object()
+# What only a node held by its parameter tree knows.
+_LEFT_OUT_OF_COPIES = frozenset({"made_from", "read_law"})
 
 
 @dataclass
@@ -102,10 +109,28 @@ class _LazyChildren:
     child up front shared their ``_children`` mapping.
     """
 
-    __slots__ = ("absent", "added", "children", "instant", "resolved", "source")
+    __slots__ = (
+        "absent",
+        "added",
+        "children",
+        "instant",
+        "made_from",
+        "old_names",
+        "read_law",
+        "resolved",
+        "source",
+    )
 
-    def __init__(self, instant: str, source: dict) -> None:
+    def __init__(
+        self, instant: str, source: dict, old_names: OldNamesAtInstant | None = None
+    ) -> None:
         self.instant = instant
+        # The old names the country declares in this folder; None if it has none.
+        self.old_names = old_names
+        # The state of the tree the node was read from, and its version then.
+        self.made_from: tuple[TreeState, int] | None = None
+        # Gives the law's parameters, for the deprecated ``baseline``.
+        self.read_law: Callable[..., ParameterNode | None] | None = None
         # Each child's parameter node as at construction, in order; None once
         # every child is resolved.
         self.source = source
@@ -130,15 +155,24 @@ class _LazyChildren:
         # this.
         with _resolution_state.lock:
             _resolve_remaining(self)
-            return {name: getattr(self, name) for name in self.__slots__}
+            return {
+                name: getattr(self, name)
+                for name in self.__slots__
+                if name not in _LEFT_OUT_OF_COPIES
+            }
 
     def __setstate__(self, state: dict | tuple[None, dict]) -> None:
         if isinstance(state, tuple):
             # ``(None, slots)``, as ``object.__getstate__`` gives for a class
             # with ``__slots__``.
             state = state[1]
+        # A version of core without old names pickled none.
+        self.old_names = None
+        self.made_from = None
+        self.read_law = None
         for name in self.__slots__:
-            setattr(self, name, state[name])
+            if name in state:
+                setattr(self, name, state[name])
 
 
 class ParameterNodeAtInstant:
@@ -165,6 +199,11 @@ class ParameterNodeAtInstant:
     nodes. Its pickle holds this version's lazy state, which earlier versions
     of core can't load. At an instant that is not a date, and in a subclass,
     every child is built up front, as before.
+
+    An old name that the country declares for a renamed parameter gives that
+    parameter's value, by attribute or by item. It is not one of the node's
+    children, so iterating over the node, its ``repr`` and a read by an array of
+    names leave it out. A removed name raises ``RemovedParameterError``.
     """
 
     def __init__(self, name: str, node: "ParameterNode", instant_str: str) -> None:
@@ -189,7 +228,9 @@ class ParameterNodeAtInstant:
         if _STATE in source:
             msg = f"{_STATE!r} cannot name a parameter."
             raise ValueError(msg)
-        state = _LazyChildren(instant_str, source)
+        state = _LazyChildren(
+            instant_str, source, OldNamesAtInstant.of(node, instant_str)
+        )
         self.__dict__[_STATE] = state
         cls = type(self)
         if cls is not ParameterNodeAtInstant:
@@ -203,7 +244,7 @@ class ParameterNodeAtInstant:
                 state.children = children
             self.__dict__["_children"] = children
             for child_name, child in source.items():
-                child_at_instant = child._get_at_instant(instant_str)
+                child_at_instant: Any = child._get_at_instant(instant_str)
                 if child_at_instant is not None:
                     self.add_child(child_name, child_at_instant)
             return
@@ -244,7 +285,8 @@ class ParameterNodeAtInstant:
     def __getattr__(self, key: str) -> Any:  # noqa: ANN401  # child node, scale or YAML value
         """Return the child named ``key``, reading it from the parameters if needed.
 
-        For ``_children``, reads every child and returns them by name. Raises
+        For ``_children``, reads every child and returns them by name. An old
+        name gives its current parameter's value. Raises
         ``ParameterNotFoundError`` when the node has no child ``key`` with a value
         at the instant, and ``AttributeError`` while a copy or pickle is restoring
         the instance.
@@ -264,6 +306,14 @@ class ParameterNodeAtInstant:
             # another copy changes only that copy's attribute, as before.
             self.__dict__.setdefault(key, child_at_instant)
             return child_at_instant
+        old_name = None if state.old_names is None else state.old_names.read(key)
+        if old_name is not None and old_name[1] is not None:
+            # Not kept as an attribute: see ``OldNamesAtInstant``.
+            return old_name[1]
+        if key == "baseline" and state.read_law is not None:
+            law = state.read_law(stacklevel=3)
+            if law is not None:
+                return law.get_at_instant(self._instant_str)
         # A root node has no name: the error names the child alone.
         param_name = f"{self._name}[{key}]" if self._name else key
         raise ParameterNotFoundError(param_name, self._instant_str)
@@ -310,7 +360,8 @@ class ParameterNodeAtInstant:
 
         An array of keys indexes a ``VectorialParameterNodeAtInstant`` built from
         this node the first time, then cached.
-        A child given with ``add_child`` comes before one from the parameters.
+        A child given with ``add_child`` comes before one from the parameters. An
+        old name gives its current parameter's value.
         Raises ``KeyError`` when the node has no child ``key`` with a value at the
         instant. An array holding a key that names no child raises
         ``ParameterNotFoundError``, an ``AttributeError``, not ``KeyError``.
@@ -334,17 +385,23 @@ class ParameterNodeAtInstant:
             return vectorial[key]
         state = self.__dict__[_STATE]
         children = state.children
+        child_at_instant: Any
         if children is not None:
             # Every child is resolved: the items are ``_children``'s.
-            return children[key]
-        child_at_instant = state.added.get(key, _MISSING)
-        if child_at_instant is _MISSING:
-            child_at_instant = state.resolved.get(key, _MISSING)
+            child_at_instant = children.get(key, _MISSING)
+        else:
+            child_at_instant = state.added.get(key, _MISSING)
             if child_at_instant is _MISSING:
-                child_at_instant = _resolve(state, key)
+                child_at_instant = state.resolved.get(key, _MISSING)
                 if child_at_instant is _MISSING:
-                    raise KeyError(key)
-        return child_at_instant
+                    child_at_instant = _resolve(state, key)
+        if child_at_instant is not _MISSING:
+            return child_at_instant
+        if state.old_names is not None and isinstance(key, str):
+            old_name = state.old_names.read(key)
+            if old_name is not None and old_name[1] is not None:
+                return old_name[1]
+        raise KeyError(key)
 
     def __iter__(self) -> Iterator:
         """Return an iterator over the children's names, reading every child first."""
@@ -360,6 +417,49 @@ class ParameterNodeAtInstant:
                 for name, value in self._children.items()
             ]
         )
+
+
+def old_name_path(node_at_instant: ParameterNodeAtInstant, name: str) -> str | None:
+    """Return the current path of the parameter that the old name ``name`` reads.
+
+    ``None`` for any other name, a removed one included, and for a traced view of
+    a node, which records the path itself.
+    """
+    state = node_at_instant.__dict__.get(_STATE)
+    old_names = None if state is None else state.old_names
+    if old_names is None:
+        return None
+    try:
+        old_name = old_names.read(name)
+    except RemovedParameterError:
+        return None
+    return None if old_name is None else old_name[0]
+
+
+def record_tree_version(
+    node_at_instant: ParameterNodeAtInstant,
+    tree: "TreeState",
+    version: int,
+    read_law: "Callable[..., ParameterNode | None] | None",
+) -> None:
+    """Record the state and version of the tree a node at instant was read from.
+
+    ``read_law`` gives the tree's parameters without a reform's changes, or
+    ``None`` for a node that isn't the tree's top one.
+    """
+    state = node_at_instant.__dict__[_STATE]
+    state.made_from = (tree, version)
+    state.read_law = read_law
+
+
+def recorded_tree_version(node_at_instant: object) -> "tuple[TreeState, int] | None":
+    """Return the tree state and version a node at instant was read from.
+
+    ``None`` for a node that wasn't read from a tree, for a copied or unpickled
+    one, and for any other object.
+    """
+    state = getattr(node_at_instant, "__dict__", {}).get(_STATE)
+    return None if state is None else state.made_from
 
 
 def _resolve(state: _LazyChildren, child_name: str) -> object:

@@ -506,7 +506,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 343
+count = 340
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -818,7 +818,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/SLF.txt"
-count = 285
+count = 284
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-self rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1065,6 +1065,107 @@ workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
 
+# What core's own code may not decide by, or return: scripts/rules/core_code.py
+# reads core's modules for the first three rules.
+[[rule]]
+id = "core.quality.no-country-names"
+category = "quality"
+statement = "Core's own code decides nothing by a country's name: no comparison, membership test, match case, startswith or endswith call, or dictionary key in policyengine_core, apart from country_template and extension_template, holds the name or the code of a country with a PolicyEngine package, or that package's name. Other text, such as a help text, may, and so may CA, GB and IL in capitals, which mean California, gigabytes and Illinois. What differs between countries comes from the country package."
+rationale = "docs/engineering/skills/rules-registry.md#cores-own-code"
+scope = ["policyengine_core/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "core-code"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.no-country-names/rejected_module.txt"
+good_fixture = "rules/fixtures/core.quality.no-country-names/accepted_module.txt"
+test = "scripts/rules/tests/test_core_code.py::TestCoreCodeProof::test_rule_proof_no_country_names"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.no-class-name-tests"
+category = "quality"
+statement = "Core's own code decides nothing by the name of a class: nothing in policyengine_core, apart from country_template and extension_template, is compared with a class's __name__ or __qualname__, or with text made from one, looked for in such text, or matched with it by match, startswith or endswith, apart from the tests rules/baselines/core-class-name-tests.txt lists. Use isinstance, or an attribute or a method that each class defines."
+rationale = "docs/engineering/skills/rules-registry.md#cores-own-code"
+scope = ["policyengine_core/**/*.py", "rules/baselines/core-class-name-tests.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "core-code"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.baseline]
+file = "rules/baselines/core-class-name-tests.txt"
+count = 2
+[rule.downgrade]
+reason = "The rule starts ratcheted with the two class-name tests core had when the check was added, rather than enforced at zero; the issue tracks replacing them."
+issue = 933
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.no-class-name-tests/rejected_module.txt"
+good_fixture = "rules/fixtures/core.quality.no-class-name-tests/accepted_module.txt"
+test = "scripts/rules/tests/test_core_code.py::TestCoreCodeProof::test_rule_proof_no_class_name_tests"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.no-returned-exceptions"
+category = "quality"
+statement = "No function in policyengine_core, apart from country_template and extension_template, returns an exception that it makes or catches instead of raising it, unless its return type is an exception class, or one or None, as for a function that builds the error its caller raises."
+rationale = "docs/engineering/skills/rules-registry.md#cores-own-code"
+scope = ["policyengine_core/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "core-code"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.no-returned-exceptions/rejected_module.txt"
+good_fixture = "rules/fixtures/core.quality.no-returned-exceptions/accepted_module.txt"
+test = "scripts/rules/tests/test_core_code.py::TestCoreCodeProof::test_rule_proof_no_returned_exceptions"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.no-network-at-import"
+category = "quality"
+statement = "Importing any module of policyengine_core opens no network connection and looks up no host: a test imports every module in a new process that refuses each call that connects a socket, sends to an address or looks up a host, and fails on any such call, even one whose error the import hides."
+rationale = "docs/engineering/skills/rules-registry.md#cores-own-code"
+scope = ["policyengine_core/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = ["tests/core/test_imports_open_no_connection.py::test_importing_core_opens_no_connection"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.no-network-at-import/rejected_module.txt"
+good_fixture = "rules/fixtures/core.quality.no-network-at-import/accepted_module.txt"
+test = "tests/core/test_imports_open_no_connection.py::test_rule_proof_no_network_at_import"
+
 # --- Type checking ------------------------------------------------------------
 
 [[rule]]
@@ -1119,7 +1220,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 5772
+count = 5417
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -2078,7 +2179,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 274
+count = 273
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699

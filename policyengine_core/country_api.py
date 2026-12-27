@@ -36,11 +36,15 @@ from policyengine_core.holders import Holder
 from policyengine_core.parameters import (
     Parameter,
     ParameterAtInstant,
+    ParameterChange,
     ParameterNode,
     ParameterScale,
     ParameterScaleBracket,
+    RemovedParameterError,
+    ValueSource,
     get_parameter,
     load_parameter_file,
+    resolve_parameter_path,
 )
 from policyengine_core.periods import (
     DAY,
@@ -60,7 +64,7 @@ from policyengine_core.simulations import (
     Simulation,
     SimulationBuilder,
 )
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
 from policyengine_core.tools.google_cloud import download_gcs_file
 from policyengine_core.tools.hugging_face import download_huggingface_dataset
 from policyengine_core.types import ArrayLike
@@ -93,12 +97,14 @@ __all__ = [
     "NonDeterministicFormulaError",
     "Parameter",
     "ParameterAtInstant",
+    "ParameterChange",
     "ParameterKeyWarning",
     "ParameterNode",
     "ParameterNotFoundError",
     "ParameterParsingError",
     "ParameterScale",
     "ParameterScaleBracket",
+    "ParameterStep",
     "PartialInputError",
     "PartialInputNotCarriedWarning",
     "Period",
@@ -108,6 +114,7 @@ __all__ = [
     "QuantityType",
     "ReadOnlySimulationError",
     "Reform",
+    "RemovedParameterError",
     "Simulation",
     "SimulationBuilder",
     "SituationParsingError",
@@ -116,6 +123,7 @@ __all__ = [
     "TempfileWarning",
     "UndeclaredCurrentLawReadError",
     "UnknownColumnWarning",
+    "ValueSource",
     "Variable",
     "VariableNameConflictError",
     "VariableNotFoundError",
@@ -127,4 +135,5 @@ __all__ = [
     "instant",
     "load_parameter_file",
     "period",
+    "resolve_parameter_path",
 ]

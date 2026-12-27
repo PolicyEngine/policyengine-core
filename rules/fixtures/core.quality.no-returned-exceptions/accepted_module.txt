@@ -1,0 +1,52 @@
+# Proof fixture for core.quality.no-returned-exceptions (the accepted case).
+# The proof test reads this text as a module of core, and expects no finding.
+def modify_parameters(self, modifier_function):
+    parameters = modifier_function(self.parameters)
+    if not isinstance(parameters, ParameterNode):
+        raise ValueError("modifier_function must return a ParameterNode")
+    return self
+
+
+def base_mode_error(parameter, reason) -> ValueError:
+    return ValueError(f"Failed to uprate {parameter.name}: {reason}")
+
+
+def problem(path) -> "errors.ParameterParsingError | None":
+    if path is None:
+        return errors.ParameterParsingError("no path", path)
+    return None
+
+
+def first_problem(paths) -> Optional[ValueError]:
+    error = next((ValueError(path) for path in paths), None)
+    return error
+
+
+def first_entity(entities, key):
+    try:
+        entities.check(key)
+    except ValueError as error:
+        raise KeyError(key) from error
+    # Python deletes the caught exception's name after its except block.
+    for error in entities:
+        return error
+    return None
+
+
+def first_message(paths, messages):
+    texts = [str(problem) for problem in [KeyError(path) for path in paths]]
+    for problem in messages:
+        return problem
+    return texts
+
+
+def described(path):
+    try:
+        return path.read()
+    except ValueError as error:
+        error = str(error)
+        return error
+
+
+def standard_error(values):
+    return numpy.sqrt(variance(values))

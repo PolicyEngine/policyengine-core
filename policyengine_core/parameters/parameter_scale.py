@@ -6,12 +6,18 @@ import os
 import typing
 import warnings
 from collections.abc import Iterable
+from dataclasses import dataclass
 from itertools import combinations
 from math import inf
 
 from policyengine_core import _text_helpers, commons, parameters
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters import AtInstantLike, config, helpers
+from policyengine_core.parameters._tree_state import (
+    hand_state_down,
+    raise_own_tree_version,
+    raise_tree_version,
+)
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.taxscales import (
     LinearAverageRateTaxScale,
@@ -23,6 +29,22 @@ from policyengine_core.taxscales import (
 from policyengine_core.warnings import ParameterBracketWarning
 
 _VALUES = ("amount", "average_rate", "rate")
+
+
+@dataclass(frozen=True, slots=True)
+class BracketAtInstant:
+    """One declared bracket of a scale, at one instant.
+
+    Each value is the one the parameters give, before ``rate`` or
+    ``average_rate`` is multiplied by ``base``, and ``None`` if the bracket has
+    none at the instant.
+    """
+
+    threshold: float | None = None
+    amount: float | None = None
+    rate: float | None = None
+    average_rate: float | None = None
+    base: float | None = None
 
 
 def _values_by_date(
@@ -192,9 +214,36 @@ class ParameterScale(AtInstantLike):
                 )
             bracket.parent = self
             brackets.append(bracket)
-        self.brackets: list[parameters.ParameterScaleBracket] = brackets
+        vars(self)["brackets"] = brackets
+        for holder in (self, *brackets):
+            overrides = (
+                holder.metadata.get(key) for key in ("threshold", "base", *_VALUES)
+            )
+            if any(
+                isinstance(metadata, dict) and "calculated" in metadata
+                for metadata in (holder.metadata, *overrides)
+            ):
+                msg = (
+                    f"`calculated` metadata on {holder.name} gives no parameter its "
+                    "values. A function calculates one parameter: state it on the "
+                    "amount, rate or threshold of a bracket."
+                )
+                raise ParameterParsingError(msg, file_path)
         self.propagate_uprating()
         self.propagate_units()
+
+    @property
+    def brackets(self) -> list["parameters.ParameterScaleBracket"]:
+        """The scale's brackets, in the order its file gives them."""
+        try:
+            return self.__dict__["brackets"]
+        except KeyError as error:
+            raise AttributeError(*error.args) from None
+
+    @brackets.setter
+    def brackets(self, brackets: list["parameters.ParameterScaleBracket"]) -> None:
+        vars(self)["brackets"] = brackets
+        raise_own_tree_version(self)
 
     def __getitem__(self, key: str) -> "parameters.ParameterScaleBracket":
         """Return the bracket at index ``key``.
@@ -258,22 +307,8 @@ class ParameterScale(AtInstantLike):
             yield from bracket.get_descendants()
 
     def clear_parent_cache(self) -> None:
-        """Clear the cached nodes at instant of each node above the scale."""
-        # ParameterScale itself caches nothing, but it sits between a
-        # Parameter (inside a ParameterScaleBracket) and the surrounding
-        # ParameterNode, so Parameter.update()'s recursive cache-clear has
-        # to pass through it. Propagate upward.
-        if getattr(self, "parent", None) is not None:
-            self.parent.clear_parent_cache()
-
-    def mark_as_modified(self) -> None:
-        """Set ``modified`` on this scale and on each node above it.
-
-        Each node above also adds one to its ``_change_count``.
-        """
-        self.modified = True
-        if getattr(self, "parent", None) is not None:
-            self.parent.mark_as_modified()
+        """Raise the version of the tree, so that its cached nodes are made again."""
+        raise_tree_version(self)
 
     def clone(self) -> "ParameterScale":
         """Copy this scale and its brackets, with no parent.
@@ -285,10 +320,11 @@ class ParameterScale(AtInstantLike):
         clone.__dict__ = self.__dict__.copy()
         clone.parent = None
 
-        clone.brackets = [bracket.clone() for bracket in self.brackets]
-        for bracket, original in zip(clone.brackets, self.brackets, strict=True):
+        brackets: list[typing.Any] = [bracket.clone() for bracket in self.brackets]
+        for bracket, original in zip(brackets, self.brackets, strict=True):
             bracket.parent = clone
             bracket.loaded_values = original.loaded_values
+        clone.brackets = brackets
         # Own dict, shared values: see ParameterAtInstant.clone.
         clone.metadata = copy.copy(self.metadata)
 
@@ -346,10 +382,30 @@ class ParameterScale(AtInstantLike):
         return sorted(order, key=loaded_threshold)
 
     def _get_at_instant(self, instant: Instant) -> TaxScaleLike:
+        hand_state_down(self.brackets, self)
         brackets = [bracket.get_at_instant(instant) for bracket in self.brackets]
         rows = [b._children for b in brackets]
-        brackets = [brackets[i] for i in self._order(rows, instant)]
+        ordered = [brackets[i] for i in self._order(rows, instant)]
+        scale = self._tax_scale(rows, ordered)
+        # The tax scale sorts its brackets, adds up those at infinity and leaves
+        # out one with no value, so it doesn't show which bracket was which.
+        scale.brackets = tuple(
+            BracketAtInstant(
+                threshold=row.get("threshold"),
+                amount=row.get("amount"),
+                rate=row.get("rate"),
+                average_rate=row.get("average_rate"),
+                base=row.get("base"),
+            )
+            for row in rows
+        )
+        return scale
 
+    def _tax_scale(self, rows: list[dict], brackets: list) -> TaxScaleLike:
+        """Build the tax scale of the scale's type from its ordered brackets.
+
+        ``rows`` holds each bracket's values by name.
+        """
         if self.metadata.get("type") == "single_amount":
             scale = SingleAmountTaxScale()
             _add_amount_brackets(scale, brackets)

@@ -7,12 +7,16 @@ from policyengine_core import commons
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters.config import ALLOWED_PARAM_TYPES
 from policyengine_core.parameters.helpers import _validate_parameter
+from policyengine_core.parameters.value_sources import ValueSource
 
 
 class ParameterAtInstant:  # noqa: PLW1641  # compared by name, date and value, so unhashable on purpose
     """A value of a parameter at a given instant."""
 
     _allowed_keys: typing.ClassVar[set[str]] = {"value", "metadata"}
+
+    source: ValueSource = ValueSource.LAW
+    """Where the value comes from. Not part of the comparison with another value."""
 
     def __init__(
         self,
@@ -97,7 +101,10 @@ class ParameterAtInstant:  # noqa: PLW1641  # compared by name, date and value, 
     def clone(self) -> "ParameterAtInstant":
         """Return a copy of this value, with its own ``metadata`` dictionary."""
         clone = commons.empty_clone(self)
-        clone.__dict__ = self.__dict__.copy()
+        # Set one by one, as giving the clone a dictionary takes twice the memory,
+        # and a reformed system has a clone of each of the law's dated values.
+        for name, attribute in self.__dict__.items():
+            setattr(clone, name, attribute)
         # The clone gets its own metadata dict, but shares the values in it
         # with this one. To change a nested value, replace its key.
         clone.metadata = copy.copy(self.metadata)

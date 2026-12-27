@@ -1,13 +1,18 @@
-"""Find the person, group and root entities among a tax-benefit system's own."""
+"""Find a tax-benefit system's person, group and root entities, and populate them."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+from policyengine_core.populations import GroupPopulation, Population, RootPopulation
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from policyengine_core.entities import Entity
+    from policyengine_core.entities import Entity, GroupEntity
+    from policyengine_core.taxbenefitsystems.tax_benefit_system import (
+        TaxBenefitSystem,
+    )
 
 
 def _is_root(entity: Entity) -> bool:
@@ -49,3 +54,21 @@ def _group_entities(entities: Iterable[Entity]) -> list[Entity]:
     return [
         entity for entity in entities if not entity.is_person and not _is_root(entity)
     ]
+
+
+def _new_populations(system: TaxBenefitSystem) -> dict[str, Population]:
+    """Return new populations of the system's entities, by entity key."""
+    person = system.person_entity
+    members = Population(person)
+    populations: dict[str, Population] = {person.key: members}
+
+    for entity in system.group_entities:
+        # Every entity that is neither the person nor a root is a GroupEntity.
+        populations[entity.key] = GroupPopulation(cast("GroupEntity", entity), members)
+
+    # Each root entity's population has no records until a situation or
+    # dataset gives it some.
+    for entity in getattr(system, "root_entities", ()):
+        populations[entity.key] = RootPopulation(entity)
+
+    return populations

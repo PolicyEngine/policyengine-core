@@ -28,10 +28,24 @@ first_release = "1.0.1"
 replacement = "policyengine_core.taxscales.RateTaxScaleLike"
 
 [[deprecated_name]]
+name = "policyengine_core.ParameterNode.baseline"
+kind = "attribute"
+first_release = "3.55.0"
+replacement = "the parameters of the current-law tax-benefit system"
+
+[[deprecated_name]]
 name = "policyengine_core.taxscales.AbstractTaxScale"
 kind = "class"
 first_release = "1.0.1"
 replacement = "policyengine_core.taxscales.TaxScaleLike"
+
+# The change is applied, since the function is given the system's own
+# parameters. Reform.modify_parameters, which gives it a copy, raises an error.
+[[deprecated_name]]
+name = "policyengine_core.TaxBenefitSystem.modify_parameters with a function that returns no parameter tree"
+kind = "call"
+first_release = "3.57.1"
+replacement = "a function that ends with `return parameters` (core 4.0.0 raises an error without it)"
 
 # model_api's functions that no country package calls.
 [[deprecated_name]]
@@ -239,3 +253,11 @@ replacement = "a string, or model_api's TAX or BENEFIT"
 name = "policyengine_core.model_api.WEALTH"
 kind = "constant"
 replacement = "the string \"wealth\""
+
+# The forms that uprating metadata had before its four parts. Core's guide to
+# parameters lists each of them and what core reads it as.
+[[deprecated_name]]
+name = "An older form of `uprating` metadata in a parameter file"
+kind = "parameter key"
+first_release = "3.56.0"
+replacement = "the four parts `index`, `grow_from`, `rounding` and `limits`, which scripts/rewrite_uprating_metadata.py in policyengine-core writes,"

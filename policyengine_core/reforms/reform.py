@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import re
 from typing import TYPE_CHECKING, Any, Union, cast
 
@@ -21,10 +22,22 @@ from policyengine_core.parameters import (
     ParameterAtInstant,
     ParameterChange,
     ParameterNode,
+    UpratingRule,
+)
+from policyengine_core.parameters._indexed_changes import (
+    apply_indexed_change,
+    in_index_order,
 )
 from policyengine_core.parameters._reform_record import record_writes_as_reform
+from policyengine_core.parameters._tree_state import raise_tree_version
+from policyengine_core.parameters.operations._parameter_paths import (
+    get_parameter_paths,
+)
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
-from policyengine_core.parameters.parameter_paths import find_descendant
+from policyengine_core.parameters.parameter_paths import (
+    current_path_for,
+    find_descendant,
+)
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     continue_record,
@@ -156,88 +169,96 @@ def _update_start_instant(update_kwargs: dict) -> Instant:
     return Instant((1, 1, 1))
 
 
-def _change_key(
-    root: ParameterNode | None, parameter: Parameter, path: str
-) -> int | str:
-    """Return what a reform dictionary's changes to ``parameter`` are grouped by.
-
-    Where the country declares old paths, two paths can name one parameter, and
-    their changes are applied together. Elsewhere each path's changes are.
-    """
-    if root is None or root.parameter_aliases is None:
-        return path
-    return id(parameter)
-
-
 def _parameter_change(path: str, update_kwargs: dict) -> ParameterChange:
     """Return the change that ``update_kwargs`` make to the parameter at ``path``.
 
     Formatting an instant checks that the calendar has the day.
     """
-    value = update_kwargs["value"]
+    value, indexing = _value_and_indexing(path, update_kwargs["value"])
     if "period" in update_kwargs:
         period = update_kwargs["period"]
         if period.size <= 0:
             message = f"Period size for '{path}' must be positive."
             raise ValueError(message)
-        return ParameterChange(path, str(period.start), str(period.stop), value=value)
-    if "start" not in update_kwargs:
-        return ParameterChange(path, ALL_TIME_START, value=value)
-    stop = update_kwargs.get("stop")
-    return ParameterChange(
-        path,
-        str(update_kwargs["start"]),
-        None if stop is None else str(stop),
-        value=value,
-    )
+        start, stop = str(period.start), str(period.stop)
+    elif "start" not in update_kwargs:
+        start, stop = ALL_TIME_START, None
+    else:
+        start, stop = str(update_kwargs["start"]), update_kwargs.get("stop")
+        stop = None if stop is None else str(stop)
+    return ParameterChange(path, start, stop, value=value, indexing=indexing)
 
 
-def _parameters_at(
-    root: ParameterNode | None, paths: Iterable[str]
-) -> dict[str, Parameter]:
-    """Return the parameter at each of ``paths``, which can be old ones."""
-    parameters: dict[str, Parameter] = {}
-    for path in dict.fromkeys(paths):
+def _value_and_indexing(path: str, value: object) -> tuple[object, UpratingRule | None]:
+    """Read a reform dictionary's value, which can state how it is indexed."""
+    if not isinstance(value, dict) or "value" not in value:
+        return value, None
+    unknown_keys = [str(key) for key in value if key not in ("value", "indexing")]
+    if unknown_keys:
+        message = (
+            f"A value of '{path}' takes only `value` and `indexing`, not "
+            + ", ".join(f"`{key}`" for key in unknown_keys)
+            + "."
+        )
+        raise ValueError(message)
+    if value.get("indexing") is None:
+        return value["value"], None
+    try:
+        return value["value"], UpratingRule.from_dict(value["indexing"])
+    except ValueError as error:
+        message = f"Failed to read the `indexing` of a value of '{path}': {error}"
+        raise ValueError(message) from error
+
+
+def _tree_with(system: TaxBenefitSystem, paths: Iterable[str]) -> ParameterNode:
+    """Return the system's parameters, once each of ``paths`` names one of them."""
+    # Reading the parameters can make a country package copy them.
+    root = system.parameters
+    for path in paths:
         parameter = None if root is None else root.get_child(path)
         if not isinstance(parameter, Parameter):
             message = f"'{path}' is not a parameter."
             raise TypeError(message)
-        parameters[path] = parameter
-    return parameters
+    return cast("ParameterNode", root)  # Each path was found below it.
 
 
-def _check_value(change: ParameterChange) -> None:
-    """Raise an error unless a parameter can hold the value of ``change``."""
+def _checked(change: ParameterChange, root: ParameterNode) -> ParameterChange:
+    """Return ``change`` under its parameter's current path, once its value is checked.
+
+    A country can declare old paths, and the changes to an index are found by one
+    path before what is indexed with it.
+    """
     last_day = "" if change.end is None else f".{change.end}"
     name = f"{change.path}[{change.start}{last_day}]"
     ParameterAtInstant.validate_value(name, change.value)
+    current_path = current_path_for(root, change.path)
+    if current_path == change.path:
+        return change
+    return dataclasses.replace(change, path=current_path)
 
 
 def _changes_from_dict(
-    parameter_values: dict,
-    root: ParameterNode | None,
-    parameters: dict[str, Parameter],
+    parameter_values: dict, root: ParameterNode
 ) -> list[ParameterChange]:
     """Return the changes a reform dictionary makes, in the order they apply.
 
-    ``parameters`` holds the parameter at each path of the dictionary. Every
-    change is checked, one that another path's value replaces included.
+    Those of an old path and of its current one are put in one order. Every change is
+    checked, including one that a value with no period replaces.
     """
-    dated_changes: dict[int | str, list[tuple[Instant, ParameterChange]]] = {}
+    dated_changes: dict[str, list[tuple[Instant, ParameterChange]]] = {}
     for path, given in parameter_values.items():
         has_periods = isinstance(given, dict)
         period_values = given if has_periods else {_SCALAR_REFORM_PERIOD: given}
         new_changes = []
         for period_key, value in period_values.items():
             update_kwargs = _period_key_update_kwargs(period_key, value)
-            change = _parameter_change(path, update_kwargs)
-            _check_value(change)
+            change = _checked(_parameter_change(path, update_kwargs), root)
             new_changes.append((_update_start_instant(update_kwargs), change))
-        key = _change_key(root, parameters[path], path)
+        current_path = current_path_for(root, path)
         if not has_periods:
             # It replaces what the parameter's other path was given before.
-            dated_changes.pop(key, None)
-        dated_changes.setdefault(key, []).extend(new_changes)
+            dated_changes.pop(current_path, None)
+        dated_changes.setdefault(current_path, []).extend(new_changes)
     return [
         change
         for changes in dated_changes.values()
@@ -245,16 +266,41 @@ def _changes_from_dict(
     ]
 
 
+def _apply_change(parameter: Parameter, change: ParameterChange) -> None:
+    """Apply one change of a reform, without ``indexing``, to its parameter."""
+    parameter.update(
+        start=None if change.start == ALL_TIME_START else instant_(change.start),
+        stop=None if change.end is None else instant_(change.end),
+        value=cast("float | list | None", change.value),
+    )
+
+
 def _apply_changes(
-    parameters: dict[str, Parameter], changes: Iterable[ParameterChange]
+    system: TaxBenefitSystem, root: ParameterNode, changes: list[ParameterChange]
 ) -> None:
-    """Apply checked ``changes`` to the ``parameters`` at the paths they name."""
-    for change in changes:
-        parameters[change.path].update(
-            start=None if change.start == ALL_TIME_START else instant_(change.start),
-            stop=None if change.end is None else instant_(change.end),
-            value=cast("float | list | None", change.value),
-        )
+    """Apply checked ``changes`` to ``root``, the system's parameters."""
+    parameters = {
+        path: cast("Parameter", root.get_child(path))
+        for path in dict.fromkeys(change.path for change in changes)
+    }
+    indexed = any(change.indexing is not None for change in changes)
+    parameter_paths = get_parameter_paths(root) if indexed else {}
+    ordered_changes = in_index_order(changes, parameters, root, parameter_paths)
+    attributes = {path: dict(vars(found)) for path, found in parameters.items()}
+    try:
+        for change in ordered_changes:
+            parameter = parameters[change.path]
+            if change.indexing is not None:
+                apply_indexed_change(change, parameter, root, parameter_paths, system)
+                continue
+            _apply_change(parameter, change)
+    except Exception:
+        # An indexed change can only be checked once its index has its own values.
+        for path, parameter in parameters.items():
+            vars(parameter).clear()
+            vars(parameter).update(attributes[path])
+            raise_tree_version(parameter)
+        raise
 
 
 class Reform(TaxBenefitSystem):
@@ -323,6 +369,8 @@ class Reform(TaxBenefitSystem):
         # dictionaries because a country's own mapping may not be copyable.
         self.parameter_aliases = dict(getattr(baseline, "parameter_aliases", {}))
         self.removed_parameters = dict(getattr(baseline, "removed_parameters", {}))
+        # A class attribute, so ``__getattr__`` never reaches the country's own.
+        self.index_reading_day = baseline.index_reading_day
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"
@@ -477,6 +525,12 @@ class Reform(TaxBenefitSystem):
               the value applies over that bounded period only.
             * ``"ETERNITY"``: the value applies for all time.
 
+        A value can also be ``{"value": <value>, "indexing": {...}}``. Its
+        ``indexing`` states how the value grows in later years, with the keys of a
+        parameter file's ``uprating`` metadata (see :class:`.UpratingRule`), and
+        each of them can be left out. ``index.parameter`` is then ``current_law``:
+        the value grows as the parameter does in current law.
+
         A range or period that ends on or after 2100-12-31 has no end date.
         Months and days have two digits. Any other key raises ``ValueError``,
         which names the accepted ones.
@@ -505,11 +559,9 @@ class Reform(TaxBenefitSystem):
             def apply(self) -> None:
                 if not parameter_values:
                     return
-                # Reading the parameters can make a country package copy them.
-                root = self.parameters
-                parameters = _parameters_at(root, parameter_values)
-                changes = _changes_from_dict(parameter_values, root, parameters)
-                _apply_changes(parameters, changes)
+                root = _tree_with(self, parameter_values)
+                changes = _changes_from_dict(parameter_values, root)
+                _apply_changes(self, root, changes)
                 if self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()
 
@@ -547,10 +599,9 @@ class Reform(TaxBenefitSystem):
             def apply(self) -> None:
                 if not given_changes:
                     return
-                parameters = _parameters_at(self.parameters, paths)
-                for change in given_changes:
-                    _check_value(change)
-                _apply_changes(parameters, given_changes)
+                root = _tree_with(self, paths)
+                changes = [_checked(change, root) for change in given_changes]
+                _apply_changes(self, root, changes)
                 if self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()
 

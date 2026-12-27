@@ -17,7 +17,7 @@ import pickle
 import re
 from concurrent.futures import ThreadPoolExecutor
 from types import MappingProxyType, SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
@@ -30,6 +30,7 @@ from policyengine_core.parameters import (
     Parameter,
     ParameterChange,
     ParameterNode,
+    UpratingRule,
     get_parameter,
     uprate_parameters,
 )
@@ -570,6 +571,7 @@ def test_a_reform_of_a_system_without_declarations_has_none(system):
         parameters=ParameterNode("", data={"gov": {"new": {"2015-01-01": 1}}}),
         variables=system.variables,
         decomposition_file_path=None,
+        index_reading_day=(1, 1),
     )
 
     reform = reformed(baseline, reform_that_updates("gov.new", 2))
@@ -817,6 +819,120 @@ def test_a_parameter_grows_again_when_that_index_changes(tmp_path, changed_path)
 
     assert system.parameters.gov.prices("2016-01-01") == 5
     assert system.parameters.gov.a_benefit("2016-01-01") == 500
+
+
+def add_calculated(system) -> None:
+    calculated = {
+        "function": "tests.core.test_growth_in_reforms:double",
+        "inputs": ["gov.old_prices"],
+    }
+    data = {
+        "values": {"2015-01-01": None},
+        "metadata": {"calculated": calculated},
+    }
+    # Its file is this one, because a function has to be in the file's package.
+    system.parameters.gov.add_child(
+        "a_calculated", Parameter("gov.a_calculated", data, file_path=__file__)
+    )
+
+
+def build_growing_system(directory, reform=None) -> Any:
+    """Return a system in which three parameters name ``gov.prices`` by its old path.
+
+    Two grow with it, and a function calculates the third from it.
+    """
+    return build_system(
+        directory,
+        files={
+            "gov/a_grown.yaml": """
+values: {2015-01-01: 100}
+metadata:
+  uprating:
+    index:
+      parameter: gov.old_prices
+      read: {month: 1, day: 1}
+    rounding: {type: nearest, interval: 1}
+""",
+            "gov/a_grown_in_an_older_form.yaml": (
+                "values: {2015-01-01: 7}\nmetadata: {uprating: gov.old_prices}\n"
+            ),
+            "gov/a_credit.yaml": "values: {2015-01-01: 10}\n",
+            "gov/prices.yaml": (
+                "values: {2015-01-01: 1, 2016-01-01: 2, 2017-01-01: 4}\n"
+            ),
+            "gov/wages.yaml": "values: {2015-01-01: 1, 2017-01-01: 2}\n",
+        },
+        aliases={"gov.old_prices": "gov.prices", "gov.old_credit": "gov.a_credit"},
+        steps=(ParameterStep("add_calculated", add_calculated, after="load"),),
+        reform=reform,
+    )
+
+
+def in_three_years(system, path) -> list:
+    parameter = system.parameters.get_child(path)
+    return [parameter(f"{year}-01-01") for year in (2015, 2016, 2017)]
+
+
+@pytest.mark.parametrize("prices_path", ["gov.prices", "gov.old_prices"])
+@pytest.mark.parametrize("credit_path", ["gov.a_credit", "gov.old_credit"])
+@pytest.mark.parametrize("given_as", ["dictionary", "class", "changes"])
+def test_what_grows_with_an_index_follows_a_reform_to_its_old_path(
+    tmp_path, prices_path, credit_path, given_as
+):
+    """The credit is indexed with prices, which the reform indexes with wages."""
+    credit_rule = {"index": {"parameter": "gov.old_prices"}}
+    prices_rule = {"index": {"parameter": "gov.wages"}}
+    changes = {
+        credit_path: {"2015-01-01": {"value": 50, "indexing": credit_rule}},
+        prices_path: {"2016-01-01": {"value": 3, "indexing": prices_rule}},
+    }
+    reform: Any = {
+        "dictionary": changes,
+        "class": Reform.from_dict(changes),
+        "changes": Reform.from_changes(
+            ParameterChange(
+                path, start, value=value, indexing=UpratingRule.from_dict(rule)
+            )
+            for path, start, value, rule in (
+                (credit_path, "2015-01-01", 50, credit_rule),
+                (prices_path, "2016-01-01", 3, prices_rule),
+            )
+        ),
+    }[given_as]
+
+    law = build_growing_system(tmp_path)
+    built_with = build_growing_system(tmp_path, reform)
+
+    assert in_three_years(law, "gov.a_grown") == [100, 200, 400]
+    assert in_three_years(law, "gov.a_grown_in_an_older_form") == [7, 14, 28]
+    assert in_three_years(law, "gov.a_calculated") == [2, 4, 8]
+    assert in_three_years(built_with, "gov.prices") == [1, 3, 6]
+    assert in_three_years(built_with, "gov.a_grown") == [100, 300, 600]
+    assert in_three_years(built_with, "gov.a_grown_in_an_older_form") == [7, 21, 42]
+    assert in_three_years(built_with, "gov.a_calculated") == [2, 6, 12]
+    # On a system that is built already, only the reform's own values grow.
+    applied_to_law = reformed(law, reform)
+    assert in_three_years(applied_to_law, "gov.a_grown") == [100, 200, 400]
+    for system in (built_with, applied_to_law):
+        assert in_three_years(system, "gov.a_credit") == [50, 150, 300]
+        (change,) = system.parameters.gov.a_credit.reform_values
+        assert change.path == "gov.a_credit"
+
+
+def test_a_parameter_added_at_an_old_path_has_a_law_of_its_own(tmp_path):
+    """Not the law of the parameter that the old path stood for."""
+
+    class AddsAtOldPath(Reform):
+        def apply(self):
+            added = Parameter("gov.old_prices", data={"values": {"2015-01-01": 1}})
+            cast("Any", self.parameters).gov.add_child("old_prices", added)
+
+    indexed = {"gov.old_prices": {"2015-01-01": {"value": 5, "indexing": {}}}}
+
+    system = build_growing_system(tmp_path, (AddsAtOldPath, indexed))
+
+    assert in_three_years(system, "gov.old_prices") == [5, 5, 5]
+    assert in_three_years(system, "gov.prices") == [1, 2, 4]
 
 
 @pytest.mark.parametrize("removed", [{}, {REMOVED_AGE: "Gone."}])

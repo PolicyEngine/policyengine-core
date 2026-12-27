@@ -127,6 +127,10 @@ class TaxBenefitSystem(_VariableLoading):
     copies each parameter's first value to it. ``None`` copies nothing."""
     basic_inputs: list[str] = None
     """Short list of basic inputs to get medium accuracy."""
+    index_reading_day: tuple[int, int] = (1, 1)
+    """The month and day of each year on which a parameter's index is read when the
+    ``index.read`` of its ``uprating`` metadata leaves them out, and on which an
+    indexed reform value reads its index."""
     modelled_policies: str = None
     """A YAML filepath containing metadata describing the modelled policies."""
     _defined_for_checks_deferred: bool = False
@@ -541,11 +545,7 @@ class TaxBenefitSystem(_VariableLoading):
         >>> self.load_parameters('/path/to/yaml/parameters/dir')
 
         """
-        parameters = ParameterNode(
-            "",
-            directory_path=path_to_yaml_dir,
-        )
-
+        parameters = ParameterNode("", directory_path=path_to_yaml_dir)
         declare_parameter_paths(self, parameters)
         if self.preprocess_parameters is not None:
             parameters = self.preprocess_parameters(parameters)

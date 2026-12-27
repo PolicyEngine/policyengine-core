@@ -284,9 +284,9 @@ class _BuilderState:
         *,
         given: bool,
     ) -> None:
-        # See ``supplied_records``. One year can be written two ways ("2024"
+        # See ``_supplied_records``. One year can be written two ways ("2024"
         # and "year:2024"): a value under either stands over a ``null``.
-        records = getattr(self, "supplied_records", None)
+        records = getattr(self, "_supplied_records", None)
         if records is None or not getattr(entity, "takes_partial_inputs", False):
             return
         key = str(periods.period(period_str))
@@ -652,7 +652,7 @@ class _EntityDeclaration(_BuilderState):
     ) -> None:
         """Write one instance's ``value`` of ``variable`` into the input buffer.
 
-        A ``None`` value is skipped; for a root entity, ``supplied_records``
+        A ``None`` value is skipped; for a root entity, ``_supplied_records``
         notes that the instance gave none. Any other value is parsed as a
         boolean if the variable is one, checked with the variable's
         ``check_set_value``, and written at ``instance_index`` of the buffered

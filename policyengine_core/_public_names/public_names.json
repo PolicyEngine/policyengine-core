@@ -525,7 +525,6 @@
       "add_parallel_axis",
       "add_perpendicular_axis",
       "add_person_entity",
-      "add_root_entity",
       "add_variable_value",
       "axes",
       "axes_entity_counts",
@@ -568,7 +567,6 @@
       "register_variable",
       "roles",
       "set_default_period",
-      "supplied_records",
       "variable_entities"
     ],
     "SituationParsingError": [

@@ -123,9 +123,12 @@ _STORES = frozenset(
         "drop_computed_arrays",
         "forget_store",
         "invalidate_cache_entry",
+        "mark_supplied",
         "purge_cache_of_invalid_values",
         "put_in_cache",
         "set_input",
+        "set_input_mask",
+        "set_inputs_from_table",
         "supply_current_law_values",
     }
 )
@@ -196,12 +199,17 @@ _FAMILIES_OF_FILE_READERS = ("importlib.resources.", "pandas.read_")
 _FILE_METHODS = frozenset({"open", "read_bytes", "read_text"})
 _SUPPLIED = frozenset(
     {
+        "get_input_mask",
         "get_input_periods",
         "get_input_variables",
+        "get_partial_input",
+        "get_partial_input_periods",
         "has_any_input",
         "input_variables",
         "is_derived",
+        "supplied",
         "true_input_variables",
+        "value_source",
         "_is_input",
         "_user_input_keys",
     }

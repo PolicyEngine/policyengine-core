@@ -233,8 +233,9 @@ differs between households.
 
 `core.formulas.stores-values`: core stores a formula's result. A formula that calls
 `set_input`, `put_in_cache` or `delete_arrays` changes what other formulas read, and the
-order of calculation then decides the result. Return the value, and give each stored
-amount a variable of its own.
+order of calculation then decides the result. So does one that stores a partial input or
+its mask, with `mark_supplied`, `set_input_mask` or `set_inputs_from_table`. Return the
+value, and give each stored amount a variable of its own.
 
 ## growth
 
@@ -251,7 +252,9 @@ row, with that as its reason.
 `core.formulas.supplied-inputs`: a result that depends on whether a value was supplied
 differs between two households with the same values. The command reports
 `get_input_periods`, `has_any_input`, `is_derived`, `input_variables`,
-`get_input_variables`, `true_input_variables`, `_is_input` and `_user_input_keys`. It
+`get_input_variables`, `true_input_variables`, `_is_input` and `_user_input_keys`, and
+the calls that say which records supplied a partial input: `supplied`,
+`get_partial_input`, `get_partial_input_periods`, `get_input_mask` and `value_source`. It
 also reports each call of a function that asks, because such a function passes the
 answer on. A function asks if it does so itself or through other functions of its own
 module; a call that reaches the question through a second module is reported there, not

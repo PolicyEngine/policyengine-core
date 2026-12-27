@@ -135,7 +135,7 @@ def _snapshot_build_state(builder: SimulationBuilder) -> dict[str, object]:
     # copies both.
     memo: dict[int, object] = {}
     for name, value in vars(builder).items():
-        if name in {"input_buffer", "input_rows", "axes", "supplied_records"}:
+        if name in {"input_buffer", "input_rows", "axes", "_supplied_records"}:
             state[name] = copy.deepcopy(value, memo)
         elif name in {
             "entity_ids",
@@ -187,7 +187,7 @@ def _supplied_records(
     # The records that supply ``values``, when the situation gives ``null``
     # for others: the formula calculates those, or without one they keep the
     # default; ``None`` otherwise.
-    recorded = getattr(builder, "supplied_records", None) or {}
+    recorded = getattr(builder, "_supplied_records", None) or {}
     by_index = recorded.get(variable.name, {}).get(str(period), {})
     indices = [index for index, given in by_index.items() if not given]
     # A value for a longer period than the variable's is spread by its
@@ -293,7 +293,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         # whether a situation gives each record a value or ``null``. Beside
         # other records' values, a variable with a formula calculates the
         # ``null`` ones. For people and their groups ``null`` is the default.
-        self.supplied_records: dict[str, dict[str, dict[int, bool]]] = {}
+        self._supplied_records: dict[str, dict[str, dict[int, bool]]] = {}
         # Which rows gave a value for each period, beside the array they are in.
         self.input_rows = {}
         self.populations: dict[Entity.key, Population] = {}
@@ -361,7 +361,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         # buffered, so its holder exists already.
         recorded_input_names.update(
             name
-            for name in self.supplied_records
+            for name in self._supplied_records
             if name in self.input_buffer
             and simulation.get_holder(name).get_partial_input_periods(
                 simulation.branch_name
@@ -491,7 +491,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
 
     def _add_roots(self, root_entities: list, input_dict: dict) -> None:
         for entity_class in root_entities:
-            self.add_root_entity(entity_class, input_dict.get(entity_class.plural))
+            self._add_root_entity(entity_class, input_dict.get(entity_class.plural))
 
     def _finalize_roots(
         self, simulation: Simulation, root_entities: list, input_dict: dict
@@ -679,7 +679,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             raise ValueError(message)
         return self.declare_entity(entity_singular, entity_ids)
 
-    def add_root_entity(self, entity: Entity, instances_json: dict | None) -> None:
+    def _add_root_entity(self, entity: Entity, instances_json: dict | None) -> None:
         """Add the instances of a root entity (see ``RootEntity``).
 
         ``instances_json`` is the root's own block of the situation; without

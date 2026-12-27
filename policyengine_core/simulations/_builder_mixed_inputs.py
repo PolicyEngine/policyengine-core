@@ -112,11 +112,11 @@ def _refuse_null(
     """Refuse a record's ``null`` for the variable, before anything is stored.
 
     Set together, the rows keep no record of who gave ``null`` (see
-    ``SimulationBuilder.supplied_records``), so a ``null`` would be read as the
+    ``SimulationBuilder._supplied_records``), so a ``null`` would be read as the
     default. Any ``null`` for the variable is refused, also for a period no
     other record gives.
     """
-    recorded = getattr(builder, "supplied_records", None) or {}
+    recorded = getattr(builder, "_supplied_records", None) or {}
     for period_key, by_index in recorded.get(variable.name, {}).items():
         for index, given in by_index.items():
             if given:

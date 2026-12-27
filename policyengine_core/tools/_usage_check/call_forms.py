@@ -16,57 +16,74 @@ from policyengine_core.tools._usage_check.follow import (
 from policyengine_core.tools._usage_check.source import ImportedName, Kind, Scope
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
 
-    from policyengine_core.tools._usage_check.follow import Sources
-
-
-def functions_named(holder: Scope | None, name: str) -> list[Scope]:
-    """Return the functions that a module or class defines under a name."""
-    bindings = [] if holder is None else holder.bindings.get(name, [])
-    return [
-        each
-        for each in bindings
-        if isinstance(each, Scope) and each.kind is Kind.FUNCTION
-    ]
+    from policyengine_core.tools._usage_check.follow import Meaning, Sources
+    from policyengine_core.tools._usage_check.source import Binding
 
 
 def _passes_a_function_that_returns_nothing(
     sources: Sources, call: ast.Call, scope: Scope
 ) -> bool:
     values = [*call.args, *(keyword.value for keyword in call.keywords)]
+    given = [_functions(sources, value, scope) for value in values]
     return any(
-        function.returns_nothing
-        for value in values
-        for function in _functions(sources, value, scope)
+        functions
+        and all(each is not None and each.returns_nothing for each in functions)
+        for functions in given
     )
 
 
-def _functions(sources: Sources, value: ast.expr, scope: Scope) -> Iterator[Scope]:
-    """Yield each function that a name, or an attribute, stands for."""
+def _functions(sources: Sources, value: ast.expr, scope: Scope) -> list[Scope | None]:
+    """Return each function that a value can be, and None for anything else."""
     match value:
         case ast.Name(id=name):
-            bindings, holder = scope.lookup(name) or ([], scope)
-            yield from functions_named(holder, name)
-            for each in bindings:
-                if isinstance(each, ImportedName) and each.name:
-                    yield from _functions_of_module(sources, each.module, each.name)
+            bindings, _holder = scope.lookup(name) or ([], scope)
+            return [
+                function
+                for each in bindings
+                for function in (
+                    _functions_of_module(sources, each.module, each.name)
+                    if isinstance(each, ImportedName) and each.name
+                    else _as_functions([each])
+                )
+            ]
         case ast.Attribute(value=holder, attr=name):
-            for meaning in sources.meanings(holder, scope):
-                if isinstance(meaning, ModuleObject):
-                    yield from _functions_of_module(sources, meaning.name, name)
-                elif isinstance(meaning, ClassObject | Instance):
-                    yield from functions_named(
-                        sources.definer(meaning.scope, name), name
-                    )
+            return [
+                function
+                for meaning in sources.meanings(holder, scope)
+                for function in _functions_of_object(sources, meaning, name)
+            ]
+    return [None]
 
 
-def _functions_of_module(sources: Sources, module: str, name: str) -> list[Scope]:
+def _functions_of_object(
+    sources: Sources, holder: Meaning, name: str
+) -> list[Scope | None]:
+    if isinstance(holder, ModuleObject):
+        return _functions_of_module(sources, holder.name, name)
+    if isinstance(holder, ClassObject | Instance):
+        definer = sources.definer(holder.scope, name)
+        if definer is not None:
+            return _as_functions(definer.bindings.get(name, []))
+    return [None]
+
+
+def _functions_of_module(
+    sources: Sources, module: str, name: str
+) -> list[Scope | None]:
     for place in sources.places(module, name)[-1:]:
         file = sources.module(place.module)
         if file is not None and place.name is not None:
-            return functions_named(file.scope, place.name)
-    return []
+            return _as_functions(file.scope.bindings.get(place.name, []))
+    return [None]
+
+
+def _as_functions(bindings: list[Binding]) -> list[Scope | None]:
+    return [
+        each if isinstance(each, Scope) and each.kind is Kind.FUNCTION else None
+        for each in bindings
+    ] or [None]
 
 
 # The entries of the kind ``call`` that have a name in words, which starts with the

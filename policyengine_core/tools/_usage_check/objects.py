@@ -172,12 +172,51 @@ def _classes_in(annotation: ast.expr) -> Iterator[ast.expr]:
 
 
 def calls(package: Package, method: Member, call: ast.Call, scope: Scope) -> bool:
-    """Whether a call names a method of core's."""
+    """Whether a call reaches a method of core's.
+
+    A class of the package can have a method of its own that passes the call on.
+    """
     called = call.func
-    return (
-        isinstance(called, ast.Attribute)
-        and called.attr == method.name
-        and is_member(package, method, called.value, scope)
+    if not isinstance(called, ast.Attribute) or called.attr != method.name:
+        return False
+    return is_member(package, method, called.value, scope) or any(
+        isinstance(each, ClassObject | Instance)
+        and _is_passed_on(package, method, each.scope)
+        for each in package.sources.meanings(called.value, scope)
+    )
+
+
+def _is_passed_on(package: Package, method: Member, class_scope: Scope) -> bool:
+    """Whether a class based on core's passes a call of its method on to core's."""
+    order = package.sources.lookup_order(class_scope)
+    return method.owner in order and all(
+        _passes_its_argument_on(package, each, method.name)
+        for each in order[: order.index(method.owner)]
+        if not is_core_class(each) and package.defines([each], method.name)
+    )
+
+
+def _passes_its_argument_on(package: Package, class_scope: Scope, name: str) -> bool:
+    """Whether a method gives the next class's method what it is given, unchanged."""
+    given = [
+        [
+            scope.lookup(each.id) if isinstance(each, ast.Name) else None
+            for each in values
+        ]
+        for call, scope in class_scope.module.watched_calls
+        if scope.name == f"{class_scope.name}.{name}"
+        and isinstance(call.func, ast.Attribute)
+        and call.func.attr == name
+        and any(
+            isinstance(each, SuperOf)
+            for each in package.sources.meanings(call.func.value, scope)
+        )
+        for values in [[*call.args, *(keyword.value for keyword in call.keywords)]]
+    ]
+    return bool(given) and all(
+        found is not None and all(isinstance(each, Parameter) for each in found[0])
+        for values in given
+        for found in values
     )
 
 

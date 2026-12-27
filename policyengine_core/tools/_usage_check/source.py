@@ -16,11 +16,8 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from policyengine_core.tools._usage_check.files import PACKAGE_FILE, SourceError
-from policyengine_core.tools._usage_check.watched import (
-    Watched,
-    can_have_an_entry,
-    returns_nothing,
-)
+from policyengine_core.tools._usage_check.returns import returns_nothing
+from policyengine_core.tools._usage_check.watched import Watched, can_have_an_entry
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator

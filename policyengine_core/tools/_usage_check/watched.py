@@ -42,23 +42,3 @@ def can_have_an_entry(call: ast.Call, module: Module) -> bool:
     return bool(watched) and (
         bool(call.args) or any(keyword.arg in watched for keyword in call.keywords)
     )
-
-
-def returns_nothing(function: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Whether a function never returns a value, and doesn't end with an error.
-
-    A decorator can return something else, so that isn't told.
-    """
-    if function.decorator_list or isinstance(function.body[-1], ast.Raise):
-        return False
-    blocks: list[ast.AST] = [*function.body]
-    while blocks:
-        match blocks.pop():
-            case ast.Return(value=value):
-                if not (value is None or isinstance(value, ast.Constant)):
-                    return False
-            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
-                pass
-            case ast.stmt() | ast.ExceptHandler() | ast.match_case() as block:
-                blocks += ast.iter_child_nodes(block)
-    return True

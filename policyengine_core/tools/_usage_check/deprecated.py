@@ -17,12 +17,12 @@ from policyengine_core._public_names import (
 )
 from policyengine_core.tools._usage_check.call_forms import (
     CALLS_BY_FORM,
-    functions_named,
     path_of,
 )
 from policyengine_core.tools._usage_check.follow import ClassObject, Place, Sources
 from policyengine_core.tools._usage_check.source import (
     CORE_PACKAGE,
+    Kind,
     Parameter,
     Scope,
     is_private,
@@ -179,7 +179,7 @@ class DeprecatedNames:
         found: list[tuple[Place | Member, Scope]] = [
             (Member(owner, member), each)
             for owner in self._classes(module, path[0])
-            for each in functions_named(self._sources.definer(owner, member), member)
+            for each in _functions(self._sources.definer(owner, member), member)
         ]
         if not found and len(path) == 1:
             defined_in = [
@@ -189,7 +189,7 @@ class DeprecatedNames:
                 (place, function)
                 for place, file in defined_in
                 if file is not None and place.name is not None
-                for function in functions_named(file.scope, place.name)
+                for function in _functions(file.scope, place.name)
             ]
         for function, scope in found:
             parameters = [
@@ -348,3 +348,12 @@ class DeprecatedNames:
 
 def _is_inside(path: Place, module: str) -> bool:
     return str(path) == module or str(path).startswith(f"{module}.")
+
+
+def _functions(holder: Scope | None, name: str) -> list[Scope]:
+    bindings = [] if holder is None else holder.bindings.get(name, [])
+    return [
+        each
+        for each in bindings
+        if isinstance(each, Scope) and each.kind is Kind.FUNCTION
+    ]

@@ -147,8 +147,13 @@ These aren't found:
   `calculate(**options)` does, or in a call that doesn't name its method: `calc` for
   `Simulation.calculate`, an object that is itself called, as `person("age", period)`
   does, or a name that stands for one of several functions;
-- a function given to `modify_parameters` that returns no parameter tree, if it is a
-  lambda, has a decorator, or returns something on any of its ways through;
+- most ways of giving `modify_parameters` a function that returns no parameter tree. One
+  is found if the call names the function itself, a method included, if every
+  definition of that name is a plain `def` with code in it and at most
+  `@staticmethod` or `@classmethod`, and if none of its `return` statements gives a
+  value other than a constant. A lambda, `functools.partial(change, 1)`, a second name
+  for the function and a function that another one makes aren't found, nor is a call on
+  a system whose own `modify_parameters` doesn't pass the function on unchanged;
 - a deprecated name in a quoted annotation, such as `scale: "ParameterScale"` after a
   star import;
 - a deprecated key in a YAML file that core can't load, such as a template;

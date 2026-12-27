@@ -747,6 +747,31 @@ ALWAYS_RAISE = {
             [],
             id="a-system-that-keeps-the-function",
         ),
+        *(
+            pytest.param(
+                RETURNS_NONE
+                + "class System(TaxBenefitSystem):\n"
+                + "    def modify_parameters(self, function):\n"
+                + passed
+                + "System().modify_parameters(modify)\n",
+                [],
+                id=f"a-system-that-wraps-the-function-{name}",
+            )
+            for name, passed in {
+                "in-the-call": (
+                    "        super().modify_parameters(returns_its_tree(function))\n"
+                ),
+                "under-the-same-name": (
+                    "        function = returns_its_tree(function)\n"
+                    "        super().modify_parameters(function)\n"
+                ),
+                "in-one-of-two-calls": (
+                    "        if self.parameters:\n"
+                    "            return super().modify_parameters(function)\n"
+                    "        super().modify_parameters(returns_its_tree(function))\n"
+                ),
+            }.items()
+        ),
         pytest.param(
             RETURNS_NONE
             + "def rename(values):\n    return modify\n"

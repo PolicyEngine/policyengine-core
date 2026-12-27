@@ -41,6 +41,13 @@ def total(values, rows):
     return ""
 
 
+def has_total(self, rows):
+    name = type(self).__name__
+    names = [name for name, amount in rows]
+    if "total" not in names:
+        raise ValueError(f"{name} has no total")
+
+
 def is_random_function(value: object) -> bool:
     return getattr(value, "__name__", None) == "random"
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -81,6 +82,11 @@ def test_rule_proof_no_network_at_import(tmp_path):
                 "socket.connect ('connect.invalid', 443)",
                 "socket.connect ('connect-ex.invalid', 443)",
                 "socket.sendto ('sendto.invalid', 443)",
+                *(
+                    ["socket.sendmsg ('sendmsg.invalid', 443)"]
+                    if hasattr(socket.socket, "sendmsg")
+                    else []
+                ),
                 "socket.getaddrinfo 'example.org'",
             )
         ],

@@ -38,6 +38,12 @@ def options(simulation, value: type[Enum], other):
     return None
 
 
+def has_enum(values):
+    names = [type(value).__name__ for value in values]
+    long_names = [name for name in names if len(name) > 3]
+    return "Enum" in long_names  # refused
+
+
 def is_role(value: "type[Enum] | Callable[..., object]"):
     return value.__name__ == "Role"  # refused
 

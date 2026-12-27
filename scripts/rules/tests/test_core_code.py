@@ -117,6 +117,9 @@ class TestNamesCountry(unittest.TestCase):
             "policyengine_us_data",
             "ie",
             "gb",
+            "uk_",
+            "_us",
+            "us/",
             "Singapore",
             "policyengine-ve",
             "ca",
@@ -136,6 +139,8 @@ class TestNamesCountry(unittest.TestCase):
             "CA",
             "IL",
             "GB",
+            "can_",
+            "_gb",
             "the US and the UK",
         ):
             with self.subTest(text=text):

@@ -73,7 +73,7 @@ The same holds within one tree: a dated value written in dictionary form (`value
 
 | Step | What it does |
 |---|---|
-| `load` | Reads the files in `parameters_dir`. |
+| `load` | Reads the files in `parameters_dir`, and declares the old and removed paths (see [Renaming or removing a parameter](#renaming-or-removing-a-parameter)). |
 | `match_variable_structure` | Adds the missing members of nodes broken down by a variable's values (`homogenize_parameter_structures`). |
 | `propagate_metadata` | Gives the members of a node the metadata it passes on (`propagate_parameter_metadata`). |
 | `interpolate` | Fills in the values between two dated values, where the metadata asks for it (`interpolate_parameters`). |
@@ -81,6 +81,8 @@ The same holds within one tree: a dated value written in dictionary form (`value
 | `propagate_metadata_again` | Passes metadata on once more, to what growth added. |
 | `backdate` | Copies each parameter's first value to `first_parameter_instant`. Does nothing when that is `None`, the default. |
 | `add_abolition_switches` | Adds a switch under `gov.abolitions` for each calculated numeric variable. |
+
+After the last step, the build checks that the parameters fit the declared old and removed paths.
 
 A country package changes the sequence with class attributes, instead of repeating it in its own constructor:
 
@@ -155,7 +157,7 @@ reform = Reform.from_changes(
 )
 ```
 
-The dates are full dates, and both the first and the last day are included. A change with no end date keeps its value on every later day, and doesn't grow. Where two changes cover the same day of a parameter, the later one in the list applies.
+A path can be an old one that the country declares. The dates are full dates, and both the first and the last day are included. A change with no end date keeps its value on every later day, and doesn't grow. Where two changes cover the same day of a parameter, the later one in the list applies.
 
 ### Reform dictionaries
 
@@ -200,6 +202,39 @@ Write a key as `YYYY-MM-DD.YYYY-MM-DD`, or as `YYYY-MM-DD.onward` for a value wi
 
 A key's value can also be `{"value": …, "indexing": {…}}` (see [Indexed reform values](#indexed-reform-values)). Months and days have two digits, and core refuses any other key. policyengine-uk reads a class made by core's `Reform.from_dict` by core's meanings, not those of its own dictionaries, except that policyengine-uk 3.26 refuses `onward` there too.
 
+## Renaming or removing a parameter
+
+Reforms, saved policies and formulas in other packages name a parameter by its path, so moving or deleting its file breaks them. A country package keeps them working by declaring the change on its system class:
+
+```python
+class CountryTaxBenefitSystem(TaxBenefitSystem):
+    parameter_aliases = {
+        # old path: current path
+        "gov.example.rates.main": "gov.example.income_tax[1].rate",
+        "gov.example.labor_supply": "gov.example.labour_supply",
+    }
+    removed_parameters = {
+        # removed path: what to do instead
+        "gov.example.age.male": "Change gov.example.age.by_birth_date instead.",
+    }
+```
+
+An old path can stand for a parameter, a scale, a value of a scale's bracket or a folder. An old path of a folder reaches everything below it. Every read and write of an old path reaches the current parameter: `get_child`, `get_parameter`, attributes of the tree, attributes and items of the tree at an instant, `update`, reform dictionaries, a change's `indexing`, and `uprating` and `calculated` metadata. A trace records the current path. If a reform dictionary changes one parameter by two paths, the changes apply as if they were given for one path: in order of start date, and in the order given where they start together. A value given with no date replaces what was given before it. `ParameterChange` records apply in the order given, whichever path each names.
+
+Reading or changing a removed path raises `RemovedParameterError`, with the text "The parameter gov.example.age.male has been removed. Change gov.example.age.by_birth_date instead." It is both a `ValueError` and an `AttributeError`, so code that catches either still does. A removed path can be a folder that still holds parameters, which are read as before. `get_child`, `get_parameter` and a reform dictionary raise for the path itself. Reading it as an attribute, or at an instant, returns the folder, and calling `update` on that raises.
+
+Neither kind of path is in the tree. `children`, `get_descendants()`, iterating over a node at an instant, and reading one by an array of names all leave them out.
+
+`resolve_parameter_path(system, path)`, from `policyengine_core.parameters`, returns the current path of an old one, and any other path unchanged. It raises `RemovedParameterError` for a removed path.
+
+A system that sets `parameters_dir` on its class checks its declarations when it is built, after its own `parameter_steps` and before a `reform` is applied. So an old path can stand for a parameter that a step adds. A system that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, once its parameters are complete. The check raises a `ValueError` that lists every declaration that can't work:
+
+- an old path that is still in the parameters, or a removed one that still names a parameter
+- an old path that stands for a path that is not in the parameters, is removed, or is itself an old path. A bracket is given by its place, as in `rates[1].threshold`, and not as `rates[-1]`.
+- an old or removed path in a copy of the parameters that the country keeps in the tree, such as `current_law.gov.example.old`. A copy has the declared paths itself.
+- an old or removed path in a folder that is not in the parameters. An attribute read such as `rates.main` starts in that folder, so keep it, with only a `README.md` if it holds no parameter now. When a whole folder is gone, declare the folder's own path. When the folder is itself declared as an old path, declare the path in the current folder.
+- an old or removed path that names a scale's bracket or a value of one, such as `rates[7].rate`
+
 ## When two brackets start at the same amount
 
 A reform can close a band by moving one bracket's threshold onto another's. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The 40% rate then applies from the first pound of taxable income. Thresholds that meet through uprating or rounding follow the same rules.
@@ -213,6 +248,15 @@ scale = parameters("2026-01-01").gov.example.income_tax  # its second threshold 
 scale.thresholds  # [0, 0, 125_140]
 scale.rates  # [0.2, 0.4, 0.45]
 ```
+
+`thresholds` and `rates` are in the order the rates apply, which is not the order in the file once a reform moves a threshold past another. To read a bracket by its place in the file, use `brackets`. It holds the `threshold`, `rate`, `amount`, `average_rate` and `base` that each bracket has on the date, and `None` for one it doesn't have:
+
+```python
+scale.brackets[1].threshold  # 0
+scale.brackets[1].rate  # 0.4
+```
+
+`brackets` keeps what the parameters gave. Changing the scale you read, with `add_bracket` or `multiply_rates` for example, does not change it.
 
 Thresholds of `-.inf` follow the same rules. Brackets at `.inf` are retired, so they need no order: Core merges them into one.
 

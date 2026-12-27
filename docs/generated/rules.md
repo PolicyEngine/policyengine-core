@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 49 | 28 | 2 | 1 | 80 |
+| mechanical | 52 | 29 | 2 | 1 | 84 |
 | metric | 2 | 0 | 0 | 0 | 2 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 79 of 83 rules.
+**Blocking:** 83 of 87 rules.
 
 ## Gaps
 
@@ -74,7 +74,8 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 273 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 5709 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.no-class-name-tests`: 2 remaining in `rules/baselines/core-class-name-tests.txt`
+- `core.quality.pyright`: 5422 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 132 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 3 remaining in `rules/baselines/ruff/S.txt`
 - `core.quality.ruff-baseline-flake8-boolean-trap`: 160 remaining in `rules/baselines/ruff/FBT.txt`
@@ -120,6 +121,10 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.every-package-type-checked` | Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so make quality-check, which pr.yaml's Quality checks job runs, type-checks it. | mechanical | enforced | yes | quality guard `pyright-coverage` | `pr.yaml:quality` | yes |
 | `core.quality.inline-suppressions-only-shrink` | The total number of inline suppressions may not grow, except up to a maximum a person recorded. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch, except up to the `max_count` a person recorded in the rule's `[rule.downgrade]` section on the base branch; otherwise a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment. | mechanical | ratcheted | yes | quality guard `noqa-comments` | `pr.yaml:quality` | yes |
 | `core.quality.make-quality` | make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly), Import Linter (lint-imports --no-cache pyproject.toml) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last five through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, Import Linter, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target. | mechanical | enforced | yes | pytest `tests/core/test_make_quality.py` | `pr.yaml:Test` | **unproven** |
+| `core.quality.no-class-name-tests` | Core's own code decides nothing by the name of a class: nothing in policyengine_core, apart from country_template and extension_template, is compared with a class's __name__ or __qualname__, or with text made from one, looked for in such text, or matched with it by match, startswith or endswith, apart from the tests rules/baselines/core-class-name-tests.txt lists. Use isinstance, or an attribute or a method that each class defines. | mechanical | ratcheted | yes | quality guard `core-code` | `pr.yaml:quality` | yes |
+| `core.quality.no-country-names` | Core's own code decides nothing by a country's name: no comparison, membership test, match case, startswith or endswith call, or dictionary key in policyengine_core, apart from country_template and extension_template, holds the name or the code of a country with a PolicyEngine package, or that package's name. Other text, such as a help text, may, and so may CA, GB and IL in capitals, which mean California, gigabytes and Illinois. What differs between countries comes from the country package. | mechanical | enforced | yes | quality guard `core-code` | `pr.yaml:quality` | yes |
+| `core.quality.no-network-at-import` | Importing any module of policyengine_core opens no network connection and looks up no host: a test imports every module in a new process that refuses each call that connects a socket, sends to an address or looks up a host, and fails on any such call, even one whose error the import hides. | mechanical | enforced | yes | pytest `tests/core/test_imports_open_no_connection.py` | `pr.yaml:Test` | yes |
+| `core.quality.no-returned-exceptions` | No function in policyengine_core, apart from country_template and extension_template, returns an exception that it makes or catches instead of raising it, unless its return type is an exception class, or one or None, as for a function that builds the error its caller raises. | mechanical | enforced | yes | quality guard `core-code` | `pr.yaml:quality` | yes |
 | `core.quality.package-imports` | A package or single module directly under policyengine_core imports another one only where pyproject.toml's Import Linter contract package-imports lists that import under ignored_imports. Every import statement in policyengine_core's modules counts: inside a function, under if TYPE_CHECKING:, and through policyengine_core/__init__.py, which imports from some of them; only policyengine_core/country_template/tests/test_microsimulation.py is not read, because its folder has no __init__.py. A pull request that needs a new import between two of them adds an entry, with a comment that gives its reason, and one that ends the last import an entry matches removes the entry: an entry that matches no import fails too. | mechanical | enforced | yes | import-linter `pyproject.toml` | `pr.yaml:quality` | yes |
 | `core.quality.pre-commit-hook` | make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone's own hooks (files or symbolic links), or on Windows, where the Pyright check can't run, which .githooks/turn-on.sh says, always exiting 0, and make install goes on to install where no sh is on PATH. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make's variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff's fixes changed a file; or when make, uv or the dev environment .venv is missing, or UV_PROJECT_ENVIRONMENT names another environment. | mechanical | enforced | yes | pytest `tests/core/test_pre_commit_hook.py` | `pr.yaml:Test` | yes |
 | `core.quality.public-names-snapshot` | policyengine_core/_public_names/public_names.json lists the names of core's public modules, policyengine_core, policyengine_core.country_api and policyengine_core.model_api, each the names in the module's __all__, which make public-names refuses a public module without, and the public members of each core class among those names, and, under deprecated, the names of policyengine_core/_public_names/deprecated_names.toml that those names still hold, as make public-names (scripts/public_names.py) writes them from the code and the record: a pull request that adds, removes or renames a public name, or adds or removes the record entry of a public name, runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py`, `tests/core/test_deprecation.py`, `tests/core/test_public_names.py` | `pr.yaml:Test` | **unproven** |
@@ -181,6 +186,12 @@ flowchart LR
   r_core_quality_make_quality("core.quality.make-quality (enforced)")
   e_pytest_tests_core_test_make_quality_py["pytest tests/core/test_make_quality.py"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_quality_no_class_name_tests("core.quality.no-class-name-tests (ratcheted)")
+  e_quality_guard_core_code["quality guard core-code"]
+  r_core_quality_no_country_names("core.quality.no-country-names (enforced)")
+  r_core_quality_no_network_at_import("core.quality.no-network-at-import (enforced)")
+  e_pytest_tests_core_test_imports_open_no_connection_py["pytest tests/core/test_imports_open_no_connection.py"]
+  r_core_quality_no_returned_exceptions("core.quality.no-returned-exceptions (enforced)")
   r_core_quality_package_imports("core.quality.package-imports (enforced)")
   e_import_linter_pyproject_toml["import-linter pyproject.toml"]
   r_core_quality_pre_commit_hook("core.quality.pre-commit-hook (enforced)")
@@ -191,11 +202,6 @@ flowchart LR
   e_pyright_in__["pyright in ."]
   r_core_quality_python_file_length("core.quality.python-file-length (enforced)")
   e_quality_guard_file_length["quality guard file-length"]
-  r_core_quality_ruff_baseline_flake8_annotations("core.quality.ruff-baseline-flake8-annotations (ratcheted)")
-  e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
-  r_core_quality_ruff_baseline_flake8_bandit("core.quality.ruff-baseline-flake8-bandit (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_boolean_trap("core.quality.ruff-baseline-flake8-boolean-trap (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_bugbear("core.quality.ruff-baseline-flake8-bugbear (ratcheted)")
   r_core_quality_ci_cd_scripts_ruff_exemptions --> e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___
   e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --> j_CI_pr_yaml_quality
   r_core_quality_command_line_scripts_ruff_exemptions --> e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___
@@ -208,6 +214,12 @@ flowchart LR
   e_quality_guard_noqa_comments --> j_CI_pr_yaml_quality
   r_core_quality_make_quality --> e_pytest_tests_core_test_make_quality_py
   e_pytest_tests_core_test_make_quality_py --> j_CI_pr_yaml_Test
+  r_core_quality_no_class_name_tests --> e_quality_guard_core_code
+  e_quality_guard_core_code --> j_CI_pr_yaml_quality
+  r_core_quality_no_country_names --> e_quality_guard_core_code
+  r_core_quality_no_network_at_import --> e_pytest_tests_core_test_imports_open_no_connection_py
+  e_pytest_tests_core_test_imports_open_no_connection_py --> j_CI_pr_yaml_Test
+  r_core_quality_no_returned_exceptions --> e_quality_guard_core_code
   r_core_quality_package_imports --> e_import_linter_pyproject_toml
   e_import_linter_pyproject_toml --> j_CI_pr_yaml_quality
   r_core_quality_pre_commit_hook --> e_pytest_tests_core_test_pre_commit_hook_py
@@ -218,18 +230,17 @@ flowchart LR
   e_pyright_in__ --> j_CI_pr_yaml_quality
   r_core_quality_python_file_length --> e_quality_guard_file_length
   e_quality_guard_file_length --> j_CI_pr_yaml_quality
-  r_core_quality_ruff_baseline_flake8_annotations --> e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
-  r_core_quality_ruff_baseline_flake8_bandit --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_boolean_trap --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_bugbear --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_flake8_builtins("core.quality.ruff-baseline-flake8-builtins (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_annotations("core.quality.ruff-baseline-flake8-annotations (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_quality_ruff_baseline_flake8_bandit("core.quality.ruff-baseline-flake8-bandit (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_boolean_trap("core.quality.ruff-baseline-flake8-boolean-trap (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_bugbear("core.quality.ruff-baseline-flake8-bugbear (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_builtins("core.quality.ruff-baseline-flake8-builtins (ratcheted)")
   r_core_quality_ruff_baseline_flake8_comprehensions("core.quality.ruff-baseline-flake8-comprehensions (ratcheted)")
   r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
   r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
@@ -240,12 +251,12 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_simplify("core.quality.ruff-baseline-flake8-simplify (ratcheted)")
   r_core_quality_ruff_baseline_flake8_unused_arguments("core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)")
   r_core_quality_ruff_baseline_flake8_use_pathlib("core.quality.ruff-baseline-flake8-use-pathlib (ratcheted)")
-  r_core_quality_ruff_baseline_mccabe("core.quality.ruff-baseline-mccabe (ratcheted)")
-  r_core_quality_ruff_baseline_pandas_vet("core.quality.ruff-baseline-pandas-vet (ratcheted)")
-  r_core_quality_ruff_baseline_pep8_naming("core.quality.ruff-baseline-pep8-naming (ratcheted)")
-  r_core_quality_ruff_baseline_pycodestyle_errors("core.quality.ruff-baseline-pycodestyle-errors (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_builtins --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_annotations --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
+  r_core_quality_ruff_baseline_flake8_bandit --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_boolean_trap --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_bugbear --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_builtins --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_comprehensions --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_errmsg --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_import_conventions --> e_quality_guard_ruff_baselines
@@ -256,17 +267,17 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_simplify --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_unused_arguments --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_use_pathlib --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_mccabe --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pandas_vet --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pep8_naming --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pycodestyle_errors --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
+  r_core_quality_ruff_baseline_mccabe("core.quality.ruff-baseline-mccabe (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_quality_ruff_baseline_pandas_vet("core.quality.ruff-baseline-pandas-vet (ratcheted)")
+  r_core_quality_ruff_baseline_pep8_naming("core.quality.ruff-baseline-pep8-naming (ratcheted)")
+  r_core_quality_ruff_baseline_pycodestyle_errors("core.quality.ruff-baseline-pycodestyle-errors (ratcheted)")
+  r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
   r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
   r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
   r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
@@ -282,15 +293,12 @@ flowchart LR
   e_ruff_per_file_ignore_of_DTZ011__S603__S607__T201_for_policyengine_core_tools__rules___["ruff per-file ignore of DTZ011, S603, S607, T201 for policyengine_core/tools/_rules/**"]
   r_core_quality_rules_engine_tests_ruff_exemptions("core.quality.rules-engine-tests-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_PT_for_tests_core_tools_rules___["ruff per-file ignore of PT for tests/core/tools/rules/**"]
-  r_core_quality_rules_tool_tests_pass("core.quality.rules-tool-tests-pass (enforced)")
-  r_core_quality_suppressions_explained("core.quality.suppressions-explained (ratcheted)")
-  e_quality_guard_suppressions["quality guard suppressions"]
-  r_core_quality_tests_assert("core.quality.tests-assert (enforced)")
-  e_quality_guard_asserting_tests["quality guard asserting-tests"]
-  r_core_quality_tests_country_package_conventions("core.quality.tests-country-package-conventions (enforced)")
-  e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___["ruff per-file ignore of N801, N805, RUF012 for tests/**"]
-  r_core_quality_ruff_baseline_pydocstyle --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_mccabe --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
+  r_core_quality_ruff_baseline_pandas_vet --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pep8_naming --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pycodestyle_errors --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pydocstyle --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyupgrade --> e_quality_guard_ruff_baselines
@@ -306,27 +314,36 @@ flowchart LR
   e_ruff_per_file_ignore_of_DTZ011__S603__S607__T201_for_policyengine_core_tools__rules___ --> j_CI_pr_yaml_quality
   r_core_quality_rules_engine_tests_ruff_exemptions --> e_ruff_per_file_ignore_of_PT_for_tests_core_tools_rules___
   e_ruff_per_file_ignore_of_PT_for_tests_core_tools_rules___ --> j_CI_pr_yaml_quality
+```
+
+```mermaid
+flowchart LR
+  r_core_quality_rules_tool_tests_pass("core.quality.rules-tool-tests-pass (enforced)")
+  e_CI_job_quality["CI job quality"]
+  j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_quality_suppressions_explained("core.quality.suppressions-explained (ratcheted)")
+  e_quality_guard_suppressions["quality guard suppressions"]
+  r_core_quality_tests_assert("core.quality.tests-assert (enforced)")
+  e_quality_guard_asserting_tests["quality guard asserting-tests"]
+  r_core_quality_tests_country_package_conventions("core.quality.tests-country-package-conventions (enforced)")
+  e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___["ruff per-file ignore of N801, N805, RUF012 for tests/**"]
+  r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
+  e_CI_job_Test["CI job Test"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_quality_tests_ruff_exemptions("core.quality.tests-ruff-exemptions (enforced)")
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
+  r_core_quality_tests_stay_off_the_network("core.quality.tests-stay-off-the-network (enforced)")
+  e_pytest_tests_core_test_no_network_py["pytest tests/core/test_no_network.py"]
+  r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
+  e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
   r_core_quality_rules_tool_tests_pass --> e_CI_job_quality
+  e_CI_job_quality --> j_CI_pr_yaml_quality
   r_core_quality_suppressions_explained --> e_quality_guard_suppressions
   e_quality_guard_suppressions --> j_CI_pr_yaml_quality
   r_core_quality_tests_assert --> e_quality_guard_asserting_tests
   e_quality_guard_asserting_tests --> j_CI_pr_yaml_quality
   r_core_quality_tests_country_package_conventions --> e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___
   e_ruff_per_file_ignore_of_N801__N805__RUF012_for_tests___ --> j_CI_pr_yaml_quality
-```
-
-```mermaid
-flowchart LR
-  r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
-  e_CI_job_Test["CI job Test"]
-  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
-  r_core_quality_tests_ruff_exemptions("core.quality.tests-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
-  j_CI_pr_yaml_quality["CI pr.yaml:quality"]
-  r_core_quality_tests_stay_off_the_network("core.quality.tests-stay-off-the-network (enforced)")
-  e_pytest_tests_core_test_no_network_py["pytest tests/core/test_no_network.py"]
-  r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
   r_core_quality_tests_pass --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
   r_core_quality_tests_ruff_exemptions --> e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___

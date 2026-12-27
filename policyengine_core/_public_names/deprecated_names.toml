@@ -39,6 +39,14 @@ kind = "class"
 first_release = "1.0.1"
 replacement = "policyengine_core.taxscales.TaxScaleLike"
 
+# The change is applied, since the function is given the system's own
+# parameters. Reform.modify_parameters, which gives it a copy, raises an error.
+[[deprecated_name]]
+name = "policyengine_core.TaxBenefitSystem.modify_parameters with a function that returns no parameter tree"
+kind = "call"
+first_release = "3.57.1"
+replacement = "a function that ends with `return parameters` (core 4.0.0 raises an error without it)"
+
 # model_api's functions that no country package calls.
 [[deprecated_name]]
 name = "policyengine_core.model_api.amount_between"

@@ -160,6 +160,12 @@ def _value_and_indexing(path: str, value: object) -> tuple[object, UpratingRule 
         raise ReformDictionaryError(message) from error
 
 
+def in_date_order(changes: Iterable[ParameterChange]) -> list[ParameterChange]:
+    """Order changes by their first day, and those that start together as given."""
+    # No day is before the first, so all time and the first day tie.
+    return sorted(changes, key=lambda change: max(change.start, _FIRST_DAY))
+
+
 def parameter_changes_from_dict(
     reform: Mapping,
     *,
@@ -209,8 +215,7 @@ def parameter_changes_from_dict(
                 raise ReformDictionaryError(str(error)) from error
             path_changes.append(change)
         if by_start:
-            # No day is before the first, so all time and the first day tie.
-            path_changes.sort(key=lambda change: max(change.start, _FIRST_DAY))
+            path_changes = in_date_order(path_changes)
         changes += path_changes
     return changes
 

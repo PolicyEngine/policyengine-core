@@ -1,0 +1,7 @@
+# Core's tolerated class-name tests, for core.quality.no-class-name-tests: one
+# "<module>:<function>" per test, so a function with two lists its entry twice.
+# Comments go on lines of their own. This list may only shrink: replace a test
+# with isinstance, or an attribute or a method that each class defines, then
+# remove its line and lower the rule's baseline count. Issue 933 tracks both.
+policyengine_core.enums.enum_array:_matching_enums
+policyengine_core.populations.population:Population.__call__

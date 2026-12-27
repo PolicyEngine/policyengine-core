@@ -1,3 +1,24 @@
+## [3.58.0] - 2026-12-27
+
+### Added
+
+- Added `policyengine-core check-usage <folder>`, which lists where a package uses core in a way that core doesn't support: its private names, assignments onto its classes, modules and functions, and methods that replace core's where core doesn't ask a package for one.
+
+
+## [3.57.1] - 2026-12-27
+
+### Changed
+
+- `Reform.modify_parameters` raises a `ValueError` when the function it is given returns no parameter tree, where it used to return the error and drop the change; `TaxBenefitSystem.modify_parameters`, which applies a reform given to a simulation, still applies the change, and now warns with `CoreDeprecationWarning` that the function has to end with `return parameters`, without which core 4.0.0 will raise an error.
+
+
+## [3.57.0] - 2026-12-27
+
+### Added
+
+- Country packages can declare a renamed parameter's old path in `parameter_aliases` and a removed one, with a message, in `removed_parameters`. Every read and write of an old path reaches the current parameter, and a removed path raises `RemovedParameterError`. `resolve_parameter_path` gives an old path's current one. A country package that calls `load_parameters` itself calls `check_parameter_paths` after building its parameters, to refuse declarations that can't work. A scale read at an instant lists its declared brackets, in order, in `brackets`.
+
+
 ## [3.56.0] - 2026-12-27
 
 ### Added

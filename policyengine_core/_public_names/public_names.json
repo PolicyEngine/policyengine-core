@@ -254,6 +254,7 @@
       "metadata",
       "modified",
       "name",
+      "parameter_aliases",
       "parent",
       "trace",
       "tracer"
@@ -300,6 +301,7 @@
       "metadata",
       "modified",
       "name",
+      "parameter_aliases",
       "parent",
       "propagate_uprating",
       "trace",
@@ -415,6 +417,7 @@
       "modify_parameters",
       "name",
       "neutralize_variable",
+      "parameter_aliases",
       "parameter_changes",
       "parameter_steps",
       "parameter_values",
@@ -424,6 +427,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "removed_parameters",
       "replace_variable",
       "simulation",
       "skipped_parameter_steps",
@@ -435,6 +439,12 @@
       "variables_dir"
     ],
     "ReformDictionaryError": [],
+    "RemovedParameterError": [
+      "instant_str",
+      "message",
+      "name",
+      "variable_name"
+    ],
     "Simulation": [
       "apply_reform",
       "baseline",
@@ -625,6 +635,7 @@
       "modelled_policies",
       "modify_parameters",
       "neutralize_variable",
+      "parameter_aliases",
       "parameter_steps",
       "parameters",
       "parameters_dir",
@@ -632,6 +643,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "removed_parameters",
       "replace_variable",
       "simulation",
       "skipped_parameter_steps",
@@ -857,6 +869,7 @@
       "ReadOnlySimulationError",
       "Reform",
       "ReformDictionaryError",
+      "RemovedParameterError",
       "Simulation",
       "SimulationBuilder",
       "SituationParsingError",
@@ -879,6 +892,7 @@
       "parameter_changes_from_dict",
       "period",
       "read_period_key",
+      "resolve_parameter_path",
       "separate_overlapping_changes"
     ],
     "policyengine_core.model_api": [

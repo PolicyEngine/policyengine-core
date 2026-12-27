@@ -221,6 +221,48 @@ def test_path_must_name_a_parameter(path):
         parameter_changes_from_dict({path: 1})
 
 
+#: The values given for a parameter's old path and then for its current one, and the
+#: rates they give in 2020, 2022 and 2025.
+BY_TWO_PATHS = {
+    "from the same day": ({"2020-01-01": 0.2}, {"2020-01-01": 0.3}, [0.3, 0.3, 0.3]),
+    "the later start first": (
+        {"2022-01-01": 0.2},
+        {"2020-01-01": 0.3},
+        [0.3, 0.2, 0.2],
+    ),
+    "a value with no key last": ({"2022-01-01": 0.2}, 0.3, [0.3, 0.3, 0.3]),
+    "a value with no key first": (0.3, {"2022-01-01": 0.2}, [0.3, 0.2, 0.2]),
+    "a range inside the other value": (
+        {"2022-01-01.2022-12-31": 0.2},
+        {"2020-01-01.onward": 0.3},
+        [0.3, 0.2, 0.3],
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("by_old_path", "by_current_path", "rates"),
+    BY_TWO_PATHS.values(),
+    ids=BY_TWO_PATHS,
+)
+def test_old_and_current_path_give_one_parameters_changes(
+    by_old_path, by_current_path, rates
+):
+    """The conversion keeps the paths given. The reform puts their changes in order."""
+
+    class RenamesRate(CountryTaxBenefitSystem):
+        parameter_aliases = {"taxes.old_rate": RATE}
+
+    given = {"taxes.old_rate": by_old_path, RATE: by_current_path}
+    reform: Any = Reform.from_dict(given)
+
+    reformed = reform(RenamesRate()).parameters.taxes.income_tax_rate
+
+    assert [change.path for change in reform.parameter_changes] == list(given)
+    assert {change.path for change in reformed.reform_values} == {RATE}
+    assert [reformed(f"{year}-01-01") for year in (2020, 2022, 2025)] == rates
+
+
 # ---- the changes a reform class holds ---------------------------------------
 
 

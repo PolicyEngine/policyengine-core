@@ -1,0 +1,8 @@
+# Proof fixture for core.quality.no-network-at-import (the accepted case).
+# The proof test writes this text as a module and imports it. The module opens
+# a connection only when its function is called.
+import socket
+
+
+def download(host):
+    return socket.create_connection((host, 443), timeout=1)

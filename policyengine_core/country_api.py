@@ -37,9 +37,11 @@ from policyengine_core.parameters import (
     ParameterNode,
     ParameterScale,
     ParameterScaleBracket,
+    RemovedParameterError,
     ValueSource,
     get_parameter,
     load_parameter_file,
+    resolve_parameter_path,
 )
 from policyengine_core.periods import (
     DAY,
@@ -114,6 +116,7 @@ __all__ = [
     "ReadOnlySimulationError",
     "Reform",
     "ReformDictionaryError",
+    "RemovedParameterError",
     "Simulation",
     "SimulationBuilder",
     "SituationParsingError",
@@ -135,5 +138,6 @@ __all__ = [
     "parameter_changes_from_dict",
     "period",
     "read_period_key",
+    "resolve_parameter_path",
     "separate_overlapping_changes",
 ]

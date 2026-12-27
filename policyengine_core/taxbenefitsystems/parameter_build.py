@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core.parameters import (
     Parameter,
     ParameterNode,
@@ -34,6 +35,11 @@ from policyengine_core.parameters.operations.uprate_parameters import (
 )
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.parameter_node import LAW_TREE
+from policyengine_core.parameters.parameter_paths import (
+    check_parameter_paths,
+    declare_parameter_paths,
+    find_in_tree,
+)
 from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
 
@@ -190,7 +196,9 @@ def _position_after(steps: list[ParameterStep], name: str) -> int:
 def build_parameters(system: TaxBenefitSystem) -> None:
     """Build ``system.parameters`` from the law's parameter files.
 
-    No reform is applied here: see :func:`apply_parameter_changes`.
+    No reform is applied here: see :func:`apply_parameter_changes`. Raises
+    ``ValueError`` if the built parameters don't fit the system's
+    ``parameter_aliases`` or ``removed_parameters``.
     """
     may_undo_a_step = False
     for step in parameter_steps_of(system):
@@ -201,8 +209,12 @@ def build_parameters(system: TaxBenefitSystem) -> None:
             _run_step_after_repeated_ones(system, step)
         else:
             step.function(system)
+        # A step can put another tree in place.
+        declare_parameter_paths(system, system.parameters)
         # A step can read the tree through its caches before a later one writes.
         raise_tree_version(_tree(system))
+    # Last, since any step can add a parameter that an old path stands for.
+    check_parameter_paths(system)
 
 
 def _run_repeated_step(
@@ -303,6 +315,25 @@ def _copied_value(parameter: Parameter, date: str, value: object) -> ParameterAt
 # ----- Applying a reform ----- #
 
 
+def take_returned_tree(system: TaxBenefitSystem, returned: object) -> None:
+    """Give ``system`` the tree that a function given its parameters returned.
+
+    ``TaxBenefitSystem.modify_parameters`` calls this. A function that returns no
+    tree has still changed the system's own, which stays. That is deprecated.
+    """
+    if isinstance(returned, ParameterNode):
+        declare_parameter_paths(system, returned)
+        system.parameters = returned
+        return
+    # Name the reform's own file: three functions of core's are between it and
+    # this one, modify_parameters and the two that _timed_step puts around it.
+    warn_deprecated(
+        "policyengine_core.TaxBenefitSystem.modify_parameters with a function that "
+        "returns no parameter tree",
+        stacklevel=5,
+    )
+
+
 def apply_parameter_changes(
     system: TaxBenefitSystem, reform: Reform | dict | tuple
 ) -> None:
@@ -376,9 +407,8 @@ def _take_back_growth_settings(law: ParameterNode, reformed: ParameterNode) -> N
     for node in law.get_descendants():
         if not node.metadata.get("propagate_metadata_to_children"):
             continue
-        try:
-            reformed_node = reformed.get_child(node.name)
-        except ValueError:
+        reformed_node = find_in_tree(reformed, node.name)
+        if reformed_node is None:
             continue
         metadata = reformed_node.metadata
         passes_on = metadata.get("propagate_metadata_to_children")
@@ -432,6 +462,7 @@ def _work_out_changed_values(
             if step.runs_again_after_changes:
                 raise_tree_version(_tree(system))
                 _run_repeated_step(system, step, sorted(value_changed))
+                declare_parameter_paths(system, system.parameters)
 
 
 def _interpolate_again(

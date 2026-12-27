@@ -24,6 +24,8 @@ import pytest
 UPRATING = "policyengine_core.parameters.operations.uprate_parameters"
 BASE_MODE_UPRATING = "policyengine_core.parameters.operations._base_mode_uprating"
 CADENCE_UPRATING = "policyengine_core.parameters.operations._cadence_uprating"
+PARAMETER_PATHS = "policyengine_core.parameters.operations._parameter_paths"
+GROWTH = "policyengine_core.parameters.growth"
 RECORDER = "policyengine_core.tools._version_comparison.recorder"
 RECORDER_VALUES = "policyengine_core.tools._version_comparison._recorder_values"
 RECORDER_SIMULATIONS = (
@@ -71,23 +73,23 @@ NAMES_KEPT = [
     (UPRATING, "find_cadence_last", CADENCE_UPRATING),
     (UPRATING, "get_base_mode_index_value", BASE_MODE_UPRATING),
     (UPRATING, "get_base_value", BASE_MODE_UPRATING),
-    (UPRATING, "get_parameter_lookup_names", UPRATING),
-    (UPRATING, "get_parameter_paths", UPRATING),
-    (UPRATING, "get_parameter_scope_prefixes", UPRATING),
-    (UPRATING, "get_scoped_uprating_dependency_names", UPRATING),
-    (UPRATING, "get_uprating_dependency_name", UPRATING),
-    (UPRATING, "get_uprating_parameter", UPRATING),
+    (UPRATING, "get_parameter_lookup_names", PARAMETER_PATHS),
+    (UPRATING, "get_parameter_paths", PARAMETER_PATHS),
+    (UPRATING, "get_parameter_scope_prefixes", PARAMETER_PATHS),
+    (UPRATING, "get_scoped_uprating_dependency_names", PARAMETER_PATHS),
+    (UPRATING, "get_uprating_dependency_name", GROWTH),
+    (UPRATING, "get_uprating_parameter", PARAMETER_PATHS),
     (UPRATING, "is_number", BASE_MODE_UPRATING),
     (UPRATING, "is_real_number", BASE_MODE_UPRATING),
-    (UPRATING, "join_parameter_path", UPRATING),
-    (UPRATING, "map_original_parameter_path", UPRATING),
+    (UPRATING, "join_parameter_path", PARAMETER_PATHS),
+    (UPRATING, "map_original_parameter_path", PARAMETER_PATHS),
     (UPRATING, "normalize_uprating_metadata", UPRATING),
     (UPRATING, "parse_increase_rounding", BASE_MODE_UPRATING),
     (UPRATING, "parse_uprating_base", BASE_MODE_UPRATING),
     (UPRATING, "project_from_base", BASE_MODE_UPRATING),
     (UPRATING, "round_half_up", BASE_MODE_UPRATING),
     (UPRATING, "round_uprated_value", BASE_MODE_UPRATING),
-    (UPRATING, "sort_parameters_by_uprating_dependencies", UPRATING),
+    (UPRATING, "sort_parameters_by_uprating_dependencies", GROWTH),
     (UPRATING, "uprate_by_cadence", CADENCE_UPRATING),
     (UPRATING, "uprate_parameter", UPRATING),
     (UPRATING, "uprate_parameter_from_base", UPRATING),

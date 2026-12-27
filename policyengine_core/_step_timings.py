@@ -9,8 +9,8 @@ steps a country package's own constructor calls are recorded too:
   the parameter operations, adding abolition parameters and reading
   modelled-policy metadata;
 - ``TaxBenefitSystem.add_variables``;
-- each copy of a parameter tree (``ParameterNode.clone``), such as the
-  baseline copy a system keeps;
+- each copy of a parameter tree (``ParameterNode.clone``), such as the ones
+  a system makes to apply its reform;
 - the parameter operations ``homogenize_parameter_structures``,
   ``propagate_parameter_metadata``, ``interpolate_parameters`` and
   ``uprate_parameters``;

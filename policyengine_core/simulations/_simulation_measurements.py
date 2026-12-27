@@ -87,7 +87,8 @@ class _Measurements(_StoredValues):
           ``system_parameters_at_date`` (parameter values at a date, of a
           parameter node and of the whole tax-benefit system, counted for
           the innermost counted calculation running in the thread that reads
-          them), and the period-parsing caches ``instant_from_string``,
+          them; the system's are its top node's, so reading them counts for
+          both), and the period-parsing caches ``instant_from_string``,
           ``parse_simple_period`` and ``period_from_string``, which serve the
           whole process (``branch`` and ``parent_branches`` are ``None``;
           their figures are the change in ``functools.lru_cache``'s

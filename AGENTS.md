@@ -23,6 +23,9 @@ Before adding, changing, relaxing or removing a rule, a checker's
 configuration, or a CI job that enforces one, read
 `docs/engineering/skills/rules-registry.md`.
 
+Before changing how parameters are read, written, copied or cached, read
+`docs/engineering/skills/parameter_caches.md`.
+
 When the Pyright check fails, or before changing the Pyright settings, its
 baseline or its pinned version, read `docs/engineering/skills/type-checking.md`.
 

@@ -11,6 +11,7 @@ import pytest
 from policyengine_core import CoreDeprecationWarning
 from policyengine_core.country_template.entities import entities as country_entities
 from policyengine_core.parameters import (
+    CalculationInputs,
     Parameter,
     ParameterNode,
     ParameterParsingError,
@@ -293,6 +294,19 @@ def test_function_can_pass_on_the_date_of_a_files_all_time_value():
     uprate_parameters(root)
 
     assert values_of(root, "doubled") == {"0000-01-01": 2, "2026-01-01": 4}
+
+
+def test_function_can_read_an_input_on_the_date_of_an_all_time_value():
+    """The guide's own example reads each input on every date that one of them has."""
+    source = Parameter("source", {"0000-01-01": 1, "2026-01-01": 2})
+    inputs = CalculationInputs(path="calculated", parameters={"source": source})
+
+    read = {
+        entry.date: inputs("source", entry.date)
+        for entry in inputs.input_values("source")
+    }
+
+    assert read == {"0000-01-01": 1, "2026-01-01": 2}
 
 
 def test_calculation_run_again_still_reads_its_own_removal():

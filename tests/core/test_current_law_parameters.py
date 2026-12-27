@@ -22,20 +22,28 @@ import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem, Simulation
 from policyengine_core.country_template.entities import Person
-from policyengine_core.parameters import ParameterNode
+from policyengine_core.parameters import CalculationInputs, Parameter, ParameterNode
 from policyengine_core.periods import MONTH
 from policyengine_core.reforms import Reform
-from policyengine_core.simulations import DependencyKey, DependencyRecord
+from policyengine_core.simulations import (
+    DependencyKey,
+    DependencyRecord,
+    _simulation_current_law,
+)
 from policyengine_core.simulations import Simulation as CoreSimulation
 from policyengine_core.simulations.dependency_record import (
     CURRENT_LAW_PARAMETERS,
     CurrentLawCallRecord,
 )
 from policyengine_core.simulations.reform_matching import classify_keys
+from policyengine_core.taxbenefitsystems.parameter_build import (
+    apply_parameter_changes,
+)
 from policyengine_core.taxscales import TaxScaleLike
 from policyengine_core.tools.dependency_map import collect_edges
 from policyengine_core.tracers import SimpleTracer
 from policyengine_core.variables import Variable
+from tests.fixtures.tree_kept_elsewhere import keep_tree_elsewhere
 
 PERIOD = "2022-01"
 INCOME_TAX_RATE = "taxes.income_tax_rate"
@@ -1013,3 +1021,277 @@ def test_reform_matching_recomputes_current_law_reads_without_a_comparison():
 
     assert classification.refusal is None
     assert key("current_law_tax") in classification.recomputed
+
+
+# ----- Index parameters, whose values current law takes from the run ----- #
+
+PRICE_INDEX = "economy.price_index"
+EARNINGS_INDEX = "economy.earnings_index"
+DOUBLED_INDEX = "economy.doubled_index"
+INDEXED_AMOUNT = "benefits.indexed_amount"
+PRICE_INDEX_IN_THE_REFORM = 220
+INDEX_AND_RATE_REFORM = {
+    PRICE_INDEX: {"2022-01-01.2022-12-31": PRICE_INDEX_IN_THE_REFORM},
+    **RATE_REFORM,
+}
+
+
+def double_the_price_index(inputs: CalculationInputs) -> dict[str, float]:
+    return {entry.date: entry.value * 2 for entry in inputs.input_values(PRICE_INDEX)}
+
+
+class SystemWithIndex(CountryTaxBenefitSystem):
+    """The country template with a marked price index and what follows it.
+
+    An amount grows with the index, and another index is calculated from it. The
+    earnings index isn't marked.
+    """
+
+    def load_parameters(self, path_to_yaml_dir):
+        super().load_parameters(path_to_yaml_dir)
+        assert self.parameters is not None
+        economy = ParameterNode("economy", data={})
+        self.parameters.add_child("economy", economy)
+        price_index = {
+            "values": {"2020-01-01": 100, "2021-01-01": 110, "2022-01-01": 121},
+            "metadata": {"index_parameter": True},
+        }
+        earnings_index = {"values": {"2020-01-01": 100, "2021-01-01": 104}}
+        calculation = {
+            "function": f"{__name__}:{double_the_price_index.__name__}",
+            "inputs": [PRICE_INDEX],
+        }
+        doubled_index = {
+            "values": {"2020-01-01": None},
+            "metadata": {"calculated": calculation},
+        }
+        for path, data in {
+            PRICE_INDEX: price_index,
+            EARNINGS_INDEX: earnings_index,
+            DOUBLED_INDEX: doubled_index,
+        }.items():
+            economy.add_child(
+                path.removeprefix("economy."), Parameter(path, data, file_path=__file__)
+            )
+        benefits: Any = self.parameters.children["benefits"]
+        benefits.add_child(
+            "indexed_amount",
+            Parameter(
+                INDEXED_AMOUNT,
+                {
+                    "values": {"2020-01-01": 1000},
+                    "metadata": {"uprating": PRICE_INDEX},
+                },
+            ),
+        )
+
+
+def index_simulation_class(formulas=None) -> Any:
+    """Return a simulation class whose current law is the template with an index."""
+
+    class SystemWithFormulas(SystemWithIndex):
+        def __init__(self, reform=None):
+            super().__init__(reform=reform)
+            for name, formula in (formulas or {}).items():
+                self.add_variable(person_variable(name, formula))
+
+    class IndexSimulation(Simulation):
+        default_tax_benefit_system = SystemWithFormulas
+        default_tax_benefit_system_instance = SystemWithFormulas()
+
+    return IndexSimulation
+
+
+@pytest.fixture
+def current_law_systems_built(monkeypatch):
+    """Return the systems whose parameters core calculated again, in order."""
+    built = []
+
+    def apply_and_note(system, reform):
+        built.append(system)
+        return apply_parameter_changes(system, reform)
+
+    monkeypatch.setattr(
+        _simulation_current_law, "apply_parameter_changes", apply_and_note
+    )
+    return built
+
+
+def index_values(parameters):
+    """Return the price index, what follows it, and the income tax rate."""
+    return (
+        parameters.economy.price_index,
+        parameters.economy.doubled_index,
+        parameters.benefits.indexed_amount,
+        parameters.taxes.income_tax_rate,
+    )
+
+
+def values_with_index(price_index, rate=CURRENT_LAW_RATE):
+    """Return what ``index_values`` gives where the price index has this value."""
+    return (
+        price_index,
+        pytest.approx(price_index * 2),
+        pytest.approx(1000 * price_index / 100),
+        rate,
+    )
+
+
+def test_current_law_side_reads_run_index_values(current_law_systems_built):
+    read = {}
+
+    def reads_current_law(person, period, parameters):
+        read["formula"] = index_values(parameters.current_law(period))
+        return person("salary", period)
+
+    simulation_class = index_simulation_class({"reads_current_law": reads_current_law})
+    simulation = simulation_class(
+        situation=SITUATION, reform=Reform.from_dict(INDEX_AND_RATE_REFORM)
+    )
+    branch = simulation.get_branch("before the copy")
+    current_law_system = simulation.current_law_system
+    simulation.calculate("reads_current_law", PERIOD)
+
+    # The run's index, what follows it, and current law's rate.
+    expected = values_with_index(PRICE_INDEX_IN_THE_REFORM)
+    assert index_values(current_law_system.parameters(PERIOD)) == expected
+    assert read["formula"] == expected
+    # Every way to read current law gives this one system, built once.
+    current_law_simulation = simulation.current_law_simulation()
+    assert current_law_simulation.tax_benefit_system is current_law_system
+    assert simulation.branches["baseline"] is current_law_simulation
+    assert branch.current_law_system is current_law_system
+    assert simulation.current_law_system is current_law_system
+    assert current_law_systems_built == [current_law_system]
+    # The system every simulation of the package shares is left as it was.
+    shared_system = simulation_class.default_tax_benefit_system_instance
+    assert index_values(shared_system.parameters(PERIOD)) == values_with_index(121)
+    assert simulation_class(situation=SITUATION).current_law_system is shared_system
+
+
+def test_current_law_side_reads_the_run_s_index_on_the_dates_it_changes_it():
+    """As a policyengine-uk reform does, with the dates of a tax year."""
+    simulation = index_simulation_class()(
+        situation=SITUATION,
+        reform=Reform.from_dict({PRICE_INDEX: {"2021-04-06.2022-04-05": 220}}),
+    )
+
+    values = {
+        date: index_values(simulation.current_law_system.parameters(date))[:2]
+        for date in ("2021-04-05", "2021-04-06", "2022-04-05", "2022-04-06")
+    }
+
+    assert values == {
+        "2021-04-05": (110, 220),
+        "2021-04-06": (220, 440),
+        "2022-04-05": (220, 440),
+        "2022-04-06": (121, 242),
+    }
+
+
+def test_current_law_side_reads_the_values_that_the_run_s_index_grows_to():
+    """The run's index follows earnings, which current law doesn't take."""
+    follows_earnings = {"index": {"parameter": EARNINGS_INDEX}}
+    simulation = index_simulation_class()(
+        situation=SITUATION,
+        reform=Reform.from_dict(
+            {
+                EARNINGS_INDEX: {"2022-01-01": 208},
+                PRICE_INDEX: {
+                    "2021-01-01": {"value": 150, "indexing": follows_earnings}
+                },
+            }
+        ),
+    )
+    current_law = simulation.current_law_system.parameters(PERIOD)
+
+    assert simulation.tax_benefit_system.parameters(PERIOD).economy.price_index == 300
+    assert index_values(current_law) == values_with_index(300)
+    assert current_law.economy.earnings_index == 104
+
+
+def test_current_law_side_reads_the_index_of_a_system_that_names_its_tree():
+    """As a policyengine-us simulation given both a system and a reform does."""
+    simulation_class = index_simulation_class()
+    system = keep_tree_elsewhere(simulation_class.default_tax_benefit_system())
+
+    simulation = simulation_class(
+        tax_benefit_system=system,
+        reform=Reform.from_dict(INDEX_AND_RATE_REFORM),
+        situation=SITUATION,
+    )
+
+    assert index_values(
+        simulation.current_law_system.parameters(PERIOD)
+    ) == values_with_index(PRICE_INDEX_IN_THE_REFORM)
+
+
+def test_clones_do_not_build_the_run_s_current_law_system_again(
+    current_law_systems_built,
+):
+    simulation = index_simulation_class()(
+        situation=SITUATION, reform=Reform.from_dict(INDEX_AND_RATE_REFORM)
+    )
+    current_law_system = simulation.current_law_system
+
+    assert simulation.clone().current_law_system is current_law_system
+    simulation.current_law_simulation()
+    assert index_values(
+        simulation.clone().current_law_system.parameters(PERIOD)
+    ) == values_with_index(PRICE_INDEX_IN_THE_REFORM)
+    assert current_law_systems_built == [current_law_system]
+
+
+def test_current_law_system_follows_a_reform_applied_after_it_was_built():
+    simulation = index_simulation_class()(
+        situation=SITUATION, reform=Reform.from_dict(RATE_REFORM)
+    )
+    before = index_values(simulation.current_law_system.parameters(PERIOD))
+
+    simulation.apply_reform(Reform.from_dict(INDEX_AND_RATE_REFORM))
+
+    after = index_values(simulation.current_law_system.parameters(PERIOD))
+    assert before == values_with_index(121)
+    assert after == values_with_index(PRICE_INDEX_IN_THE_REFORM)
+
+
+def test_current_law_system_is_shared_without_index_change(current_law_systems_built):
+    simulation_class = index_simulation_class()
+    simulation = simulation_class(
+        situation=SITUATION, reform=Reform.from_dict(RATE_REFORM)
+    )
+    shared_system = simulation_class.default_tax_benefit_system_instance
+
+    assert simulation.current_law_system is shared_system
+    assert simulation.current_law_simulation().tax_benefit_system is shared_system
+    assert current_law_systems_built == []
+
+
+def test_simulation_assigned_to_baseline_keeps_its_system(current_law_systems_built):
+    simulation_class = index_simulation_class()
+    simulation = simulation_class(
+        situation=SITUATION, reform=Reform.from_dict(INDEX_AND_RATE_REFORM)
+    )
+    simulation.baseline = simulation_class(situation=SITUATION)
+
+    current_law = simulation.current_law_system.parameters(PERIOD)
+    assert index_values(current_law) == values_with_index(121)
+    assert current_law_systems_built == []
+
+
+def test_reform_matching_refuses_index_parameter_changes(current_law_systems_built):
+    simulation_class = index_simulation_class({"current_law_tax": current_law_tax})
+    current_law_run = simulation_class(situation=SITUATION)
+    with current_law_run.record_dependencies() as recorder:
+        current_law_run.calculate("current_law_tax", PERIOD)
+    reform_run = simulation_class(
+        situation=SITUATION, reform=Reform.from_dict(INDEX_AND_RATE_REFORM)
+    )
+
+    classification = classify_keys(recorder.record(), reform_run)
+
+    assert classification.refusal is not None
+    assert PRICE_INDEX in classification.refusal
+    assert INCOME_TAX_RATE not in classification.refusal
+    assert not classification.reusable
+    assert current_law_systems_built == []

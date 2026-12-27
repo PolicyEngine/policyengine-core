@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from policyengine_core.tools._rules.include import PackageError
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -13,7 +15,7 @@ PACKAGE_FILE = "__init__.py"
 LEFT_OUT = frozenset({"__pycache__", "node_modules", "site-packages"})
 
 
-class SourceError(Exception):
+class SourceError(PackageError):
     """A folder or a file can't be read as Python source."""
 
 

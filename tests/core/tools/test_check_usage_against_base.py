@@ -32,6 +32,17 @@ REGISTRY = f"""
 schema_version = 1
 repo = "example"
 
+[repository]
+rule_prefix = "ex"
+pr_workflow = ".github/workflows/pr.yml"
+script_directories = ["scripts"]
+test_directories = ["tests"]
+packages = ["."]
+file_exception_directories = ["tests"]
+
+[discovery]
+guard_test_globs = []
+
 [[include]]
 package = "pkg"
 check = "check-usage"
@@ -48,6 +59,7 @@ def replacing(*methods: str, name: str = "CountrySimulation") -> str:
     body = "".join(
         f"    def {method}(self, *arguments):\n        pass\n" for method in methods
     )
+    body = body or "    pass\n"
     return f"{SIMULATION_IMPORT}class {name}(Simulation):\n{body}"
 
 
@@ -196,18 +208,18 @@ def test_a_replacement_that_goes_with_its_row_passes(repository):
 
 
 def test_more_private_names_fail(repository):
-    files = {"saved_values.py": reading("_fast_cache", "_branch_storage")}
+    files = {"saved_values.py": reading("_fast_cache", "_store_history")}
     change(repository, files)
 
     without_a_row = compare(repository)
 
     assert without_a_row.exit_code == FINDINGS
-    finding = "pkg/saved_values.py, in read: simulation._branch_storage"
+    finding = "pkg/saved_values.py, in read: simulation._store_history"
     assert f"{finding} is new" in without_a_row.out
-    assert 'finding = "simulation._branch_storage"' in without_a_row.out
+    assert 'finding = "simulation._store_history"' in without_a_row.out
 
     accepted = row(
-        PRIVATE_NAMES, "saved_values.py", "read", "simulation._branch_storage"
+        PRIVATE_NAMES, "saved_values.py", "read", "simulation._store_history"
     )
     change(repository, files, (*ROWS, accepted))
 

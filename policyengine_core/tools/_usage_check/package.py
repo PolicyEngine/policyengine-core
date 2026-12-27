@@ -57,12 +57,21 @@ class Package:
     tests: frozenset[Module]
 
     @classmethod
-    def read(cls, folder: Path, core: CoreNames, *, include_tests: bool) -> Package:
+    def read(
+        cls,
+        folder: Path,
+        core: CoreNames,
+        *,
+        include_tests: bool,
+        printed_as: Path | None = None,
+    ) -> Package:
         """Read a folder's files, and those of the package that the folder is in.
 
         A test is read only if asked, or to follow a name that is imported from it.
+        ``printed_as`` starts the path of each file in the folder. When left out, it is
+        the folder as given, or an absolute folder's name.
         """
-        path = Path(folder.name if folder.is_absolute() else folder)
+        path = printed_as or Path(folder.name if folder.is_absolute() else folder)
         folder = folder.resolve()
         if not folder.is_dir():
             message = f"{path} isn't a folder"

@@ -1220,7 +1220,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 5422
+count = 5420
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1821,6 +1821,29 @@ rules = [
 workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "make quality-check"
+
+# --- Core's shared usage rules ---------------------------------------------------
+
+[[include]]
+package = "policyengine_core/country_template"
+check = "check-usage"
+rules = [
+    "core.usage.replaced-methods",
+    "core.usage.swapped-functions",
+    "core.usage.private-names",
+]
+[[include.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "make quality-check"
+
+[[include.exception]]
+rule = "core.usage.replaced-methods"
+path = "policyengine_core/country_template/__init__.py"
+function = "CountryTaxBenefitSystem.structural_reform_report"
+finding = "TaxBenefitSystem.structural_reform_report"
+reason = "Core's docstring asks a country package to define this method, to report the structural reforms that its system applied. The template shows how."
+until = "Core replaces the method with a declaration, as docs/usage/check_usage.md says it plans to"
 
 # --- Distributions and releases --------------------------------------------------
 

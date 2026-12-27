@@ -20,6 +20,10 @@
 #   tier = "mechanical"
 #   statement = "A formula reads current law in one way."
 #   rationale = "docs/engineering/skills/formula-rules.md#current-law"
+#
+# A rule with "only_shrinks = true" refuses every finding that a pull request
+# adds, also one that an [[include.exception]] row names. Without the key, or with
+# false, a new row accepts a new finding.
 
 [[check]]
 id = "check-formulas"
@@ -136,3 +140,33 @@ category = "formulas"
 tier = "mechanical"
 statement = "A formula, or a function it calls, doesn't ask whether the simulation was built from survey data, and doesn't call another function that asks, itself or through its own module's functions."
 rationale = "docs/engineering/skills/formula-rules.md#survey-data"
+
+[[check]]
+id = "check-usage"
+command = "policyengine-core check-usage"
+
+[[rule]]
+id = "core.usage.replaced-methods"
+check = "check-usage"
+category = "usage"
+tier = "mechanical"
+only_shrinks = true
+statement = "A package's class doesn't define a method or a private name that core's class has, except a variable's `formula` methods, `TaxBenefitSystem.preprocess_situation`, `Reform.apply` and `Dataset.generate`. It declares what it needs in class attributes instead."
+rationale = "docs/engineering/skills/usage-rules.md#replaced-methods"
+
+[[rule]]
+id = "core.usage.swapped-functions"
+check = "check-usage"
+category = "usage"
+tier = "mechanical"
+only_shrinks = true
+statement = "A package doesn't assign onto core's classes, modules or functions, which changes core for every package in the process."
+rationale = "docs/engineering/skills/usage-rules.md#swapped-functions"
+
+[[rule]]
+id = "core.usage.private-names"
+check = "check-usage"
+category = "usage"
+tier = "mechanical"
+statement = "A package doesn't import, read, set or call a name of core's that starts with an underscore."
+rationale = "docs/engineering/skills/usage-rules.md#private-names"

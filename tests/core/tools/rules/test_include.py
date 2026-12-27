@@ -296,6 +296,21 @@ def test_an_exception_names_a_function_by_its_dotted_name(function: str) -> None
     assert validate(REGISTRY + INCLUDE + row) == ([], [])
 
 
+def test_an_exception_names_a_method_that_a_class_assigns() -> None:
+    files = {
+        "pkg/formulas.py": "def refuse(self):\n    return self.baseline\n\n\n"
+        "class income_tax:\n    formula = formula_2024 = refuse\n"
+    }
+
+    accepted = validate(FILES["rules/registry.toml"], files)
+    only_read = EXCEPTION.replace("income_tax.formula", "income_tax.refuse")
+    refused, _ = validate(REGISTRY + INCLUDE + only_read, files)
+
+    assert accepted == ([], [])
+    assert len(refused) == 1
+    assert "pkg/formulas.py has no function 'income_tax.refuse'" in refused[0]
+
+
 def test_an_exception_in_a_file_that_does_not_parse_is_reported() -> None:
     messages, _ = validate(
         FILES["rules/registry.toml"], {"pkg/formulas.py": "def formula(:\n"}

@@ -72,11 +72,35 @@ around it moves.
   plans to replace, and `Simulation._build_current_law_simulation`, which is
   private.
 
-It exits with 0 when it finds nothing, 1 when it finds something and 2 when the
-folder can't be checked.
+With a folder, it exits with 0 when it finds nothing, 1 when it finds something and
+2 when the folder can't be checked.
 
 A use of `_uprating_index_value` or `_latest_input_key` in a formula is also
 reported by `policyengine-core check-formulas`, and one fix clears both.
+
+## Checking a pull request
+
+With `--base-ref`, the command compares the package with what it was where the
+branch left a git ref, and prints only what the branch adds:
+
+```bash
+policyengine-core check-usage --base-ref origin/main
+```
+
+The package, and the findings that it accepts, are in the repository's
+`rules/registry.toml`, which includes core's shared usage rules by name:
+
+| Rule | Kind | A new finding |
+| --- | --- | --- |
+| `core.usage.replaced-methods` | `overrides` | always fails |
+| `core.usage.swapped-functions` | `assignments` | always fails |
+| `core.usage.private-names` | `private-names` | fails, unless the registry accepts it with a reason |
+
+It exits with 1 when the branch adds a finding, or leaves an exception behind that
+accepts nothing, and with 2 when the command can't run. The
+[usage rules guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md)
+explains each rule, and says what to declare instead of replacing one of core's
+methods.
 
 ## What it can't tell
 

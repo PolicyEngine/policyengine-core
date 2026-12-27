@@ -30,3 +30,6 @@ Current skills:
   expectations.
 - `type-checking.md`: the Pyright check in pull-request CI, its pinned version
   and settings, and how its baseline of tolerated errors only shrinks.
+- `usage-rules.md`: which uses of core a package built on it may not add, the
+  shared rules that `policyengine-core check-usage` checks, and what to declare
+  instead of replacing one of core's methods.

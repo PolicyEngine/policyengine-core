@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING
 
+from policyengine_core.tools._rules.include import PackageError
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
     from pathlib import Path
@@ -36,10 +38,6 @@ PASSED_ON_BY_MODEL_API = {
 _PACKAGE_FILE = "__init__.py"
 _TESTS_FOLDER = "tests"
 _FORMULA_NAME = re.compile(r"formula(_\d{4}(_\d{1,2}){0,2})?")
-
-
-class PackageError(Exception):
-    """The folder isn't a Python package, or one of its files doesn't parse."""
 
 
 @dataclass(frozen=True)

@@ -4,16 +4,18 @@ An include names a package, one of core's shared checks and the rules of that
 check that apply to the package. The guard calls ``validate_includes``, which
 checks that what the table names exists and that a CI job runs the check.
 
-The check itself calls the rest. It scans the package twice, as it is and as
-it was in the base branch (``base_files``), and ``compare_with_base`` fails on
-the findings that were added. So a finding the base branch already has never
-fails a pull request, and no file lists those findings. A registry accepts a
-finding for good with an ``[[include.exception]]`` row.
+The check itself calls ``scan_against_base``, which scans the package twice, as
+it is and as it was in the base branch (``base_files``). ``compare_with_base``
+then fails on the findings that were added. So a finding the base branch already
+has never fails a pull request, and no file has to list those findings. A
+registry accepts a finding for good with an ``[[include.exception]]`` row, but
+not a new finding of a rule whose list only shrinks (``only_shrinks``).
 """
 
 from __future__ import annotations
 
 import ast
+import gc
 import json
 import subprocess
 import tarfile
@@ -26,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from policyengine_core.tools._rules import shared
 from policyengine_core.tools._rules.baseline import BaseUnavailableError
-from policyengine_core.tools._rules.load import REGISTRY_PATH
+from policyengine_core.tools._rules.load import REGISTRY_PATH, load_registry
 from policyengine_core.tools._rules.model import (
     Include,
     IncludeException,
@@ -42,6 +44,10 @@ if TYPE_CHECKING:
 INCLUDE = "include"
 # The reason a suggested row holds until its author writes one.
 REASON_TO_WRITE = "<why this finding may stay>"
+
+
+class PackageError(Exception):
+    """A package's folder is missing, or a check can't read one of its files."""
 
 
 @dataclass(frozen=True)
@@ -263,17 +269,81 @@ def _place_problem(exception: IncludeException, package: str, root: Path) -> str
     return None
 
 
-def _definitions(node: ast.AST, prefix: str = "") -> Iterator[str]:
-    """Yield the dotted name of every function and class under ``node``."""
+def _definitions(
+    node: ast.AST, prefix: str = "", *, in_class: bool = False
+) -> Iterator[str]:
+    """Yield the dotted name of every function and class under ``node``.
+
+    A name that a class's body assigns counts too, since it can be a method, as in
+    ``__int__ = __float__ = refuse``.
+    """
     for child in ast.iter_child_nodes(node):
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             yield prefix + child.name
-            yield from _definitions(child, f"{prefix}{child.name}.")
+            is_class = isinstance(child, ast.ClassDef)
+            yield from _definitions(child, f"{prefix}{child.name}.", in_class=is_class)
+        elif isinstance(child, ast.Name):
+            if in_class and isinstance(child.ctx, ast.Store):
+                yield prefix + child.id
         else:
-            yield from _definitions(child, prefix)
+            yield from _definitions(child, prefix, in_class=in_class)
 
 
 # --- comparing findings with the base branch ---------------------------------
+
+
+def scan_against_base(
+    root: Path,
+    include: Include,
+    base_ref: str,
+    scan: Callable[[Path], Iterable[Finding]],
+    *,
+    reads: str | None = None,
+) -> tuple[list[Violation], list[str]]:
+    """Return the violations that a change adds to a package, and notes for its reader.
+
+    ``scan`` returns the check's findings in the package, given the folder of a
+    repository: ``root``, or a copy of the package as it was where the change left
+    ``base_ref``. ``reads`` is the folder around the package that ``scan`` reads, if it
+    reads more than the package. Nothing is scanned when the change touches neither the
+    Python files that ``scan`` reads nor the registry. Nothing is compared when a file
+    doesn't parse in the base branch, so that a change can repair it.
+    """
+    package = normalized_package(include.package)
+    if not (root / package).is_dir():
+        message = f"{REGISTRY_PATH} includes {package}, but {package} isn't a folder"
+        raise PackageError(message)
+    folder = reads or package
+    python_files = f":(glob){folder}/**/*.py"
+    if not changed_files(root, base_ref, python_files, str(REGISTRY_PATH)):
+        note = f"no Python file of {folder} and no exception has changed"
+        return [], [f"{note} since {base_ref}, so nothing was scanned"]
+    findings = _included(include, scan(root))
+    # The first scan's syntax trees refer to each other: free them before the second.
+    gc.collect()
+    with base_files(root, base_ref, folder) as base_folder:
+        base_registry, _ = load_registry(base_folder)
+        base_include = next(
+            (
+                each
+                for each in (base_registry.includes if base_registry else ())
+                if each.check == include.check
+                and normalized_package(each.package) == package
+            ),
+            None,
+        )
+        base_findings: list[Finding] = []
+        try:
+            if (base_folder / package).is_dir():
+                base_findings = _included(include, scan(base_folder))
+        except PackageError as error:
+            return [], [f"{error} in the base branch, so nothing was compared"]
+    return compare_with_base(include, findings, base_include, base_findings)
+
+
+def _included(include: Include, findings: Iterable[Finding]) -> list[Finding]:
+    """Return the findings of the rules that a registry includes."""
+    return [finding for finding in findings if finding.rule in include.rules]
 
 
 def compare_with_base(
@@ -293,8 +363,12 @@ def compare_with_base(
     An exception that matches no finding fails too, unless the base branch
     already has the same one matching none there.
 
+    A rule whose list only shrinks also fails when it has more findings than in
+    the base branch before any is excepted, so no row accepts a new one.
+
     Return (violations, notes); the notes give each rule's count on both sides.
     """
+    shared_rules = shared.load_shared_rules().rules_of(include.check)
     base_exceptions = base_include.exceptions if base_include else ()
     violations = _unused_exceptions(include, findings, base_exceptions, base_findings)
     notes = []
@@ -305,26 +379,50 @@ def compare_with_base(
     for rule_id in include.rules:
         head = [finding for finding in remaining if finding.rule == rule_id]
         base = [finding for finding in base_remaining if finding.rule == rule_id]
-        notes.append(
-            f"{rule_id}: {_count(head)} in {include.package}, {len(base)} in the "
-            "base branch, exceptions left out"
-        )
-        if len(head) <= len(base):
-            continue
+        notes.append(f"{rule_id}: {_counts(include, head, base)}, exceptions left out")
+        refused: list[Finding] = []
+        rule = shared_rules.get(rule_id)
+        if rule is not None and rule.only_shrinks:
+            every = [finding for finding in findings if finding.rule == rule_id]
+            every_base = [each for each in base_findings if each.rule == rule_id]
+            counts = _counts(include, every, every_base)
+            notes.append(
+                f"{rule_id}: {counts}, exceptions included. This list only shrinks"
+            )
+            refused = _added(every, every_base)
+            violations.extend(
+                Violation(
+                    rule_id,
+                    include.check,
+                    f"{finding} is new. {_growth(include, every, every_base)}",
+                    "take it out, because no exception accepts a new one. "
+                    f"{rule.statement} {rule.guide} says what to use instead",
+                )
+                for finding in refused
+            )
         violations.extend(
             Violation(
                 rule_id,
                 include.check,
                 f"{finding} is {_change(finding, base_exceptions)}. "
-                f"{include.package} now has {_count(head)}, up from {len(base)} in "
-                "the base branch",
+                f"{_growth(include, head, base)}",
                 "write it without breaking the rule, or accept it by adding this "
                 f"row to the [[include]] for {include.package} in {REGISTRY_PATH}",
                 example=exception_row(finding),
             )
             for finding in _added(head, base)
+            if finding not in refused
         )
     return violations, notes
+
+
+def _counts(include: Include, head: Sequence[Finding], base: Sequence[Finding]) -> str:
+    return f"{_count(head)} in {include.package}, {len(base)} in the base branch"
+
+
+def _growth(include: Include, head: Sequence[Finding], base: Sequence[Finding]) -> str:
+    counts = f"{_count(head)}, up from {len(base)} in the base branch"
+    return f"{include.package} now has {counts}"
 
 
 def _change(finding: Finding, base_exceptions: Sequence[IncludeException]) -> str:
@@ -402,10 +500,12 @@ def _exception_site(exception: IncludeException) -> str:
 def _added(head: Sequence[Finding], base: Sequence[Finding]) -> list[Finding]:
     """Return the findings the base branch doesn't have, in the order found.
 
-    A finding that only moved to another file, in a function of the same name,
-    is one the base branch has. Each pass pairs one finding with one, so when
-    ``head`` holds more findings than ``base``, at least one is left.
+    There are none unless ``head`` holds more findings than ``base``. A finding
+    that only moved to another file, in a function of the same name, is one the
+    base branch has. Each pass pairs one finding with one, so at least one is left.
     """
+    if len(head) <= len(base):
+        return []
     new = _unpaired(head, base, lambda finding: finding)
     gone = _unpaired(base, head, lambda finding: finding)
     return _unpaired(new, gone, lambda finding: (finding.function, finding.expression))

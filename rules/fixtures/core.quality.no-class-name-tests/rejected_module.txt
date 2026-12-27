@@ -1,0 +1,61 @@
+# Proof fixture for core.quality.no-class-name-tests (the rejected case).
+# The proof test reads this text as a module of core, and expects a finding on
+# each row that ends in "refused". It is a .txt file so that Ruff and Pyright
+# don't read it.
+WEIGHTED = {"Microsimulation"}
+
+
+def options(simulation, value: type[Enum], other):
+    if "micro" in type(simulation).__name__.lower():  # refused
+        return {"weights": False}
+    if simulation.__class__.__name__ == "Microsimulation":  # refused
+        return {"weights": False}
+    if value.__name__ != other.__name__:  # refused
+        return {}
+    if type(simulation).__qualname__ in ("Simulation", "Branch"):  # refused
+        return {}
+    if type(simulation).__name__ in WEIGHTED:  # refused
+        return {}
+    if type(simulation).__name__.startswith("Micro"):  # refused
+        return {}
+    if getattr(type(simulation), "__name__", None) == "Simulation":  # refused
+        return {}
+    if getattr(value, "__name__") == "Role":  # refused
+        return {}
+    if f"{type(value).__name__}s" == "Enums":  # refused
+        return {}
+    if "Simulation" in [base.__name__ for base in value.__mro__]:  # refused
+        return {}
+    kind = type(simulation).__name__
+    if kind == "Simulation":  # refused
+        return {}
+    name, module = type(simulation).__name__, simulation.__module__
+    if name == "Simulation":  # refused
+        return {"module": module}
+    for base_name in [base.__name__ for base in value.__mro__]:
+        if base_name == "Enum":  # refused
+            return {}
+    return None
+
+
+def has_enum(values):
+    names = [type(value).__name__ for value in values]
+    long_names = [name for name in names if len(name) > 3]
+    return "Enum" in long_names  # refused
+
+
+def is_role(value: "type[Enum] | Callable[..., object]"):
+    return value.__name__ == "Role"  # refused
+
+
+class Population:
+    @classmethod
+    def is_group(cls):
+        return cls.__name__ == "GroupPopulation"  # refused
+
+
+def weights(simulation):
+    match type(simulation).__name__:  # refused
+        case "Microsimulation":
+            return True
+    return False

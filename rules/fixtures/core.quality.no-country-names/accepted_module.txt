@@ -1,0 +1,52 @@
+# Proof fixture for core.quality.no-country-names (the accepted case).
+# The proof test reads this text as a module of core, and expects no finding.
+"""Runs policyengine_us and policyengine_uk, the US and the UK models."""
+
+EXAMPLE = "policyengine_us"
+
+
+def add_arguments(parser, country_package):
+    # policyengine_uk needs this one.
+    parser.add_argument("package", help="the module, such as policyengine_us")
+    parser.add_argument("--example", default=EXAMPLE)
+    if country_package is None:
+        raise ValueError("name a package, such as policyengine_uk")
+
+
+def first_month(system, use, options):
+    if use == "use" or "bus" in options or options["status"] == "item":
+        return 1
+    if "policyengine_core" in options or options.get("policyengine"):
+        return 1
+    return system.first_month_of_the_tax_year
+
+
+def state_name(state, country: Literal["uk", "us"]):
+    if state == "CA":
+        return "California"
+    return {"IL": "Illinois"}.get(state)
+
+
+def in_bytes(size, unit):
+    return size * {"KB": 2**10, "MB": 2**20, "GB": 2**30}[unit]
+
+
+def is_size_or_check(name):
+    return name.endswith("_gb") or name.startswith("can_")
+
+
+def upper_case(code):
+    printed = [code.upper() for code in ("uk", "us")]
+    return printed if code == "all" else []
+
+
+def in_microseconds(unit):
+    return numpy.datetime_data(unit) == numpy.datetime_data("M8[us]")
+
+
+def shadowed(WEIGHTED, country):
+    return country in WEIGHTED
+
+
+WEIGHTED = ("us", "uk")
+print(WEIGHTED)

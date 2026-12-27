@@ -487,8 +487,13 @@ class Reform(TaxBenefitSystem):
         modifications.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should
-                return an object of the same type.
+            modifier_function: A function that takes a :obj:`.ParameterNode` and
+                returns it with the changes. It is given a copy of the baseline's
+                parameters.
+
+        Raises:
+            ValueError: ``modifier_function`` returns anything else, such as
+                nothing.
 
         """
         baseline_parameters = self.baseline.parameters
@@ -503,16 +508,19 @@ class Reform(TaxBenefitSystem):
             reform_parameters = modifier_function(baseline_parameters_copy)
         finally:
             self._clear_parameter_caches(baseline_parameters_copy, reform_parameters)
-        if not isinstance(reform_parameters, ParameterNode):
-            return ValueError(
-                f"modifier_function {modifier_function.__name__} in module "
-                f"{modifier_function.__module__} must return a "
-                "ParameterNode"
-            )
-        declare_parameter_paths(self, reform_parameters)
-        self.parameters = reform_parameters
-        record_writes_as_reform(reform_parameters)
-        return None
+        if isinstance(reform_parameters, ParameterNode):
+            declare_parameter_paths(self, reform_parameters)
+            self.parameters = reform_parameters
+            record_writes_as_reform(reform_parameters)
+            return
+        # A functools.partial has no __name__.
+        name = getattr(modifier_function, "__name__", repr(modifier_function))
+        message = (
+            f"modifier_function {name} in module "
+            f"{modifier_function.__module__} must return a "
+            "ParameterNode"
+        )
+        raise ValueError(message)
 
     @staticmethod
     def from_dict(

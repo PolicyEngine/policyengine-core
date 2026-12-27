@@ -181,6 +181,8 @@ def test_refused_indexing_names_the_parameter(key, value):
         "year:2026:-1",
         "year:2026:one",
         "week:2026-01-01:2",
+        # Its last day is after the calendar's.
+        "day:9999-12-31:2",
         None,
     ],
 )
@@ -286,13 +288,34 @@ def test_subclass_gives_the_changes_only_while_it_applies_them(made_from):
     class ApplyFromAnotherClass(AppliesNothing, made):
         """Inherits its ``apply`` from a class that isn't a reform."""
 
-    classes: list[Any] = [made, Renamed, OwnApply, ApplyFromAnotherClass]
-    assert [reform.parameter_changes for reform in classes] == [
-        (change,),
-        (change,),
-        None,
-        None,
-    ]
+    class CountryReform(Reform):
+        """A country package's own base class, with no ``apply``."""
+
+    class Combined(CountryReform, made):
+        """Inherits its ``apply`` from the second class."""
+
+    class ApplyReplacedLater(made):
+        """Gets another ``apply`` once it exists."""
+
+    ApplyReplacedLater.apply = OwnApply.apply
+
+    for reform in (made, Renamed, Combined):
+        assert reform.parameter_changes == (change,)
+    for reform in (OwnApply, ApplyFromAnotherClass, ApplyReplacedLater):
+        assert reform.parameter_changes is None
+
+
+def test_reform_class_can_state_its_own_changes():
+    change = ParameterChange(RATE, "2026-01-01", value=0.4)
+
+    class AppliesStatedChanges(Reform):
+        def apply(self) -> None:
+            """Stands for a method that applies ``self.parameter_changes``."""
+
+    class StatesItsChanges(AppliesStatedChanges):
+        parameter_changes = (change,)
+
+    assert StatesItsChanges.parameter_changes == (change,)
 
 
 def test_from_changes_refuses_what_is_no_change_at_once():
@@ -369,6 +392,13 @@ SEPARATED = {
             change("0000-01-01", "2028-02-28", 100),
             change("2028-02-29", "2028-02-29", 200),
             change("2028-03-01", None, 100),
+        ],
+    ),
+    "two ranges that share their last and first day": (
+        {"2026-01-01.2026-06-30": 100, "2026-06-30.2026-12-31": 200},
+        [
+            change("2026-01-01", "2026-06-29", 100),
+            change("2026-06-30", "2026-12-31", 200),
         ],
     ),
     "two ranges inside a third": (

@@ -239,6 +239,19 @@ def test_calculated_parameter_follows_its_own_changes():
     assert sorted(CALLS) == ["other", "other", "threshold", "threshold"]
 
 
+def test_function_can_pass_on_the_date_of_a_reforms_all_time_value():
+    """``ETERNITY`` gives a value dated year 0, which the calendar doesn't have."""
+    system_class = system_of(
+        {"index": {"values": DOUBLING}, "doubled": calculated("double", "index")}
+    )
+
+    system = system_class(reform=Reform.from_dict({"index": {"ETERNITY": 5}}))
+
+    first_value = parameter_of(system, "doubled").values_list[-1]
+    assert (first_value.instant_str, first_value.value) == ("0000-01-01", 10)
+    assert yearly(system, "doubled", range(2020, 2030)) == [10] * 10
+
+
 @pytest.mark.parametrize(
     "example",
     INDEXING["examples"],
@@ -335,6 +348,13 @@ INTERRUPTED = {
         },
         "2028-01-01.2028-12-31": 7,
     },
+    "a first year after the interruption": {
+        "2025-01-01": {
+            "value": 100,
+            "indexing": {**WITH_INDEX, "grow_from": {"base": {"first_year": 2028}}},
+        },
+        "2026-01-01.2026-12-31": 7,
+    },
     "no value below the one before": {
         "2025-01-01": {
             "value": 1000,
@@ -422,6 +442,26 @@ def test_resumed_indexed_value_states_what_it_grows_from():
     assert rule == {**WITH_INDEX, "grow_from": {"base": base}}
     written = {"amount": {"2028-01-01": {"value": 100, "indexing": rule}}}
     assert parameter_changes_from_dict(written) == [resumed]
+
+
+def test_separated_changes_give_a_new_parameter_the_same_first_value():
+    """Core copies its first value back, and two of its changes start together."""
+
+    class AddsAmount(Reform):
+        def apply(self) -> None:
+            cast("Any", self.parameters).add_child("amount", Parameter("amount", {}))
+
+    system_class = system_of(
+        {"index": {"values": DOUBLING}}, first_parameter_instant="2015-01-01"
+    )
+    changes = parameter_changes_from_dict(
+        {"amount": {"2026-01-01.2027-12-31": 100, "2026-01-01.2026-12-31": 200}}
+    )
+
+    for applied in (changes, separate_overlapping_changes(changes)):
+        reform: Any = (AddsAmount, Reform.from_changes(applied))
+        reformed = system_class(reform=reform)
+        assert yearly(reformed, "amount", range(2024, 2029)) == [200] * 3 + [100, None]
 
 
 def test_value_that_grows_from_its_rounded_self_cannot_resume():
@@ -1038,6 +1078,22 @@ REFUSED = {
             "indexing": {"grow_from": {"base": {"value": 5, "first_year": 2025}}},
         },
         "`period` 2025 isn't before the first year grown, 2025",
+    ),
+    "another amount than its base": (
+        {
+            "value": 5,
+            "indexing": {"grow_from": {"base": {"value": 6, "first_year": 2026}}},
+        },
+        "`value` 6 isn't the value the reform sets, 5; leave it out",
+    ),
+    "another amount than the base it had grown from": (
+        {
+            "value": 5,
+            "indexing": {
+                "grow_from": {"base": {"period": 2024, "value": 6, "first_year": 2025}}
+            },
+        },
+        "`value` 6 isn't the value the reform sets, 5; give the same amount for both",
     ),
 }
 

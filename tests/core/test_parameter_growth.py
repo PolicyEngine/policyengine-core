@@ -274,6 +274,27 @@ def test_calculated_values_fill_the_dates_without_a_law_value():
     }
 
 
+def test_function_can_pass_on_the_date_of_a_files_all_time_value():
+    """A file can date a value year 0, which the calendar doesn't have."""
+    root = tree(
+        source={"values": {"0000-01-01": 1, "2026-01-01": 2}},
+        doubled={
+            "values": {"2026-01-01": None},
+            "metadata": {
+                "calculated": {
+                    "function": f"{FUNCTIONS}:double",
+                    "inputs": ["source"],
+                    "arguments": {"of": "source"},
+                }
+            },
+        },
+    )
+
+    uprate_parameters(root)
+
+    assert values_of(root, "doubled") == {"0000-01-01": 2, "2026-01-01": 4}
+
+
 def test_calculation_run_again_still_reads_its_own_removal():
     root = tree(
         source={"values": {"2024-01-01": 1, "2026-01-01": 2, "2027-01-01": 3}},

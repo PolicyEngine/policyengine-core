@@ -43,6 +43,10 @@ QUALITY_CHECK_COMMANDS = [
         f"{LOCKED} policyengine-core check-formulas --base-ref "
         "$(if $(GITHUB_BASE_REF),origin/$(GITHUB_BASE_REF),HEAD)"
     ),
+    (
+        f"{LOCKED} policyengine-core check-usage --base-ref "
+        "$(if $(GITHUB_BASE_REF),origin/$(GITHUB_BASE_REF),HEAD)"
+    ),
 ]
 QUALITY_COMMANDS = [
     f"{LOCKED} ruff check --fix .",

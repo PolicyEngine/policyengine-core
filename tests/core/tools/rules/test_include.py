@@ -513,6 +513,69 @@ def test_each_new_finding_needs_its_own_row() -> None:
     assert f"{new} is new" in messages[0]
 
 
+# A rule whose list only shrinks
+
+
+@pytest.fixture
+def shrinking_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let no row accept a new finding of the rule on current law."""
+    statement = 'statement = "A formula reads current law in one way."\n'
+    text = SHARED_RULES.replace(statement, f"{statement}only_shrinks = true\n")
+    example = shared.parse_shared_rules(text)
+    monkeypatch.setattr(shared, "load_shared_rules", lambda: example)
+
+
+NEW_ROW = EXCEPTION.replace("income_tax.formula", "measure")
+
+
+@pytest.mark.usefixtures("shrinking_list")
+@pytest.mark.parametrize("tables", [(EXCEPTION,), (EXCEPTION, NEW_ROW)])
+def test_no_row_accepts_a_new_finding_of_a_list_that_only_shrinks(tables) -> None:
+    old, new = finding(), finding(function="measure")
+    messages, _ = compare([old, new], [old], tables=tables, base_tables=(EXCEPTION,))
+    assert len(messages) == 1
+    assert f"{new} is new" in messages[0]
+    assert "2 findings, up from 1" in messages[0]
+    assert "A formula reads current law in one way." in messages[0]
+    assert f"{shared.RATIONALE_URL}docs/engineering/skills/formulas.md" in messages[0]
+    assert "[[include.exception]]" not in messages[0]
+
+
+def test_another_rule_still_accepts_a_new_row() -> None:
+    old, new = finding(), finding(function="measure")
+    messages, _ = compare(
+        [old, new], [old], tables=(EXCEPTION, NEW_ROW), base_tables=(EXCEPTION,)
+    )
+    assert messages == []
+
+
+@pytest.mark.usefixtures("shrinking_list")
+def test_a_list_that_only_shrinks_keeps_its_old_rows() -> None:
+    old, moved = finding(), finding(path="pkg/moved.py")
+    row = EXCEPTION.replace("pkg/formulas.py", "pkg/moved.py")
+    assert compare([old], [old], tables=(EXCEPTION,))[0] == []
+    assert compare([moved], [old], tables=(row,), base_tables=(EXCEPTION,))[0] == []
+    assert compare([], [old], base_tables=(EXCEPTION,))[0] == []
+    messages, _ = compare([old], [old], base_tables=(EXCEPTION,))
+    assert len(messages) == 1
+    assert "no longer excepted" in messages[0]
+    assert "[[include.exception]]" in messages[0]
+
+
+@pytest.mark.usefixtures("shrinking_list")
+def test_the_notes_count_a_shrinking_list_with_its_exceptions() -> None:
+    first, second = finding(), finding(function="measure")
+    _, notes = compare(
+        [first], [first, second], tables=(EXCEPTION,), base_tables=(EXCEPTION, NEW_ROW)
+    )
+    counts = "1 finding in pkg, 2 in the base branch, exceptions included"
+    assert notes == [
+        note(CURRENT_LAW, "0 findings", 0),
+        f"{CURRENT_LAW}: {counts}. This list only shrinks",
+        note(BRANCHES, "0 findings", 0),
+    ]
+
+
 @pytest.mark.parametrize(
     ("old", "new", "removed"),
     [
@@ -636,6 +699,35 @@ def test_the_rules_core_ships_load(monkeypatch: pytest.MonkeyPatch) -> None:
     rules = shared.load_shared_rules()
     checks = {check.id for check in rules.checks}
     assert {rule.check for rule in rules.rules} <= checks
+
+
+USAGE_INCLUDE = """
+[[include]]
+package = "pkg"
+check = "check-usage"
+rules = [
+    "core.usage.replaced-methods",
+    "core.usage.swapped-functions",
+    "core.usage.private-names",
+    "core.usage.deprecated-names",
+]
+[[include.ci]]
+workflow = ".github/workflows/pr.yml"
+job = "lint"
+invocation = "ruff format --check ."
+
+[[include.exception]]
+rule = "core.usage.replaced-methods"
+path = "pkg/formulas.py"
+function = "income_tax.formula"
+finding = "Variable.formula"
+reason = "Core has no declaration for it yet."
+"""
+
+
+def test_a_registry_includes_the_usage_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.undo()
+    assert validate(REGISTRY + USAGE_INCLUDE) == ([], [])
 
 
 @pytest.mark.parametrize(

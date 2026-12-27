@@ -1,0 +1,391 @@
+"""Tests for ``policyengine-core check-usage --base-ref``, and its shared rules.
+
+Each test makes a repository whose base branch has a package with some uses of core
+that core doesn't support, changes the package on a branch and runs the command. The
+command parses the package's files and never imports them, so the package can't run.
+"""
+
+from __future__ import annotations
+
+import importlib
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from tests.fixtures.check_usage_command import (
+    FINDINGS,
+    NO_FINDING,
+    SIMULATION_IMPORT,
+    USAGE_ERROR,
+    check_usage,
+    write_package,
+)
+
+ROOT = Path(__file__).parents[3]
+TEMPLATE = "policyengine_core/country_template"
+REPLACED_METHODS = "core.usage.replaced-methods"
+SWAPPED_FUNCTIONS = "core.usage.swapped-functions"
+PRIVATE_NAMES = "core.usage.private-names"
+
+REGISTRY = f"""
+schema_version = 1
+repo = "example"
+
+[[include]]
+package = "pkg"
+check = "check-usage"
+rules = ["{REPLACED_METHODS}", "{SWAPPED_FUNCTIONS}", "{PRIVATE_NAMES}"]
+[[include.ci]]
+workflow = ".github/workflows/pr.yml"
+job = "lint"
+invocation = "policyengine-core check-usage"
+"""
+
+
+def replacing(*methods: str, name: str = "CountrySimulation") -> str:
+    """Return a class based on core's simulation that replaces these methods."""
+    body = "".join(
+        f"    def {method}(self, *arguments):\n        pass\n" for method in methods
+    )
+    return f"{SIMULATION_IMPORT}class {name}(Simulation):\n{body}"
+
+
+def swapping(*functions: str) -> str:
+    """Return a function that assigns onto these methods of core's simulation."""
+    body = "".join(f"    Simulation.{name} = replacement\n" for name in functions)
+    return f"{SIMULATION_IMPORT}def install(replacement):\n{body}"
+
+
+def reading(*names: str) -> str:
+    """Return a function that reads these private names of core's simulation."""
+    body = "".join(f"    simulation.{name}\n" for name in names)
+    return f"{SIMULATION_IMPORT}def read(simulation: Simulation):\n{body}"
+
+
+# The package's files in the base branch, with one finding of each rule.
+FILES = {
+    "simulation.py": replacing("set_input"),
+    "start_up.py": swapping("clone"),
+    "saved_values.py": reading("_fast_cache"),
+}
+
+
+def row(rule: str, file: str, function: str, finding: str) -> str:
+    """Return the registry row that accepts a finding."""
+    return f"""
+[[include.exception]]
+rule = "{rule}"
+path = "pkg/{file}"
+function = "{function}"
+finding = "{finding}"
+reason = "Core has no declaration for it yet."
+"""
+
+
+ROWS = (
+    row(
+        REPLACED_METHODS,
+        "simulation.py",
+        "CountrySimulation.set_input",
+        "Simulation.set_input",
+    ),
+    row(SWAPPED_FUNCTIONS, "start_up.py", "install", "Simulation.clone"),
+)
+
+
+def git(root: Path, *arguments: str) -> None:
+    """Run git in a repository, as an author of its own."""
+    author = ["-c", "user.name=Author", "-c", "user.email=author@example.com"]
+    subprocess.run(["git", *author, *arguments], cwd=root, check=True)
+
+
+@pytest.fixture
+def repository(tmp_path: Path) -> Path:
+    """Return a repository on a new branch, with the base in ``main``."""
+    write_package(tmp_path / "pkg", FILES)
+    (tmp_path / "rules").mkdir()
+    (tmp_path / "rules" / "registry.toml").write_text(REGISTRY + "".join(ROWS))
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-q", "-m", "Base")
+    git(tmp_path, "checkout", "-q", "-b", "change")
+    return tmp_path
+
+
+def change(root: Path, files: dict[str, str], rows: tuple[str, ...] = ROWS) -> None:
+    """Commit new versions of the package's files, and the registry's rows."""
+    write_package(root / "pkg", files)
+    (root / "rules" / "registry.toml").write_text(REGISTRY + "".join(rows))
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "Change the package")
+
+
+def compare(root: Path):
+    """Run the command on a repository, against its base branch."""
+    return check_usage("--root", root, "--base-ref", "main")
+
+
+NEW_OVERRIDES = {
+    "replaced-method": (
+        {"simulation.py": replacing("set_input", "clone")},
+        row(
+            REPLACED_METHODS,
+            "simulation.py",
+            "CountrySimulation.clone",
+            "Simulation.clone",
+        ),
+        "pkg/simulation.py, in CountrySimulation.clone: Simulation.clone",
+        "replaced-methods",
+    ),
+    "replaced-constructor-of-a-variable": (
+        {
+            "income.py": "import numpy as np\n"
+            "from policyengine_core.model_api import Variable\n"
+            "class income(Variable):\n"
+            "    def __init__(self, baseline_variable=None):\n"
+            "        super().__init__(baseline_variable)\n"
+            "        self.dtype = np.float64\n"
+        },
+        row(REPLACED_METHODS, "income.py", "income.__init__", "Variable.__init__"),
+        "pkg/income.py, in income.__init__: Variable.__init__",
+        "replaced-methods",
+    ),
+    "swapped-function": (
+        {"start_up.py": swapping("clone", "set_input")},
+        row(SWAPPED_FUNCTIONS, "start_up.py", "install", "Simulation.set_input"),
+        "pkg/start_up.py, in install: Simulation.set_input",
+        "swapped-functions",
+    ),
+}
+
+
+@pytest.mark.parametrize("has_row", [False, True], ids=["without-a-row", "with-a-row"])
+@pytest.mark.parametrize("case", NEW_OVERRIDES)
+def test_a_new_row_does_not_accept_a_new_override(case, has_row, repository):
+    files, new_row, finding, rule = NEW_OVERRIDES[case]
+    change(repository, files, (*ROWS, new_row) if has_row else ROWS)
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    assert result.out.count(f"{finding} is new") == 1
+    assert "2 findings, up from 1 in the base branch" in result.out
+    assert f"docs/engineering/skills/usage-rules.md#{rule}" in result.out
+    assert "[[include.exception]]" not in result.out
+
+
+def test_a_row_left_behind_fails(repository):
+    change(repository, {"simulation.py": replacing()})
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    assert (
+        "the exception for pkg/simulation.py, in CountrySimulation.set_input: "
+        "Simulation.set_input accepts no finding"
+    ) in result.out
+
+
+def test_a_replacement_that_goes_with_its_row_passes(repository):
+    change(repository, {"simulation.py": replacing()}, ROWS[1:])
+
+    result = compare(repository)
+
+    assert result.exit_code == NO_FINDING
+
+
+def test_more_private_names_fail(repository):
+    files = {"saved_values.py": reading("_fast_cache", "_branch_storage")}
+    change(repository, files)
+
+    without_a_row = compare(repository)
+
+    assert without_a_row.exit_code == FINDINGS
+    finding = "pkg/saved_values.py, in read: simulation._branch_storage"
+    assert f"{finding} is new" in without_a_row.out
+    assert 'finding = "simulation._branch_storage"' in without_a_row.out
+
+    accepted = row(
+        PRIVATE_NAMES, "saved_values.py", "read", "simulation._branch_storage"
+    )
+    change(repository, files, (*ROWS, accepted))
+
+    assert compare(repository).exit_code == NO_FINDING
+
+
+def test_a_replacement_that_moves_to_another_file_passes(repository):
+    (repository / "pkg" / "simulation.py").unlink()
+    moved = ROWS[0].replace("simulation.py", "moved.py")
+    change(repository, {"moved.py": FILES["simulation.py"]}, (moved, ROWS[1]))
+
+    result = compare(repository)
+
+    assert result.exit_code == NO_FINDING
+
+
+def test_a_row_that_is_removed_too_early_is_printed_again(repository):
+    change(repository, {}, ROWS[1:])
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    assert "Simulation.set_input is no longer excepted" in result.out
+    assert 'function = "CountrySimulation.set_input"' in result.out
+
+
+def test_a_finding_outside_functions_has_a_row_without_one(repository):
+    change(
+        repository,
+        {
+            "imports.py": "from policyengine_core.simulations.simulation import "
+            "_latest_input_key\n"
+        },
+    )
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    printed_row = result.out.partition("[[include.exception]]")[2]
+    assert 'path = "pkg/imports.py"\nfinding = "from policyengine_core' in printed_row
+    assert "function = " not in printed_row
+
+
+def test_a_change_to_no_python_file_is_not_scanned(repository):
+    (repository / "pkg" / "rate.txt").write_text("1\n")
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Add a rate")
+
+    result = compare(repository)
+
+    assert result.exit_code == NO_FINDING
+    assert "no Python file of pkg" in result.out
+    assert "in the base branch" not in result.out
+
+
+def test_a_base_that_does_not_parse_is_not_compared(repository):
+    git(repository, "checkout", "-q", "main")
+    change(repository, {"start_up.py": "def install(:\n"})
+    git(repository, "checkout", "-q", "change")
+    git(repository, "reset", "-q", "--hard", "main")
+    change(repository, FILES)
+
+    result = compare(repository)
+
+    assert result.exit_code == NO_FINDING
+    assert "can't read pkg/start_up.py" in result.out
+    assert "in the base branch, so nothing was compared" in result.out
+
+
+def test_a_folder_inside_a_package_is_read_with_the_package(repository):
+    files = {
+        "parts.py": f"{SIMULATION_IMPORT}class Base(Simulation):\n    pass\n",
+        "inner/__init__.py": "",
+        "inner/simulation.py": "from pkg.parts import Base\n"
+        "class InnerSimulation(Base):\n"
+        "    def set_input(self, *arguments):\n        pass\n",
+    }
+    registry = REGISTRY.replace('package = "pkg"', 'package = "pkg/inner"')
+    git(repository, "checkout", "-q", "main")
+    write_package(repository / "pkg", files)
+    (repository / "rules" / "registry.toml").write_text(registry)
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Include a folder inside the package")
+    git(repository, "checkout", "-q", "-B", "change")
+    write_package(repository / "pkg", {"inner/new.py": "rate = 1\n"})
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Add a file")
+
+    result = compare(repository)
+
+    assert f"{REPLACED_METHODS}: 1 finding in pkg/inner, 1 in the base" in result.out
+    assert result.exit_code == NO_FINDING
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ([], "one of the arguments folder --base-ref is required"),
+        (["pkg", "--base-ref", "main"], "not allowed with argument"),
+        (["--base-ref", "main", "--include-tests"], "--include-tests"),
+        (["--base-ref", "main", "--root", "/"], "rules/registry.toml"),
+    ],
+    ids=["no-option", "folder-and-base", "tests-and-base", "no-registry"],
+)
+def test_usage_errors_exit_with_2(arguments, message):
+    result = check_usage(*arguments)
+
+    assert result.exit_code == USAGE_ERROR
+    assert message in result.err
+
+
+def test_an_included_folder_that_is_missing_is_an_error(repository):
+    registry = repository / "rules" / "registry.toml"
+    registry.write_text(REGISTRY.replace('package = "pkg"', 'package = "missing"'))
+
+    result = compare(repository)
+
+    assert result.exit_code == USAGE_ERROR
+    assert "missing isn't a folder" in result.err
+
+
+def test_a_registry_without_the_check_is_an_error(repository):
+    registry = repository / "rules" / "registry.toml"
+    registry.write_text(REGISTRY.replace('"check-usage"', '"check-formulas"'))
+
+    result = compare(repository)
+
+    assert result.exit_code == USAGE_ERROR
+    assert "includes no rule of check-usage" in result.err
+
+
+# --- the shared rules ---------------------------------------------------------
+
+
+def shared_rules():
+    """Return the shared rules that ``check-usage`` enforces, by id."""
+    shared = importlib.import_module("policyengine_core.tools._rules.shared")
+    return shared.load_shared_rules().rules_of("check-usage")
+
+
+def test_shared_rules_name_the_rules_that_the_check_finds():
+    check = importlib.import_module("policyengine_core.tools._usage_check.check")
+
+    assert sorted(shared_rules()) == sorted(check.RULES.values())
+
+
+def test_two_lists_only_shrink():
+    shrinking = {rule.id for rule in shared_rules().values() if rule.only_shrinks}
+
+    assert shrinking == {REPLACED_METHODS, SWAPPED_FUNCTIONS}
+
+
+def test_the_guide_explains_every_shared_rule():
+    guide = "docs/engineering/skills/usage-rules.md"
+    text = (ROOT / guide).read_text(encoding="utf-8")
+
+    explained = {
+        f"{guide}#{heading.removeprefix('## ')}"
+        for heading in text.splitlines()
+        if heading.startswith("## ") and f"`core.usage.{heading[3:]}`" in text
+    }
+
+    assert explained == {rule.rationale for rule in shared_rules().values()}
+
+
+def test_country_template_has_only_the_findings_its_registry_accepts():
+    check = importlib.import_module("policyengine_core.tools._usage_check.check")
+    load = importlib.import_module("policyengine_core.tools._rules.load")
+    registry, _ = load.load_registry(ROOT)
+    accepted = [
+        (row.rule, row.path, row.function, row.finding)
+        for include in registry.includes
+        if include.check == "check-usage"
+        for row in include.exceptions
+    ]
+
+    found = check.check_package(ROOT / TEMPLATE, TEMPLATE)
+
+    assert [
+        (each.rule, each.path, each.function, each.expression) for each in found
+    ] == accepted

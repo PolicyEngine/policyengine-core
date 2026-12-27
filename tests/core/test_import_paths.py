@@ -6,11 +6,16 @@ other packages can rely on. The record of deprecated names
 also lists the names that no public module exports, with what to do instead.
 """
 
+import ast
 import importlib
+from pathlib import Path
 
 import pytest
 
 from policyengine_core._public_names import PUBLIC_MODULES, deprecated_names
+from tests.fixtures.check_usage_command import entries
+
+IN_USE = Path(__file__).parents[1] / "fixtures" / "import_paths_in_use.txt"
 
 ENTRY = (
     "[[deprecated_name]]\n"
@@ -91,12 +96,104 @@ def test_core_keeps_the_paths_of_its_example_country_only():
     assert not set(kept) & set(PUBLIC_MODULES)
 
 
+@pytest.fixture(
+    scope="module",
+    params=[
+        pytest.param("", id="application"),
+        pytest.param(
+            "from policyengine_core.country_api import TaxBenefitSystem\n"
+            "class CountryTaxBenefitSystem(TaxBenefitSystem):\n"
+            "    pass\n",
+            id="country",
+        ),
+    ],
+)
+def answers(request, tmp_path_factory) -> dict[str, str]:
+    """Return what the command says about each import that a repository uses today."""
+    files = {"module.py": IN_USE.read_text(encoding="utf-8"), "own.py": request.param}
+    rows = entries(tmp_path_factory.mktemp("in_use"), "deprecated", files)
+    found = (row.split(" :: ", maxsplit=3) for row in rows)
+    return {statement: answer for _file, _function, statement, answer in found}
+
+
+def imported(statement: str) -> object:
+    """Return the object that an import statement gives."""
+    match ast.parse(statement).body:
+        case [ast.Import(names=[alias])]:
+            return importlib.import_module(alias.name)
+        case [ast.ImportFrom(module=str(module), names=[alias])]:
+            return imported_from(module, alias.name)
+    message = f"not one import: {statement}"
+    raise ValueError(message)
+
+
 def imported_from(module: str, name: str) -> object:
     """Return a name of a module, or the module of that name inside it."""
     holder = importlib.import_module(module)
     if hasattr(holder, name):
         return getattr(holder, name)
     return importlib.import_module(f"{module}.{name}")
+
+
+def is_deprecated(value: object, record: dict) -> bool:
+    """Whether an object is one that the record deprecates by a path of its own."""
+    paths = [name.rpartition(".") for name, entry in record.items()]
+    return any(
+        value is getattr(importlib.import_module(module), name, None)
+        for module, _, name in paths
+        if module in PUBLIC_MODULES
+    )
+
+
+def test_every_path_in_use_has_an_answer(answers):
+    in_use = [
+        statement
+        for statement in IN_USE.read_text(encoding="utf-8").splitlines()
+        if not statement.startswith("#")
+    ]
+
+    assert sorted(answers) == sorted(in_use)
+    assert {
+        statement: answer
+        for statement, answer in answers.items()
+        if not answer.startswith(("use policyengine_core.", "no public path: "))
+    } == {}
+
+
+def test_each_replacement_is_the_same_object(answers):
+    record = deprecated_names.read_record(installed_record())
+    public_paths = {
+        statement: answer.removeprefix("use ")
+        for statement, answer in answers.items()
+        # The replacement of a deprecated name is another one.
+        if answer.startswith("use ") and not is_deprecated(imported(statement), record)
+    }
+
+    assert public_paths
+    for statement, public_path in public_paths.items():
+        module, _, name = public_path.rpartition(".")
+        assert module in PUBLIC_MODULES
+        assert imported_from(module, name) is imported(statement), statement
+
+
+def test_no_public_path_is_missed(answers):
+    exported = [
+        value
+        for module in map(importlib.import_module, PUBLIC_MODULES)
+        for name, value in vars(module).items()
+        if name in module.__all__
+        and f"{module.__name__}.{name}"
+        not in deprecated_names.read_record(installed_record())
+    ]
+
+    missed = [
+        statement
+        for statement, answer in answers.items()
+        if answer.startswith("no public path: ") and not statement.endswith("*")
+        if any(imported(statement) is value for value in exported)
+    ]
+
+    assert missed == []
 
 
 @pytest.mark.parametrize(

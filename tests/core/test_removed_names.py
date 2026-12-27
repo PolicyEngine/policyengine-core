@@ -203,6 +203,12 @@ def test_a_removed_class_counts_once_not_once_per_member():
             id="package-counts-once",
         ),
         pytest.param(
+            ["charts/__init__.py", "charts/bar.py", "charts/styles.py"],
+            ["charts/styles.py"],
+            ["policyengine_core.charts", "policyengine_core.charts.bar"],
+            id="package-that-keeps-a-module",
+        ),
+        pytest.param(
             ["tools/old.py"],
             ["tools/new.py"],
             ["policyengine_core.tools.old"],

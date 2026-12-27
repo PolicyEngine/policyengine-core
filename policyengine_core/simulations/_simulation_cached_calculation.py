@@ -86,8 +86,11 @@ class _CachedCalculation(_FormulaRuns):
     macro cache again. Copies sent to another process don't carry this.
     """
 
-    _macro_cache_warned: bool = False
-    """Whether this simulation has warned that its macro cache is deprecated."""
+    _macro_cache_read_warned: bool = False
+    """Whether this simulation has warned that macro_cache_read is deprecated."""
+
+    _macro_cache_write_warned: bool = False
+    """Whether this simulation has warned that macro_cache_write is deprecated."""
 
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
         """Calculate ``variable_name`` for ``period``, with its formula if it has one.
@@ -699,31 +702,25 @@ class _CachedCalculation(_FormulaRuns):
         of them modified.
 
         Warn that the macro cache is deprecated the first time this is called
-        with ``macro_cache_read`` or ``macro_cache_write`` on.
+        with ``macro_cache_read`` on, and the first time with
+        ``macro_cache_write`` on. A country package can wrap core's
+        ``_calculate``, so the warning points past it, at the code that asked
+        core for a value.
         """
-        if not self._macro_cache_warned and (
-            self.macro_cache_read or self.macro_cache_write
-        ):
-            self._macro_cache_warned = True
-            _warn_macro_cache_is_deprecated(self)
+        if self.macro_cache_read and not self._macro_cache_read_warned:
+            warn_deprecated(
+                "policyengine_core.Simulation.macro_cache_read",
+                outside_core="outermost",
+            )
+            self._macro_cache_read_warned = True
+        if self.macro_cache_write and not self._macro_cache_write_warned:
+            warn_deprecated(
+                "policyengine_core.Simulation.macro_cache_write",
+                outside_core="outermost",
+            )
+            self._macro_cache_write_warned = True
         return _dataset_allows_macro_cache(self) and _parameters_unmodified(
             self, variable_name
-        )
-
-
-def _warn_macro_cache_is_deprecated(simulation: _CachedCalculation) -> None:
-    """Warn for each macro cache setting that ``simulation`` has on.
-
-    Core calls ``check_macro_cache`` for a value the user asked for, so the
-    warning points at the nearest caller outside core.
-    """
-    if simulation.macro_cache_read:
-        warn_deprecated(
-            "policyengine_core.Simulation.macro_cache_read", outside_core=True
-        )
-    if simulation.macro_cache_write:
-        warn_deprecated(
-            "policyengine_core.Simulation.macro_cache_write", outside_core=True
         )
 
 

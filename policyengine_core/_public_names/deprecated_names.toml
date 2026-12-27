@@ -260,6 +260,7 @@ name = "policyengine_core.warnings.MemoryConfigWarning"
 kind = "class"
 first_release = "next"
 replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.Simulation.memory_config"
@@ -336,7 +337,7 @@ name = "policyengine_core.warnings.memory_config_warning"
 kind = "module"
 first_release = "next"
 replacement = "none"
-covered_by = "policyengine_core.warnings.MemoryConfigWarning"
+covered_by = "policyengine_core.experimental.MemoryConfig"
 
 # The macro cache, which stores calculated values in files beside a dataset. A
 # simulation with either setting on warns when it first calculates a value.
@@ -386,6 +387,8 @@ first_release = "next"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
+# Core reads data_modified only for the macro cache. Code outside core that
+# reads or sets it gets no warning.
 [[deprecated_name]]
 name = "policyengine_core.TaxBenefitSystem.data_modified"
 kind = "attribute"

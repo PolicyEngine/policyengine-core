@@ -293,6 +293,7 @@ ignored_imports = [
     "policyengine_core.errors.** -> policyengine_core.periods",
     # MemoryConfig is deprecated, and core's one way to warn is in _public_names.
     "policyengine_core.experimental.** -> policyengine_core._public_names.**",
+    "policyengine_core.experimental.** -> policyengine_core.warnings",
     # Importing the template warns, and core's one way to warn is in _public_names.
     "policyengine_core.extension_template -> policyengine_core._public_names.**",
     "policyengine_core.extension_template.** -> policyengine_core.country_template.**",
@@ -468,8 +469,6 @@ ignored_imports = [
     "policyengine_core.variables.** -> policyengine_core.projectors",
     "policyengine_core.variables.** -> policyengine_core.taxbenefitsystems",
     "policyengine_core.variables.** -> policyengine_core.tracers",
-    # MemoryConfigWarning is deprecated, and core's one way to warn is in _public_names.
-    "policyengine_core.warnings.** -> policyengine_core._public_names.**",
 ]
 
 # coverage.py's settings, which make test reads (rule

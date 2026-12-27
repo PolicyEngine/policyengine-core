@@ -17,12 +17,13 @@ from pathlib import Path
 
 import numpy as np
 
-from policyengine_core import CoreDeprecationWarning, periods
+from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.enums import Enum
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
+from policyengine_core.warnings import MemoryConfigWarning
 
 PEOPLE = 3
 YEARS = ["2014", "2015", "2016"]
@@ -56,7 +57,7 @@ SYSTEM = CountryTaxBenefitSystem()
 SYSTEM.add_variables(disk_amount, disk_level)
 
 with warnings.catch_warnings():
-    warnings.simplefilter("ignore", CoreDeprecationWarning)
+    warnings.simplefilter("ignore", MemoryConfigWarning)
     STORE_ON_DISK = MemoryConfig(max_memory_occupation=0)
 
 

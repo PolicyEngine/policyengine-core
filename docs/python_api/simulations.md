@@ -282,6 +282,6 @@ Core 4.0.0 removes these names. [Core's record of deprecated names](https://gith
 | Name | Use instead | What gives a `CoreDeprecationWarning` |
 |---|---|---|
 | `IndividualSim` | `Simulation(situation=...)` | Making one, or one of a subclass; declaring a subclass gives none |
-| The macro cache, which stores calculated values in files beside a dataset: `macro_cache_read`, `macro_cache_write`, `check_macro_cache` and `SimulationMacroCache` | No replacement | A simulation's first calculation with either setting on; setting one to `False` gives none |
-| `Variable.exhaustive_parameter_dependencies` and `TaxBenefitSystem.data_modified`, which only the macro cache reads | No replacement | Adding a variable that declares the first |
+| The macro cache, which stores calculated values in files beside a dataset: `macro_cache_read`, `macro_cache_write`, `check_macro_cache` and `SimulationMacroCache` | No replacement | A simulation's first calculation with a setting on, once for each setting; setting one to `False` gives none |
+| `Variable.exhaustive_parameter_dependencies` and `TaxBenefitSystem.data_modified`, which core reads only for the macro cache | No replacement | Adding a variable that declares the first; using the second gives none |
 | Storing values on disk: `memory_config` and `data_storage_dir` | No replacement | Making a [`MemoryConfig`](experimental.md) |

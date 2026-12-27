@@ -6,6 +6,8 @@
 policyengine_core/charts/bar.py: E501
 policyengine_core/charts/bar.py: E501
 policyengine_core/charts/bar.py: E501
+policyengine_core/experimental/memory_config.py: E501
+policyengine_core/experimental/memory_config.py: E501
 policyengine_core/simulations/individual_sim.py: E501
 policyengine_core/simulations/individual_sim.py: E501
 policyengine_core/simulations/individual_sim.py: E501

@@ -50,7 +50,6 @@ from policyengine_core.country_template import entities
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.reforms import Reform
 from policyengine_core.variables import Variable
-from tests.fixtures.retired_names import ALLOW_MEMORY_CONFIG
 from tests.fixtures.uprating_order import (
     MONTHLY_INDEX,
     UPRATING,
@@ -377,7 +376,9 @@ def test_monthly_inputs_starting_together_uprate_the_one_ending_last(
     )
 
 
-@pytest.mark.filterwarnings(ALLOW_MEMORY_CONFIG)
+@pytest.mark.filterwarnings(
+    "ignore::policyengine_core.warnings.memory_config_warning.MemoryConfigWarning"
+)
 @pytest.mark.parametrize(
     "longer_on_disk",
     [
@@ -653,7 +654,7 @@ class _no_change(Reform):
         pass
 
 
-@pytest.mark.filterwarnings(ALLOW_MEMORY_CONFIG)
+@pytest.mark.filterwarnings("ignore:Memory configuration is a feature")
 @pytest.mark.parametrize("on_disk", [False, True], ids=["memory", "disk"])
 @pytest.mark.parametrize("variable", list(HELPER_INPUTS), ids=["dispatch", "divide"])
 def test_an_input_set_on_a_clone_is_not_replayed_by_its_source(

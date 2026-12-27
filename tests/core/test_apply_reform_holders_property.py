@@ -15,13 +15,14 @@ from tests.fixtures.reform_holders import (
     change_default,
     store_on_disk,
 )
-from tests.fixtures.retired_names import ALLOW_MEMORY_CONFIG
 
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
 
-pytestmark = pytest.mark.filterwarnings(ALLOW_MEMORY_CONFIG)
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:Memory configuration:policyengine_core.warnings.MemoryConfigWarning"
+)
 
 PROPERTY_SETTINGS = hypothesis.settings(max_examples=50, deadline=None, database=None)
 MASKS = st.lists(st.booleans(), min_size=1, max_size=6)

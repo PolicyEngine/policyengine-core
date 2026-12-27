@@ -11,8 +11,8 @@
   literal message. Pyright and mypy then report each use of the name.
 - ``warn_deprecated``: for what a decorator can't mark, such as a constant, an
   attribute, a way of calling a method or a key in a parameter file. With
-  outside_core=True it points at the nearest caller outside core, for a name
-  that core itself reads for a country package.
+  outside_core it points at a caller outside core, for a name that core itself
+  reads for a country package.
 
 Every deprecated name has an entry in deprecated_names.toml, from which each
 message comes (rule core.compatibility.deprecated-names-recorded);
@@ -28,7 +28,7 @@ import functools
 import inspect
 import types
 import warnings
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from typing_extensions import deprecated
 
@@ -78,28 +78,46 @@ def deprecation_message(name: str) -> str:
             "docs/engineering/skills/deprecations.md says"
         )
         raise KeyError(message)
-    message = f"{entry.name} is deprecated and will be removed in a later release"
+    subject = entry.name
+    if entry.kind == "parameter key":
+        subject = f"The parameter key {entry.name}"
+    message = f"{subject} is deprecated and will be removed in a later release"
     if entry.replacement == NO_REPLACEMENT:
         return f"{message}. It has no replacement."
     return f"{message}: use {entry.replacement} instead."
 
 
-def _is_core_or_import_system(frame: types.FrameType) -> bool:
-    """Check whether ``frame`` runs core's code, or Python's import of a module."""
-    module = str(frame.f_globals.get("__name__", ""))
-    return module.partition(".")[0] in {"policyengine_core", "importlib"}
+def _caller_outside_core(
+    which_caller: Literal["nearest", "outermost"],
+) -> types.FrameType | None:
+    """Return the frame of a caller outside core of core's running code, or None.
 
-
-def _nearest_frame_outside_core() -> types.FrameType | None:
-    """Return the nearest calling frame that isn't core's, or None."""
+    ``nearest`` is the first one found from here outwards. ``outermost`` is the
+    last: when core has called a country package that called core again, it is
+    what called core first. Python's import system doesn't count as a caller,
+    so that a module core runs by importing it finds what imports it.
+    """
+    caller = None
+    called_core = False
     frame = inspect.currentframe()
-    while frame is not None and _is_core_or_import_system(frame):
+    while frame is not None:
+        package = str(frame.f_globals.get("__name__", "")).partition(".")[0]
+        if package == "policyengine_core":
+            called_core = True
+        elif called_core and package != "importlib":
+            caller = frame
+            if which_caller == "nearest":
+                break
+            called_core = False
         frame = frame.f_back
-    return frame
+    return caller
 
 
 def warn_deprecated(
-    name: str, stacklevel: int = 2, *, outside_core: bool = False
+    name: str,
+    stacklevel: int = 2,
+    *,
+    outside_core: Literal["nearest", "outermost"] | None = None,
 ) -> None:
     """Warn that the recorded name ``name`` is deprecated, with the record's message.
 
@@ -107,15 +125,16 @@ def warn_deprecated(
     warn_deprecated: 2, the default, attributes the warning to that function's
     caller. Raise KeyError when the record has no entry for ``name``.
 
-    ``outside_core`` attributes the warning to the nearest caller outside core
-    instead, however many of core's functions lie between. Use it for what a
-    country package declares and core reads, such as a key in its parameter
-    files. Core's own use of such a name isn't caught by the error filter in
-    pytest.ini, so don't use it where core could stop using the name.
-    ``stacklevel`` then has no effect.
+    ``outside_core`` attributes the warning to a caller outside core instead,
+    however many of core's functions lie between; ``stacklevel`` then has no
+    effect. Use ``"nearest"`` for what a country package declares and core
+    reads, such as a key in its parameter files, and ``"outermost"`` for what
+    the code that called core first set, even if a country package's function
+    runs in between. The error filter in pytest.ini doesn't catch core's own
+    use of such a name, so don't use this where core could stop using the name.
     """
     message = deprecation_message(name)
-    caller = _nearest_frame_outside_core() if outside_core else None
+    caller = _caller_outside_core(outside_core) if outside_core else None
     if caller is None:
         warnings.warn(message, CoreDeprecationWarning, stacklevel=stacklevel + 1)
         return

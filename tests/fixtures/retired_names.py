@@ -5,12 +5,6 @@ pytest.ini still turns core's own use of any other deprecated name into an
 error.
 """
 
-#: For tests that give a simulation a ``MemoryConfig``.
-ALLOW_MEMORY_CONFIG = (
-    r"ignore:policyengine_core\.experimental\.MemoryConfig is deprecated"
-    ":policyengine_core.CoreDeprecationWarning"
-)
-
 #: For tests in which core itself builds a ``LinearAverageRateTaxScale``: those
 #: that call ``MarginalRateTaxScale.to_average``, or read a parameter scale
 #: whose brackets have an ``average_rate``.

@@ -5,4 +5,5 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `policyengine-core rules render`.
 policyengine_core/charts/bar.py: B006
 policyengine_core/charts/bar.py: B905
+policyengine_core/experimental/memory_config.py: B028
 policyengine_core/taxscales/linear_average_rate_tax_scale.py: B905

@@ -200,7 +200,7 @@ class ParameterScale(AtInstantLike):
             brackets.append(bracket)
         if any("average_rate" in bracket.children for bracket in brackets):
             # Core reads the package's file, so point at the package.
-            warn_deprecated("average_rate", outside_core=True)
+            warn_deprecated("average_rate", outside_core="nearest")
         vars(self)["brackets"] = brackets
         self.propagate_uprating()
         self.propagate_units()

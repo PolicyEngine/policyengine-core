@@ -1,9 +1,11 @@
+import warnings
 from typing import List
 
 from policyengine_core._public_names.deprecation import (
     CoreDeprecationWarning,
     deprecated,
 )
+from policyengine_core.warnings import MemoryConfigWarning
 
 
 @deprecated(
@@ -18,6 +20,13 @@ class MemoryConfig:
         priority_variables: list[str] = None,
         variables_to_drop: list[str] = None,
     ):
+        message = [
+            "Memory configuration is a feature that is still currently under experimentation.",
+            "You are very welcome to use it and send us precious feedback,",
+            "but keep in mind that the way it is used might change without any major version bump.",
+        ]
+        warnings.warn(" ".join(message), MemoryConfigWarning)
+
         self.max_memory_occupation = float(max_memory_occupation)
         if self.max_memory_occupation > 1:
             raise ValueError("max_memory_occupation must be <= 1")

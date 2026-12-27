@@ -7,6 +7,7 @@ index is then looked up in the cloned subtree first.
 from policyengine_core.parameters.operations.get_parameter import get_parameter
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
+from policyengine_core.parameters.parameter_paths import current_path_for
 
 
 def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
@@ -115,8 +116,10 @@ def get_scoped_uprating_dependency_names(
     For a parameter whose path differs from its name, as in a cloned subtree, the
     first name is ``dependency_name`` moved the way the parameter's name was (see
     ``get_parameter_scope_prefixes``), when that applies. The last name is
-    ``dependency_name`` itself.
+    ``dependency_name`` itself, or its current path when it is an old one that
+    the country declares.
     """
+    dependency_name = current_path_for(parameter, dependency_name)
     parameter_path = parameter_paths.get(id(parameter))
     if parameter_path is None or parameter_path == parameter.name:
         return [dependency_name]

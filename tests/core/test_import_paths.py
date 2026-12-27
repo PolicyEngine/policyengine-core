@@ -6,6 +6,8 @@ other packages can rely on. The record of deprecated names
 also lists the names that no public module exports, with what to do instead.
 """
 
+import importlib
+
 import pytest
 
 from policyengine_core._public_names import PUBLIC_MODULES, deprecated_names
@@ -87,3 +89,29 @@ def test_core_keeps_the_paths_of_its_example_country_only():
 
     assert kept == ("policyengine_core.country_template",)
     assert not set(kept) & set(PUBLIC_MODULES)
+
+
+def imported_from(module: str, name: str) -> object:
+    """Return a name of a module, or the module of that name inside it."""
+    holder = importlib.import_module(module)
+    if hasattr(holder, name):
+        return getattr(holder, name)
+    return importlib.import_module(f"{module}.{name}")
+
+
+@pytest.mark.parametrize(
+    "path",
+    deprecated_names.read_import_paths(installed_record()).no_public_path,
+)
+def test_each_name_listed_without_a_public_path_has_none(path):
+    module, _, name = path.rpartition(".")
+
+    listed = imported_from(module, name)
+
+    public = [importlib.import_module(each) for each in PUBLIC_MODULES]
+    assert not any(
+        value is listed
+        for each in public
+        for exported, value in vars(each).items()
+        if exported in each.__all__
+    )

@@ -89,3 +89,21 @@ def test_without_a_tree_the_systems_own_is_marked():
     rate.update(start="2022-01-01", value=0.42)
 
     assert [change.value for change in rate.reform_values] == [0.42]
+
+
+@pytest.mark.parametrize("apply_reform", [apply_to_the_system, apply_in_a_simulation])
+def test_a_tree_that_a_reform_puts_in_place_is_marked(apply_reform):
+    """Core asks for the system's tree again once the reform has applied."""
+    system: Any = CountryTaxBenefitSystem()
+    other_tree = system.parameters.clone()
+
+    class ReplacesTheTree(Reform):
+        def apply(self):
+            self.parameters = other_tree
+
+    apply_reform(system, ReplacesTheTree)
+    rate = other_tree.taxes.income_tax_rate
+    rate.update(start="2022-01-01", value=0.42)
+
+    assert system.parameters is other_tree
+    assert [change.value for change in rate.reform_values] == [0.42]

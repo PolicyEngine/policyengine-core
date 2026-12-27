@@ -1,0 +1,355 @@
+"""When a run's current law follows the index parameters that the run changes.
+
+``test_current_law_parameters.py`` has the rule itself. These tests change an
+index before and after current law is read, on a system that is built or being
+built, on clones, branches and samples, and in other ways than by its value.
+"""
+
+from __future__ import annotations
+
+import gc
+import weakref
+from typing import Any
+
+import numpy as np
+import pytest
+
+from policyengine_core.country_template import CountryTaxBenefitSystem
+from policyengine_core.data import Dataset
+from policyengine_core.parameters import Parameter
+from policyengine_core.reforms import Reform
+from policyengine_core.simulations import _simulation_current_law
+from policyengine_core.taxbenefitsystems import ParameterStep
+from policyengine_core.taxbenefitsystems.index_parameters import (
+    index_parameter_paths,
+)
+from tests.fixtures.index_parameters import (
+    INCOME_TAX_RATE,
+    PERIOD,
+    PRICE_INDEX,
+    SALARIES,
+    SITUATION,
+    SystemWithIndex,
+    index_simulation_class,
+    index_values,
+    values_with_index,
+)
+from tests.fixtures.subsample_inputs import DATASET_YEAR, dataframe
+
+LAW_INDEX = 121
+
+
+def index_reform(value):
+    return Reform.from_dict({PRICE_INDEX: {"2022-01-01.2022-12-31": value}})
+
+
+def rate_reform(value):
+    return Reform.from_dict({INCOME_TAX_RATE: {"2022-01-01": value}})
+
+
+def index_run(reform, simulation_class=None) -> Any:
+    simulation_class = simulation_class or index_simulation_class()
+    return simulation_class(situation=SITUATION, reform=reform)
+
+
+def current_law_of(simulation):
+    return index_values(simulation.current_law_system.parameters(PERIOD))
+
+
+def own_values_of(simulation):
+    return index_values(simulation.tax_benefit_system.parameters(PERIOD))
+
+
+@pytest.fixture
+def indexed_systems_built(monkeypatch):
+    """Return the current-law systems core made for a run's index changes."""
+    built = []
+    make_system = vars(_simulation_current_law)["_system_with_index_changes"]
+
+    def make_and_note(*arguments):
+        built.append(make_system(*arguments))
+        return built[-1]
+
+    monkeypatch.setattr(
+        _simulation_current_law, "_system_with_index_changes", make_and_note
+    )
+    return built
+
+
+# ----- A reform applied later ----- #
+
+
+def read_nothing(simulation):
+    """Leave current law as it is."""
+
+
+def read_the_system(simulation):
+    return simulation.current_law_system
+
+
+def read_the_simulation(simulation):
+    return simulation.current_law_simulation()
+
+
+def read_the_alias(simulation):
+    return simulation.baseline
+
+
+@pytest.mark.parametrize(
+    "read_current_law",
+    [read_nothing, read_the_system, read_the_simulation, read_the_alias],
+)
+@pytest.mark.parametrize("first_reform", [rate_reform(0.42), index_reform(200)])
+def test_current_law_follows_an_index_reform_applied_after_it_was_read(
+    first_reform, read_current_law
+):
+    simulation = index_run(first_reform)
+    read_current_law(simulation)
+
+    simulation.apply_reform(index_reform(300))
+
+    assert current_law_of(simulation)[0] == 300
+    copy = simulation.current_law_simulation()
+    assert copy.tax_benefit_system is simulation.current_law_system
+    assert simulation.branches["baseline"] is copy
+    np.testing.assert_allclose(
+        copy.calculate("income_tax", PERIOD), np.array(SALARIES) * 0.15, rtol=1e-6
+    )
+    assert current_law_of(simulation.get_branch("later"))[0] == 300
+
+
+def test_a_reform_of_no_index_keeps_the_current_law_copy():
+    simulation = index_run(index_reform(220))
+    copy = simulation.current_law_simulation()
+
+    simulation.apply_reform(rate_reform(0.42))
+
+    assert simulation.current_law_simulation() is copy
+
+
+def test_a_reform_applied_later_keeps_a_simulation_assigned_to_baseline():
+    simulation = index_run(rate_reform(0.42))
+    simulation.baseline = assigned = index_run(None, type(simulation))
+
+    simulation.apply_reform(index_reform(300))
+
+    assert simulation.current_law_simulation() is assigned
+    assert current_law_of(simulation) == values_with_index(LAW_INDEX)
+
+
+# ----- What grows from the index ----- #
+
+
+def give_a_simulation_both(simulation_class, reform):
+    return simulation_class(
+        tax_benefit_system=simulation_class.default_tax_benefit_system(),
+        reform=reform,
+        situation=SITUATION,
+    )
+
+
+def apply_to_a_simulation(simulation_class, reform):
+    simulation = index_run(rate_reform(0.42), simulation_class)
+    simulation.apply_reform(reform)
+    return simulation
+
+
+@pytest.mark.parametrize(
+    "make_run", [index_run, give_a_simulation_both, apply_to_a_simulation]
+)
+def test_an_index_change_alone_leaves_no_difference_from_current_law(make_run):
+    """A reform of a built system leaves grown amounts, so current law does too."""
+    if make_run is index_run:
+        simulation = index_run(index_reform(220))
+        expected = values_with_index(220)
+    else:
+        simulation = make_run(index_simulation_class(), index_reform(220))
+        expected = (220, *values_with_index(LAW_INDEX)[1:])
+
+    assert own_values_of(simulation)[:3] == expected[:3]
+    assert current_law_of(simulation) == expected
+
+
+def test_current_law_grows_from_the_index_the_run_grew_from():
+    """The run grew from the index it was built with, not from the later one."""
+    simulation = index_run(index_reform(220))
+
+    simulation.apply_reform(index_reform(300))
+
+    expected = (300, *values_with_index(220)[1:])
+    assert own_values_of(simulation) == expected
+    assert current_law_of(simulation) == expected
+
+
+# ----- Branches, clones and samples ----- #
+
+
+def test_a_branch_made_before_baseline_is_assigned_keeps_its_current_law():
+    """It needs no index parameter: the branch reads the shared system, as before."""
+    simulation_class = index_simulation_class()
+    simulation = index_run(rate_reform(0.42), simulation_class)
+    branch = simulation.get_branch("made before")
+    other_system = simulation_class.default_tax_benefit_system(reform=rate_reform(0.3))
+    simulation.baseline = simulation_class(
+        situation=SITUATION, tax_benefit_system=other_system
+    )
+    shared_system = simulation_class.default_tax_benefit_system_instance
+
+    assert branch.current_law_system is shared_system
+    assert branch.current_law_simulation().tax_benefit_system is shared_system
+    assert branch.current_law_system is shared_system
+    assert simulation.current_law_system is other_system
+
+
+def take_a_clone(simulation):
+    return simulation.clone()
+
+
+def take_a_branch(simulation):
+    return simulation.get_branch("other", clone_system=True)
+
+
+@pytest.mark.parametrize("read_first", [read_the_system, read_the_simulation])
+@pytest.mark.parametrize("take", [take_a_clone, take_a_branch])
+def test_a_run_s_current_law_system_is_made_once(
+    indexed_systems_built, read_first, take
+):
+    simulation = index_run(index_reform(220))
+    read_first(simulation)
+
+    other = take(simulation)
+
+    assert current_law_of(other) == values_with_index(220)
+    assert current_law_of(simulation) == values_with_index(220)
+    other.current_law_simulation()
+    assert len(indexed_systems_built) == 1
+
+
+@pytest.mark.parametrize("read_first", [read_the_system, read_the_simulation])
+def test_a_sample_keeps_the_run_s_current_law_system(indexed_systems_built, read_first):
+    simulation: Any = index_simulation_class()(
+        dataset=Dataset.from_dataframe(dataframe(), DATASET_YEAR),
+        reform=index_reform(220),
+    )
+    read_first(simulation)
+
+    simulation.subsample(n=3, seed=1, time_period=DATASET_YEAR)
+
+    assert current_law_of(simulation) == values_with_index(220)
+    copy = simulation.current_law_simulation()
+    assert copy.tax_benefit_system is simulation.current_law_system
+    assert copy.household.count == simulation.household.count
+    assert len(indexed_systems_built) == 1
+
+
+def test_a_record_saved_by_an_earlier_core_still_works():
+    """It has no place for a system with index changes."""
+    simulation = index_run(index_reform(220))
+    del vars(simulation._current_law_source())["indexed_system"]
+
+    assert current_law_of(simulation.get_branch("other")) == values_with_index(220)
+    del vars(simulation._current_law_source())["indexed_system"]
+    assert current_law_of(simulation.clone()) == values_with_index(220)
+
+
+def test_a_run_s_current_law_system_keeps_no_other_simulation():
+    simulation_class = index_simulation_class()
+    earlier_simulation = index_run(None, simulation_class)
+    earlier = weakref.ref(earlier_simulation)
+    simulation = index_run(index_reform(220), simulation_class)
+    simulation.current_law_simulation()
+
+    del earlier_simulation
+    index_run(None, simulation_class)  # The shared system's last simulation now.
+    gc.collect()
+
+    assert earlier() is None
+
+
+# ----- Finding the marked parameters ----- #
+
+
+def add_a_region(system):
+    """Copy the economy to another place, where its parameters keep their names."""
+    system.parameters.add_child("region", system.parameters.economy.clone())
+
+
+class SystemWithRegion(SystemWithIndex):
+    parameter_steps = (ParameterStep("add_a_region", add_a_region, after="load"),)
+
+
+def test_a_marked_parameter_is_found_by_its_path():
+    class RegionSimulation(index_simulation_class()):
+        default_tax_benefit_system = SystemWithRegion
+        default_tax_benefit_system_instance = SystemWithRegion()
+
+    simulation = index_run(
+        Reform.from_dict({"region.price_index": {"2022-01-01": 220}}), RegionSimulation
+    )
+    current_law = simulation.current_law_system.parameters(PERIOD)
+
+    assert index_parameter_paths(
+        RegionSimulation.default_tax_benefit_system_instance
+    ) == (PRICE_INDEX, "region.price_index")
+    assert current_law.region.price_index == 220
+    assert index_values(current_law) == values_with_index(LAW_INDEX)
+
+
+@pytest.mark.parametrize("name", [PRICE_INDEX, "chained_index", INCOME_TAX_RATE])
+def test_a_parameter_put_in_an_index_s_place_is_found_by_its_path(name):
+    """Its name can be another parameter's, or none's."""
+
+    def replace_the_index(parameters):
+        chained_index: Any = Parameter(name, {"values": {"2020-01-01": 100}})
+        parameters.economy.children["price_index"] = chained_index
+        parameters.economy.price_index = chained_index
+        chained_index.parent = parameters.economy
+        chained_index.update(start="2022-01-01", value=220)
+        return parameters
+
+    class ReplacesTheIndex(Reform):
+        def apply(self):
+            self.modify_parameters(replace_the_index)
+
+    simulation = index_run(ReplacesTheIndex)
+
+    assert current_law_of(simulation) == values_with_index(220)
+
+
+def test_an_index_that_a_reform_removes_stays_in_current_law():
+    def remove_the_economy(parameters):
+        for node, name in (
+            (parameters.benefits, "indexed_amount"),
+            (parameters, "economy"),
+        ):
+            del node.children[name]
+            delattr(node, name)
+        return parameters
+
+    class RemovesTheIndex(Reform):
+        def apply(self):
+            self.modify_parameters(remove_the_economy)
+
+    simulation = index_run(RemovesTheIndex)
+
+    assert current_law_of(simulation) == values_with_index(LAW_INDEX)
+
+
+@pytest.mark.parametrize("mark", [False, "no", 1, None])
+def test_only_true_marks_an_index(mark):
+    class SystemWithAnotherMark(CountryTaxBenefitSystem):
+        def load_parameters(self, path_to_yaml_dir):
+            super().load_parameters(path_to_yaml_dir)
+            assert self.parameters is not None
+            data = {"values": {"2020-01-01": 1}, "metadata": {"index_parameter": mark}}
+            self.parameters.add_child("index", Parameter("index", data))
+
+    assert index_parameter_paths(SystemWithAnotherMark()) == ()
+
+
+def test_each_tree_s_marks_are_listed_once(monkeypatch):
+    system = SystemWithIndex()
+    assert index_parameter_paths(system) == (PRICE_INDEX,)
+    monkeypatch.delattr(type(system.parameters), "get_descendants")
+
+    assert index_parameter_paths(system) == (PRICE_INDEX,)

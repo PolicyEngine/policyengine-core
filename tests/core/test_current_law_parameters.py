@@ -21,9 +21,7 @@ import numpy as np
 import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem, Simulation
-from policyengine_core.country_template.entities import Person
-from policyengine_core.parameters import CalculationInputs, Parameter, ParameterNode
-from policyengine_core.periods import MONTH
+from policyengine_core.parameters import ParameterNode
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import (
     DependencyKey,
@@ -42,22 +40,23 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
 from policyengine_core.taxscales import TaxScaleLike
 from policyengine_core.tools.dependency_map import collect_edges
 from policyengine_core.tracers import SimpleTracer
-from policyengine_core.variables import Variable
+from tests.fixtures.index_parameters import (
+    CURRENT_LAW_RATE,
+    EARNINGS_INDEX,
+    INCOME_TAX_RATE,
+    PERIOD,
+    PRICE_INDEX,
+    SALARIES,
+    SITUATION,
+    index_simulation_class,
+    index_values,
+    person_variable,
+    values_with_index,
+)
 from tests.fixtures.tree_kept_elsewhere import keep_tree_elsewhere
 
-PERIOD = "2022-01"
-INCOME_TAX_RATE = "taxes.income_tax_rate"
 SOCIAL_SECURITY_SCALE = "taxes.social_security_contribution"
-CURRENT_LAW_RATE = 0.15
 REFORM_RATE = 0.42
-SALARIES = [1000.0, 3000.0]
-SITUATION = {
-    "persons": {
-        "a": {"salary": {PERIOD: SALARIES[0]}},
-        "b": {"salary": {PERIOD: SALARIES[1]}},
-    },
-    "households": {"h": {"parents": ["a", "b"]}},
-}
 ZONES = np.array(["zone_2", "zone_1"])
 NO_VALUE = "no value at this date"
 
@@ -80,21 +79,6 @@ class SystemWithZones(CountryTaxBenefitSystem):
                 },
             ),
         )
-
-
-def person_variable(name, formula):
-    """Return a monthly variable of a person, calculated by ``formula``."""
-    return type(
-        name,
-        (Variable,),
-        {
-            "value_type": float,
-            "entity": Person,
-            "definition_period": MONTH,
-            "label": name,
-            "formula": formula,
-        },
-    )
 
 
 @functools.cache
@@ -1025,81 +1009,11 @@ def test_reform_matching_recomputes_current_law_reads_without_a_comparison():
 
 # ----- Index parameters, whose values current law takes from the run ----- #
 
-PRICE_INDEX = "economy.price_index"
-EARNINGS_INDEX = "economy.earnings_index"
-DOUBLED_INDEX = "economy.doubled_index"
-INDEXED_AMOUNT = "benefits.indexed_amount"
 PRICE_INDEX_IN_THE_REFORM = 220
 INDEX_AND_RATE_REFORM = {
     PRICE_INDEX: {"2022-01-01.2022-12-31": PRICE_INDEX_IN_THE_REFORM},
     **RATE_REFORM,
 }
-
-
-def double_the_price_index(inputs: CalculationInputs) -> dict[str, float]:
-    return {entry.date: entry.value * 2 for entry in inputs.input_values(PRICE_INDEX)}
-
-
-class SystemWithIndex(CountryTaxBenefitSystem):
-    """The country template with a marked price index and what follows it.
-
-    An amount grows with the index, and another index is calculated from it. The
-    earnings index isn't marked.
-    """
-
-    def load_parameters(self, path_to_yaml_dir):
-        super().load_parameters(path_to_yaml_dir)
-        assert self.parameters is not None
-        economy = ParameterNode("economy", data={})
-        self.parameters.add_child("economy", economy)
-        price_index = {
-            "values": {"2020-01-01": 100, "2021-01-01": 110, "2022-01-01": 121},
-            "metadata": {"index_parameter": True},
-        }
-        earnings_index = {"values": {"2020-01-01": 100, "2021-01-01": 104}}
-        calculation = {
-            "function": f"{__name__}:{double_the_price_index.__name__}",
-            "inputs": [PRICE_INDEX],
-        }
-        doubled_index = {
-            "values": {"2020-01-01": None},
-            "metadata": {"calculated": calculation},
-        }
-        for path, data in {
-            PRICE_INDEX: price_index,
-            EARNINGS_INDEX: earnings_index,
-            DOUBLED_INDEX: doubled_index,
-        }.items():
-            economy.add_child(
-                path.removeprefix("economy."), Parameter(path, data, file_path=__file__)
-            )
-        benefits: Any = self.parameters.children["benefits"]
-        benefits.add_child(
-            "indexed_amount",
-            Parameter(
-                INDEXED_AMOUNT,
-                {
-                    "values": {"2020-01-01": 1000},
-                    "metadata": {"uprating": PRICE_INDEX},
-                },
-            ),
-        )
-
-
-def index_simulation_class(formulas=None) -> Any:
-    """Return a simulation class whose current law is the template with an index."""
-
-    class SystemWithFormulas(SystemWithIndex):
-        def __init__(self, reform=None):
-            super().__init__(reform=reform)
-            for name, formula in (formulas or {}).items():
-                self.add_variable(person_variable(name, formula))
-
-    class IndexSimulation(Simulation):
-        default_tax_benefit_system = SystemWithFormulas
-        default_tax_benefit_system_instance = SystemWithFormulas()
-
-    return IndexSimulation
 
 
 @pytest.fixture
@@ -1115,26 +1029,6 @@ def current_law_systems_built(monkeypatch):
         _simulation_current_law, "apply_parameter_changes", apply_and_note
     )
     return built
-
-
-def index_values(parameters):
-    """Return the price index, what follows it, and the income tax rate."""
-    return (
-        parameters.economy.price_index,
-        parameters.economy.doubled_index,
-        parameters.benefits.indexed_amount,
-        parameters.taxes.income_tax_rate,
-    )
-
-
-def values_with_index(price_index, rate=CURRENT_LAW_RATE):
-    """Return what ``index_values`` gives where the price index has this value."""
-    return (
-        price_index,
-        pytest.approx(price_index * 2),
-        pytest.approx(1000 * price_index / 100),
-        rate,
-    )
 
 
 def test_current_law_side_reads_run_index_values(current_law_systems_built):
@@ -1221,9 +1115,11 @@ def test_current_law_side_reads_the_index_of_a_system_that_names_its_tree():
         situation=SITUATION,
     )
 
-    assert index_values(
-        simulation.current_law_system.parameters(PERIOD)
-    ) == values_with_index(PRICE_INDEX_IN_THE_REFORM)
+    # The reform of a built system grows nothing, on either side.
+    assert index_values(simulation.current_law_system.parameters(PERIOD)) == (
+        PRICE_INDEX_IN_THE_REFORM,
+        *values_with_index(121)[1:],
+    )
 
 
 def test_clones_do_not_build_the_run_s_current_law_system_again(
@@ -1252,7 +1148,7 @@ def test_current_law_system_follows_a_reform_applied_after_it_was_built():
 
     after = index_values(simulation.current_law_system.parameters(PERIOD))
     assert before == values_with_index(121)
-    assert after == values_with_index(PRICE_INDEX_IN_THE_REFORM)
+    assert after == (PRICE_INDEX_IN_THE_REFORM, *values_with_index(121)[1:])
 
 
 def test_current_law_system_is_shared_without_index_change(current_law_systems_built):

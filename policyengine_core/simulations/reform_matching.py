@@ -206,7 +206,7 @@ def _index_parameter_refusal(simulation: Simulation) -> str | None:
     return (
         "The reform changes parameters marked index_parameter: true, whose values "
         "the run's current law takes too: "
-        f"{_listed({index_change.change.path for index_change in changes})}."
+        f"{_listed({index_changes.path for index_changes in changes})}."
     )
 
 

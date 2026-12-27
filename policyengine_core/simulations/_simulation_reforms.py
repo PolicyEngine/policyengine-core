@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
@@ -48,8 +47,9 @@ class _ReformApplication(_CurrentLawReads):
         dropped, here and in every branch below, keeping the inputs; a
         read-only branch keeps its values. Values that grow or are calculated
         from a changed parameter stay as they were. A reform that changes a
-        parameter marked ``index_parameter: true`` also drops the current-law
-        simulation core built, and the next one takes the new values. Raises
+        parameter marked ``index_parameter: true`` changes it in current law
+        too: the current-law simulation core built is replaced by a new one,
+        from this simulation's inputs, when current law is next read. Raises
         ``ReadOnlySimulationError`` on a read-only simulation.
         """
         refuse_on_read_only(self, "apply_reform")
@@ -60,16 +60,10 @@ class _ReformApplication(_CurrentLawReads):
             if isinstance(reform, dict):
                 reform = Reform.from_dict(reform)
             system = self.tax_benefit_system
-            current_law = self.__dict__.get("_current_law")
-            with (
-                contextlib.nullcontext()
-                if current_law is None
-                else current_law.forgetting_an_outdated_copy()
-            ):
-                # As ``TaxBenefitSystem.apply_reform_set`` does.
-                system.record_reform_writes()
-                reform.apply(system)
-                system.record_reform_writes()
+            # As ``TaxBenefitSystem.apply_reform_set`` does.
+            system.record_reform_writes()
+            reform.apply(system)
+            system.record_reform_writes()
         # Refresh holders before input replay looks them up in the new system.
         self._bind_to_tax_benefit_system()
         # Invalidate every cached value so the simulation recomputes under

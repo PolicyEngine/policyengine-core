@@ -18,14 +18,14 @@ from policyengine_core.parameters import (
     ParameterChange,
     ParameterNode,
 )
-from policyengine_core.parameters._reform_record import count_worked_out
+from policyengine_core.parameters._reform_record import worked_out_from
 from policyengine_core.parameters.operations._parameter_paths import (
     get_parameter_paths,
 )
 from policyengine_core.parameters.parameter_change import indexed_values_of
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
     from policyengine_core.taxbenefitsystems.tax_benefit_system import TaxBenefitSystem
 
@@ -38,15 +38,18 @@ _paths_by_tree: weakref.WeakKeyDictionary[ParameterNode, tuple[str, ...]] = (
 )
 
 
-class IndexParameterChange(NamedTuple):
-    """A value that a run's reform sets on an index parameter."""
+class IndexParameterChanges(NamedTuple):
+    """The values that a run's reforms set on one index parameter.
 
-    change: ParameterChange
-    """The value and its dates, without ``indexing``, at the parameter's path."""
+    Each change is at ``path`` and has one value, without ``indexing``.
+    """
 
-    worked_out: bool
-    """Whether the run's other values were grown and calculated from it. They
-    weren't if the reform was applied to a system that was already built."""
+    path: str
+    worked_out_from: tuple[ParameterChange, ...]
+    """The changes that the run's other values grew or were calculated from."""
+    changes: tuple[ParameterChange, ...]
+    """The changes the run has now. A reform applied to a system that is already
+    built adds to those above, or replaces them, and nothing grows from it."""
 
 
 def index_parameter_paths(system: TaxBenefitSystem) -> tuple[str, ...]:
@@ -74,7 +77,7 @@ def index_parameter_paths(system: TaxBenefitSystem) -> tuple[str, ...]:
 
 def index_parameter_changes(
     system: TaxBenefitSystem, current_law_system: TaxBenefitSystem
-) -> tuple[IndexParameterChange, ...]:
+) -> tuple[IndexParameterChanges, ...]:
     """Return the values that ``system``'s reforms set on index parameters.
 
     Each has the dates the reform gave it. Values that core grew or calculated
@@ -84,32 +87,41 @@ def index_parameter_changes(
     its own, because they can follow a parameter that current law doesn't take
     from the run. The marks are read from ``current_law_system``, which every
     run of a country package shares, and a parameter is found by its path. One
-    that a reform removed has no change to give.
+    that a reform removed has no change to give. ``system``'s parameters are
+    not read if nothing is marked.
     """
-    tree = system.parameters
-    if system is current_law_system or tree is None:
+    if system is current_law_system:
         return ()
-    changes: list[IndexParameterChange] = []
-    for path in index_parameter_paths(current_law_system):
+    paths = index_parameter_paths(current_law_system)
+    tree = system.parameters if paths else None
+    if tree is None:
+        return ()
+    found: list[IndexParameterChanges] = []
+    for path in paths:
         try:
             parameter = tree.get_child(path)
         except ValueError:
             continue
-        if isinstance(parameter, Parameter):
-            worked_out = count_worked_out(tree, path)
-            for position, change in enumerate(parameter.reform_values):
-                changes.extend(
-                    IndexParameterChange(dated_value, worked_out=position < worked_out)
-                    for dated_value in _dated_values_of(change, path)
-                )
-    return tuple(changes)
+        if not isinstance(parameter, Parameter):
+            continue
+        index_changes = IndexParameterChanges(
+            path,
+            tuple(_with_dated_values(worked_out_from(parameter), path)),
+            tuple(_with_dated_values(parameter.reform_values, path)),
+        )
+        if index_changes.worked_out_from or index_changes.changes:
+            found.append(index_changes)
+    return tuple(found)
 
 
-def _dated_values_of(change: ParameterChange, path: str) -> Iterator[ParameterChange]:
-    """Yield a change at ``path``, without ``indexing``, for each of its values.
+def _with_dated_values(
+    changes: Iterable[ParameterChange], path: str
+) -> Iterator[ParameterChange]:
+    """Yield a change at ``path``, without ``indexing``, for each value of each.
 
-    They apply in this order, each until the change's end, so a later value
+    They apply in this order, each until its change's end, so a later value
     takes the place of the one before it.
     """
-    for start, value in ((change.start, change.value), *indexed_values_of(change)):
-        yield ParameterChange(path, start, change.end, value=value)
+    for change in changes:
+        for start, value in ((change.start, change.value), *indexed_values_of(change)):
+            yield ParameterChange(path, start, change.end, value=value)

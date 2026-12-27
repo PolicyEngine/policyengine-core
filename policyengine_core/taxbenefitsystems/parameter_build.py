@@ -432,9 +432,7 @@ def _work_out_changed_values(
             if step.runs_again_after_changes:
                 raise_tree_version(_tree(system))
                 _run_repeated_step(system, step, sorted(value_changed))
-    _reform_record.note_worked_out(
-        _tree(system), {path: parameters[path] for path in value_changed}
-    )
+    _reform_record.note_worked_out_from(parameters[path] for path in value_changed)
 
 
 def _interpolate_again(

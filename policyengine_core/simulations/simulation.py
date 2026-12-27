@@ -660,12 +660,13 @@ class Simulation(_Construction):
         """
         if name == self.branch_name:
             return self
-        if name == "baseline" and name not in self.branches:
+        if name == "baseline":
             current_law = self._current_law_source()
             if (
                 current_law.owner is self
                 and current_law.compares
-                and current_law.simulation is None
+                and current_law.simulation_now() is None
+                and name not in self.branches
                 and not current_law.building
             ):
                 # Construction used to register the current-law copy under

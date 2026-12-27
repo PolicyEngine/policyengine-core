@@ -33,7 +33,7 @@ from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.value_sources import ValueSource
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterable, Iterator
 
     from policyengine_core.parameters._dated_values import DatedValues
     from policyengine_core.parameters.at_instant_like import AtInstantLike
@@ -43,13 +43,12 @@ if TYPE_CHECKING:
 RECORDS_REFORM = "_records_reform_changes"
 """The attribute, on a tree's top node, that says writes are a reform's."""
 
-WORKED_OUT = "_changes_worked_out"
-"""The attribute, on a tree's top node, that says how many of each parameter's
-changes core has worked out the other values from. A change made to a built
-system comes after those."""
-
 _RECORD = "_value_record"
 """The attribute, on a parameter, that holds its :class:`.ValueRecord`."""
+
+_WORKED_OUT_FROM = "_worked_out_from"
+"""The attribute, on a parameter, that holds the reform's changes that core last
+worked out other values from."""
 
 
 # ----- Whose writes a tree records ----- #
@@ -68,25 +67,6 @@ def record_writes_as_reform(tree: AtInstantLike | None) -> None:
 def writes_are_reform(member: AtInstantLike) -> bool:
     """Whether what ``Parameter.update`` writes in this tree is a reform's."""
     return bool(vars(top_of_tree(member)).get(RECORDS_REFORM, False))
-
-
-def note_worked_out(tree: AtInstantLike, changed: Mapping[str, Parameter]) -> None:
-    """Note that what follows from the reform's changes so far is worked out.
-
-    ``changed`` holds the changed parameters by path. Values grown or
-    calculated from a parameter don't follow what a reform changes in it later.
-    """
-    counts = {
-        path: len(parameter.reform_values)
-        for path, parameter in changed.items()
-        if parameter.reform_values
-    }
-    vars(tree)[WORKED_OUT] = {**vars(tree).get(WORKED_OUT, {}), **counts}
-
-
-def count_worked_out(tree: AtInstantLike, path: str) -> int:
-    """Return how many of the changes at ``path`` other values were worked out from."""
-    return vars(tree).get(WORKED_OUT, {}).get(path, 0)
 
 
 # ----- A reform's changes ----- #
@@ -155,6 +135,28 @@ def drop_reform_values(parameter: Parameter) -> None:
     if record is not None and record.changes:
         parameter.values_list = record.without_reform
         vars(parameter).pop(_RECORD)
+
+
+def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
+    """Note that other values now follow from these parameters' changes.
+
+    Values that grow or are calculated from a parameter don't follow what a
+    reform changes in it afterwards, on a system that is already built.
+    """
+    for parameter in parameters:
+        changes = parameter.reform_values
+        if changes:
+            vars(parameter)[_WORKED_OUT_FROM] = changes
+        else:
+            vars(parameter).pop(_WORKED_OUT_FROM, None)
+
+
+def worked_out_from(parameter: Parameter) -> tuple[ParameterChange, ...]:
+    """Return the changes to ``parameter`` that other values follow from.
+
+    They stay when a reform later replaces the parameter's values.
+    """
+    return vars(parameter).get(_WORKED_OUT_FROM, ())
 
 
 @contextlib.contextmanager

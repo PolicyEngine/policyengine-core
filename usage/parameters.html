@@ -421,75 +421,261 @@
 </section>
 <section id="uprating">
 <h2>Uprating<a class="headerlink" href="#uprating" title="Permalink to this heading">#</a></h2>
-<p>A parameter’s <code class="docutils literal notranslate"><span class="pre">uprating</span></code> metadata extends its value history with another parameter, the index, such as a price index. When a tax-benefit system loads its parameters, <code class="docutils literal notranslate"><span class="pre">uprate_parameters</span></code> adds a value at each instant where the index has a value after the parameter’s last explicit value (or, in chained mode, after <code class="docutils literal notranslate"><span class="pre">start_instant</span></code> when the metadata sets one). Uprating never changes an explicit value, so a new explicit value always replaces a projection.</p>
-<section id="chained-mode">
-<h3>Chained mode<a class="headerlink" href="#chained-mode" title="Permalink to this heading">#</a></h3>
-<p>By default, uprating scales the last explicit value, at instant <code class="docutils literal notranslate"><span class="pre">L</span></code>, by the index’s change since then:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>value(t) = value(L) × index(t) / index(L)
+<p>A parameter’s <code class="docutils literal notranslate"><span class="pre">uprating</span></code> metadata extends its values with another parameter, the index, such as a price index. When a tax-benefit system builds its parameters, core adds values after the parameter’s last law value, each the index’s growth times an earlier amount. Growth never changes a law value, so a new law value always replaces a grown one. An index can itself grow with another index; core calculates it first, and refuses a cycle with an error that names the parameters in it.</p>
+<p>The short form names the index alone. The parameter then gets a value on each date the index has one after the parameter’s last law value, with no rounding:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">uprating</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gov.example.price_index</span>
 </pre></div>
 </div>
+<section id="the-four-parts-of-a-rule">
+<h3>The four parts of a rule<a class="headerlink" href="#the-four-parts-of-a-rule" title="Permalink to this heading">#</a></h3>
+<p>A rule states up to four parts. Only <code class="docutils literal notranslate"><span class="pre">index.parameter</span></code> is required, and core refuses a key or a choice that isn’t listed here, with an error that names the parameter and its file.</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">metadata</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">uprating</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">parameter</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gov.example.price_index</span>
+<span class="w">    </span><span class="nt">index</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">parameter</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gov.example.price_index</span>
+<span class="w">      </span><span class="nt">read</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">month</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">9</span>
+<span class="w">        </span><span class="nt">day</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">        </span><span class="nt">years_before</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">      </span><span class="nt">values_start</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">month</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4</span>
+<span class="w">        </span><span class="nt">day</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6</span>
+<span class="w">    </span><span class="nt">grow_from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">previous_value</span>
 <span class="w">    </span><span class="nt">rounding</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">downwards</span><span class="w"> </span><span class="c1"># or nearest, or upwards</span>
-<span class="w">      </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">50</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">nearest</span>
+<span class="w">      </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5</span>
+<span class="w">      </span><span class="nt">halves</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">up</span>
+<span class="w">    </span><span class="nt">limits</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">minimum</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">previous_value</span>
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">rounding</span></code> rounds the uprated amount to a multiple of <code class="docutils literal notranslate"><span class="pre">interval</span></code>. The <code class="docutils literal notranslate"><span class="pre">nearest</span></code> type takes an exact half to the even multiple. A bare float, such as <code class="docutils literal notranslate"><span class="pre">rounding:</span> <span class="pre">0.01</span></code>, rounds to the nearest multiple. Chained mode also accepts <code class="docutils literal notranslate"><span class="pre">start_instant</span></code> to project from a chosen date, <code class="docutils literal notranslate"><span class="pre">at_defined_interval</span></code> to set a cadence, and <code class="docutils literal notranslate"><span class="pre">parameter:</span> <span class="pre">self</span></code> to extend the parameter’s own growth.</p>
-<p>With <code class="docutils literal notranslate"><span class="pre">at_defined_interval</span></code>, cadence rounding feeds each rounded projection into the next adjustment by default. Set <code class="docutils literal notranslate"><span class="pre">carry_unrounded:</span> <span class="pre">true</span></code> in the <code class="docutils literal notranslate"><span class="pre">rounding</span></code> mapping alongside <code class="docutils literal notranslate"><span class="pre">type</span></code> and <code class="docutils literal notranslate"><span class="pre">interval</span></code> to use the previous unrounded amount for the next adjustment. The calculation uses exact arithmetic on finite decimal inputs before publishing each rounded value. Appending index values and uprating the same parameter tree again continues from the stored unrounded amount. An explicit numeric value resets the carry to its stated amount and takes the place of any projection on the same date. An explicit <code class="docutils literal notranslate"><span class="pre">null</span></code> removes the parameter and pauses projections until an explicit numeric value reinstates it.</p>
-<p>An explicit numeric value sets the historical rate and seeds the carry with the same amount. With an index ratio of 340.3 / 335.123 and rounding down to cents, entering the published rate of $4.36 keeps that historical rate and projects $4.42. Entering the preceding unrounded amount of $4.3695 projects $4.43 and sets the historical rate to $4.3695.</p>
+<p>This parameter gets a value on 6 April of each year: the last law value times the index’s growth between the Septembers before the two years, rounded to the nearest 5, and never below the year before’s value.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Part</p></th>
+<th class="head"><p>Key</p></th>
+<th class="head"><p>Choices</p></th>
+<th class="head"><p>When left out</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">index</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">parameter</span></code></p></td>
+<td><p>The path of a parameter</p></td>
+<td><p>Required</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">index</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">month</span></code>, <code class="docutils literal notranslate"><span class="pre">day</span></code> and <code class="docutils literal notranslate"><span class="pre">years_before</span></code> (0 or more): the value for year Y takes the index’s value on that day of year Y − <code class="docutils literal notranslate"><span class="pre">years_before</span></code></p></td>
+<td><p>The parameter gets a value on each of the index’s own dates</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">index</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">values_start</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">month</span></code> and <code class="docutils literal notranslate"><span class="pre">day</span></code>: the day of the year on which each value starts. Only with <code class="docutils literal notranslate"><span class="pre">read</span></code></p></td>
+<td><p>1 January</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">grow_from</span></code></p></td>
+<td><p>one choice</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">previous_value</span></code>: the last law value, times the index’s growth since its date. <code class="docutils literal notranslate"><span class="pre">previous_rounded_value</span></code>: the value before, as rounded, times the index’s growth since that value’s date. <code class="docutils literal notranslate"><span class="pre">base</span></code>: a fixed amount (see below)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">previous_value</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">interval</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">nearest</span></code>, <code class="docutils literal notranslate"><span class="pre">upwards</span></code> or <code class="docutils literal notranslate"><span class="pre">downwards</span></code>, to a multiple of a positive number</p></td>
+<td><p>No rounding</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">halves</span></code></p></td>
+<td><p>With <code class="docutils literal notranslate"><span class="pre">nearest</span></code>, an exact half goes <code class="docutils literal notranslate"><span class="pre">up</span></code>, or to the <code class="docutils literal notranslate"><span class="pre">even</span></code> multiple</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">up</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">applies_to</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">amount</span></code>, or with <code class="docutils literal notranslate"><span class="pre">base</span></code> also <code class="docutils literal notranslate"><span class="pre">increase</span></code>: the increase over the base amount is rounded, then added</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">amount</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">limits</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">minimum</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">previous_value</span></code>: never below the value before. <code class="docutils literal notranslate"><span class="pre">base</span></code>, only with <code class="docutils literal notranslate"><span class="pre">grow_from.base</span></code>: never below the base amount. A limit applies after rounding</p></td>
+<td><p>No limit</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">read:</span> <span class="pre">{}</span></code>, or a <code class="docutils literal notranslate"><span class="pre">read</span></code> without its month or day, takes the missing ones from the tax-benefit system’s <code class="docutils literal notranslate"><span class="pre">index_reading_day</span></code>, which is 1 January unless a country package sets it. No day may be 29 February, which most years don’t have.</p>
+<p><strong>The years that get a value.</strong> Without <code class="docutils literal notranslate"><span class="pre">read</span></code>, they are the index’s own dates. With <code class="docutils literal notranslate"><span class="pre">read</span></code> and <code class="docutils literal notranslate"><span class="pre">values_start</span></code>, the last is the latest year whose reading day is on or before the index’s last own date. With <code class="docutils literal notranslate"><span class="pre">read</span></code> alone, values go up to the calendar year of the index’s last own date. The last value then holds for every later date. Where a reform sets the index, the value it sets counts on each of the law’s own dates of the index too, so the parameter has as many values as without the reform.</p>
+<p><strong>Arithmetic.</strong> A rounded value is calculated exactly, in rational arithmetic on the decimals that the amount, the index’s values and the interval print as. A 40% rise on $1,400 is exactly $560, though floats give 559.9999999999998, so rounding down to $10 keeps all of it. Core doesn’t guess an index’s precision or move an amount onto a nearby boundary: an index value of <code class="docutils literal notranslate"><span class="pre">100.69999999999999</span></code> is below <code class="docutils literal notranslate"><span class="pre">100.7</span></code> and can round to a lower amount. Without rounding, the value is the amount times the ratio of the two index values as floats. An infinite amount, such as a scale’s <code class="docutils literal notranslate"><span class="pre">-.inf</span></code> lowest threshold, stays infinite.</p>
 </section>
-<section id="base-mode">
-<h3>Base mode<a class="headerlink" href="#base-mode" title="Permalink to this heading">#</a></h3>
-<p>Some statutes index a fixed base amount and round the increase rather than the increased amount. 26 U.S.C. 63(c)(7)(B)(ii), for example, increases the $23,625 head-of-household standard deduction by the cost-of-living adjustment since 2024 and rounds that increase down to a multiple of $50. A <code class="docutils literal notranslate"><span class="pre">base</span></code> block opts a parameter into this rule:</p>
+<section id="growth-from-a-base-amount">
+<h3>Growth from a base amount<a class="headerlink" href="#growth-from-a-base-amount" title="Permalink to this heading">#</a></h3>
+<p>Some statutes index a fixed base amount and round the increase rather than the increased amount. 26 U.S.C. 63(c)(7)(B)(ii), for example, increases the $23,625 head-of-household standard deduction by the cost-of-living adjustment since 2024 and rounds that increase down to a multiple of $50:</p>
 <div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">metadata</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">uprating</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">parameter</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gov.example.price_index</span>
-<span class="w">    </span><span class="nt">base</span><span class="p">:</span>
-<span class="w">      </span><span class="nt">period</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2025</span>
-<span class="w">      </span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">23_625</span>
-<span class="w">      </span><span class="nt">floor</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">    </span><span class="nt">index</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">parameter</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gov.example.price_index</span>
+<span class="w">    </span><span class="nt">grow_from</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">base</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">period</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2025</span>
+<span class="w">        </span><span class="nt">value</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">23_625</span>
 <span class="w">    </span><span class="nt">rounding</span><span class="p">:</span>
 <span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">downwards</span>
 <span class="w">      </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">50</span>
+<span class="w">      </span><span class="nt">applies_to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">increase</span>
+<span class="w">    </span><span class="nt">limits</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">minimum</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">base</span>
 </pre></div>
 </div>
-<p>For each instant <code class="docutils literal notranslate"><span class="pre">t</span></code> where the index has a value after the last explicit value, and no earlier than <code class="docutils literal notranslate"><span class="pre">base.period</span></code>, base mode computes</p>
+<p>Each value after the last law value, and after the base period, is then</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>value(t) = base + round(base × (index(t) / index(base.period) − 1))
 </pre></div>
 </div>
-<p>applying <code class="docutils literal notranslate"><span class="pre">rounding</span></code>’s type and interval to the increase. A bare number, such as <code class="docutils literal notranslate"><span class="pre">rounding:</span> <span class="pre">10</span></code>, rounds to the nearest multiple. Without <code class="docutils literal notranslate"><span class="pre">rounding</span></code>, <code class="docutils literal notranslate"><span class="pre">value(t)</span> <span class="pre">=</span> <span class="pre">base</span> <span class="pre">×</span> <span class="pre">index(t)</span> <span class="pre">/</span> <span class="pre">index(base.period)</span></code>.</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">base.period</span></code> is a year, such as <code class="docutils literal notranslate"><span class="pre">2025</span></code>, or a date, such as <code class="docutils literal notranslate"><span class="pre">1997-01-01</span></code>. It names the base in the index’s own periods, since base mode reads the index there. Where the index’s value at period <code class="docutils literal notranslate"><span class="pre">Y</span></code> measures calendar year <code class="docutils literal notranslate"><span class="pre">Y</span> <span class="pre">−</span> <span class="pre">1</span></code>, as in the example above, a statute’s base year <code class="docutils literal notranslate"><span class="pre">Y</span> <span class="pre">−</span> <span class="pre">1</span></code> is <code class="docutils literal notranslate"><span class="pre">period:</span> <span class="pre">Y</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">base.period</span></code> is a year, such as <code class="docutils literal notranslate"><span class="pre">2025</span></code>, or a date, such as <code class="docutils literal notranslate"><span class="pre">1997-01-01</span></code>. It names the base in the index’s own periods, since core reads the index there. Where the index’s value for period <code class="docutils literal notranslate"><span class="pre">Y</span></code> measures calendar year <code class="docutils literal notranslate"><span class="pre">Y</span> <span class="pre">−</span> <span class="pre">1</span></code>, as in the example above, a statute’s base year <code class="docutils literal notranslate"><span class="pre">Y</span> <span class="pre">−</span> <span class="pre">1</span></code> is <code class="docutils literal notranslate"><span class="pre">period:</span> <span class="pre">Y</span></code>. With <code class="docutils literal notranslate"><span class="pre">read</span></code>, a year is one that a value starts in, and the index is read for it as for any other.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">base.value</span></code> defaults to the parameter’s own value at <code class="docutils literal notranslate"><span class="pre">base.period</span></code>. When the parameter has a value there, a stated <code class="docutils literal notranslate"><span class="pre">base.value</span></code> must match it to one part in a billion, which catches a period one year off. State it when the parameter has no value at the base period, such as a 1997 base for a parameter whose history starts later.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">base.floor:</span> <span class="pre">true</span></code> counts the index as no lower than its base-period level: base mode uses <code class="docutils literal notranslate"><span class="pre">max(index(t)</span> <span class="pre">/</span> <span class="pre">index(base.period),</span> <span class="pre">1)</span></code> as the ratio, so a positive base never projects below itself. Statutes that add “the percentage (if any) by which” an index exceeds its base-year level floor the adjustment this way; 26 U.S.C. 1(f)(3), which sets the cost-of-living adjustment in the example above, is one. Without <code class="docutils literal notranslate"><span class="pre">floor</span></code>, an index below its base-period level gives a value below the base.</p></li>
-<li><p>Base mode takes only <code class="docutils literal notranslate"><span class="pre">parameter</span></code>, <code class="docutils literal notranslate"><span class="pre">base</span></code> and <code class="docutils literal notranslate"><span class="pre">rounding</span></code>. It raises an error for <code class="docutils literal notranslate"><span class="pre">start_instant</span></code>, <code class="docutils literal notranslate"><span class="pre">at_defined_interval</span></code>, <code class="docutils literal notranslate"><span class="pre">parameter:</span> <span class="pre">self</span></code> and any other key, rather than ignore them.</p></li>
-<li><p>Base mode computes the increase exactly, in rational arithmetic on the decimals the base, the index values and the interval print as, so an index written as <code class="docutils literal notranslate"><span class="pre">102.6</span></code> counts as 102.6. A 40% rise on $1,400 is exactly $560, though floats compute it as 559.9999999999998, so rounding down to $10 keeps all of it. <code class="docutils literal notranslate"><span class="pre">nearest</span></code> takes an exact half up: a $25 increase on a $10 interval becomes $30.</p></li>
-<li><p>Every recorded decimal is exact, including the printed value of a computed float. Base mode does not guess an index’s precision from its digit count or move an increase onto a nearby rounding boundary. Supply the intended precision in the index itself; for example, a recorded value of <code class="docutils literal notranslate"><span class="pre">100.69999999999999</span></code> is below <code class="docutils literal notranslate"><span class="pre">100.7</span></code> and can round to a lower amount.</p></li>
-<li><p>An infinite base, such as a scale’s <code class="docutils literal notranslate"><span class="pre">-.inf</span></code> lowest threshold, stays infinite.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">base.first_year</span></code> is the first year that gets a value, for an amount that a statute holds until then.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">limits.minimum:</span> <span class="pre">base</span></code> keeps every value at or above the base amount. Statutes that add “the percentage (if any) by which” an index exceeds its base-year level say so; 26 U.S.C. 1(f)(3), which sets the cost-of-living adjustment in the example above, is one.</p></li>
 </ul>
-</section>
-<section id="base-mode-and-reforms">
-<h3>Base mode and reforms<a class="headerlink" href="#base-mode-and-reforms" title="Permalink to this heading">#</a></h3>
-<p>A reform changes the days its own dates cover, in either mode. Growth starts from the law’s values, so the rest of the projection stays as it is. Take the head-of-household example and a reform that sets $30,000:</p>
-<ul class="simple">
-<li><p>For 2026 only (<code class="docutils literal notranslate"><span class="pre">2026-01-01.2026-12-31</span></code>), 2027 is $24,925, as without the reform.</p></li>
-<li><p>From 2026 with no end date (<code class="docutils literal notranslate"><span class="pre">2026-01-01.onward</span></code>), every later year is $30,000. The reform’s value doesn’t grow.</p></li>
-<li><p>For 2025 only (<code class="docutils literal notranslate"><span class="pre">2025-01-01.2025-12-31</span></code>), the base period’s year, 2026 and 2027 still follow from the law’s base of $23,625.</p></li>
-</ul>
-<p>A reform that changes the index changes the projections made from it, on the days the reform doesn’t set the parameter itself.</p>
-<p>Calling <code class="docutils literal notranslate"><span class="pre">uprate_parameters</span></code> on a tree of your own is different: a value written with <code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code> counts as the law’s there, so a base left out of the metadata follows it, and one that contradicts a stated <code class="docutils literal notranslate"><span class="pre">base.value</span></code> raises an error.</p>
-</section>
-<section id="how-the-modes-differ">
-<h3>How the modes differ<a class="headerlink" href="#how-the-modes-differ" title="Permalink to this heading">#</a></h3>
-<p>Without rounding, the modes agree up to floating-point error whenever the explicit values follow the index from the base: if <code class="docutils literal notranslate"><span class="pre">value(L)</span> <span class="pre">=</span> <span class="pre">base</span> <span class="pre">×</span> <span class="pre">index(L)</span> <span class="pre">/</span> <span class="pre">index(base)</span></code>, chained mode’s <code class="docutils literal notranslate"><span class="pre">value(L)</span> <span class="pre">×</span> <span class="pre">index(t)</span> <span class="pre">/</span> <span class="pre">index(L)</span></code> equals base mode’s <code class="docutils literal notranslate"><span class="pre">base</span> <span class="pre">×</span> <span class="pre">index(t)</span> <span class="pre">/</span> <span class="pre">index(base)</span></code>.</p>
-<p>With rounding, they round different quantities. Chained mode rounds the whole amount, so every value it projects is a multiple of the interval. Base mode rounds the increase, so its values are the base plus a multiple of the interval, and a base off the interval’s grid stays off it. Rev. Proc. 2026-35 prints two 2027 amounts of this kind, which chained mode cannot produce:</p>
+<p>Rounding the increase and rounding the amount give different values. A rounded amount is a multiple of the interval. A rounded increase leaves the base plus a multiple of it, and a base off the interval’s grid stays off it. Rev. Proc. 2026-35 prints two 2027 amounts of this kind:</p>
 <ul class="simple">
 <li><p>Section 3.15 sets the head-of-household standard deduction at $24,925: the $23,625 base plus $1,300, a multiple of $50. $24,925 is not.</p></li>
 <li><p>Section 3.29 sets the long-term care premium limit for ages 41 to 50 at $945: the $375 base in 26 U.S.C. 213(d)(10)(A) plus $570, an increase that section 213(d)(10)(B)(i) rounds to the nearest $10. $945 is not a multiple of $10.</p></li>
 </ul>
-<p>Chained mode also carries rounding forward when it starts from a published, rounded value. Take a $2,000 base, an increase rounded down to $100, and an index 4.9% above its base level in year 1 and 10% above it in year 2. The year-1 amount is $2,000, since $98 rounds down to $0. Base mode gives $2,200 for year 2. Chained mode from the year-1 amount gives $2,000 × 1.10 / 1.049 = $2,097.24, which rounds down to $2,000.</p>
+<p>Growth from a published, rounded value also carries its rounding forward. Take a $2,000 base, an increase rounded down to $100, and an index 4.9% above its base level in year 1 and 10% above it in year 2. The year-1 amount is $2,000, since $98 rounds down to $0. The base gives $2,200 for year 2. The year-1 amount gives $2,000 × 1.10 / 1.049 = $2,097.24, which rounds down to $2,000.</p>
+</section>
+<section id="calculated-parameters">
+<h3>Calculated parameters<a class="headerlink" href="#calculated-parameters" title="Permalink to this heading">#</a></h3>
+<p>A parameter whose values the four parts can’t state names a function in <code class="docutils literal notranslate"><span class="pre">calculated</span></code> metadata, in place of <code class="docutils literal notranslate"><span class="pre">uprating</span></code>:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">calculated</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">function</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">policyengine_example.parameter_calculations.indexes:average_of</span>
+<span class="w">    </span><span class="nt">inputs</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gov.example.price_index</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gov.example.earnings_index</span>
+<span class="w">    </span><span class="nt">arguments</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">weight</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
+</pre></div>
+</div>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">average_of</span><span class="p">(</span><span class="n">inputs</span><span class="p">:</span> <span class="n">CalculationInputs</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+    <span class="n">prices</span><span class="p">,</span> <span class="n">earnings</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">parameters</span>
+    <span class="n">weight</span> <span class="o">=</span> <span class="n">inputs</span><span class="o">.</span><span class="n">arguments</span><span class="p">[</span><span class="s2">&quot;weight&quot;</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="n">entry</span><span class="o">.</span><span class="n">date</span><span class="p">:</span> <span class="n">weight</span> <span class="o">*</span> <span class="n">inputs</span><span class="p">(</span><span class="n">prices</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">date</span><span class="p">)</span>
+        <span class="o">+</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">weight</span><span class="p">)</span> <span class="o">*</span> <span class="n">inputs</span><span class="p">(</span><span class="n">earnings</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">date</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">inputs</span><span class="o">.</span><span class="n">parameters</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">inputs</span><span class="o">.</span><span class="n">input_values</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="p">}</span>
+</pre></div>
+</div>
+<p>Core calls the function with a <code class="docutils literal notranslate"><span class="pre">CalculationInputs</span></code> once every input has its values, and the function returns the parameter’s values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of <code class="docutils literal notranslate"><span class="pre">null</span></code> counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. The function can read:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">inputs(path,</span> <span class="pre">instant)</span></code>: the value of a declared input on a date.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">inputs.input_values(path)</span></code>: every dated value of a declared input, newest first, each with its <code class="docutils literal notranslate"><span class="pre">date</span></code>, <code class="docutils literal notranslate"><span class="pre">value</span></code>, <code class="docutils literal notranslate"><span class="pre">metadata</span></code> and <code class="docutils literal notranslate"><span class="pre">source</span></code> (the law, a reform or a calculation). Where a reform changes the input, its values take the place of the law’s, on the law’s dates too.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">inputs.law_values(path)</span></code>: the input’s law values alone, with none of a reform’s changes.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">inputs.own_values</span></code>: the parameter’s own law values.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">inputs.own_changes</span></code>: a reform’s changes to the parameter itself, as <code class="docutils literal notranslate"><span class="pre">ParameterChange</span></code>s in the order they apply, and empty without a reform.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">inputs.arguments</span></code>: the settings under <code class="docutils literal notranslate"><span class="pre">arguments</span></code>.</p></li>
+</ul>
+<p>A reform that changes an input, or the parameter itself, runs the function again. The reform’s changes to the parameter then apply on top of what the function returns, as they apply on top of law values. So a function reads <code class="docutils literal notranslate"><span class="pre">own_changes</span></code> only to have the values after a change follow it, as where next year’s threshold is indexed from the one a reform sets.</p>
+<p>The function must be in the country package that owns the parameter’s file, or in core’s own <code class="docutils literal notranslate"><span class="pre">policyengine_core.parameters.calculations</span></code>, so that loading a parameter file can’t run other code. A parameter can’t have <code class="docutils literal notranslate"><span class="pre">calculated</span></code> together with <code class="docutils literal notranslate"><span class="pre">uprating</span></code> or <code class="docutils literal notranslate"><span class="pre">interpolation</span></code> of its own, and its function takes the place of either one that its scale, bracket or folder gives it.</p>
+<p>Core has one function, <code class="docutils literal notranslate"><span class="pre">grow_at_own_rate</span></code>, which keeps a parameter growing at its own last yearly rate:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">calculated</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">function</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">policyengine_core.parameters.calculations:grow_at_own_rate</span>
+</pre></div>
+</div>
+</section>
+<section id="growth-and-reforms">
+<h3>Growth and reforms<a class="headerlink" href="#growth-and-reforms" title="Permalink to this heading">#</a></h3>
+<p>A reform changes the days its own dates cover. Growth starts from the law’s values, so the other years stay as they are. Take the head-of-household example and a reform that sets $30,000:</p>
+<ul class="simple">
+<li><p>For 2026 only (<code class="docutils literal notranslate"><span class="pre">2026-01-01.2026-12-31</span></code>), 2027 is $24,925, as without the reform.</p></li>
+<li><p>From 2026 with no end date (<code class="docutils literal notranslate"><span class="pre">2026-01-01.onward</span></code>), every later year is $30,000, unless the reform states how the value is indexed (see below).</p></li>
+<li><p>For 2025 only (<code class="docutils literal notranslate"><span class="pre">2025-01-01.2025-12-31</span></code>), the base period’s year, 2026 and 2027 still follow from the law’s base of $23,625.</p></li>
+</ul>
+<p>A reform that changes an index also changes the grown values, calculated parameters and indexed values that use it, and a reform that changes an input runs the functions that read it again. That holds for a reform given when the system is built, as in <code class="docutils literal notranslate"><span class="pre">CountryTaxBenefitSystem(reform=...)</span></code>, or by a simulation that builds its own system. A reform applied to a system that is already built sets only its own values, and the years after them that it indexes; grown and calculated values stay as they were. That is the case for <code class="docutils literal notranslate"><span class="pre">Simulation(tax_benefit_system=...,</span> <span class="pre">reform=...)</span></code>, <code class="docutils literal notranslate"><span class="pre">Simulation.apply_reform</span></code> and <code class="docutils literal notranslate"><span class="pre">Reform.from_dict(...)(system)</span></code>.</p>
+<p>Calling <code class="docutils literal notranslate"><span class="pre">uprate_parameters</span></code> on a tree of your own is different: a value written with <code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code> counts as the law’s there, so a base left out of the metadata follows it, and one that contradicts a stated <code class="docutils literal notranslate"><span class="pre">base.value</span></code> raises an error.</p>
+</section>
+<section id="indexed-reform-values">
+<h3>Indexed reform values<a class="headerlink" href="#indexed-reform-values" title="Permalink to this heading">#</a></h3>
+<p>A reform can state how a value grows after the year it starts:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">reform</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">&quot;gov.example.standard_deduction&quot;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s2">&quot;2026-01-01&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;value&quot;</span><span class="p">:</span> <span class="mi">18_000</span><span class="p">,</span>
+            <span class="s2">&quot;indexing&quot;</span><span class="p">:</span> <span class="p">{</span>
+                <span class="s2">&quot;index&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;parameter&quot;</span><span class="p">:</span> <span class="s2">&quot;gov.example.price_index&quot;</span><span class="p">},</span>
+                <span class="s2">&quot;grow_from&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;base&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;period&quot;</span><span class="p">:</span> <span class="mi">2026</span><span class="p">,</span> <span class="s2">&quot;first_year&quot;</span><span class="p">:</span> <span class="mi">2027</span><span class="p">}},</span>
+                <span class="s2">&quot;rounding&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;type&quot;</span><span class="p">:</span> <span class="s2">&quot;downwards&quot;</span><span class="p">,</span> <span class="s2">&quot;interval&quot;</span><span class="p">:</span> <span class="mi">50</span><span class="p">},</span>
+            <span class="p">},</span>
+        <span class="p">}</span>
+    <span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The value for 2027 is $18,000 times the index’s growth from 1 January 2026 to 1 January 2027, rounded down to a multiple of $50. Growth ends where a range such as <code class="docutils literal notranslate"><span class="pre">2026-01-01.2029-12-31</span></code> ends. <code class="docutils literal notranslate"><span class="pre">ParameterChange</span></code> takes the same rule: <code class="docutils literal notranslate"><span class="pre">indexing=UpratingRule.from_dict({...})</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">indexing</span></code> takes the four parts, with other defaults than a file’s rule:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">index.parameter</span></code> is <code class="docutils literal notranslate"><span class="pre">current_law</span></code>: the value grows as the parameter’s own current-law values do, even where the reform also changes their index.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">index.read</span></code> is always yearly, on the system’s <code class="docutils literal notranslate"><span class="pre">index_reading_day</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">grow_from</span></code> is a <code class="docutils literal notranslate"><span class="pre">base</span></code>, whose value is always the one the reform sets, at the year the change starts. <code class="docutils literal notranslate"><span class="pre">first_year</span></code> is the year after.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">rounding</span></code> has the <code class="docutils literal notranslate"><span class="pre">type</span></code> and the <code class="docutils literal notranslate"><span class="pre">interval</span></code> that the parameter’s own file states, but not its <code class="docutils literal notranslate"><span class="pre">halves</span></code> or <code class="docutils literal notranslate"><span class="pre">applies_to</span></code>. Without them it is to the nearest whole number, or cent for a value with cents.</p></li>
+</ul>
+<p>An index that names a parameter reads the values that the reform gives that parameter. Where the index has no value, or 0, on the date growth is measured from, the reform’s value stays fixed.</p>
+</section>
+<section id="older-forms">
+<h3>Older forms<a class="headerlink" href="#older-forms" title="Permalink to this heading">#</a></h3>
+<p>Core still reads the forms of <code class="docutils literal notranslate"><span class="pre">uprating</span></code> metadata it had before the four parts, each with the values it always gave. They are deprecated: a system build that meets one gives a deprecation warning, and logs the number of files and the first five paths. <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">scripts/rewrite_uprating_metadata.py</span> <span class="pre">&lt;folder&gt;</span></code>, in core’s repository, writes them in the four parts and keeps their comments; <code class="docutils literal notranslate"><span class="pre">--check</span></code> only lists the files it would change.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Older form</p></th>
+<th class="head"><p>Read as</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parameter:</span> <span class="pre">&lt;path&gt;</span></code> in a mapping</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">index.parameter</span></code>, with <code class="docutils literal notranslate"><span class="pre">grow_from:</span> <span class="pre">previous_value</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding:</span> <span class="pre">{type:</span> <span class="pre">nearest,</span> <span class="pre">…}</span></code> without <code class="docutils literal notranslate"><span class="pre">base</span></code></p></td>
+<td><p>The same, with <code class="docutils literal notranslate"><span class="pre">halves:</span> <span class="pre">even</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding:</span> <span class="pre">0.01</span></code>, a bare number</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">nearest</span></code> with that <code class="docutils literal notranslate"><span class="pre">interval</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">start_instant</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">grow_from.base.period</span></code>, with no <code class="docutils literal notranslate"><span class="pre">value</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">at_defined_interval</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">index.read</span></code> from <code class="docutils literal notranslate"><span class="pre">start</span></code> and <code class="docutils literal notranslate"><span class="pre">end</span></code>, <code class="docutils literal notranslate"><span class="pre">index.values_start</span></code> from <code class="docutils literal notranslate"><span class="pre">enactment</span></code>, and <code class="docutils literal notranslate"><span class="pre">grow_from:</span> <span class="pre">previous_rounded_value</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.carry_unrounded:</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">at_defined_interval</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">grow_from:</span> <span class="pre">previous_value</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">base</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">grow_from.base</span></code>, with <code class="docutils literal notranslate"><span class="pre">rounding.applies_to:</span> <span class="pre">increase</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">base.floor:</span> <span class="pre">true</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">limits.minimum:</span> <span class="pre">base</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">parameter:</span> <span class="pre">self</span></code>, or <code class="docutils literal notranslate"><span class="pre">uprating:</span> <span class="pre">self</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">calculated</span></code>, with <code class="docutils literal notranslate"><span class="pre">grow_at_own_rate</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The script leaves a block as it is, and gives the reason, where the four parts would give other values:</p>
+<ul class="simple">
+<li><p>a cadence with a first date (<code class="docutils literal notranslate"><span class="pre">effective</span></code>), of months or days, over more than one year, or whose dates fall on other days in some years, such as one that reads the index on 28 February for a value from 1 July</p></li>
+<li><p>a cadence on a parameter that ends with more than one <code class="docutils literal notranslate"><span class="pre">null</span></code></p></li>
+<li><p>a <code class="docutils literal notranslate"><span class="pre">start_instant</span></code> between the parameter’s own law values, or after its last value ended</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parameter:</span> <span class="pre">self</span></code> with <code class="docutils literal notranslate"><span class="pre">at_defined_interval</span></code> or <code class="docutils literal notranslate"><span class="pre">start_instant</span></code>, or beside <code class="docutils literal notranslate"><span class="pre">interpolation</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">base.floor</span></code> with a base amount below 0</p></li>
+</ul>
+<p>It also leaves a block in braces that has a comment inside them, a block with a setting written as a block of text (<code class="docutils literal notranslate"><span class="pre">|</span></code> or <code class="docutils literal notranslate"><span class="pre">&gt;</span></code>), a block that shares its text with another through a YAML anchor, and a block of growth from a base or a <code class="docutils literal notranslate"><span class="pre">start_instant</span></code> that no parameter of its file takes.</p>
+<p>An older form without <code class="docutils literal notranslate"><span class="pre">base</span></code> multiplies floats and then rounds, except where its interval is a fraction. A product a little above or below an exact multiple of the interval can then round to another multiple than the four parts give.</p>
+<p>The script reads one file at a time, so it doesn’t see the index, or the metadata that a folder’s <code class="docutils literal notranslate"><span class="pre">index.yaml</span></code> passes on to the parameters in other files. Where a folder passes on <code class="docutils literal notranslate"><span class="pre">uprating</span></code> or <code class="docutils literal notranslate"><span class="pre">interpolation</span></code> to a parameter with <code class="docutils literal notranslate"><span class="pre">uprating:</span> <span class="pre">self</span></code>, the rewritten <code class="docutils literal notranslate"><span class="pre">calculated</span></code> takes their place and gives other values, so check those parameters by hand. A rewritten cadence raises an error where the index starts after the parameter’s last value, for which the older form added no values. Values can also differ where the index is <code class="docutils literal notranslate"><span class="pre">null</span></code> or infinite on a date.</p>
 </section>
 <section id="metadata-for-parameters">
 <h3>Metadata for parameters<a class="headerlink" href="#metadata-for-parameters" title="Permalink to this heading">#</a></h3>
@@ -532,6 +718,13 @@
 <span id="other-specifications"></span><h2>Other specifications<a class="headerlink" href="#module-policyengine_core.data_structures.parameter_metadata" title="Permalink to this heading">#</a></h2>
 <p>Schema for a parameter’s metadata, including its uprating settings.</p>
 <dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.CalculatedSchema">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">CalculatedSchema</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.CalculatedSchema" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>The function that calculates a parameter’s values from other parameters.</p>
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.SelfUprating">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">SelfUprating</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.SelfUprating" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.data_structures.parameter_metadata.UpratingIndex" title="policyengine_core.data_structures.parameter_metadata.UpratingIndex"><code class="xref py py-class docutils literal notranslate"><span class="pre">UpratingIndex</span></code></a></p>
@@ -544,6 +737,28 @@
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingBase</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingBase" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
 <p>The statutory base amount that base-mode uprating projects from.</p>
+<p>Deprecated: write <code class="docutils literal notranslate"><span class="pre">grow_from.base</span></code>, with <code class="docutils literal notranslate"><span class="pre">rounding.applies_to:</span> <span class="pre">increase</span></code>.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingDay">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingDay</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingDay" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>A day of every year.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingGrowthBase">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingGrowthBase</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingGrowthBase" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>A fixed amount that every later value grows from.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingGrowthStart">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingGrowthStart</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingGrowthStart" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>The <code class="docutils literal notranslate"><span class="pre">grow_from</span></code> of a parameter that grows from a fixed amount.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -554,17 +769,48 @@
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingIndexReading">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingIndexReading</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingIndexReading" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>The index a parameter grows with, and when it is read.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingLimits">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingLimits</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingLimits" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>The limits on a grown value, which apply after rounding.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingReadingDay">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingReadingDay</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingReadingDay" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>The day an index is read on, for the value that starts in each year.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingRounding">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingRounding</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingRounding" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
+<p>How each grown value is rounded, exactly, to a multiple of an interval.</p>
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingRoundingConfig">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingRoundingConfig</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingRoundingConfig" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
-<p>Rounding of uprated values: a rounding direction and an interval to round to.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">rounding</span></code> of the older forms of uprating metadata.</p>
 </dd></dl>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.UpratingSchema">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">UpratingSchema</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.UpratingSchema" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></p>
-<p>A schema for uprating a parameter node.</p>
+<p>A schema for uprating a parameter node: a growth rule in four parts.</p>
+<p>The keys marked deprecated are those of the older forms, which core still reads,
+with a warning and the same values. “Older forms” in the parameters guide says what
+to write instead.</p>
 </dd></dl>
 
 <span class="target" id="module-policyengine_core.data_structures.parameter_node_metadata"></span><p>Schema for a parameter node’s metadata, including how its children are listed.</p>
@@ -674,10 +920,12 @@
 </li>
 <li><a class="reference internal" href="#when-two-brackets-start-at-the-same-amount">When two brackets start at the same amount</a></li>
 <li><a class="reference internal" href="#uprating">Uprating</a><ul>
-<li><a class="reference internal" href="#chained-mode">Chained mode</a></li>
-<li><a class="reference internal" href="#base-mode">Base mode</a></li>
-<li><a class="reference internal" href="#base-mode-and-reforms">Base mode and reforms</a></li>
-<li><a class="reference internal" href="#how-the-modes-differ">How the modes differ</a></li>
+<li><a class="reference internal" href="#the-four-parts-of-a-rule">The four parts of a rule</a></li>
+<li><a class="reference internal" href="#growth-from-a-base-amount">Growth from a base amount</a></li>
+<li><a class="reference internal" href="#calculated-parameters">Calculated parameters</a></li>
+<li><a class="reference internal" href="#growth-and-reforms">Growth and reforms</a></li>
+<li><a class="reference internal" href="#indexed-reform-values">Indexed reform values</a></li>
+<li><a class="reference internal" href="#older-forms">Older forms</a></li>
 <li><a class="reference internal" href="#metadata-for-parameters">Metadata for parameters</a></li>
 <li><a class="reference internal" href="#metadata-for-parameter-nodes">Metadata for parameter nodes</a></li>
 </ul>

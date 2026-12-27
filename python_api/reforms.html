@@ -335,6 +335,11 @@ the value applies over that bounded period only.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;ETERNITY&quot;</span></code>: the value applies for all time.</p></li>
 </ul>
 </div></blockquote>
+<p>A value can also be <code class="docutils literal notranslate"><span class="pre">{&quot;value&quot;:</span> <span class="pre">&lt;value&gt;,</span> <span class="pre">&quot;indexing&quot;:</span> <span class="pre">{...}}</span></code>. Its
+<code class="docutils literal notranslate"><span class="pre">indexing</span></code> states how the value grows in later years, with the keys of a
+parameter file’s <code class="docutils literal notranslate"><span class="pre">uprating</span></code> metadata (see <code class="xref py py-class docutils literal notranslate"><span class="pre">UpratingRule</span></code>), and
+each of them can be left out. <code class="docutils literal notranslate"><span class="pre">index.parameter</span></code> is then <code class="docutils literal notranslate"><span class="pre">current_law</span></code>:
+the value grows as the parameter does in current law.</p>
 <p>A range or period that ends on or after 2100-12-31 has no end date.
 Months and days have two digits. Any other key raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>,
 which names the accepted ones.</p>

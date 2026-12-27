@@ -384,12 +384,17 @@ a name the record doesn’t have. Pass the name as a literal string:
 fails on a name the record doesn’t have, or whose entry has no
 <code class="docutils literal notranslate"><span class="pre">first_release</span></code>, on a name that isn’t a literal, and on an entry of these
 kinds, with a <code class="docutils literal notranslate"><span class="pre">first_release</span></code> and without <code class="docutils literal notranslate"><span class="pre">covered_by</span></code>, that no call names.</p>
-<p>Don’t deprecate a key in a parameter file before deciding how its warning is
-attributed and tested. Core’s parameter loader would call <code class="docutils literal notranslate"><span class="pre">warn_deprecated</span></code>, so
-the warning would be attributed to a module of core, whatever <code class="docutils literal notranslate"><span class="pre">stacklevel</span></code> it
-passes, and <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code> would turn it into an error wherever a country
-package’s parameters still use the key, including core’s tests of pinned
-country package releases.</p>
+<p>Core reads a key in a parameter file while a country package or a test builds a
+system, several calls into core. A fixed <code class="docutils literal notranslate"><span class="pre">stacklevel</span></code> would attribute the warning
+to a module of core, and <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code> would turn it into an error wherever a
+country package’s parameters still use the key, including core’s tests of pinned
+country package releases. So the warning for the older forms of <code class="docutils literal notranslate"><span class="pre">uprating</span></code>
+metadata passes <code class="docutils literal notranslate"><span class="pre">stacklevel=_stacklevel_outside_core()</span></code>
+(<code class="docutils literal notranslate"><span class="pre">policyengine_core/parameters/operations/uprate_parameters.py</span></code>), which counts the
+calls up to the first one outside <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>. It warns once for each
+build, and logs which files use the key, since the warning’s text holds only what
+the record says. <code class="docutils literal notranslate"><span class="pre">test_todays_uprating_forms_warn</span></code> in
+<code class="docutils literal notranslate"><span class="pre">tests/core/test_parameter_growth.py</span></code> tests all three.</p>
 </section>
 <section id="tests">
 <h3>Tests<a class="headerlink" href="#tests" title="Permalink to this heading">#</a></h3>

@@ -525,7 +525,7 @@ except <code class="docutils literal notranslate"><span class="pre">reference</s
 <h2>ParameterChange<a class="headerlink" href="#parameterchange" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_change.ParameterChange">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.parameter_change.</span></span><span class="sig-name descname"><span class="pre">ParameterChange</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.parameters.parameter_change.</span></span><span class="sig-name descname"><span class="pre">ParameterChange</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexing</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">UpratingRule</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">_indexed_values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>One value a reform gives a parameter, from one date to another.</p>
 <dl class="py attribute">
@@ -575,8 +575,23 @@ date, the value stays as it is on every later day.</p>
 </dl>
 </dd></dl>
 
-<p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the path is empty, a date isn’t a full date, or
-the end is before the start.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.parameters.parameter_change.ParameterChange.indexing">
+<span class="sig-name descname"><span class="pre">indexing</span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_change.ParameterChange.indexing" title="Permalink to this definition">#</a></dt>
+<dd><p>How the value grows after its first year, until <code class="docutils literal notranslate"><span class="pre">end</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">None</span></code> for a value that stays as it is. Core calculates the later
+values when it applies the change. See “Indexed reform values” in the
+parameters guide.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Optional[policyengine_core.parameters._uprating_rule.UpratingRule]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the path is empty, a date isn’t a full date, the
+end is before the start, or an indexed value has no start date, and
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code> when <code class="docutils literal notranslate"><span class="pre">indexing</span></code> isn’t an <code class="docutils literal notranslate"><span class="pre">UpratingRule</span></code>.</p>
 </dd></dl>
 
 </section>
@@ -733,7 +748,8 @@ resolves all of those into per-leaf <code class="docutils literal notranslate"><
 <p>Resolution order for a component (highest priority first):</p>
 <ol class="arabic simple">
 <li><p>the component leaf’s own <code class="docutils literal notranslate"><span class="pre">metadata.uprating</span></code> (per-leaf form, e.g.
-<code class="docutils literal notranslate"><span class="pre">brackets[i].threshold.metadata.uprating</span></code>);</p></li>
+<code class="docutils literal notranslate"><span class="pre">brackets[i].threshold.metadata.uprating</span></code>), or its <code class="docutils literal notranslate"><span class="pre">calculated</span></code>
+metadata, whose function takes the place of any uprating;</p></li>
 <li><p>a bracket-level per-component override
 (<code class="docutils literal notranslate"><span class="pre">brackets[i].metadata.threshold.uprating</span></code>);</p></li>
 <li><p>a bracket-level default: <code class="docutils literal notranslate"><span class="pre">brackets[i].metadata.uprating</span></code> for the

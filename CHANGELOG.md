@@ -1,3 +1,17 @@
+## [3.58.0] - 2026-12-27
+
+### Added
+
+- Added `policyengine-core check-usage <folder>`, which lists where a package uses core in a way that core doesn't support: its private names, assignments onto its classes, modules and functions, and methods that replace core's where core doesn't ask a package for one.
+
+
+## [3.57.1] - 2026-12-27
+
+### Changed
+
+- `Reform.modify_parameters` raises a `ValueError` when the function it is given returns no parameter tree, where it used to return the error and drop the change; `TaxBenefitSystem.modify_parameters`, which applies a reform given to a simulation, still applies the change, and now warns with `CoreDeprecationWarning` that the function has to end with `return parameters`, without which core 4.0.0 will raise an error.
+
+
 ## [3.57.0] - 2026-12-27
 
 ### Added

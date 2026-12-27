@@ -251,5 +251,5 @@ replacement = "the string \"wealth\""
 [[deprecated_name]]
 name = "An older form of `uprating` metadata in a parameter file"
 kind = "parameter key"
-first_release = "next"
+first_release = "3.56.0"
 replacement = "the four parts `index`, `grow_from`, `rounding` and `limits`, which scripts/rewrite_uprating_metadata.py in policyengine-core writes,"

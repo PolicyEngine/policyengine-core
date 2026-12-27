@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
-from policyengine_core.parameters import ParameterChange
+from policyengine_core.parameters import ParameterChange, UpratingRule
 from policyengine_core.reforms import (
     Reform,
     ReformDictionaryError,
@@ -114,7 +114,36 @@ def test_caller_can_read_some_keys_its_own_way():
     assert keys_read == [("2027", RATE), ("2030-01-01.onward", RATE), (None, INCOME)]
 
 
+def test_value_can_state_how_it_is_indexed():
+    indexing = {"index": {"parameter": INCOME}}
+    reform = {
+        RATE: {
+            "2026-01-01": {"value": 0.4, "indexing": indexing},
+            "2028-01-01": {"value": 0.5},
+        }
+    }
+
+    rule = UpratingRule.from_dict(indexing)
+    assert parameter_changes_from_dict(reform) == [
+        ParameterChange(RATE, "2026-01-01", value=0.4, indexing=rule),
+        ParameterChange(RATE, "2028-01-01", value=0.5),
+    ]
+
+
 # ---- what is refused --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("2026-01-01", {"value": 0.4, "index": INCOME}),
+        ("2026-01-01", {"value": 0.4, "indexing": {"parameter": INCOME}}),
+        ("ETERNITY", {"value": 0.4, "indexing": {"index": {"parameter": INCOME}}}),
+    ],
+)
+def test_refused_indexing_names_the_parameter(key, value):
+    with pytest.raises(ReformDictionaryError, match=RATE):
+        parameter_changes_from_dict({RATE: {key: value}})
 
 
 @pytest.mark.parametrize(

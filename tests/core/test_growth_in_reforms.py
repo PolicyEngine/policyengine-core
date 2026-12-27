@@ -6,6 +6,7 @@ input, and a reform's own values that are indexed with it.
 """
 
 import inspect
+import itertools
 import json
 import re
 from collections.abc import Callable
@@ -26,7 +27,11 @@ from policyengine_core.parameters import (
     ValueSource,
 )
 from policyengine_core.parameters.growth import ParameterDependencies
-from policyengine_core.reforms import Reform
+from policyengine_core.reforms import (
+    Reform,
+    parameter_changes_from_dict,
+    separate_overlapping_changes,
+)
 from policyengine_core.simulations import Simulation
 from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
 
@@ -294,6 +299,146 @@ def test_indexed_value_ends_and_gives_way_to_a_later_one():
     years = range(2024, 2030)
     assert yearly(ended, "amount", years) == [1, 100, 200, 400, 16, 32]
     assert yearly(replaced, "amount", years) == [1, 100, 200, 7, 800, 1600]
+
+
+#: A reform's values of "amount" by date key, with one or more inside an indexed one.
+INTERRUPTED = {
+    "the default years": {
+        "2025-01-01": {"value": 100, "indexing": WITH_INDEX},
+        "2027-01-01.2027-12-31": 7,
+    },
+    "twice, with an end date": {
+        "2025-01-01.2030-06-30": {"value": 100, "indexing": WITH_INDEX},
+        "2026-01-01.2026-12-31": 7,
+        "2028-01-01.2028-12-31": 8,
+    },
+    "in the middle of a year": {
+        "2025-03-01": {"value": 100, "indexing": WITH_INDEX},
+        "2026-10-01.2027-03-31": 7,
+    },
+    "in the first year": {
+        "2025-01-01": {"value": 100, "indexing": WITH_INDEX},
+        "2025-04-01.2025-06-30": 7,
+    },
+    "current law's growth": {
+        "2025-01-01": {"value": 1000, "indexing": {}},
+        "2027-01-01.2027-12-31": 7,
+    },
+    "a base from an earlier year": {
+        "2025-01-01": {
+            "value": 1000,
+            "indexing": {
+                "index": {"parameter": "uneven"},
+                "grow_from": {"base": {"period": 2024, "first_year": 2027}},
+                "rounding": {"type": "downwards", "interval": 50},
+            },
+        },
+        "2028-01-01.2028-12-31": 7,
+    },
+    "no value below the one before": {
+        "2025-01-01": {
+            "value": 1000,
+            "indexing": {
+                "index": {"parameter": "uneven"},
+                "limits": {"minimum": "previous_value"},
+            },
+        },
+        "2027-01-01.2027-12-31": 7,
+    },
+    "years that start in April, from before the first one": {
+        "2025-02-01": {
+            "value": 1000,
+            "indexing": {
+                "index": {
+                    "parameter": "uneven",
+                    "read": {"years_before": 1},
+                    "values_start": {"month": 4, "day": 6},
+                },
+                "grow_from": "previous_value",
+            },
+        },
+        "2026-01-01.2027-04-05": 7,
+    },
+    "years that start in April, from after the first one": {
+        "2025-06-01": {
+            "value": 1000,
+            "indexing": {
+                "index": {
+                    "parameter": "uneven",
+                    "read": {"month": 1},
+                    "values_start": {"month": 4, "day": 6},
+                },
+                "grow_from": "previous_value",
+            },
+        },
+        "2026-01-01.2026-03-31": 7,
+        "2027-04-06.2028-04-05": 8,
+    },
+}
+
+UNEVEN = [100, 104, 111, 109, 120, 131, 137, 150]
+
+
+@pytest.mark.parametrize("values", INTERRUPTED.values(), ids=INTERRUPTED.keys())
+def test_separated_indexed_value_goes_on_growing(values):
+    """After an interruption it has the values that it would have had anyway."""
+    system = system_of(
+        {
+            "index": {"values": DOUBLING},
+            "uneven": {
+                "values": {
+                    f"{year}-01-01": level for year, level in enumerate(UNEVEN, 2023)
+                }
+            },
+            "amount": {"values": {"2024-01-01": 1}, "metadata": {"uprating": "uneven"}},
+        }
+    )()
+    changes = parameter_changes_from_dict({"amount": values})
+    separated = separate_overlapping_changes(changes)
+
+    reforms: list[Any] = [Reform.from_changes(changes), Reform.from_changes(separated)]
+    given, again = (reform(system).parameters.amount for reform in reforms)
+    days = [
+        f"{year}-{day}"
+        for year in range(2024, 2032)
+        for day in ("01-01", "04-01", "04-06", "07-01", "12-31")
+    ]
+    assert [again(day) for day in days] == [given(day) for day in days]
+    assert len({given(day) for day in days}) > len(values) + 2
+    for earlier, later in itertools.pairwise(separated):
+        assert earlier.end is not None
+        assert earlier.end < later.start
+
+
+def test_resumed_indexed_value_states_what_it_grows_from():
+    """Its rule reads the same in a dictionary, where no change came before it."""
+    changes = parameter_changes_from_dict({"amount": INTERRUPTED["the default years"]})
+
+    resumed = separate_overlapping_changes(changes)[2]
+
+    assert (resumed.start, resumed.end, resumed.value) == ("2028-01-01", None, 100)
+    rule = cast("UpratingRule", resumed.indexing).to_dict()
+    base = {"period": 2025, "value": 100, "first_year": 2026}
+    assert rule == {**WITH_INDEX, "grow_from": {"base": base}}
+    written = {"amount": {"2028-01-01": {"value": 100, "indexing": rule}}}
+    assert parameter_changes_from_dict(written) == [resumed]
+
+
+def test_value_that_grows_from_its_rounded_self_cannot_resume():
+    """Its next value depends on every rounding before it."""
+    indexing = {**WITH_INDEX, "grow_from": "previous_rounded_value"}
+    indexed = {"2025-01-01": {"value": 100, "indexing": indexing}}
+    ended, resumed = (
+        parameter_changes_from_dict({"amount": {**indexed, key: 7}})
+        for key in ("2027-01-01", "2027-01-01.2027-12-31")
+    )
+
+    assert [change.end for change in separate_overlapping_changes(ended)] == [
+        "2026-12-31",
+        None,
+    ]
+    with pytest.raises(ValueError, match=r"amount.*previous_rounded_value.*2028-01-01"):
+        separate_overlapping_changes(resumed)
 
 
 def test_current_law_index_stays_the_law_when_the_file_index_changes():
@@ -853,6 +998,17 @@ REFUSED = {
     "a rule that isn't valid": (
         {"value": 5, "indexing": {"parameter": "index"}},
         "Failed to read the `indexing` of a value of 'amount'",
+    ),
+    "growth in the first year from an amount it doesn't state": (
+        {"value": 5, "indexing": {"grow_from": {"base": {"first_year": 2025}}}},
+        "`first_year` 2025 isn't after the change's year, 2025, and no `value`",
+    ),
+    "growth in the first year from that year's own amount": (
+        {
+            "value": 5,
+            "indexing": {"grow_from": {"base": {"value": 5, "first_year": 2025}}},
+        },
+        "`period` 2025 isn't before the first year grown, 2025",
     ),
 }
 

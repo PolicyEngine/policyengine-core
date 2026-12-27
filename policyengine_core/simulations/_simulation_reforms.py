@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, cast
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.periods.config import ETERNITY
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.simulations._frames import _calculation_frames
@@ -58,9 +57,9 @@ class _ReformApplication(_CurrentLawReads):
                 reform = Reform.from_dict(reform)
             system = self.tax_benefit_system
             # As ``TaxBenefitSystem.apply_reform_set`` does.
-            record_writes_as_reform(system.__dict__.get("parameters"))
+            system.record_reform_writes()
             reform.apply(system)
-            record_writes_as_reform(system.__dict__.get("parameters"))
+            system.record_reform_writes()
         # Refresh holders before input replay looks them up in the new system.
         self._bind_to_tax_benefit_system()
         # Invalidate every cached value so the simulation recomputes under

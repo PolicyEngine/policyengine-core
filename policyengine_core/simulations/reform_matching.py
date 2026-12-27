@@ -74,6 +74,9 @@ from policyengine_core.simulations.dependency_record import (
     KeyRecord,
     SystemChange,
 )
+from policyengine_core.taxbenefitsystems.index_parameters import (
+    index_parameter_changes,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -81,6 +84,7 @@ if TYPE_CHECKING:
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
+    from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
 
@@ -185,6 +189,27 @@ def _current_law_system_of(simulation, *, compares: bool):
     return getattr(simulation, "default_tax_benefit_system_instance", None)
 
 
+def _index_parameter_refusal(simulation: Simulation) -> str | None:
+    """Return why the reform's changes to index parameters stop a comparison.
+
+    A run takes its own values of these parameters to its current-law side
+    (``Simulation.current_law_system``), so the current law it compares with
+    isn't the one the record was made under. Returns ``None`` when the reform
+    changes none.
+    """
+    shared_system = getattr(simulation, "default_tax_benefit_system_instance", None)
+    if shared_system is None:
+        return None
+    changes = index_parameter_changes(simulation.tax_benefit_system, shared_system)
+    if not changes:
+        return None
+    return (
+        "The reform changes parameters marked index_parameter: true, whose values "
+        "the run's current law takes too: "
+        f"{_listed({change.path for change in changes})}."
+    )
+
+
 def _definition_origin(variable: Variable) -> tuple[str, ...]:
     """Return where a variable's class was defined.
 
@@ -266,6 +291,8 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
 
     It refuses when:
 
+    - the reform changes a parameter marked ``index_parameter: true``, whose
+      value the run's current-law side takes too;
     - there is no current-law system to compare with;
     - either system's ``structural_reform_report()`` is ``None``: the
       country package does not report its structural reforms;
@@ -297,6 +324,11 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     country package whose structural reforms follow parameter values must
     apply them to a reform's system and report them there.
     """
+    # Asked first: it needs no current-law system, which the next step would
+    # build for such a reform.
+    refusal = _index_parameter_refusal(reform_simulation)
+    if refusal is not None:
+        return _refuse(refusal)
     compares = reform_simulation._current_law_source().compares
     current_law_system = _current_law_system_of(reform_simulation, compares=compares)
     if current_law_system is None:

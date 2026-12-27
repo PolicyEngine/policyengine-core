@@ -560,7 +560,11 @@ class _Samples(_Branches):
             # sample, with ``_build_current_law_simulation`` (which a country
             # package may override), in a new record, as the other path makes.
             del self.branches["baseline"]
-            current_law = _CurrentLawSource(cast("Simulation", self), compares=True)
+            current_law = _CurrentLawSource(
+                cast("Simulation", self),
+                compares=True,
+                indexed_system=current_law.indexed_system,
+            )
             self.__dict__["_current_law"] = current_law
             current_law.get(make_read_only=False)
         elif replaced is not None:

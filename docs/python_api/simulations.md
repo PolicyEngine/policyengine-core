@@ -60,7 +60,10 @@ tracer):
   `FlatTrace`).
 - `simulation.compares_with_current_law` says whether the simulation compares
   with current law.
-- `simulation.current_law_system` is the current-law tax-benefit system.
+- `simulation.current_law_system` is the current-law tax-benefit system. In a
+  run that changes a parameter marked `index_parameter: true`, it holds the
+  run's values of those parameters ("Current law in a run that changes an
+  index" in the parameters guide).
 - `simulation.current_law_simulation()` is the simulation that calculates
   current-law values: the simulation itself without a reform.
 
@@ -71,7 +74,7 @@ Which of these a formula may use, and for what, is the rule
 Construction no longer branches a copy under current law. The copy is built the
 first time something needs it, by the overridable
 `_build_current_law_simulation()`: a branch named `baseline`, under
-`default_tax_benefit_system_instance`, holding the inputs the simulation holds
+`current_law_system`, holding the inputs the simulation holds
 then and none of its calculated values. `compares_with_current_law`,
 `current_law_system` and `parameters.current_law` never build it. The first declared call that reaches it
 makes it read-only (see above). A read-only simulation registers the copy it

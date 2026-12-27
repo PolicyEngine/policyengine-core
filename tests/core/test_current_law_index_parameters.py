@@ -457,6 +457,7 @@ def test_current_law_keeps_a_build_step_s_values_when_a_reform_replaces_others()
         def apply(self):
             self.modify_parameters(replace_the_values_from_2022)
 
+    law: Any = SimulationWithIndexStep.default_tax_benefit_system_instance
     simulation = index_run(index_reform(220), SimulationWithIndexStep)
     simulation.apply_reform(ReplacesTheValues)
 
@@ -467,6 +468,11 @@ def test_current_law_keeps_a_build_step_s_values_when_a_reform_replaces_others()
             111,
             300,
         ]
+        assert [change.value for change in index.reform_values] == [300]
+    shared_index = law.parameters.economy.price_index
+    assert not {id(value) for value in shared_index.values_list} & {
+        id(value) for value in index.values_list
+    }
 
 
 def put_a_copy_of_the_tree_in_place(system, _changed_paths):

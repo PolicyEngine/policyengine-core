@@ -138,17 +138,13 @@ def drop_reform_values(parameter: Parameter) -> None:
 
 
 def take_values_of(parameter: Parameter, original: Parameter) -> None:
-    """Give ``parameter`` the dated values of ``original``, and their record.
+    """Give ``parameter`` a copy of ``original``'s dated values, as the law's.
 
-    ``parameter`` keeps what was worked out from it (:func:`worked_out_from`).
+    It then has no reform's change, but keeps what was worked out from it
+    (:func:`worked_out_from`).
     """
-    parameter.values_list = original.values_list
-    record = record_of(original)
-    if record is None:
-        vars(parameter).pop(_RECORD, None)
-    else:
-        vars(parameter)[_RECORD] = record
-    give_own_values(parameter)
+    parameter.values_list = _clones(original.values_list)
+    vars(parameter).pop(_RECORD, None)
 
 
 def note_worked_out_from(parameters: Iterable[Parameter]) -> None:

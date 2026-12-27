@@ -326,6 +326,58 @@ def test_a_repository_that_starts_to_use_the_rules_passes(repository):
     assert f"{PRIVATE_NAMES}: 0 findings in pkg, 0 in the base" in result.out
 
 
+@pytest.mark.parametrize("package", ["moved", "src/pkg"])
+def test_a_package_that_moves_is_compared_with_what_it_was(repository, package):
+    def write_registry() -> None:
+        registry = (REGISTRY + "".join(ROWS) + private_name).replace(
+            '"pkg', f'"{package}'
+        )
+        (repository / "rules" / "registry.toml").write_text(registry)
+        git(repository, "add", "-A")
+        git(repository, "commit", "-q", "-m", "Change the package")
+
+    private_name = row(
+        PRIVATE_NAMES, "saved_values.py", "read", "simulation._fast_cache"
+    )
+    (repository / package).parent.mkdir(exist_ok=True)
+    git(repository, "mv", "pkg", package)
+    write_registry()
+
+    moved = compare(repository)
+
+    assert moved.exit_code == NO_FINDING
+    assert f"{REPLACED_METHODS}: 1 finding in {package}, 1 in the base" in moved.out
+
+    write_package(repository / package, {"more.py": replacing("clone", name="Other")})
+    write_registry()
+
+    added = compare(repository)
+
+    assert added.exit_code == FINDINGS
+    assert f"{package}/more.py, in Other.clone: Simulation.clone is new" in added.out
+    assert added.out.count(" is new") == 1
+
+
+def test_another_package_in_place_of_one_that_is_gone_is_not_that_one(repository):
+    git(repository, "checkout", "-q", "main")
+    write_package(repository / "other", {"simulation.py": replacing("set_input")})
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Have another package")
+    git(repository, "checkout", "-q", "-B", "change")
+    git(repository, "rm", "-q", "-r", "pkg")
+    registry = REGISTRY.replace('package = "pkg"', 'package = "other"')
+    (repository / "rules" / "registry.toml").write_text(registry)
+    files = {"simulation.py": replacing("set_input", "clone")}
+    write_package(repository / "other", files)
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Include the other package")
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    assert "2 findings, up from 1 in the base branch" in result.out
+
+
 def test_a_swap_of_two_replacements_needs_a_row(repository):
     files = {"simulation.py": replacing("clone")}
     change(repository, files, ROWS[1:])

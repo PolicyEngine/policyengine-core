@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -305,17 +305,21 @@ def test_subclass_gives_the_changes_only_while_it_applies_them(made_from):
         assert reform.parameter_changes is None
 
 
-def test_reform_class_can_state_its_own_changes():
-    change = ParameterChange(RATE, "2026-01-01", value=0.4)
+def test_reform_class_can_state_its_own_changes(baseline):
+    """Its ``apply`` can come from another class, which reads the attribute."""
 
     class AppliesStatedChanges(Reform):
         def apply(self) -> None:
-            """Stands for a method that applies ``self.parameter_changes``."""
+            for change in self.parameter_changes or ():
+                rate = cast("Any", self.parameters).get_child(change.path)
+                rate.update(start=change.start, value=change.value)
 
     class StatesItsChanges(AppliesStatedChanges):
-        parameter_changes = (change,)
+        parameter_changes = (ParameterChange(RATE, "2026-01-01", value=0.4),)
 
-    assert StatesItsChanges.parameter_changes == (change,)
+    reformed: Any = StatesItsChanges(baseline)
+
+    assert reformed.parameters.taxes.income_tax_rate("2026-01-01") == 0.4
 
 
 def test_from_changes_refuses_what_is_no_change_at_once():

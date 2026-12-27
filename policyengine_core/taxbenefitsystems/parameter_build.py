@@ -265,8 +265,7 @@ def _copy_first_values_back(
     """Copy each parameter's first law value to the system's first instant.
 
     A copy made before is replaced. A parameter with no law value, which only
-    a reform gives values, gets there the value it has where the first of the
-    reform's changes starts.
+    a reform gives values, gets the reform's first value there.
     """
     if system.first_parameter_instant is None:
         return
@@ -280,10 +279,7 @@ def _copy_first_values_back(
                 if first_date < values[-1].instant_str:
                     copies = [(first_date, values[-1].value)]
             elif reform_values:
-                # Of those that start together, the last one applies.
-                first_change = min(
-                    reversed(reform_values), key=lambda change: change.start
-                )
+                first_change = min(reform_values, key=lambda change: change.start)
                 if first_date < first_change.start:
                     # The null value ends the copy where the reform's value starts,
                     # so nothing applies once a value with an end date has ended.

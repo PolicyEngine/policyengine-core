@@ -308,13 +308,18 @@ def separate_overlapping_changes(
     the years it grows from, and its ``value`` is that amount, not the value on its
     first day.
 
-    A part of a value for all time starts on ``0000-01-01``, which only the key
-    ``ETERNITY`` gives. A key for a part that ends states ``0001-01-01``, the
-    calendar's first day.
+    No date key states a range that starts on ``0000-01-01``, as the first part of a
+    value for all time does. To write one, give ``0001-01-01`` as its first day: the
+    values are the same.
 
-    A function that calculates the parameter, and reads the changes to it, gets the
-    ranges that this returns. It gives the same values for them only if it goes by
-    the value in force on a day, not by the days on which changes start.
+    The values can differ in two cases:
+
+    - A function calculates the parameter from the changes to it, and goes by the days
+      on which they start. One that goes by the value in force on a day gives the same.
+    - The parameter has only a reform's values. Core copies the value of the first
+      change to earlier days, back to the system's ``first_parameter_instant``. Of
+      changes that start together, that is the first one given, which may not be among
+      the ranges.
 
     Raises:
         ValueError: The changes name more than one path, or a value that grows from

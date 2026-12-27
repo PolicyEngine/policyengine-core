@@ -444,26 +444,6 @@ def test_resumed_indexed_value_states_what_it_grows_from():
     assert parameter_changes_from_dict(written) == [resumed]
 
 
-def test_separated_changes_give_a_new_parameter_the_same_first_value():
-    """Core copies its first value back, and two of its changes start together."""
-
-    class AddsAmount(Reform):
-        def apply(self) -> None:
-            cast("Any", self.parameters).add_child("amount", Parameter("amount", {}))
-
-    system_class = system_of(
-        {"index": {"values": DOUBLING}}, first_parameter_instant="2015-01-01"
-    )
-    changes = parameter_changes_from_dict(
-        {"amount": {"2026-01-01.2027-12-31": 100, "2026-01-01.2026-12-31": 200}}
-    )
-
-    for applied in (changes, separate_overlapping_changes(changes)):
-        reform: Any = (AddsAmount, Reform.from_changes(applied))
-        reformed = system_class(reform=reform)
-        assert yearly(reformed, "amount", range(2024, 2029)) == [200] * 3 + [100, None]
-
-
 def test_value_that_grows_from_its_rounded_self_cannot_resume():
     """Its next value depends on every rounding before it."""
     indexing = {**WITH_INDEX, "grow_from": "previous_rounded_value"}

@@ -329,17 +329,17 @@ metadata:
 
 ```python
 def average_of(inputs: CalculationInputs) -> dict[str, float]:
-    prices, earnings = inputs.parameters
     weight = inputs.arguments["weight"]
-    return {
-        entry.date: weight * inputs(prices, entry.date)
-        + (1 - weight) * inputs(earnings, entry.date)
-        for path in inputs.parameters
-        for entry in inputs.input_values(path)
-    }
+    averages = {}
+    for path in inputs.parameters:
+        for entry in inputs.input_values(path):
+            prices, earnings = (inputs(name, entry.date) for name in inputs.parameters)
+            if prices is not None and earnings is not None:
+                averages[entry.date] = weight * prices + (1 - weight) * earnings
+    return averages
 ```
 
-Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. The function can read:
+Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. An input has no value before its first one, which can be after another input's, as when a reform changes one input from an earlier date. A value for all time has the date `0000-01-01`. A function can read an input on it and return a value for it, but `datetime.date` doesn't accept it. The function can read:
 
 - `inputs(path, instant)`: the value of a declared input on a date.
 - `inputs.input_values(path)`: every dated value of a declared input, newest first, each with its `date`, `value`, `metadata` and `source` (the law, a reform or a calculation). Where a reform changes the input, its values take the place of the law's, on the law's dates too.

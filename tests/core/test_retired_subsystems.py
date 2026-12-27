@@ -20,6 +20,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 from microdf import MicroSeries
+from typing_extensions import deprecated
 
 from policyengine_core import CoreDeprecationWarning, charts, periods, taxscales
 from policyengine_core.country_template import (
@@ -470,6 +471,22 @@ def test_a_scale_with_average_rates_warns_once_when_it_is_built():
     """One scale gives one warning, however many of its brackets have the key."""
     with recorded_deprecations() as deprecations:
         ParameterScale("scale", AVERAGE_RATE_SCALE, "")
+
+    assert_warns_once(
+        deprecations, "The key `average_rate` in a parameter file", NO_REPLACEMENT
+    )
+
+
+def test_a_deprecated_function_that_calls_core_is_no_caller():
+    """The decorator's own function runs between it and its caller.
+
+    ``IndividualSim``'s constructor is one, and can build a system.
+    """
+    build = deprecated("Old.", category=DeprecationWarning)(
+        functools.partial(ParameterScale, "scale", AVERAGE_RATE_SCALE, "")
+    )
+    with recorded_deprecations() as deprecations:
+        build()
 
     assert_warns_once(
         deprecations, "The key `average_rate` in a parameter file", NO_REPLACEMENT

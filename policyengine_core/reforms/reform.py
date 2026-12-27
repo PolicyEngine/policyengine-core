@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import copy
-import re
 from typing import TYPE_CHECKING, Any, Union, cast
 
 from policyengine_core._step_timings import (
@@ -24,6 +23,12 @@ from policyengine_core.parameters import (
 )
 from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
+from policyengine_core.periods import instant as instant_
+from policyengine_core.reforms.reform_dictionary import (
+    _require_dictionary,
+    parameter_changes_from_dict,
+    read_period_key,
+)
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     continue_record,
@@ -32,176 +37,49 @@ from policyengine_core.taxbenefitsystems._applied_reforms import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Mapping
 
+    from policyengine_core.periods import Period
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
     from policyengine_core.simulations import Simulation
-from policyengine_core.periods import (
-    Instant,
-    Period,
-)
-from policyengine_core.periods import (
-    instant as instant_,
-)
-from policyengine_core.periods import (
-    period as period_,
-)
-
-# ---------------------------------------------------------------------------
-# Reform period-key handling.
-#
-# A reform dict maps a parameter path to ``{period_key: value}``. Each
-# ``period_key`` is classified by format and translated into keyword arguments
-# for ``Parameter.update``. These are small pure functions so each format is
-# independently testable.
-# ---------------------------------------------------------------------------
-
-_SCALAR_REFORM_PERIOD = "year:2000:100"
-"""Window applied for the ``{path: scalar}`` shorthand (a value with no period)."""
-
-_NO_END = "onward"
-"""What a range names in place of its last day when the value has no end date."""
-
-_NO_END_FROM = Instant((2100, 12, 31))
-"""A last day on or after this one also means the value has no end date."""
-
-_KEY_DATE = re.compile(r"[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?")
-
-_ACCEPTED_KEYS = (
-    "A reform's date is a day such as '2026-01-01' (or '2026-01' or '2026'), from "
-    "which the value applies, a range such as '2026-01-01.2027-12-31' or "
-    "'2026-01-01.onward', a period such as 'year:2026:2', or 'ETERNITY'."
-)
-
-
-def _key_instant(date: str) -> Instant:
-    """Return the instant a date in a period key names."""
-    named = instant_(date) if _KEY_DATE.fullmatch(date) else None
-    if named is None:
-        message = f"'{date}' is not a valid instant. {_ACCEPTED_KEYS}"
-        raise ValueError(message)
-    return named
-
-
-def _eternity_update_kwargs(value: object) -> dict:
-    """``"ETERNITY"`` -> the value applies for all time."""
-    return {"value": value}
-
-
-def _range_update_kwargs(period_key: str, value: object) -> dict:
-    """``"start.stop"`` -> the bounded interval ``[start, stop]``.
-
-    ``"start.onward"``, or a ``stop`` on or after 2100-12-31, has no end.
-    """
-    start, _, stop = period_key.partition(".")
-    update_kwargs = {"start": _key_instant(start), "value": value}
-    if stop != _NO_END and (stop_instant := _key_instant(stop)) < _NO_END_FROM:
-        update_kwargs["stop"] = stop_instant
-    return update_kwargs
-
-
-def _bounded_period_update_kwargs(period_key: str, value: object) -> dict:
-    """Return update arguments that apply ``value`` over a compound period only.
-
-    The key is a compound period such as ``"year:2026:5"`` or
-    ``"month:2026-01:3"``, and the value applies over that bounded period only.
-    A period that ends on or after 2100-12-31 has no end.
-    """
-    _key_instant(period_key.split(":")[1])
-    period = period_(period_key)
-    if period.size > 0 and period.stop >= _NO_END_FROM:
-        return {"start": period.start, "value": value}
-    return {"period": period, "value": value}
-
-
-def _from_instant_update_kwargs(period_key: str, value: object) -> dict:
-    """Return update arguments that apply ``value`` from a bare ISO instant onward.
-
-    The key is an instant such as ``"2026"``, ``"2026-01"`` or ``"2026-01-01"``;
-    the value applies from that instant onward (``stop`` omitted).
-    """
-    return {"start": _key_instant(period_key), "value": value}
 
 
 def _period_key_update_kwargs(period_key: object, value: object) -> dict:
-    """Translate one ``period_key`` into ``Parameter.update`` kwargs.
+    """Return the ``Parameter.update`` arguments that give ``value`` for a date key.
 
-    Non-string keys (e.g. an int year) are coerced to ``str`` so they behave
-    like their string form rather than raising.
+    policyengine-uk imports this function. ``read_period_key`` is the public one.
     """
-    period_key = str(period_key)
-    if period_key == "ETERNITY":
-        return _eternity_update_kwargs(value)
-    if "." in period_key:
-        return _range_update_kwargs(period_key, value)
-    if ":" in period_key:
-        return _bounded_period_update_kwargs(period_key, value)
-    return _from_instant_update_kwargs(period_key, value)
+    first_day, last_day = read_period_key(str(period_key), "a parameter")
+    update_kwargs = {"value": value}
+    if first_day != ALL_TIME_START:
+        update_kwargs["start"] = instant_(first_day)
+    if last_day is not None:
+        update_kwargs["stop"] = instant_(last_day)
+    return update_kwargs
 
 
-def _update_start_instant(update_kwargs: dict) -> Instant:
-    """Return the instant an update begins at, used to order the updates.
+class _DictionaryChanges:
+    """``Reform.parameter_changes`` of a reform made from a dictionary.
 
-    Updates are applied in this order so a later-starting key can't clobber an
-    earlier one via ``stop=None``. Value-only (``ETERNITY``) updates sort
-    first, as the all-time base.
+    The dictionary is converted at each read: its reform applies what it holds
+    at that moment.
     """
-    if "start" in update_kwargs:
-        return update_kwargs["start"]
-    if "period" in update_kwargs:
-        return update_kwargs["period"].start
-    return Instant((1, 1, 1))
+
+    def __init__(self, parameter_values: Mapping) -> None:
+        self._parameter_values = parameter_values
+
+    def __get__(
+        self, instance: object, owner: type | None = None
+    ) -> tuple[ParameterChange, ...]:
+        return tuple(parameter_changes_from_dict(self._parameter_values))
 
 
-def _parameter_change(path: str, update_kwargs: dict) -> ParameterChange:
-    """Return the change that ``update_kwargs`` make to the parameter at ``path``.
-
-    Formatting an instant checks that the calendar has the day.
-    """
-    value = update_kwargs["value"]
-    if "period" in update_kwargs:
-        period = update_kwargs["period"]
-        if period.size <= 0:
-            message = f"Period size for '{path}' must be positive."
-            raise ValueError(message)
-        return ParameterChange(path, str(period.start), str(period.stop), value=value)
-    if "start" not in update_kwargs:
-        return ParameterChange(path, ALL_TIME_START, value=value)
-    stop = update_kwargs.get("stop")
-    return ParameterChange(
-        path,
-        str(update_kwargs["start"]),
-        None if stop is None else str(stop),
-        value=value,
-    )
-
-
-def _changes_from_dict(parameter_values: dict) -> Iterator[ParameterChange]:
-    """Yield the changes a reform dictionary makes, in the order they apply."""
-    for path, change in parameter_values.items():
-        period_values = change
-        if not isinstance(period_values, dict):
-            period_values = {_SCALAR_REFORM_PERIOD: change}
-        updates = [
-            _period_key_update_kwargs(period_key, value)
-            for period_key, value in period_values.items()
-        ]
-        updates.sort(key=_update_start_instant)
-        for update_kwargs in updates:
-            yield _parameter_change(path, update_kwargs)
-
-
-def _apply_changes(
-    root: ParameterNode | None,
-    changes: Iterable[ParameterChange],
-    paths: Iterable[str],
-) -> None:
-    """Apply ``changes`` to the parameters below ``root``, after checking them all.
-
-    ``paths`` are the paths the changes name, which are looked up first.
-    """
+def _parameters_at(
+    root: ParameterNode | None, paths: Iterable[str]
+) -> dict[str, Parameter]:
+    """Return the parameter at each of ``paths``."""
     parameters: dict[str, Parameter] = {}
     for path in dict.fromkeys(paths):
         parameter = None if root is None else root.get_child(path)
@@ -209,6 +87,13 @@ def _apply_changes(
             message = f"'{path}' is not a parameter."
             raise TypeError(message)
         parameters[path] = parameter
+    return parameters
+
+
+def _apply_changes(
+    parameters: dict[str, Parameter], changes: Iterable[ParameterChange]
+) -> None:
+    """Apply ``changes`` to the ``parameters`` they name, after checking each value."""
     changes = list(changes)
     for change in changes:
         last_day = "" if change.end is None else f".{change.end}"
@@ -264,6 +149,10 @@ class Reform(TaxBenefitSystem):
 
     parameter_values: dict = None
     """The parameter values a reform created by :meth:`Reform.from_dict` applies."""
+
+    parameter_changes: tuple[ParameterChange, ...] | None = None
+    """The changes a reform created by :meth:`Reform.from_dict` or
+    :meth:`Reform.from_changes` applies, in order. ``None`` for any other."""
 
     @_timed_step()
     def __init__(self, baseline: TaxBenefitSystem) -> None:
@@ -412,48 +301,37 @@ class Reform(TaxBenefitSystem):
     ) -> Reform:
         """Create a reform from a dictionary of parameters.
 
+        ``parameter_changes_from_dict`` reads the dictionary when the reform
+        applies, and ``read_period_key`` lists the date keys.
+
         Args:
-            parameter_values: A mapping of ``path -> {period_key: value}``
-                (or the ``path -> scalar`` shorthand, applied across
-                ``year:2000:100``).
+            parameter_values: Each parameter's path, with its values by date key
+                or with one value, which applies from 2000 to 2099.
             country_id: The country ID, stored on the reform class as
                 ``country_id``.
             name: The reform's name, stored on the reform class as ``name``.
 
-        Period-key formats, interpreted per parameter (see the module-level
-        ``_*_update_kwargs`` helpers):
-            * Bare ISO instant (``"2026"`` / ``"2026-01"`` / ``"2026-01-01"``):
-              the value applies **from that instant onward**, flattening any
-              later scheduled breakpoints (e.g. uprating). The instant is
-              literal: ``{"2026-06-01": v}`` applies from 1 June 2026, so an
-              annual value read at 1 January 2026 is still the baseline - use
-              ``"2026-01-01"`` for a full-year-onward change. To keep later
-              breakpoints, bound the change with a range instead.
-            * Range ``"start.stop"`` (e.g. ``"2026-01-01.2027-12-31"``): the
-              value applies over the bounded interval ``[start, stop]``; the
-              prior value is restored afterwards.
-            * Range ``"start.onward"``: the value applies from ``start`` with no
-              end date, as with a bare instant.
-            * Compound bounded period (``"year:2026:5"`` / ``"month:2026-01:3"``):
-              the value applies over that bounded period only.
-            * ``"ETERNITY"``: the value applies for all time.
+        A value applies on the days its key names. With no end date it also
+        replaces the parameter's later values, such as uprated ones, and with one
+        the parameter has its own values again afterwards. The first day is
+        literal: ``{"2026-06-01": v}`` applies from 1 June 2026, so an annual
+        value read at 1 January 2026 is still the baseline's.
 
-        A range or period that ends on or after 2100-12-31 has no end date.
-        Months and days have two digits. Any other key raises ``ValueError``,
-        which names the accepted ones.
+        A parameter's values apply in the order of their first days, so where two
+        cover the same day, the one that starts later applies. Of values that
+        start together, the last one given applies.
 
-        Entries are applied in ascending start-instant order, so a
-        later-starting key never clobbers an earlier one. Entries sharing a
-        start instant are applied in their given order (the last wins for any
-        overlap). Non-string keys are coerced to ``str``.
-
-        The reform checks every path, period and value before applying any update.
+        The reform checks every path, key and value before applying any update.
         An error inside a custom parameter's update method can leave partial changes.
 
         Returns:
             A reform.
 
+        Raises:
+            ReformDictionaryError: ``parameter_values`` isn't a dictionary.
+
         """
+        _require_dictionary(parameter_values)
 
         # policyengine-uk recognises this class by its qualified name, and its
         # changes by the name ``parameter_values`` in ``apply``.
@@ -461,15 +339,18 @@ class Reform(TaxBenefitSystem):
             def apply(self) -> None:
                 if not parameter_values:
                     return
-                # Reading the parameters can make a country package copy them.
-                root = self.parameters
-                changes = _changes_from_dict(parameter_values)
-                _apply_changes(root, changes, parameter_values)
+                parameters = _parameters_at(self.parameters, parameter_values)
+                _apply_changes(
+                    parameters, parameter_changes_from_dict(parameter_values)
+                )
                 if self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()
 
         reform.country_id = country_id
         reform.parameter_values = parameter_values
+        reform.parameter_changes = cast(
+            "tuple[ParameterChange, ...]", _DictionaryChanges(parameter_values)
+        )
         reform.name = name
 
         # Core's annotations write ``Reform`` for a reform class, as on ``Simulation``.
@@ -495,17 +376,18 @@ class Reform(TaxBenefitSystem):
 
         """
         given_changes = tuple(changes)
-        paths = tuple(change.path for change in given_changes)
 
         class ChangesReform(Reform):
             def apply(self) -> None:
                 if not given_changes:
                     return
-                _apply_changes(self.parameters, given_changes, paths)
+                paths = [change.path for change in given_changes]
+                _apply_changes(_parameters_at(self.parameters, paths), given_changes)
                 if self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()
 
         ChangesReform.country_id = country_id
+        ChangesReform.parameter_changes = given_changes
         ChangesReform.name = name
 
         return cast("Reform", ChangesReform)

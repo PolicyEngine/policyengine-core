@@ -1,15 +1,10 @@
 """Every form of date key that core reads, through both of its readers."""
 
-from typing import Any
-
 import pytest
 
-from policyengine_core import reforms
 from policyengine_core.periods import instant
+from policyengine_core.reforms import ReformDictionaryError, read_period_key
 from policyengine_core.reforms.reform import _period_key_update_kwargs
-
-# Read when a test runs, so that each test fails on its own without the change.
-core_reforms: Any = reforms
 
 #: Each key, and the first and last day it names.
 DATES_BY_KEY = {
@@ -40,7 +35,7 @@ DATES_BY_KEY = {
 
 @pytest.mark.parametrize(("period_key", "dates"), DATES_BY_KEY.items())
 def test_period_keys_give_their_first_and_last_day(period_key, dates):
-    assert core_reforms.read_period_key(period_key, "taxes.rate") == dates
+    assert read_period_key(period_key, "taxes.rate") == dates
 
 
 @pytest.mark.parametrize(("period_key", "dates"), DATES_BY_KEY.items())
@@ -58,10 +53,7 @@ def test_period_key_update_kwargs_gives_the_same_dates(period_key, dates):
 
 def test_value_without_a_key_applies_for_a_century():
     """``None`` stands for the key of a value given as ``{path: value}``."""
-    assert core_reforms.read_period_key(None, "taxes.rate") == (
-        "2000-01-01",
-        "2099-12-31",
-    )
+    assert read_period_key(None, "taxes.rate") == ("2000-01-01", "2099-12-31")
 
 
 @pytest.mark.parametrize(
@@ -87,9 +79,9 @@ def test_value_without_a_key_applies_for_a_century():
 def test_period_keys_core_does_not_read_are_refused(period_key):
     """Both readers refuse them, and the message names the key."""
     for refuse in (
-        lambda: core_reforms.read_period_key(period_key, "taxes.rate"),
+        lambda: read_period_key(period_key, "taxes.rate"),
         lambda: _period_key_update_kwargs(period_key, 0.5),
     ):
-        with pytest.raises(core_reforms.ReformDictionaryError) as refusal:
+        with pytest.raises(ReformDictionaryError) as refusal:
             refuse()
         assert f"'{period_key}'" in str(refusal.value)

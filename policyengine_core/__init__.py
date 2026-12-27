@@ -3,9 +3,10 @@
 The package's top level exports the names an application imports, which
 ``__all__`` lists: the simulation and system classes, ``Dataset``, ``Reform``,
 ``Variable``, ``Enum``, ``Population``, ``ArrayLike``, the period and parameter
-names, the error classes, ``get_runtime_metadata``, the two download functions,
-the step-timing tools and ``CoreDeprecationWarning``, the warning category of
-core's deprecated names.
+names, the reading of a reform dictionary, the error classes,
+``get_runtime_metadata``, the two download functions, the step-timing tools
+and ``CoreDeprecationWarning``, the warning category of core's deprecated
+names.
 """
 
 from policyengine_core._public_names.deprecation import CoreDeprecationWarning
@@ -64,7 +65,13 @@ from policyengine_core.periods import (
     period,
 )
 from policyengine_core.populations import Population
-from policyengine_core.reforms import Reform
+from policyengine_core.reforms import (
+    Reform,
+    ReformDictionaryError,
+    parameter_changes_from_dict,
+    read_period_key,
+    separate_overlapping_changes,
+)
 from policyengine_core.tools.google_cloud import download_gcs_file
 from policyengine_core.tools.hugging_face import download_huggingface_dataset
 from policyengine_core.types import ArrayLike
@@ -101,6 +108,7 @@ __all__ = [
     "Population",
     "ReadOnlySimulationError",
     "Reform",
+    "ReformDictionaryError",
     "Simulation",
     "SimulationBuilder",
     "SituationParsingError",
@@ -118,6 +126,9 @@ __all__ = [
     "get_runtime_metadata",
     "instant",
     "load_parameter_file",
+    "parameter_changes_from_dict",
     "period",
+    "read_period_key",
     "record_step_timings",
+    "separate_overlapping_changes",
 ]

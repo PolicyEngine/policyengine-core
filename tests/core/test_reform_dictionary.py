@@ -6,13 +6,16 @@ from typing import Any
 
 import pytest
 
-from policyengine_core import reforms
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.parameters import ParameterChange
-from policyengine_core.reforms import Reform, set_parameter
-
-# Read when a test runs, so that each test fails on its own without the change.
-core_reforms: Any = reforms
+from policyengine_core.reforms import (
+    Reform,
+    ReformDictionaryError,
+    parameter_changes_from_dict,
+    read_period_key,
+    separate_overlapping_changes,
+    set_parameter,
+)
 
 RATE = "taxes.income_tax_rate"
 INCOME = "benefits.basic_income"
@@ -70,14 +73,14 @@ def test_changes_come_in_the_order_they_apply():
         ParameterChange(FIRST_RATE, "2000-01-01", "2099-12-31", value=0.05),
         ParameterChange(INCOME, "2020-01-01", value=None),
     ]
-    assert core_reforms.parameter_changes_from_dict(reform) == [
+    assert parameter_changes_from_dict(reform) == [
         eternity,
         from_2026,
         in_2026,
         from_2028,
         *others,
     ]
-    assert core_reforms.parameter_changes_from_dict(reform, by_start=False) == [
+    assert parameter_changes_from_dict(reform, by_start=False) == [
         from_2028,
         from_2026,
         in_2026,
@@ -96,9 +99,9 @@ def test_caller_can_read_some_keys_its_own_way():
             return "2026-01-01", None
         if key == "2027":
             return "2027-04-06", "2028-04-05"
-        return core_reforms.read_period_key(key, path)
+        return read_period_key(key, path)
 
-    changes = core_reforms.parameter_changes_from_dict(
+    changes = parameter_changes_from_dict(
         {RATE: {2027: 0.4, "2030-01-01.onward": 0.5}, INCOME: 700},
         read_period_key=read_own_key,
     )
@@ -136,41 +139,37 @@ def test_caller_can_read_some_keys_its_own_way():
 )
 def test_refused_keys_name_the_accepted_form(key):
     for refuse in (
-        lambda: core_reforms.read_period_key(str(key), RATE),
-        lambda: core_reforms.parameter_changes_from_dict({RATE: {key: 0.4}}),
+        lambda: read_period_key(str(key), RATE),
+        lambda: parameter_changes_from_dict({RATE: {key: 0.4}}),
     ):
-        with pytest.raises(core_reforms.ReformDictionaryError) as refusal:
+        with pytest.raises(ReformDictionaryError) as refusal:
             refuse()
 
         for named in (f"'{key}'", RATE, *ACCEPTED_FORMS):
             assert named in str(refusal.value)
-    assert issubclass(core_reforms.ReformDictionaryError, ValueError)
+    assert issubclass(ReformDictionaryError, ValueError)
 
 
 @pytest.mark.parametrize("not_a_dictionary", [None, [], "taxes", 0.4])
 def test_reform_must_be_a_dictionary(not_a_dictionary):
     """``None`` isn't read as a reform with no changes."""
-    for refuse in (core_reforms.parameter_changes_from_dict, Reform.from_dict):
-        with pytest.raises(
-            core_reforms.ReformDictionaryError, match="must be a dictionary"
-        ):
+    for refuse in (parameter_changes_from_dict, Reform.from_dict):
+        with pytest.raises(ReformDictionaryError, match="must be a dictionary"):
             refuse(not_a_dictionary)
 
 
 def test_empty_dictionary_changes_nothing(baseline):
     reform: Any = Reform.from_dict({})
 
-    assert core_reforms.parameter_changes_from_dict({}) == []
+    assert parameter_changes_from_dict({}) == []
     assert reform.parameter_changes == ()
     assert repr(reform(baseline).parameters) == repr(baseline.parameters)
 
 
 @pytest.mark.parametrize("path", ["", 7])
 def test_path_must_name_a_parameter(path):
-    with pytest.raises(
-        core_reforms.ReformDictionaryError, match="needs a parameter's path"
-    ):
-        core_reforms.parameter_changes_from_dict({path: 1})
+    with pytest.raises(ReformDictionaryError, match="needs a parameter's path"):
+        parameter_changes_from_dict({path: 1})
 
 
 # ---- the changes a reform class holds ---------------------------------------
@@ -323,11 +322,11 @@ SEPARATED = {
 )
 def test_separated_changes_give_the_same_values(baseline, given, separated):
     changes = (
-        core_reforms.parameter_changes_from_dict({INCOME: given})
+        parameter_changes_from_dict({INCOME: given})
         if isinstance(given, dict)
         else given
     )
-    result = core_reforms.separate_overlapping_changes(iter(changes))
+    result = separate_overlapping_changes(iter(changes))
 
     assert result == separated
     both: list[Any] = [Reform.from_changes(changes), Reform.from_changes(result)]
@@ -344,7 +343,7 @@ def test_separated_changes_give_the_same_values(baseline, given, separated):
 
 def test_only_one_parameters_changes_can_be_separated():
     with pytest.raises(ValueError, match=f"one parameter's changes.*{RATE}"):
-        core_reforms.separate_overlapping_changes(
+        separate_overlapping_changes(
             [
                 change("2026-01-01", None, 1),
                 ParameterChange(RATE, "2026-01-01", value=1),

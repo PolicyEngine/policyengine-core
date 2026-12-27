@@ -157,7 +157,48 @@ reform = Reform.from_changes(
 
 The dates are full dates, and both the first and the last day are included. A change with no end date keeps its value on every later day, and doesn't grow. Where two changes cover the same day of a parameter, the later one in the list applies.
 
-`Reform.from_dict` makes the same changes from a dictionary. There, `"2026-01-01.onward"` has no end date, and nor does a range that ends on or after 2100-12-31.
+### Reform dictionaries
+
+`Reform.from_dict` makes the same changes from a dictionary, which maps each parameter's path to its values by date key. `parameter_changes_from_dict` is the conversion it uses, and it is public:
+
+```python
+from policyengine_core.reforms import (
+    parameter_changes_from_dict,
+    separate_overlapping_changes,
+)
+
+changes = parameter_changes_from_dict(
+    {
+        "taxes.income_tax_rate": {
+            "2026-01-01.onward": 0.2,
+            "2028-01-01.2028-12-31": 0.25,
+        }
+    }
+)
+```
+
+The changes come in the order they apply: each parameter's by their first day, and those that start together as they were given. The conversion doesn't look a path up in a parameter tree. Applying the reform does, and raises an error for a path that doesn't exist.
+
+- **Ranges that don't overlap:** `separate_overlapping_changes(changes)` rewrites one parameter's changes so that each day has one. Here it gives 0.2 for 2026 and 2027, 0.25 for 2028, and 0.2 from 2029.
+- **Other meanings for some keys:** pass `read_period_key=`, a function that takes a key and its path and returns the first and the last day, with `None` for no end date. It can call core's own `read_period_key` for the keys it doesn't read itself. The key is `None` for a value given with no key.
+- **A reform's changes:** `Reform.parameter_changes` gives the changes of a class made by `from_dict` or `from_changes`. It is `None` on any other reform class.
+- **Errors:** a dictionary or key that can't be read raises `ReformDictionaryError`, a `ValueError`. For a key, it names the parameter's path, the key and the two forms to use.
+
+Write a key as `YYYY-MM-DD.YYYY-MM-DD`, or as `YYYY-MM-DD.onward` for a value with no end date. Core reads other forms too, but policyengine-uk and .py (the `policyengine` package) read some of them differently or not at all. The last column says which forms a later release of core will warn about before it stops reading them. The packages' readings are those of policyengine-uk 3.26 and `policyengine` 6.31.
+
+| Key | In core | In a UK reform dictionary | In .py | Will warn |
+|---|---|---|---|---|
+| `2026-01-01.2027-12-31` | The first day to the last | The same | The same | No |
+| `2026-01-01.onward` | From that day, with no end date | Refused | Refused | No |
+| A range that ends on or after 2100-12-31 | From the first day, with no end date | From the first day to the last | From the first day to the last | Yes |
+| `2026-01-01` | From that day, with no end date | That day only, on the parameter's yearly values | From that day | Yes |
+| `2026-01` | From 1 January 2026, with no end date | That month only, on the parameter's yearly values | Refused | Yes |
+| `2026` | From 1 January 2026, with no end date | The fiscal year from 6 April 2026, or calendar year 2026 for a parameter with calendar-year values | Refused | Yes |
+| `year:2026:5`, `month:2026-01:3` | The five years 2026 to 2030, the three months January to March | The same | Refused | Yes |
+| `ETERNITY` | All time | Refused | Refused | Yes |
+| A value with no key | 2000 to 2099 | From 1 January 2023 in `Simulation(reform=...)`, 2000 to 2099 in `Scenario(parameter_changes=...)` | From 1 January of the simulated year | Yes |
+
+Months and days have two digits, and core refuses any other key. policyengine-uk reads a class made by core's `Reform.from_dict` by core's meanings, not those of its own dictionaries, except that policyengine-uk 3.26 refuses `onward` there too.
 
 ## When two brackets start at the same amount
 

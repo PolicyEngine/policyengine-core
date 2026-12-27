@@ -1,0 +1,245 @@
+"""Reading a reform dictionary into ``ParameterChange`` records.
+
+A reform dictionary maps a parameter's path to ``{date key: value}``, or to one
+value with no date. ``parameter_changes_from_dict`` is the one conversion of it:
+``Reform.from_dict`` applies what it returns, and a country package or an
+application can pass ``read_period_key`` to read some keys its own way.
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from policyengine_core.parameters import ParameterChange
+from policyengine_core.parameters.parameter_change import ALL_TIME_START
+from policyengine_core.periods import Instant
+from policyengine_core.periods import instant as instant_
+from policyengine_core.periods import period as period_
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+_UNDATED_VALUE_DATES = ("2000-01-01", "2099-12-31")
+"""The first and last day of a value given with no date key."""
+
+_NO_END = "onward"
+"""What a range names in place of its last day when the value has no end date."""
+
+_NO_END_FROM = Instant((2100, 12, 31))
+"""A last day on or after this one also means the value has no end date."""
+
+_KEY_DATE = re.compile(r"[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?")
+
+_FIRST_DAY = datetime.date.min.isoformat()
+"""The calendar's first day, ``0001-01-01``."""
+
+
+class ReformDictionaryError(ValueError):
+    """A reform dictionary that can't be read, or one of its date keys."""
+
+
+def _key_instant(date: str) -> Instant:
+    """Return the instant that a date in a key names."""
+    named = instant_(date) if _KEY_DATE.fullmatch(date) else None
+    if named is None:
+        message = f"'{date}' is not a valid instant"
+        raise ValueError(message)
+    return named
+
+
+def _first_and_last_instant(key: str) -> tuple[Instant, Instant | None]:
+    """Return the first and the last instant of a key other than ``ETERNITY``."""
+    if "." in key:
+        first, _, last = key.partition(".")
+        return _key_instant(first), None if last == _NO_END else _key_instant(last)
+    if ":" in key:
+        _key_instant(key.split(":")[1])
+        period = period_(key)
+        if period.size <= 0:
+            message = "the size of a period must be positive"
+            raise ValueError(message)
+        return period.start, period.stop
+    return _key_instant(key), None
+
+
+def _first_and_last_day(key: str) -> tuple[str, str | None]:
+    """Return the days that ``read_period_key`` does, for a key that is text."""
+    if key == "ETERNITY":
+        return ALL_TIME_START, None
+    first, last = _first_and_last_instant(key)
+    # An instant's text checks that the calendar has the day.
+    start = str(first)
+    end = None if last is None or last >= _NO_END_FROM else str(last)
+    if end is not None and end < start:
+        message = "it ends before it starts"
+        raise ValueError(message)
+    return start, end
+
+
+def read_period_key(key: object, path: str) -> tuple[str, str | None]:
+    """Return the first and the last day that a date key of a reform names.
+
+    Each day is written ``YYYY-MM-DD``, and the last one is ``None`` for a value
+    with no end date.
+
+    ================================  ==========================================
+    Key                               Days
+    ================================  ==========================================
+    ``2026-01-01.2027-12-31``         From the first to the last
+    ``2026-01-01.onward``             From the first, with no end date
+    ``2026-01-01``                    From that day, with no end date
+    ``2026-01`` or ``2026``           From its first day, with no end date
+    ``year:2026:5``                   The five years 2026 to 2030
+    ``ETERNITY``                      All time: ``0000-01-01``, with no end date
+    ================================  ==========================================
+
+    A key whose last day is on or after 2100-12-31 has no end date. Months and
+    days have two digits.
+
+    Args:
+        key: The key. Any key that isn't text is read as its text, except
+            ``None``: it stands for a value given with no key, which applies from
+            2000-01-01 to 2099-12-31.
+        path: The path of the parameter it is a key of, for the error.
+
+    Raises:
+        ReformDictionaryError: Core reads no such key.
+
+    """
+    if key is None:
+        return _UNDATED_VALUE_DATES
+    try:
+        return _first_and_last_day(str(key))
+    except (ValueError, OverflowError) as error:
+        message = (
+            f"Failed to read the key '{key}' of '{path}': {error}. Write the days as "
+            "YYYY-MM-DD.YYYY-MM-DD, or as YYYY-MM-DD.onward for a value with no end "
+            "date."
+        )
+        raise ReformDictionaryError(message) from error
+
+
+def _require_dictionary(reform: object) -> None:
+    """Raise ``ReformDictionaryError`` unless ``reform`` is a dictionary."""
+    if not isinstance(reform, Mapping):
+        message = (
+            "A reform must be a dictionary of parameter paths and their values. "
+            f"Got: {reform!r}."
+        )
+        raise ReformDictionaryError(message)
+
+
+def parameter_changes_from_dict(
+    reform: Mapping,
+    *,
+    read_period_key: Callable[[str | None, str], tuple[str, str | None]] = (
+        read_period_key
+    ),
+    by_start: bool = True,
+) -> list[ParameterChange]:
+    """Return the changes a reform dictionary makes, in the order they apply.
+
+    ``Reform.from_dict`` applies exactly these. Where two changes to a parameter
+    cover the same day, the later one in the list applies. The paths aren't
+    looked up in a parameter tree.
+
+    Args:
+        reform: Each parameter's path, with its values by date key or with one
+            value. ``read_period_key`` lists the keys.
+        read_period_key: Called with each key, as text, and its path. It returns
+            the first and the last day, as core's own ``read_period_key`` does,
+            and can call that one for the keys it doesn't read itself. The key is
+            ``None`` for a value given with no key.
+        by_start: Order each parameter's changes by their first day, and those
+            that start together as they were given. ``False`` leaves all of them
+            as they were given.
+
+    Raises:
+        ReformDictionaryError: ``reform`` isn't a dictionary, a path isn't text
+            or a key can't be read.
+
+    """
+    _require_dictionary(reform)
+    changes: list[ParameterChange] = []
+    for path, given in reform.items():
+        if isinstance(given, Mapping):
+            values = [(str(key), value) for key, value in given.items()]
+        else:
+            values = [(None, given)]
+        path_changes = []
+        for key, value in values:
+            start, end = read_period_key(key, path)
+            try:
+                change = ParameterChange(path, start, end, value=value)
+            except ValueError as error:
+                raise ReformDictionaryError(str(error)) from error
+            path_changes.append(change)
+        if by_start:
+            # No day is before the first, so all time and the first day tie.
+            path_changes.sort(key=lambda change: max(change.start, _FIRST_DAY))
+        changes += path_changes
+    return changes
+
+
+def _next_to(date: str, days: int) -> str | None:
+    """Return the day ``days`` after ``date``, or ``None`` outside the calendar."""
+    if date == ALL_TIME_START:
+        return _FIRST_DAY if days > 0 else None
+    try:
+        day = datetime.date.fromisoformat(date) + datetime.timedelta(days=days)
+    except OverflowError:
+        return None
+    return day.isoformat()
+
+
+def _outside(earlier: ParameterChange, later: ParameterChange) -> list[ParameterChange]:
+    """Return the parts of ``earlier`` on the days that ``later`` doesn't cover."""
+    if (earlier.end is not None and earlier.end < later.start) or (
+        later.end is not None and later.end < earlier.start
+    ):
+        return [earlier]
+    parts = []
+    if earlier.start < later.start:
+        last_day = _next_to(later.start, -1)
+        if last_day is not None:
+            parts.append(replace(earlier, end=last_day))
+    if later.end is not None and (earlier.end is None or later.end < earlier.end):
+        first_day = _next_to(later.end, 1)
+        if first_day is not None:
+            parts.append(replace(earlier, start=first_day))
+    return parts
+
+
+def separate_overlapping_changes(
+    changes: Iterable[ParameterChange],
+) -> list[ParameterChange]:
+    """Return one parameter's changes as ranges that don't overlap, by first day.
+
+    They give the parameter the same values as ``changes`` do in their order,
+    in which a later change replaces an earlier one on the days they share. So
+    100 from 2026 and then 200 for 2028 become 100 for 2026 to 2027, 200 for
+    2028 and 100 from 2029.
+
+    Raises:
+        ValueError: The changes name more than one path.
+
+    """
+    given_changes = list(changes)
+    paths = dict.fromkeys(change.path for change in given_changes)
+    if len(paths) > 1:
+        message = (
+            "Only one parameter's changes can be separated at a time. Got changes to: "
+            f"{', '.join(paths)}."
+        )
+        raise ValueError(message)
+    separated: list[ParameterChange] = []
+    for change in given_changes:
+        separated = [
+            part for earlier in separated for part in _outside(earlier, change)
+        ]
+        separated.append(change)
+    return sorted(separated, key=lambda change: change.start)

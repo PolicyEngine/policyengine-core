@@ -53,7 +53,13 @@ from policyengine_core.periods import (
 )
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.projectors import Projector
-from policyengine_core.reforms import Reform
+from policyengine_core.reforms import (
+    Reform,
+    ReformDictionaryError,
+    parameter_changes_from_dict,
+    read_period_key,
+    separate_overlapping_changes,
+)
 from policyengine_core.simulations import (
     Microsimulation,
     Simulation,
@@ -107,6 +113,7 @@ __all__ = [
     "QuantityType",
     "ReadOnlySimulationError",
     "Reform",
+    "ReformDictionaryError",
     "Simulation",
     "SimulationBuilder",
     "SituationParsingError",
@@ -125,5 +132,8 @@ __all__ = [
     "get_runtime_metadata",
     "instant",
     "load_parameter_file",
+    "parameter_changes_from_dict",
     "period",
+    "read_period_key",
+    "separate_overlapping_changes",
 ]

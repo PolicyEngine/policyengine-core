@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from policyengine_core.parameters import ParameterChange
+from policyengine_core.parameters import ParameterChange, UpratingRule
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
 from policyengine_core.periods import Instant
 from policyengine_core.periods import instant as instant_
@@ -133,6 +133,27 @@ def _require_dictionary(reform: object) -> None:
         raise ReformDictionaryError(message)
 
 
+def _value_and_indexing(path: str, value: object) -> tuple[object, UpratingRule | None]:
+    """Read a reform dictionary's value, which can state how it is indexed."""
+    if not isinstance(value, Mapping) or "value" not in value:
+        return value, None
+    unknown_keys = [str(key) for key in value if key not in ("value", "indexing")]
+    if unknown_keys:
+        message = (
+            f"A value of '{path}' takes only `value` and `indexing`, not "
+            + ", ".join(f"`{key}`" for key in unknown_keys)
+            + "."
+        )
+        raise ReformDictionaryError(message)
+    if value.get("indexing") is None:
+        return value["value"], None
+    try:
+        return value["value"], UpratingRule.from_dict(value["indexing"])
+    except ValueError as error:
+        message = f"Failed to read the `indexing` of a value of '{path}': {error}"
+        raise ReformDictionaryError(message) from error
+
+
 def parameter_changes_from_dict(
     reform: Mapping,
     *,
@@ -171,10 +192,13 @@ def parameter_changes_from_dict(
         else:
             values = [(None, given)]
         path_changes = []
-        for key, value in values:
+        for key, dated_value in values:
             start, end = read_period_key(key, path)
+            value, indexing = _value_and_indexing(path, dated_value)
             try:
-                change = ParameterChange(path, start, end, value=value)
+                change = ParameterChange(
+                    path, start, end, value=value, indexing=indexing
+                )
             except ValueError as error:
                 raise ReformDictionaryError(str(error)) from error
             path_changes.append(change)

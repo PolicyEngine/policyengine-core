@@ -1,0 +1,141 @@
+{
+  "written_from": "policyengine-app-v2 5e51c48, app/src/tests/unit/libs/flagship/uprating.test.ts",
+  "index_reading_days": {"us": [1, 1], "uk": [4, 30]},
+  "examples": [
+    {
+      "name": "a price index",
+      "country": "us",
+      "start_year": 2026,
+      "value": 1000,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "nearest", "interval": 1}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 103, "2028-01-01": 106.09},
+      "values": {"2026": 1000, "2027": 1030, "2028": 1061}
+    },
+    {
+      "name": "current law's rate",
+      "country": "us",
+      "start_year": 2026,
+      "value": 18000,
+      "indexing": {"index": {"parameter": "current_law"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "nearest", "interval": 1}},
+      "index_values": {"2026-01-01": 16100, "2027-01-01": 16500, "2028-01-01": 16950},
+      "values": {"2026": 18000, "2027": 18447, "2028": 18950}
+    },
+    {
+      "name": "to the last year of the index, a year without a value included",
+      "country": "us",
+      "start_year": 2026,
+      "value": 3400,
+      "indexing": {"index": {"parameter": "current_law"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "downwards", "interval": 100}},
+      "index_values": {"2026-01-01": 1700, "2027-01-01": 1800, "2029-01-01": 1900, "2030-01-01": 2000, "2031-01-01": 2100},
+      "values": {"2026": 3400, "2027": 3600, "2028": 3600, "2029": 3800, "2030": 4000, "2031": 4200}
+    },
+    {
+      "name": "current law's own value",
+      "country": "us",
+      "start_year": 2029,
+      "value": 1900,
+      "indexing": {"index": {"parameter": "current_law"}, "grow_from": {"base": {"period": 2029, "first_year": 2030}}, "rounding": {"type": "downwards", "interval": 100}},
+      "index_values": {"2026-01-01": 1700, "2027-01-01": 1800, "2029-01-01": 1900, "2030-01-01": 2000, "2031-01-01": 2100},
+      "values": {"2029": 1900, "2030": 2000, "2031": 2100}
+    },
+    {
+      "name": "a later first year",
+      "country": "us",
+      "start_year": 2026,
+      "value": 1000,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2028}}, "rounding": {"type": "nearest", "interval": 1}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 103, "2028-01-01": 106.09},
+      "values": {"2026": 1000, "2027": 1000, "2028": 1061}
+    },
+    {
+      "name": "an earlier base year",
+      "country": "us",
+      "start_year": 2027,
+      "value": 1000,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2028}}, "rounding": {"type": "nearest", "interval": 1}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 103, "2028-01-01": 106.09},
+      "values": {"2027": 1000, "2028": 1061}
+    },
+    {
+      "name": "rounding down, the amount itself not rounded",
+      "country": "us",
+      "start_year": 2026,
+      "value": 1005,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "downwards", "interval": 100}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 103, "2028-01-01": 106.09},
+      "values": {"2026": 1005, "2027": 1000, "2028": 1000}
+    },
+    {
+      "name": "down to 50",
+      "country": "us",
+      "start_year": 2026,
+      "value": 17437,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "downwards", "interval": 50}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 100},
+      "values": {"2026": 17437, "2027": 17400}
+    },
+    {
+      "name": "to the nearest 50",
+      "country": "us",
+      "start_year": 2026,
+      "value": 17437,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "nearest", "interval": 50}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 100},
+      "values": {"2026": 17437, "2027": 17450}
+    },
+    {
+      "name": "up to 50",
+      "country": "us",
+      "start_year": 2026,
+      "value": 17401,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "upwards", "interval": 50}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 100},
+      "values": {"2026": 17401, "2027": 17450}
+    },
+    {
+      "name": "already a multiple",
+      "country": "us",
+      "start_year": 2026,
+      "value": 17400,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "downwards", "interval": 50}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 100},
+      "values": {"2026": 17400, "2027": 17400}
+    },
+    {
+      "name": "to the nearest cent",
+      "country": "us",
+      "start_year": 2026,
+      "value": 12.346,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "nearest", "interval": 0.01}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 100},
+      "values": {"2026": 12.346, "2027": 12.35}
+    },
+    {
+      "name": "a half goes up",
+      "country": "us",
+      "start_year": 2026,
+      "value": 1050,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "nearest", "interval": 100}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 100},
+      "values": {"2026": 1050, "2027": 1100}
+    },
+    {
+      "name": "no growth past the index's last year",
+      "country": "us",
+      "start_year": 2028,
+      "value": 1000,
+      "indexing": {"index": {"parameter": "gov.bls.cpi.cpi_u"}, "grow_from": {"base": {"period": 2028, "first_year": 2029}}, "rounding": {"type": "nearest", "interval": 1}},
+      "index_values": {"2026-01-01": 100, "2027-01-01": 103, "2028-01-01": 106.09},
+      "values": {"2028": 1000}
+    },
+    {
+      "name": "the UK's reading day, 30 April",
+      "country": "uk",
+      "start_year": 2026,
+      "value": 1040,
+      "indexing": {"index": {"parameter": "gov.economic_assumptions.indices.obr.consumer_price_index"}, "grow_from": {"base": {"period": 2026, "first_year": 2027}}, "rounding": {"type": "nearest", "interval": 1}},
+      "index_values": {"2026-01-01": 100, "2026-04-06": 104, "2027-04-06": 107, "2028-04-06": 109},
+      "values": {"2026": 1040, "2027": 1070, "2028": 1090}
+    }
+  ]
+}

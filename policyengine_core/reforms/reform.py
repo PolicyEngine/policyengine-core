@@ -21,7 +21,15 @@ from policyengine_core.parameters import (
     ParameterChange,
     ParameterNode,
 )
+from policyengine_core.parameters._indexed_changes import (
+    apply_indexed_change,
+    in_index_order,
+)
 from policyengine_core.parameters._reform_record import record_writes_as_reform
+from policyengine_core.parameters._tree_state import raise_tree_version
+from policyengine_core.parameters.operations._parameter_paths import (
+    get_parameter_paths,
+)
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
 from policyengine_core.periods import instant as instant_
 from policyengine_core.reforms.reform_dictionary import (
@@ -90,21 +98,50 @@ def _parameters_at(
     return parameters
 
 
+def _apply_change(parameter: Parameter, change: ParameterChange) -> None:
+    """Apply one change of a reform, without ``indexing``, to its parameter."""
+    parameter.update(
+        start=None if change.start == ALL_TIME_START else instant_(change.start),
+        stop=None if change.end is None else instant_(change.end),
+        value=cast("float | list | None", change.value),
+    )
+
+
 def _apply_changes(
-    parameters: dict[str, Parameter], changes: Iterable[ParameterChange]
+    system: TaxBenefitSystem,
+    root: ParameterNode | None,
+    parameters: dict[str, Parameter],
+    changes: Iterable[ParameterChange],
 ) -> None:
-    """Apply ``changes`` to the ``parameters`` they name, after checking each value."""
+    """Apply ``changes`` to the ``parameters`` they name, after checking each value.
+
+    ``root`` is the tree they are in, which the caller reads once: a country
+    package can copy the system's parameters at each read.
+    """
     changes = list(changes)
     for change in changes:
         last_day = "" if change.end is None else f".{change.end}"
         name = f"{change.path}[{change.start}{last_day}]"
         ParameterAtInstant.validate_value(name, change.value)
-    for change in changes:
-        parameters[change.path].update(
-            start=None if change.start == ALL_TIME_START else instant_(change.start),
-            stop=None if change.end is None else instant_(change.end),
-            value=cast("float | list | None", change.value),
-        )
+    root = cast("ParameterNode", root)  # Each path was found below it.
+    indexed = any(change.indexing is not None for change in changes)
+    parameter_paths = get_parameter_paths(root) if indexed else {}
+    ordered_changes = in_index_order(changes, parameters, root, parameter_paths)
+    attributes = {path: dict(vars(found)) for path, found in parameters.items()}
+    try:
+        for change in ordered_changes:
+            parameter = parameters[change.path]
+            if change.indexing is not None:
+                apply_indexed_change(change, parameter, root, parameter_paths, system)
+                continue
+            _apply_change(parameter, change)
+    except Exception:
+        # An indexed change can only be checked once its index has its own values.
+        for path, parameter in parameters.items():
+            vars(parameter).clear()
+            vars(parameter).update(attributes[path])
+            raise_tree_version(parameter)
+        raise
 
 
 class Reform(TaxBenefitSystem):
@@ -173,6 +210,8 @@ class Reform(TaxBenefitSystem):
         self._parameters_at_instant_cache = {}
         self.variables = baseline.variables.copy()
         self.decomposition_file_path = baseline.decomposition_file_path
+        # A class attribute, so ``__getattr__`` never reaches the country's own.
+        self.index_reading_day = baseline.index_reading_day
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"
@@ -317,6 +356,12 @@ class Reform(TaxBenefitSystem):
         literal: ``{"2026-06-01": v}`` applies from 1 June 2026, so an annual
         value read at 1 January 2026 is still the baseline's.
 
+        A value can also be ``{"value": <value>, "indexing": {...}}``. Its
+        ``indexing`` states how the value grows in later years, with the keys of a
+        parameter file's ``uprating`` metadata (see :class:`.UpratingRule`), and
+        each of them can be left out. ``index.parameter`` is then ``current_law``:
+        the value grows as the parameter does in current law.
+
         A parameter's values apply in the order of their first days, so where two
         cover the same day, the one that starts later applies. Of values that
         start together, the last one given applies.
@@ -339,10 +384,10 @@ class Reform(TaxBenefitSystem):
             def apply(self) -> None:
                 if not parameter_values:
                     return
-                parameters = _parameters_at(self.parameters, parameter_values)
-                _apply_changes(
-                    parameters, parameter_changes_from_dict(parameter_values)
-                )
+                root = self.parameters
+                parameters = _parameters_at(root, parameter_values)
+                changes = parameter_changes_from_dict(parameter_values)
+                _apply_changes(self, root, parameters, changes)
                 if self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()
 
@@ -381,8 +426,10 @@ class Reform(TaxBenefitSystem):
             def apply(self) -> None:
                 if not given_changes:
                     return
+                root = self.parameters
                 paths = [change.path for change in given_changes]
-                _apply_changes(_parameters_at(self.parameters, paths), given_changes)
+                parameters = _parameters_at(root, paths)
+                _apply_changes(self, root, parameters, given_changes)
                 if self._parameters_at_instant_cache is not None:
                     self._parameters_at_instant_cache.clear()
 

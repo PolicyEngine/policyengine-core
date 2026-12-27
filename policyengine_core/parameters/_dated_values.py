@@ -7,11 +7,14 @@ applies from its date until the next one's.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 from policyengine_core.parameters.helpers import _compose_name
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
-from policyengine_core.parameters.parameter_change import ParameterChange
+from policyengine_core.parameters.parameter_change import (
+    ParameterChange,
+    indexed_values_of,
+)
 from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods.helpers import _instant_from_string
 
@@ -112,17 +115,19 @@ def values_after_reform(
 ) -> DatedValues:
     """Return the values once a reform's changes apply to them, in order.
 
-    Where two changes cover the same day, the later one in ``changes`` applies.
+    Where two changes cover the same day, the later one in ``changes`` applies. An
+    indexed change also applies the values it was given for its later years.
     """
     for change in changes:
-        new_value = NewValue(
-            parameter_name=parameter_name,
-            start=change.start,
-            day_after=day_after(change.end),
-            value=change.value,
-            source=ValueSource.REFORM,
-        )
-        values = values_after(values, new_value)
+        for start, value in ((change.start, change.value), *indexed_values_of(change)):
+            new_value = NewValue(
+                parameter_name=parameter_name,
+                start=start,
+                day_after=day_after(change.end),
+                value=value,
+                source=ValueSource.REFORM,
+            )
+            values = values_after(values, new_value)
     return values
 
 
@@ -141,6 +146,32 @@ def same_values(first: DatedValues, second: DatedValues) -> bool:
         and (one.value is other.value or one.value == other.value)
         for one, other in zip(first, second, strict=True)
     )
+
+
+class ReplacesRemoval(ParameterAtInstant):
+    """A calculated value in the place of a law value of ``None``, which it keeps."""
+
+    removal: ParameterAtInstant
+
+    @classmethod
+    def with_value(cls, removal: ParameterAtInstant, value: object) -> Self:
+        """Return the calculated ``value`` that takes the place of ``removal``."""
+        replacement = cls(removal.name, removal.instant_str, data={"value": value})
+        replacement.source = ValueSource.CALCULATED
+        replacement.removal = removal
+        return replacement
+
+
+def law_entries(values: Iterable[ParameterAtInstant]) -> DatedValues:
+    """Return the law's own values among ``values``, in their order.
+
+    They leave out calculated values and a first value copied to an earlier date.
+    """
+    return [
+        value.removal if isinstance(value, ReplacesRemoval) else value
+        for value in values
+        if isinstance(value, ReplacesRemoval) or is_stated(value)
+    ]
 
 
 def is_calculated(value: ParameterAtInstant) -> bool:

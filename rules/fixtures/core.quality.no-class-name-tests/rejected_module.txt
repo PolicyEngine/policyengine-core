@@ -29,7 +29,17 @@ def options(simulation, value: type[Enum], other):
     kind = type(simulation).__name__
     if kind == "Simulation":  # refused
         return {}
+    name, module = type(simulation).__name__, simulation.__module__
+    if name == "Simulation":  # refused
+        return {"module": module}
+    for base_name in [base.__name__ for base in value.__mro__]:
+        if base_name == "Enum":  # refused
+            return {}
     return None
+
+
+def is_role(value: "type[Enum] | Callable[..., object]"):
+    return value.__name__ == "Role"  # refused
 
 
 class Population:

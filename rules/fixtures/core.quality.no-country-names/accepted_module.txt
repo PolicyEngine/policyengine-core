@@ -21,6 +21,16 @@ def first_month(system, use, options):
     return system.first_month_of_the_tax_year
 
 
+def state_name(state, country: Literal["uk", "us"]):
+    if state == "CA":
+        return "California"
+    return {"IL": "Illinois"}.get(state)
+
+
+def in_microseconds(unit):
+    return numpy.datetime_data(unit) == numpy.datetime_data("M8[us]")
+
+
 def shadowed(WEIGHTED, country):
     return country in WEIGHTED
 

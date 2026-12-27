@@ -9,6 +9,7 @@ FIRST_MONTHS = {  # refused
     "us": 1,
 }
 OPTIONS = dict(us=True)  # refused
+IRELAND, OTHERS = "ie", ["Singapore", "policyengine_ve"]
 
 
 def uses_weights(country, package, options):
@@ -27,6 +28,20 @@ def uses_weights(country, package, options):
     if package.__name__.startswith("policyengine_us."):  # refused
         return True
     if options.get("policyengine-canada"):  # refused
+        return True
+    if country == IRELAND:  # refused
+        return True
+    if any(country == code for code in ("uk", "us")):  # refused
+        return True
+    for name in OTHERS:
+        if country == name:  # refused
+            return True
+    for code, month in (("uk", 4), ("us", 1)):
+        if country == code:  # refused
+            return month
+    names = []
+    names += ["uk"]
+    if country in names:  # refused
         return True
     return options["it"]  # refused
 

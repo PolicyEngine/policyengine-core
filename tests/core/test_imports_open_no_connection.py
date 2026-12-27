@@ -34,13 +34,23 @@ def imports_of(package: str, folder: Path) -> dict[str, Any]:
     return json.loads(finished.stdout.splitlines()[-1])
 
 
+def modules_of(package: Path) -> set[str]:
+    """Return the names of the modules in a package's folder."""
+    files = (path.relative_to(package.parent) for path in package.rglob("*.py"))
+    return {
+        ".".join(path.with_suffix("").parts).removesuffix(".__init__") for path in files
+    }
+
+
 def test_importing_core_opens_no_connection():
     imports = imports_of("policyengine_core", REPO_ROOT)
-    assert "policyengine_core.simulations.simulation" in imports["imported"]
-    assert "policyengine_core.tools.hugging_face" in imports["imported"]
     assert imports["refused"] == [], (
         "importing core opens a connection: open it in the function that needs it"
     )
+    assert modules_of(REPO_ROOT / "policyengine_core") - set(imports["imported"]) == {
+        # Its folder has no __init__.py, and only pytest reads it.
+        "policyengine_core.country_template.tests.test_microsimulation"
+    }
 
 
 def test_rule_proof_no_network_at_import(tmp_path):
@@ -57,13 +67,18 @@ def test_rule_proof_no_network_at_import(tmp_path):
             "example_package.rejected",
         ],
         "refused": [
-            "example_package.rejected calls socket.getaddrinfo for 'example.com'",
-            "example_package.rejected calls socket.gethostbyname for 'example.com'",
-            "example_package.rejected calls socket.gethostbyname_ex for 'example.com'",
-            "example_package.rejected calls socket.gethostbyaddr for 'example.com'",
-            "example_package.rejected calls socket.getaddrinfo for 'example.com'",
-            "example_package.rejected calls socket.sendto for ('192.0.2.1', 443)",
-            "example_package.rejected calls socket.connect for ('192.0.2.1', 443)",
-            "example_package.rejected calls socket.connect_ex for ('192.0.2.1', 443)",
+            f"example_package.rejected: {attempt}"
+            for attempt in (
+                "socket.getaddrinfo 'example.com'",
+                "socket.gethostbyname 'example.com'",
+                "socket.gethostbyname 'example.com'",
+                "socket.gethostbyaddr 'example.com'",
+                "socket.getaddrinfo 'example.com'",
+                "socket.getnameinfo ('192.0.2.1', 443)",
+                "socket.sendto ('192.0.2.1', 443)",
+                "socket.connect ('192.0.2.1', 443)",
+                "socket.connect ('192.0.2.1', 443)",
+                "socket.getaddrinfo 'example.org'",
+            )
         ],
     }

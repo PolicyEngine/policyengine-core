@@ -20,6 +20,24 @@ def read(path) -> dict | ValueError:
     return Refused(path) if path.empty else path.read()  # refused
 
 
+def read_all(paths):
+    result, error = None, ValueError(paths)
+    if not paths:
+        return error  # refused
+    for problem in [KeyError(path) for path in paths]:
+        return problem  # refused
+    return result
+
+
+def read_or_keep(path):
+    kept = None
+    try:
+        return path.read()
+    except ValueError as error:
+        kept = error
+    return kept  # refused
+
+
 def read_later(path):
     def read_now():
         error = KeyError(path)

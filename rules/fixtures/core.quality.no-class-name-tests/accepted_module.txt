@@ -2,6 +2,8 @@
 # The proof test reads this text as a module of core, and expects no finding.
 import numpy
 
+from policyengine_core import periods
+
 
 def options(simulation, package: ModuleType, formula: Callable[..., object]):
     if isinstance(simulation, Microsimulation) or type(simulation) is Simulation:
@@ -13,6 +15,21 @@ def options(simulation, package: ModuleType, formula: Callable[..., object]):
     if simulation.name == "Microsimulation":
         return {}
     raise TypeError(f"{type(simulation).__name__} has no options")
+
+
+def is_first_formula(
+    formula: Callable[..., object] | None,
+    method: Optional[MethodType],
+    function: FunctionType | MethodType,
+    package: "ModuleType",
+):
+    if formula is not None and formula.__name__ == "formula_2020":
+        return True
+    if method is not None and method.__name__ == "formula_2020":
+        return True
+    if function.__name__ == "formula_2020" or package.__name__ == "formulas":
+        return True
+    return options.__name__ == "options" or periods.__name__ == "periods"
 
 
 def is_random_function(value: object) -> bool:

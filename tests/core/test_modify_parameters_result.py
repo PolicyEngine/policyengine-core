@@ -10,6 +10,7 @@ the method keeps it, and warns that core 4.0.0 raises an error.
 
 from __future__ import annotations
 
+import functools
 import warnings
 from typing import TYPE_CHECKING, Any
 
@@ -78,6 +79,17 @@ def test_a_reform_system_refuses_a_function_that_returns_no_tree(system):
     with pytest.raises(ValueError, match=message):
         ReturnsNothing(system)
     assert income_tax_rate(system) == 0.15
+
+
+def test_a_reform_system_refuses_a_partial_function_that_returns_no_tree(system):
+    class ReturnsNothingFromPartial(Reform):
+        def apply(self) -> None:
+            self.modify_parameters(
+                functools.partial(raise_income_tax_without_returning)
+            )
+
+    with pytest.raises(ValueError, match="must return a ParameterNode"):
+        ReturnsNothingFromPartial(system)
 
 
 def test_a_reform_system_takes_the_tree_the_function_returns(system):

@@ -22,5 +22,24 @@ def first_problem(paths) -> Optional[ValueError]:
     return error
 
 
+def first_entity(entities, key):
+    try:
+        entities.check(key)
+    except ValueError as error:
+        raise KeyError(key) from error
+    # Python deletes the caught exception's name after its except block.
+    for error in entities:
+        return error
+    return None
+
+
+def described(path):
+    try:
+        return path.read()
+    except ValueError as error:
+        error = str(error)
+        return error
+
+
 def standard_error(values):
     return numpy.sqrt(variance(values))

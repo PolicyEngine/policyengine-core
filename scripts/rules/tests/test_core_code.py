@@ -115,6 +115,10 @@ class TestNamesCountry(unittest.TestCase):
             "policyengine-us",
             "policyengine_us.variables",
             "policyengine_us_data",
+            "ie",
+            "Singapore",
+            "policyengine-ve",
+            "ca",
         ):
             with self.subTest(text=text):
                 self.assertTrue(names_country(text))
@@ -127,6 +131,9 @@ class TestNamesCountry(unittest.TestCase):
             "status",
             "policyengine_core",
             "policyengine_users",
+            # California and Illinois.
+            "CA",
+            "IL",
             "the US and the UK",
         ):
             with self.subTest(text=text):

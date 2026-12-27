@@ -8,16 +8,13 @@ See https://openfisca.org/doc/key-concepts/reforms.html
 
 import numpy as np
 
-# Import the Entities specifically defined for this tax and benefit system
-from policyengine_core.country_template.entities import Person
-
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.parameters import ParameterNode
-from policyengine_core.periods import MONTH, Period
-from policyengine_core.reforms import Reform
+from policyengine_core.country_api import MONTH, ParameterNode, Period, Reform, Variable
+
+# Import the Entities specifically defined for this tax and benefit system
+from policyengine_core.country_template.entities import Person
 from policyengine_core.tracers import TracingParameterNode
-from policyengine_core.variables import Variable
 
 
 class has_car(Variable):

@@ -7,16 +7,15 @@ See https://openfisca.org/doc/key-concepts/variables.html
 
 import numpy as np
 
+from policyengine_core.country_api import MONTH, ParameterNode, Period, Variable
+
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.holders import set_input_divide_by_period
-from policyengine_core.parameters import ParameterNode
-from policyengine_core.periods import MONTH, Period
+from policyengine_core.model_api import set_input_divide_by_period
 from policyengine_core.tracers import TracingParameterNode
-from policyengine_core.variables import Variable
 
 
 # This variable is a pure input: it doesn't have a formula

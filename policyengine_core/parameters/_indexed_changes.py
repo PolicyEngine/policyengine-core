@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-from contextlib import suppress
 from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING
 
@@ -30,6 +29,7 @@ from policyengine_core.parameters.operations._parameter_paths import (
 )
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import LAW_TREE
+from policyengine_core.parameters.parameter_paths import find_in_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -189,11 +189,9 @@ def _named_index(
 
 def _current_law(parameter: Parameter, root: ParameterNode, path: str) -> Parameter:
     """Return a parameter with the values that ``parameter`` has in current law."""
-    law = None
     law_tree = root.__dict__.get(LAW_TREE)
-    if law_tree is not None:
-        with suppress(ValueError):  # a reform can add the parameter
-            law = law_tree.get_child(path)
+    # Not ``get_child``: a reform can add the parameter, at an old path too.
+    law = None if law_tree is None else find_in_tree(law_tree, path)
     if isinstance(law, Parameter):
         return copy_with_values(parameter, values_on_the_laws_dates(law))
     without_reform = copy_with_values(parameter, values_without_reform(parameter))

@@ -254,6 +254,7 @@
       "metadata",
       "modified",
       "name",
+      "parameter_aliases",
       "parent",
       "trace",
       "tracer"
@@ -300,6 +301,7 @@
       "metadata",
       "modified",
       "name",
+      "parameter_aliases",
       "parent",
       "propagate_uprating",
       "trace",
@@ -415,6 +417,7 @@
       "modify_parameters",
       "name",
       "neutralize_variable",
+      "parameter_aliases",
       "parameter_steps",
       "parameter_values",
       "parameters",
@@ -423,6 +426,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "removed_parameters",
       "replace_variable",
       "simulation",
       "skipped_parameter_steps",
@@ -432,6 +436,12 @@
       "variable_module_metadata",
       "variables",
       "variables_dir"
+    ],
+    "RemovedParameterError": [
+      "instant_str",
+      "message",
+      "name",
+      "variable_name"
     ],
     "Simulation": [
       "apply_reform",
@@ -623,6 +633,7 @@
       "modelled_policies",
       "modify_parameters",
       "neutralize_variable",
+      "parameter_aliases",
       "parameter_steps",
       "parameters",
       "parameters_dir",
@@ -630,6 +641,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "removed_parameters",
       "replace_variable",
       "simulation",
       "skipped_parameter_steps",
@@ -864,6 +876,7 @@
       "QuantityType",
       "ReadOnlySimulationError",
       "Reform",
+      "RemovedParameterError",
       "Simulation",
       "SimulationBuilder",
       "SituationParsingError",
@@ -883,7 +896,8 @@
       "get_runtime_metadata",
       "instant",
       "load_parameter_file",
-      "period"
+      "period",
+      "resolve_parameter_path"
     ],
     "policyengine_core.model_api": [
       "ADD",

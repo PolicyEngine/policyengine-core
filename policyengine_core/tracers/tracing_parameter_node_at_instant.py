@@ -254,6 +254,15 @@ def _child_path(parent_path: str, key: str) -> str:
     return f"{parent_path}.{str.__str__(key)}" if parent_path else str.__str__(key)
 
 
+def _old_name_path(node_at_instant: ParameterNodeAtInstant, key: str) -> str | None:
+    """Return the path that a read by the old name ``key`` is recorded at.
+
+    That is the current path of the parameter it reads. ``None`` for a ``key``
+    that is not an old name.
+    """
+    return parameters.parameter_node_at_instant.old_name_path(node_at_instant, key)
+
+
 class TracingParameterNodeAtInstant:
     """A parameter node at one instant, as the formulas of a traced simulation see it.
 
@@ -265,6 +274,10 @@ class TracingParameterNodeAtInstant:
     ``getattr``, ``hasattr``) or by key (``node["rate"]``), is recorded too,
     at the missing child's path with no value, because a formula can fall
     back on a default and a value added there would change its result.
+
+    A read by an old name that the country declares is recorded at the current
+    parameter's path. A look-up of a removed name raises
+    ``RemovedParameterError``, and is recorded as one that finds nothing.
 
     These are not recorded when they find nothing: a look-up by a dotted
     name, which never names a child, a look-up by name on a vectorial node, a
@@ -318,15 +331,16 @@ class TracingParameterNodeAtInstant:
 
         The child is returned as ``get_traced_child`` describes. A string key
         that finds no child of a ``ParameterNodeAtInstant`` is recorded as
-        ``_record_missing_key_read`` describes, and raises ``KeyError``. Two
-        other keys that find nothing raise an ``AttributeError`` instead and
-        are not recorded: an array holding a name of no child raises
+        ``_record_missing_key_read`` describes, and raises ``KeyError``, or
+        ``RemovedParameterError`` for a name the country removed. Two other keys
+        that find nothing raise an ``AttributeError`` instead and are not
+        recorded: an array holding a name of no child raises
         ``ParameterNotFoundError``, and a string key that names no child of a
         vectorial node raises NumPy's plain ``AttributeError``.
         """
         try:
             child = self.parameter_node_at_instant[key]
-        except KeyError:
+        except (KeyError, parameters.RemovedParameterError):
             self._record_missing_key_read(key)
             raise
         return self.get_traced_child(child, key)
@@ -379,7 +393,8 @@ class TracingParameterNodeAtInstant:
             and isinstance(node_at_instant, parameters.ParameterNodeAtInstant)
         ):
             self.tracer.record_parameter_access(
-                _child_path(node_at_instant._name, key),
+                _old_name_path(node_at_instant, key)
+                or _child_path(node_at_instant._name, key),
                 node_at_instant._instant_str,
                 self.branch_name,
                 None,
@@ -410,9 +425,10 @@ class TracingParameterNodeAtInstant:
 
         A child node is returned as another ``TracingParameterNodeAtInstant``,
         which records its own reads. A parameter value or a tax scale is
-        recorded at the child's path, ``<node path>.<key>``, or at this node's
-        path when ``key`` is not a string or the node is vectorial. The root's
-        path is empty, so a child of the root is recorded as ``.<key>``.
+        recorded at the child's path, ``<node path>.<key>``. When ``key`` is an
+        old name, that is the current path of the parameter it reads, and when
+        ``key`` is not a string or the node is vectorial, this node's path. The
+        root's path is empty, so a child of the root is recorded as ``.<key>``.
         """
         period: str = self.parameter_node_at_instant._instant_str
 
@@ -429,7 +445,10 @@ class TracingParameterNodeAtInstant:
             name = self.parameter_node_at_instant._name
 
         else:
-            name = f"{self.parameter_node_at_instant._name}.{str.__str__(key)}"
+            name = (
+                _old_name_path(self.parameter_node_at_instant, key)
+                or f"{self.parameter_node_at_instant._name}.{str.__str__(key)}"
+            )
 
         _record_value_read(self.tracer, name, period, self.branch_name, child)
 

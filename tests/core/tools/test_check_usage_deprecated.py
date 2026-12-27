@@ -536,6 +536,43 @@ IN_A_REFORM = (
     "    def apply(self):\n"
     "        self.modify_parameters(modify)\n"
 )
+ALWAYS_RAISE = {
+    "raises-in-each-branch": (
+        "    if parameters:\n"
+        "        raise ValueError(1)\n"
+        "    else:\n"
+        "        raise ValueError(2)\n"
+    ),
+    "raises-in-a-with-block": (
+        "    with parameters.open():\n        raise ValueError(1)\n"
+    ),
+    "raises-in-each-handler": (
+        "    try:\n"
+        "        parameters.close()\n"
+        "        raise ValueError(1)\n"
+        "    except KeyError:\n"
+        "        raise ValueError(2)\n"
+    ),
+    "raises-in-a-finally-block": (
+        "    try:\n"
+        "        parameters.close()\n"
+        "    finally:\n"
+        "        raise ValueError(1)\n"
+    ),
+    "raises-in-a-loop": (
+        "    while True:\n"
+        "        for name in parameters:\n"
+        "            break\n"
+        "        raise ValueError(1)\n"
+    ),
+    "raises-in-each-case": (
+        "    match parameters:\n"
+        "        case None:\n"
+        "            raise ValueError(1)\n"
+        "        case _:\n"
+        "            raise ValueError(2)\n"
+    ),
+}
 
 
 @pytest.mark.parametrize(
@@ -572,13 +609,54 @@ IN_A_REFORM = (
             id="a-function-inside-the-method",
         ),
         pytest.param(
-            "class Change(Reform):\n"
+            "class System(TaxBenefitSystem):\n"
+            "    def __init__(self):\n"
+            "        self.modify_parameters(self.modify)\n"
             "    def modify(self, parameters):\n"
+            "        parameters.rate.update(value=1)\n",
+            ["System.__init__ :: self.modify_parameters(self.modify)"],
+            id="the-systems-own-method",
+        ),
+        pytest.param(
+            "class Change(Reform):\n"
+            "    @staticmethod\n"
+            "    def modify(parameters):\n"
             "        parameters.rate.update(value=1)\n"
             "    def apply(self):\n"
-            "        self.modify_parameters(self.modify)\n",
-            ["Change.apply :: self.modify_parameters(self.modify)"],
-            id="the-reforms-own-method",
+            "        self.modify_parameters(Change.modify)\n",
+            ["Change.apply :: self.modify_parameters(Change.modify)"],
+            id="a-static-method",
+        ),
+        pytest.param(
+            RETURNS_NONE + RETURNS_NONE + IN_A_REFORM,
+            ["Change.apply :: self.modify_parameters(modify)"],
+            id="two-functions-without-a-return",
+        ),
+        pytest.param(
+            "def modify(parameters):\n"
+            "    if parameters:\n"
+            "        return\n"
+            "    raise ValueError(parameters)\n" + IN_A_REFORM,
+            ["Change.apply :: self.modify_parameters(modify)"],
+            id="a-return-without-a-value-before-an-error",
+        ),
+        pytest.param(
+            "def modify(parameters):\n"
+            "    while True:\n"
+            "        if parameters:\n"
+            "            break\n"
+            "        raise ValueError(parameters)\n" + IN_A_REFORM,
+            ["Change.apply :: self.modify_parameters(modify)"],
+            id="a-loop-that-ends",
+        ),
+        pytest.param(
+            RETURNS_NONE
+            + "class System(TaxBenefitSystem):\n"
+            + "    def modify_parameters(self, function):\n"
+            + "        return super().modify_parameters(function)\n"
+            + "System().modify_parameters(modify)\n",
+            ["<module> :: System().modify_parameters(modify)"],
+            id="a-system-that-passes-the-function-on",
         ),
         pytest.param(
             "from country import changes\n"
@@ -612,10 +690,62 @@ IN_A_REFORM = (
             [],
             id="always-raises",
         ),
+        *(
+            pytest.param(
+                "def modify(parameters):\n" + body + IN_A_REFORM,
+                [],
+                id=f"always-{name}",
+            )
+            for name, body in ALWAYS_RAISE.items()
+        ),
         pytest.param(
             "@returns_its_tree\n" + RETURNS_NONE + IN_A_REFORM,
             [],
             id="a-decorated-function",
+        ),
+        pytest.param(
+            RETURNS_NONE + "modify = returns_its_tree(modify)\n" + IN_A_REFORM,
+            [],
+            id="a-name-that-is-given-another-value",
+        ),
+        pytest.param(
+            RETURNS_NONE + RETURNS_NONE + "    return parameters\n" + IN_A_REFORM,
+            [],
+            id="two-functions-one-with-a-return",
+        ),
+        pytest.param(
+            "if TYPE_CHECKING:\n"
+            "    def modify(parameters):\n"
+            "        parameters.rate.update(value=1)\n"
+            "else:\n"
+            "    from country.returning import modify\n" + IN_A_REFORM,
+            [],
+            id="a-function-or-an-import",
+        ),
+        *(
+            pytest.param(
+                "class Change:\n"
+                "    def modify(self, parameters):\n"
+                f"        {body}\n"
+                "def enact(system: TaxBenefitSystem, change: Change):\n"
+                "    system.modify_parameters(change.modify)\n",
+                [],
+                id=f"a-method-with-only-{name}",
+            )
+            for name, body in {
+                "an-ellipsis": "...",
+                "pass": "pass",
+                "a-docstring": "'Return the changed parameters.'",
+            }.items()
+        ),
+        pytest.param(
+            RETURNS_NONE
+            + "class System(TaxBenefitSystem):\n"
+            + "    def modify_parameters(self, function):\n"
+            + "        return function(self.parameters)\n"
+            + "System().modify_parameters(modify)\n",
+            [],
+            id="a-system-that-keeps-the-function",
         ),
         pytest.param(
             RETURNS_NONE
@@ -647,6 +777,7 @@ def test_a_function_that_returns_no_parameter_tree_is_reported(
             + source
         ),
         "changes.py": RETURNS_NONE,
+        "returning.py": RETURNS_NONE + "    return parameters\n",
     }
     entry = deprecated_names.read_record(
         deprecated_names.RECORD_FILE.read_text(encoding="utf-8")
@@ -657,9 +788,10 @@ def test_a_function_that_returns_no_parameter_tree_is_reported(
     ]
 
 
-def test_only_calls_that_can_have_an_entry_are_kept(tmp_path):
+def test_only_calls_that_can_have_an_entry_are_kept(tmp_path, monkeypatch):
+    write_record(tmp_path, monkeypatch, f"policyengine_core.{MODIFY}", "call")
     source = RETURNS_NONE + IN_A_REFORM + "print(modify)\nround(1, 2)\n"
-    folder = write_package(tmp_path, {"module.py": source})
+    folder = write_package(tmp_path / "country", {"module.py": source})
     core = CoreNames.installed()
 
     module = read_module(
@@ -668,6 +800,26 @@ def test_only_calls_that_can_have_an_entry_are_kept(tmp_path):
 
     assert [ast.unparse(call) for call, _ in module.watched_calls] == [
         "self.modify_parameters(modify)"
+    ]
+
+
+def test_an_entry_in_words_and_one_of_an_argument_are_both_found(tmp_path, monkeypatch):
+    argument = "policyengine_core.TaxBenefitSystem.modify_parameters.modifier_function"
+    records = []
+    for name in (argument, f"policyengine_core.{MODIFY}"):
+        write_record(tmp_path, monkeypatch, name, "call")
+        records.append(deprecated_names.RECORD_FILE.read_text(encoding="utf-8"))
+    deprecated_names.RECORD_FILE.write_text("\n".join(records), encoding="utf-8")
+    source = (
+        "from policyengine_core.country_api import Reform\n"
+        + RETURNS_NONE
+        + IN_A_REFORM
+    )
+
+    assert deprecated(tmp_path, {"module.py": source}) == [
+        f"module.py :: Change.apply :: self.modify_parameters({passed}) :: "
+        "use the new form"
+        for passed in ("modifier_function=...", "modify")
     ]
 
 

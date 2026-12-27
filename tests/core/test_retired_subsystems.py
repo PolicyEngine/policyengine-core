@@ -8,6 +8,7 @@ names (rule core.compatibility.deprecated-names-recorded).
 """
 
 import contextlib
+import functools
 import sys
 import types
 import warnings
@@ -156,19 +157,34 @@ def test_a_macro_cache_warning_raised_as_an_error_is_raised_again():
                 simulation.calculate("income_tax", "2017-01")
 
 
-def test_a_macro_cache_warning_points_past_a_package_that_wraps_core(monkeypatch):
-    """policyengine-us puts a function of its own around core's _calculate."""
-    calculate_in_core: Any = Simulation._calculate
+def as_a_function_of_a_country_package(function) -> Any:
+    """Return ``function`` as if a country package's module had defined it."""
+    return types.FunctionType(
+        function.__code__.replace(co_filename="country_package.py"),
+        {"__name__": "country_package"},
+        closure=function.__closure__,
+    )
 
-    def _calculate(self, *args, **kwargs):
+
+def test_a_macro_cache_warning_points_past_a_country_package(monkeypatch):
+    """As policyengine-us's and -uk's functions around core's calculations do.
+
+    Both override ``calculate``, and policyengine-us puts a function of its own
+    in place of core's ``_calculate`` too.
+    """
+    calculate_in_core: Any = Simulation.calculate
+    calculate_once_in_core: Any = Simulation._calculate
+
+    def calculate(self, *args, **kwargs):
         return calculate_in_core(self, *args, **kwargs)
 
-    in_the_package = types.FunctionType(
-        _calculate.__code__.replace(co_filename="country_package.py"),
-        {"__name__": "country_package"},
-        closure=_calculate.__closure__,
-    )
-    monkeypatch.setattr(Simulation, "_calculate", in_the_package)
+    def _calculate(self, *args, **kwargs):
+        return calculate_once_in_core(self, *args, **kwargs)
+
+    for function in (calculate, _calculate):
+        monkeypatch.setattr(
+            Simulation, function.__name__, as_a_function_of_a_country_package(function)
+        )
     simulation = one_person_simulation()
     simulation.macro_cache_read = True
 
@@ -458,6 +474,18 @@ def test_a_scale_with_average_rates_warns_once_when_it_is_built():
     assert_warns_once(
         deprecations, "The key `average_rate` in a parameter file", NO_REPLACEMENT
     )
+
+
+def test_code_without_a_module_name_is_warned_too():
+    """As code that ``exec`` runs with an empty dictionary of names is."""
+    code = compile("build()", "without_a_name.py", "exec")
+    names = {
+        "build": functools.partial(ParameterScale, "scale", AVERAGE_RATE_SCALE, "")
+    }
+    with recorded_deprecations() as deprecations:
+        types.FunctionType(code, names)()
+
+    assert [warning.filename for warning in deprecations] == ["without_a_name.py"]
 
 
 def test_a_parameter_folder_with_average_rates_warns_at_the_code_that_loads_it(

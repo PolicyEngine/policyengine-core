@@ -7,6 +7,7 @@ built, on clones, branches and samples, and in other ways than by its value.
 
 from __future__ import annotations
 
+import copy
 import gc
 import weakref
 from typing import Any
@@ -27,6 +28,8 @@ from policyengine_core.taxbenefitsystems.index_parameters import (
 from policyengine_core.taxbenefitsystems.parameter_build import apply_parameter_changes
 from tests.fixtures.announced_clones import clone_announced_as_a_branch
 from tests.fixtures.index_parameters import (
+    CURRENT_LAW_RATE,
+    EARNINGS_INDEX,
     INCOME_TAX_RATE,
     PERIOD,
     PRICE_INDEX,
@@ -437,7 +440,75 @@ def test_current_law_keeps_what_a_build_step_made_of_an_index():
         assert [index("2022-01-01"), index("2023-01-01")] == [221, 300]
 
 
+def test_current_law_keeps_a_build_step_s_values_when_a_reform_replaces_others():
+    class SimulationWithIndexStep(index_simulation_class()):
+        default_tax_benefit_system = SystemWithIndexStep
+        default_tax_benefit_system_instance = SystemWithIndexStep()
+
+    def replace_the_values_from_2022(parameters):
+        index = parameters.economy.price_index
+        index.values_list = [
+            value for value in index.values_list if value.instant_str < "2022"
+        ]
+        index.update(start="2022-01-01", value=300)
+        return parameters
+
+    class ReplacesTheValues(Reform):
+        def apply(self):
+            self.modify_parameters(replace_the_values_from_2022)
+
+    simulation = index_run(index_reform(220), SimulationWithIndexStep)
+    simulation.apply_reform(ReplacesTheValues)
+
+    for system in (simulation.tax_benefit_system, simulation.current_law_system):
+        index = system.parameters.economy.price_index
+        assert [index(f"{year}-01-01") for year in (2020, 2021, 2022)] == [
+            101,
+            111,
+            300,
+        ]
+
+
+def put_a_copy_of_the_tree_in_place(system, _changed_paths):
+    system.parameters = system.parameters.clone()
+
+
+class SystemWhoseStepReplacesTheTree(SystemWithIndex):
+    parameter_steps = (
+        ParameterStep(
+            "put_a_copy_of_the_tree_in_place",
+            put_a_copy_of_the_tree_in_place,
+            after="backdate",
+            runs_again_after_changes=True,
+        ),
+    )
+
+
+def test_current_law_grows_from_an_index_when_a_build_step_replaces_the_tree():
+    class SimulationWhoseStepReplacesTheTree(index_simulation_class()):
+        default_tax_benefit_system = SystemWhoseStepReplacesTheTree
+        default_tax_benefit_system_instance = SystemWhoseStepReplacesTheTree()
+
+    simulation = index_run(index_reform(220), SimulationWhoseStepReplacesTheTree)
+
+    assert own_values_of(simulation) == values_with_index(220)
+    assert current_law_of(simulation) == values_with_index(220)
+
+
 # ----- Branches, clones and samples ----- #
+
+
+def test_a_deep_copy_calculates_current_law_after_it_was_read():
+    """Reading it makes the current-law simulation read-only."""
+    simulation = index_run(index_reform(220))
+    simulation.current_law_simulation()
+
+    copied = copy.deepcopy(simulation)
+
+    np.testing.assert_allclose(
+        copied.current_law_simulation().calculate("income_tax", PERIOD),
+        np.array(SALARIES) * CURRENT_LAW_RATE,
+    )
 
 
 def test_a_branch_made_before_baseline_is_assigned_keeps_its_current_law():
@@ -689,6 +760,8 @@ def test_an_index_that_a_reform_names_by_its_old_path_is_found(make_run):
 
     assert own_values_of(simulation)[0] == 220
     assert current_law_of(simulation)[:3] == own_values_of(simulation)[:3]
+    # The run's current-law system knows the old name too.
+    assert simulation.current_law_system.parameters(PERIOD).economy.old_index == 220
 
 
 @pytest.mark.parametrize("name", [PRICE_INDEX, "chained_index", INCOME_TAX_RATE])
@@ -743,9 +816,21 @@ def test_only_true_marks_an_index(mark):
     assert index_parameter_paths(SystemWithAnotherMark()) == ()
 
 
-def test_each_tree_s_marks_are_listed_once(monkeypatch):
-    system = SystemWithIndex()
+def test_each_tree_s_marks_are_listed_once():
+    system: Any = SystemWithIndex()
     assert index_parameter_paths(system) == (PRICE_INDEX,)
-    monkeypatch.delattr(type(system.parameters), "get_descendants")
+    system.parameters.economy.earnings_index.metadata["index_parameter"] = True
 
     assert index_parameter_paths(system) == (PRICE_INDEX,)
+    assert set(index_parameter_paths(system.clone())) == {PRICE_INDEX, EARNINGS_INDEX}
+
+
+def test_the_marks_of_a_scale_s_values_are_listed_by_bracket():
+    system: Any = SystemWithIndex()
+    scale = system.parameters.taxes.social_security_contribution
+    scale.brackets[1].threshold.metadata["index_parameter"] = True
+
+    assert set(index_parameter_paths(system)) == {
+        PRICE_INDEX,
+        "taxes.social_security_contribution[1].threshold",
+    }

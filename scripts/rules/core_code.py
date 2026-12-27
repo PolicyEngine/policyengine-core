@@ -20,8 +20,10 @@ with ``ast``, apart from the two example packages core ships
 
 A plain name stands for what the module or function that binds it assigns to
 it, so ``kind = type(value).__name__`` followed by ``kind == "Enum"`` is a
-class-name test. The guard follows no attribute, argument or call further than
-that, and doesn't see a value looked up by a class's name, as in
+class-name test. That includes a tuple assignment, ``+=`` and the values that a
+loop or a comprehension runs over, where the code writes them out. The guard
+follows no attribute, argument or call further than that, and doesn't see a
+value looked up by a class's name, as in
 ``handlers[type(value).__name__]``: a tax-benefit system finds its variables by
 the names of their classes.
 
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import contextlib
 import functools
 import re
 import textwrap
@@ -70,13 +73,18 @@ COUNTRY_NAMES = frozenset(
         *("au", "aus", "australia"),
         *("ca", "can", "canada"),
         *("gb", "gbr", "uk", "united_kingdom", "great_britain"),
+        *("ie", "irl", "ireland"),
         *("il", "isr", "israel"),
         *("it", "ita", "italy"),
         *("ng", "nga", "nigeria"),
         *("nz", "nzl", "new_zealand"),
+        *("sg", "sgp", "singapore"),
         *("us", "usa", "united_states"),
+        *("ve", "ven", "venezuela"),
     }
 )
+# In capitals, these mean California and Illinois, not Canada and Israel.
+_STATE_CODES = frozenset({"CA", "IL"})
 # policyengine_uk, policyengine_us.variables, policyengine_us_data and so on.
 _COUNTRY_PACKAGE = re.compile(
     rf"(?<![a-z0-9])policyengine_(?:{'|'.join(sorted(COUNTRY_NAMES))})(?![a-z0-9])"
@@ -85,6 +93,7 @@ _COMPARISONS = (ast.Eq, ast.NotEq, ast.In, ast.NotIn)
 _TEXT_TESTS = frozenset({"startswith", "endswith"})
 _KEY_METHODS = frozenset({"get", "pop", "setdefault"})
 _COLLECTIONS = frozenset({"frozenset", "list", "set", "sorted", "tuple"})
+_SEQUENCES = (ast.List, ast.Tuple)
 _CLASS_NAMES = frozenset({"__name__", "__qualname__"})
 # Annotations of what has a __name__ and isn't a class.
 _NOT_CLASSES = frozenset(
@@ -178,6 +187,24 @@ class SourceModule:
             waiting.extend(reversed(children))
         return found
 
+    @functools.cached_property
+    def caught_names(self) -> set[ast.AST]:
+        """The names that stand for the exception their ``except`` block caught.
+
+        Python deletes the name after the block, so it may hold anything there.
+        """
+        found: set[ast.AST] = set()
+        for handler in ast.walk(self.tree):
+            if isinstance(handler, ast.ExceptHandler):
+                names = [
+                    node
+                    for node in ast.walk(handler)
+                    if isinstance(node, ast.Name) and node.id == handler.name
+                ]
+                if all(isinstance(node.ctx, ast.Load) for node in names):
+                    found.update(names)
+        return found
+
     def binding(self, name: ast.Name, scopes: tuple[Scope, ...]) -> Binding:
         """Return what the innermost of ``scopes`` that binds ``name`` binds it to."""
         for scope in reversed(scopes):
@@ -206,43 +233,79 @@ def _own_nodes(scope: Scope) -> Iterator[ast.AST]:
             waiting.extend(reversed(list(ast.iter_child_nodes(node))))
 
 
-def _assigned(node: ast.AST) -> Iterator[tuple[str, ast.expr | None, ast.expr | None]]:
-    """Yield each name that ``node`` assigns to, with the value and the annotation."""
-    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-        yield node.id, None, None
-    elif isinstance(node, ast.Assign):
+def _paired(target: ast.expr, value: ast.expr) -> Iterator[tuple[str, ast.expr]]:
+    """Yield each plain name of an assignment's target with the value it gets.
+
+    ``first, second = 1, 2`` gives two pairs. A target that takes apart a value
+    that isn't written out, or that has a star, gives none.
+    """
+    if isinstance(target, ast.Name):
+        yield target.id, value
+    elif isinstance(target, _SEQUENCES) and isinstance(value, _SEQUENCES):
+        elements = [*target.elts, *value.elts]
+        if len(target.elts) == len(value.elts) and not any(
+            isinstance(element, ast.Starred) for element in elements
+        ):
+            for part, part_value in zip(target.elts, value.elts, strict=True):
+                yield from _paired(part, part_value)
+
+
+def _run_over(iterated: ast.expr) -> list[ast.expr]:
+    """Return what a loop over ``iterated`` gives its target, as far as it shows.
+
+    A name stands for the collection it is bound to, whose elements the checks
+    read. A loop over a text gives its characters, which name nothing.
+    """
+    if isinstance(iterated, ast.Constant):
+        return []
+    return _collected(iterated) or [iterated]
+
+
+def _assigned(node: ast.AST) -> Iterator[tuple[str, ast.expr]]:
+    """Yield each plain name that ``node`` assigns a value to, with the value."""
+    if isinstance(node, ast.Assign):
         for target in node.targets:
-            if isinstance(target, ast.Name):
-                yield target.id, node.value, None
-    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-        yield node.target.id, node.value, node.annotation
-    elif isinstance(node, ast.NamedExpr):
-        yield node.target.id, node.value, None
+            yield from _paired(target, node.value)
+    elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+        if node.value is not None:
+            yield from _paired(node.target, node.value)
+    elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+        for value in _run_over(node.iter):
+            yield from _paired(node.target, value)
 
 
-def _received(node: ast.AST) -> Iterator[tuple[str, ast.expr | None, ast.expr | None]]:
-    """Yield, as ``_assigned`` does, a parameter, a caught exception or an import."""
+def _declared(node: ast.AST) -> Iterator[tuple[str, ast.expr | None]]:
+    """Yield each name that ``node`` binds, with its type where the code shows it."""
     if isinstance(node, ast.arg):
-        yield node.arg, None, node.annotation
+        yield node.arg, node.annotation
+    elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        yield node.target.id, node.annotation
+    elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+        yield node.id, None
     elif isinstance(node, ast.ExceptHandler) and node.name is not None:
-        # The caught exception, written as a call that makes one.
-        yield node.name, ast.Call(ast.Name("Exception", ast.Load()), [], []), None
-    elif isinstance(node, ast.Import):
+        yield node.name, None
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        yield node.name, ast.Name("Callable", ast.Load())
+    elif isinstance(node, (ast.Import, ast.ImportFrom)):
         for alias in node.names:
             name = alias.asname or alias.name.split(".")[0]
-            yield name, None, ast.Name("ModuleType", ast.Load())
+            # A class's name starts with a capital letter.
+            is_module = isinstance(node, ast.Import) or alias.name[0].islower()
+            yield name, ast.Name("ModuleType", ast.Load()) if is_module else None
 
 
 def _bindings(scope: Scope) -> dict[str, Binding]:
     """Return what each name that ``scope`` binds is bound to, as far as it shows."""
     bound: dict[str, Binding] = {}
     for node in _own_nodes(scope):
-        for name, value, annotation in (*_assigned(node), *_received(node)):
+        if node is scope:
+            continue
+        for name, annotation in _declared(node):
             binding = bound.setdefault(name, Binding([], []))
-            if value is not None:
-                binding.values.append(value)
             if annotation is not None:
                 binding.annotations.append(annotation)
+        for name, value in _assigned(node):
+            bound.setdefault(name, Binding([], [])).values.append(value)
     return bound
 
 
@@ -318,7 +381,7 @@ class _Texts:
         binding = self._module.binding(node, self._scopes)
         return (
             node.id == "cls"
-            or bool(self._annotated(binding) & {"type", "Type"})
+            or bool(_annotated(binding) & {"type", "Type"})
             or any(
                 self.is_class(value)
                 for value in binding.values
@@ -326,21 +389,12 @@ class _Texts:
             )
         )
 
-    @staticmethod
-    def _annotated(binding: Binding) -> set[str | None]:
-        """Return the outer names of a binding's annotations: type for type[Enum]."""
-        return {
-            _last_name(node.value if isinstance(node, ast.Subscript) else node)
-            for node in binding.annotations
-        }
-
     def _may_be_class(self, node: ast.expr) -> bool:
         """Whether nothing says that ``node`` is a module or a function."""
         if not isinstance(node, ast.Name):
             return True
-        return not (
-            self._annotated(self._module.binding(node, self._scopes)) & _NOT_CLASSES
-        )
+        annotated = _annotated(self._module.binding(node, self._scopes))
+        return not annotated or not annotated <= _NOT_CLASSES
 
     def is_class_name(self, node: ast.expr) -> bool:
         """Whether ``node`` is a class's name, or text or a collection made from one."""
@@ -412,6 +466,8 @@ def _method_call(node: ast.AST, names: frozenset[str]) -> ast.Call | None:
 
 def names_country(text: str) -> bool:
     """Whether ``text`` is a country's name or code, or names its package."""
+    if text.strip() in _STATE_CODES:
+        return False
     plain = re.sub(r"[\s-]+", "_", text.strip().lower())
     return plain in COUNTRY_NAMES or _COUNTRY_PACKAGE.search(plain) is not None
 
@@ -427,7 +483,8 @@ def _deciding_expressions(node: ast.AST) -> list[ast.expr]:
     if isinstance(node, ast.DictComp):
         return [node.key]
     if isinstance(node, ast.Subscript):
-        return [node.slice]
+        # Literal["uk"] is a type, not a lookup.
+        return [] if _last_name(node.value) == "Literal" else [node.slice]
     if isinstance(node, ast.MatchValue):
         return [node.value]
     call = _method_call(node, _TEXT_TESTS | _KEY_METHODS)
@@ -514,19 +571,16 @@ def _is_exception_class(node: ast.expr, own: Iterable[str]) -> bool:
     )
 
 
-def _declares_exception(annotation: ast.expr | None, own: frozenset[str]) -> bool:
-    """Whether a return type is an exception class, or one or None."""
-    if annotation is None:
-        return False
-    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
-        try:
-            annotation = ast.parse(annotation.value, mode="eval").body
-        except SyntaxError:
-            return False
+def _type_members(annotation: ast.expr) -> list[ast.expr]:
+    """Return the types an annotation allows, without None: a union has several."""
     members, waiting = [], [annotation]
     while waiting:
         member = waiting.pop()
-        if isinstance(member, ast.BinOp) and isinstance(member.op, ast.BitOr):
+        if isinstance(member, ast.Constant) and isinstance(member.value, str):
+            # A quoted annotation. One that doesn't parse says nothing.
+            with contextlib.suppress(SyntaxError):
+                waiting.append(ast.parse(member.value, mode="eval").body)
+        elif isinstance(member, ast.BinOp) and isinstance(member.op, ast.BitOr):
             waiting.extend([member.left, member.right])
         elif isinstance(member, ast.Subscript) and _last_name(member.value) in {
             "Optional",
@@ -536,6 +590,21 @@ def _declares_exception(annotation: ast.expr | None, own: frozenset[str]) -> boo
             waiting.extend(inner.elts if isinstance(inner, ast.Tuple) else [inner])
         elif not (isinstance(member, ast.Constant) and member.value is None):
             members.append(member)
+    return members
+
+
+def _annotated(binding: Binding) -> set[str | None]:
+    """Return the outer names of a binding's types: ``type`` for ``type[Enum]``."""
+    return {
+        _last_name(member.value if isinstance(member, ast.Subscript) else member)
+        for annotation in binding.annotations
+        for member in _type_members(annotation)
+    }
+
+
+def _declares_exception(annotation: ast.expr | None, own: frozenset[str]) -> bool:
+    """Whether a return type is an exception class, or one or None."""
+    members = [] if annotation is None else _type_members(annotation)
     return bool(members) and all(_is_exception_class(member, own) for member in members)
 
 
@@ -546,6 +615,8 @@ def _is_exception(
     waiting, followed = [node], set()
     while waiting:
         current = waiting.pop()
+        if current in module.caught_names:
+            return True
         if isinstance(current, ast.Call) and _is_exception_class(current.func, own):
             return True
         if isinstance(current, ast.Name):
@@ -593,9 +664,9 @@ def _class_name_violation(finding: Finding) -> Violation:
         CLASS_NAME_RULE,
         GUARD_NAME,
         _describe(finding, f"decides by a class's name, in {finding.entry}"),
-        "use isinstance, or an attribute or a method that each class defines, and "
-        "annotate a parameter that is a module or a function as ModuleType or "
-        f"Callable ({GUIDE})",
+        "use isinstance, or an attribute or a method that each class defines; if "
+        "the name is a module's or a function's, annotate that parameter or "
+        f"variable as ModuleType or Callable ({GUIDE})",
     )
 
 

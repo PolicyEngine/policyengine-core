@@ -665,14 +665,17 @@ rule and what to do instead.
   say what differs: core reads an attribute or calls a method of its tax-benefit
   system or its simulation, with a default in core's own class, or takes an
   argument. When a new country gets a package, add its names to `COUNTRY_NAMES`
-  in the guard.
+  in the guard. A short code can mean something else: the guard takes `CA` and
+  `IL` in capitals for California and Illinois. For another one, such as numpy's
+  `us` for microseconds, compare with the value the library gives:
+  `numpy.datetime_data("M8[us]")`.
 - **`core.quality.no-class-name-tests`: core decides nothing by the name of a
   class.** A test such as `type(simulation).__name__ == "Microsimulation"`
   passes for an unrelated class of that name, and fails for a subclass. Use
   `isinstance`, or an attribute or a method that each class defines. A class's
   name may still go into a message, and be the key a variable is registered
   under. If the guard takes a module or a function for a class, annotate the
-  parameter as `ModuleType` or `Callable`.
+  parameter or the variable as `ModuleType` or `Callable`.
 - **`core.quality.no-returned-exceptions`: a function raises an exception
   instead of returning it.** The caller of a function that returns one goes on
   as if nothing had failed. A function that builds the error for its caller to
@@ -688,7 +691,8 @@ in `rules/baselines/core-class-name-tests.txt`, one `<module>:<function>` each,
 without a row number, so that moving code within a module changes nothing. A
 test that is gone comes off the list, and the rule's `count` goes down with it.
 
-The guard follows a plain name to what the same module assigns to it, but no
+The guard follows a plain name to what the same module assigns to it, a tuple
+assignment and the written-out values that a loop runs over included, but no
 attribute, argument or call. So it doesn't see, for example, a country's name
 that reaches a comparison through an argument, or code that picks a function
 from a dictionary by a class's name: those are for the reviewer.

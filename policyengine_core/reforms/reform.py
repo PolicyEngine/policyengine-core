@@ -456,8 +456,10 @@ class Reform(TaxBenefitSystem):
             self.parameters = reform_parameters
             record_writes_as_reform(reform_parameters)
             return
+        # A functools.partial has no __name__.
+        name = getattr(modifier_function, "__name__", repr(modifier_function))
         message = (
-            f"modifier_function {modifier_function.__name__} in module "
+            f"modifier_function {name} in module "
             f"{modifier_function.__module__} must return a "
             "ParameterNode"
         )

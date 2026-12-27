@@ -1148,7 +1148,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.quality.no-network-at-import"
 category = "quality"
-statement = "Importing any module of policyengine_core opens no network connection and looks up no host: a test imports every module in a new process whose socket.connect, socket.connect_ex and socket.getaddrinfo refuse each call, and fails on any call, even one whose error the import hides."
+statement = "Importing any module of policyengine_core opens no network connection and looks up no host: a test imports every module in a new process that refuses each call that connects a socket, sends to an address or looks up a host, and fails on any such call, even one whose error the import hides."
 rationale = "docs/engineering/skills/rules-registry.md#cores-own-code"
 scope = ["policyengine_core/**/*.py"]
 tier = "mechanical"

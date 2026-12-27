@@ -249,15 +249,18 @@ def _whole_base(change: ParameterChange, rule: UpratingRule) -> Base | None:
     )
 
 
-def _from_day(change: ParameterChange, first_day: str) -> ParameterChange:
-    """Return the part of ``change`` that starts on ``first_day``, after its own start.
+def _part(
+    change: ParameterChange, first_day: str, last_day: str | None
+) -> ParameterChange:
+    """Return the part of ``change`` from ``first_day`` to ``last_day``.
 
-    An indexed value grows from the change's start unless its rule says otherwise,
-    so the part's rule states the amount and the years that the whole one grows from.
+    An indexed value grows from the change's start unless its rule says otherwise. So
+    the rule of a part that starts later states the amount and the years that the
+    whole one grows from.
     """
     rule = change.indexing
-    if rule is None:
-        return replace(change, start=first_day)
+    if rule is None or first_day == change.start:
+        return replace(change, start=first_day, end=last_day)
     base = _whole_base(change, rule)
     if base is None:
         message = (
@@ -266,25 +269,28 @@ def _from_day(change: ParameterChange, first_day: str) -> ParameterChange:
             f"{first_day}. Index it with `grow_from.base` instead."
         )
         raise ValueError(message)
-    return replace(change, start=first_day, indexing=replace(rule, grow_from=base))
+    indexing = replace(rule, grow_from=base)
+    return replace(change, start=first_day, end=last_day, indexing=indexing)
 
 
-def _outside(earlier: ParameterChange, later: ParameterChange) -> list[ParameterChange]:
-    """Return the parts of ``earlier`` on the days that ``later`` doesn't cover."""
-    if (earlier.end is not None and earlier.end < later.start) or (
-        later.end is not None and later.end < earlier.start
+def _days_outside(
+    first_day: str, last_day: str | None, later: ParameterChange
+) -> list[tuple[str, str | None]]:
+    """Return the first and last days of what ``later`` leaves of a range."""
+    if (last_day is not None and last_day < later.start) or (
+        later.end is not None and later.end < first_day
     ):
-        return [earlier]
-    parts = []
-    if earlier.start < later.start:
-        last_day = _next_to(later.start, -1)
-        if last_day is not None:
-            parts.append(replace(earlier, end=last_day))
-    if later.end is not None and (earlier.end is None or later.end < earlier.end):
-        first_day = _next_to(later.end, 1)
-        if first_day is not None:
-            parts.append(_from_day(earlier, first_day))
-    return parts
+        return [(first_day, last_day)]
+    ranges: list[tuple[str, str | None]] = []
+    if first_day < later.start:
+        day_before = _next_to(later.start, -1)
+        if day_before is not None:
+            ranges.append((first_day, day_before))
+    if later.end is not None and (last_day is None or later.end < last_day):
+        day_after = _next_to(later.end, 1)
+        if day_after is not None:
+            ranges.append((day_after, last_day))
+    return ranges
 
 
 def separate_overlapping_changes(
@@ -297,9 +303,14 @@ def separate_overlapping_changes(
     100 from 2026 and then 200 for 2028 become 100 for 2026 to 2027, 200 for
     2028 and 100 from 2029.
 
-    A part of an indexed value that starts later than the whole one keeps its
-    amount as ``value``, and its ``indexing`` states the amount and the years it
-    grows from. So it goes on growing as if nothing had come before it.
+    A part of an indexed value that starts later than the whole one goes on
+    growing as if nothing had come before it. Its ``indexing`` states the amount and
+    the years it grows from, and its ``value`` is that amount, not the value on its
+    first day.
+
+    A function that calculates the parameter, and reads the changes to it, gets the
+    ranges that this returns. It gives the same values for them only if it goes by
+    the value in force on a day, not by the days on which changes start.
 
     Raises:
         ValueError: The changes name more than one path, or a value that grows from
@@ -314,10 +325,15 @@ def separate_overlapping_changes(
             f"{', '.join(paths)}."
         )
         raise ValueError(message)
-    separated: list[ParameterChange] = []
-    for change in given_changes:
-        separated = [
-            part for earlier in separated for part in _outside(earlier, change)
+    ranges: list[tuple[str, str | None, ParameterChange]] = []
+    for later in given_changes:
+        ranges = [
+            (*days, change)
+            for first_day, last_day, change in ranges
+            for days in _days_outside(first_day, last_day, later)
         ]
-        separated.append(change)
-    return sorted(separated, key=lambda change: change.start)
+        ranges.append((later.start, later.end, later))
+    ranges.sort(key=lambda dated_range: dated_range[0])
+    return [
+        _part(change, first_day, last_day) for first_day, last_day, change in ranges
+    ]

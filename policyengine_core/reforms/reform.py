@@ -189,7 +189,21 @@ class Reform(TaxBenefitSystem):
 
     parameter_changes: tuple[ParameterChange, ...] | None = None
     """The changes a reform created by :meth:`Reform.from_dict` or
-    :meth:`Reform.from_changes` applies, in order. ``None`` for any other."""
+    :meth:`Reform.from_changes` applies, in order. ``None`` for any other, and for
+    a subclass with an ``apply`` of its own.
+
+    One from :meth:`Reform.from_dict` converts its dictionary at each read, which
+    raises ``ReformDictionaryError`` for a key that can't be read."""
+
+    def __init_subclass__(cls, **options: object) -> None:
+        """Give no changes for a class that doesn't apply those it inherits."""
+        super().__init_subclass__(**options)
+        applied_by, changes_of = (
+            next((parent for parent in cls.__mro__ if name in vars(parent)), None)
+            for name in ("apply", "parameter_changes")
+        )
+        if applied_by is not changes_of:
+            cls.parameter_changes = None
 
     @_timed_step()
     def __init__(self, baseline: TaxBenefitSystem) -> None:
@@ -421,13 +435,13 @@ class Reform(TaxBenefitSystem):
 
         """
         given_changes = tuple(changes)
+        paths = [change.path for change in given_changes]
 
         class ChangesReform(Reform):
             def apply(self) -> None:
                 if not given_changes:
                     return
                 root = self.parameters
-                paths = [change.path for change in given_changes]
                 parameters = _parameters_at(root, paths)
                 _apply_changes(self, root, parameters, given_changes)
                 if self._parameters_at_instant_cache is not None:

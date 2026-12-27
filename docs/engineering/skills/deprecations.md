@@ -29,7 +29,7 @@ replacement = "policyengine_core.Simulation.new_method"
 
 | Key | Meaning |
 | --- | --- |
-| `name` | The name's full path. For a name of a public module, its path in that module (`policyengine_core.model_api.where`); for a member of a public class, the class's path in a public module and the member (`policyengine_core.Simulation.derivative`). The removal check matches these paths with the snapshot of public names as text, and `test_recorded_public_names_use_their_public_path` fails on an entry that names a public object by another path. |
+| `name` | The name's full path. For a name of a public module, its path in that module (`policyengine_core.model_api.where`); for a member of a public class, the class's path in a public module and the member (`policyengine_core.Simulation.derivative`). For a key in a parameter file, a phrase that starts the warning's sentence (``The key `average_rate` in a parameter file``). The removal check matches these paths with the snapshot of public names as text, and `test_recorded_public_names_use_their_public_path` fails on an entry that names a public object by another path. |
 | `kind` | `function`, `class`, `method`, `property`, `attribute`, `constant`, `module`, `call` (a way of calling a method, such as an argument) or `parameter key` (a key in a parameter file). |
 | `first_release` | The first release that warns. Write `first_release = "next"` on a text line of its own: the release's version script (`.github/bump_version.py`) writes its version in, and `test_the_release_can_fill_every_unreleased_entry_of_the_record` fails on a `"next"` written in a form it can't rewrite. Leave the key out for a name whose use core can't detect, such as one that only a star import hands over: nothing warns about it, the tests ask for no decorator or `warn_deprecated` call, and the removal check refuses its removal. A pull request that adds an entry, or changes an entry's `first_release`, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. Renaming an entry, for example to follow a name's new public path, counts as adding one, so its `first_release` goes back to `"next"` and its 90 days start again. |
 | `replacement` | What to use instead, as it reads after "use": a full path, or a short phrase. Write `replacement = "none"` for a name that nothing replaces. |
@@ -47,8 +47,6 @@ or, for a name with `replacement = "none"`:
 ```text
 <name> is deprecated and will be removed in a later release. It has no replacement.
 ```
-
-The message about a parameter key starts "The parameter key <name>".
 
 `deprecation_message` builds that text from the record. Print it for a new
 entry:
@@ -177,6 +175,14 @@ into an error.
 
 `pytest.ini` then can't catch core's own use of the name, so don't pass
 `outside_core` where core could stop using the name.
+
+The warning for the older forms of `uprating`
+metadata passes `stacklevel=_stacklevel_outside_core()`
+(`policyengine_core/parameters/operations/uprate_parameters.py`), which counts the
+calls up to the first one outside `policyengine_core`. It warns once for each
+build, and logs which files use the key, since the warning's text holds only what
+the record says. `test_todays_uprating_forms_warn` in
+`tests/core/test_parameter_growth.py` tests all three.
 
 ### Tests
 

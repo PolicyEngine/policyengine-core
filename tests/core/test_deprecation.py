@@ -720,23 +720,6 @@ def test_outside_core_points_at_a_caller_outside_core(
     ] == [(deprecation_message(entry.name), f"{module}.py", 1)]
 
 
-def test_the_message_of_a_parameter_key_says_what_it_is(monkeypatch):
-    """A key's name alone can also be a function's, as average_rate is."""
-    entry = DeprecatedName(
-        name="old_key",
-        kind="parameter key",
-        replacement="new_key",
-        first_release="next",
-        covered_by=None,
-    )
-    monkeypatch.setattr(deprecation, "deprecated_names", lambda: {entry.name: entry})
-
-    assert deprecation_message(entry.name) == (
-        "The parameter key old_key is deprecated and will be removed in a later "
-        "release: use new_key instead."
-    )
-
-
 def test_warn_deprecated_refuses_a_name_the_record_lacks():
     with pytest.raises(KeyError, match=r"policyengine_core\.not_recorded"):
         warn_deprecated("policyengine_core.not_recorded")

@@ -200,8 +200,24 @@ class ParameterScale(AtInstantLike):
             brackets.append(bracket)
         if any("average_rate" in bracket.children for bracket in brackets):
             # Core reads the package's file, so point at the package.
-            warn_deprecated("average_rate", outside_core="nearest")
+            warn_deprecated(
+                "The key `average_rate` in a parameter file", outside_core="nearest"
+            )
         vars(self)["brackets"] = brackets
+        for holder in (self, *brackets):
+            overrides = (
+                holder.metadata.get(key) for key in ("threshold", "base", *_VALUES)
+            )
+            if any(
+                isinstance(metadata, dict) and "calculated" in metadata
+                for metadata in (holder.metadata, *overrides)
+            ):
+                msg = (
+                    f"`calculated` metadata on {holder.name} gives no parameter its "
+                    "values. A function calculates one parameter: state it on the "
+                    "amount, rate or threshold of a bracket."
+                )
+                raise ParameterParsingError(msg, file_path)
         self.propagate_uprating()
         self.propagate_units()
 

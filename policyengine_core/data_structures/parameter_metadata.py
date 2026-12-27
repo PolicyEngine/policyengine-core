@@ -18,8 +18,77 @@ class SelfUprating(UpratingIndex):
     """
 
 
-class UpratingRoundingConfig(dict):
-    """Rounding of uprated values: a rounding direction and an interval to round to."""
+class UpratingDay(dict):
+    """A day of every year."""
+
+    month: int
+    """From 1 to 12."""
+
+    day: int
+    """The day of the month. Not 29 February, which most years don't have."""
+
+
+class UpratingReadingDay(dict):
+    """The day an index is read on, for the value that starts in each year."""
+
+    month: int
+    """From 1 to 12; the tax-benefit system's ``index_reading_day`` by default."""
+
+    day: int
+    """The day of the month; the system's ``index_reading_day`` by default."""
+
+    years_before: int
+    """How many years before the value's year the index is read; 0 by default."""
+
+
+class UpratingIndexReading(dict):
+    """The index a parameter grows with, and when it is read."""
+
+    parameter: UpratingIndex
+    """The index's name."""
+
+    read: UpratingReadingDay
+    """
+    Optional. Gives the parameter one value a year. Without it, the parameter gets a
+    value on each of the index's own dates.
+    """
+
+    values_start: UpratingDay
+    """
+    The day of the year on which each value starts, with ``read`` only; 1 January by
+    default.
+    """
+
+
+class UpratingGrowthBase(dict):
+    """A fixed amount that every later value grows from."""
+
+    period: int | str
+    """The amount's year, such as 2025, or date, such as 1997-01-01."""
+
+    value: float
+    """
+    The amount. Optional: it defaults to the parameter's value at ``period``, and when
+    the parameter has a value there, a stated ``value`` must match it to one part in a
+    billion.
+    """
+
+    first_year: int
+    """
+    Optional: the first year grown. By default that is the first date after the
+    parameter's last law value.
+    """
+
+
+class UpratingGrowthStart(dict):
+    """The ``grow_from`` of a parameter that grows from a fixed amount."""
+
+    base: UpratingGrowthBase
+    """The amount, and the period it is for."""
+
+
+class UpratingRounding(dict):
+    """How each grown value is rounded, exactly, to a multiple of an interval."""
 
     type: str
     """Either 'nearest', 'upwards' or 'downwards'."""
@@ -27,9 +96,63 @@ class UpratingRoundingConfig(dict):
     interval: float
     """The interval to round to."""
 
+    halves: str
+    """
+    With 'nearest', where an exact half goes: 'up', the default, or 'even', the even
+    multiple.
+    """
+
+    applies_to: str
+    """
+    'amount', the default, rounds the grown amount. 'increase', only with
+    ``grow_from.base``, rounds the increase over the base amount and adds it.
+    """
+
+
+class UpratingLimits(dict):
+    """The limits on a grown value, which apply after rounding."""
+
+    minimum: str
+    """
+    'previous_value' keeps a value from falling below the one before it, and 'base',
+    only with ``grow_from.base``, from falling below the base amount.
+    """
+
+
+class CalculatedSchema(dict):
+    """The function that calculates a parameter's values from other parameters."""
+
+    function: str
+    """
+    The function, as ``module:name``. The module is in the country package that owns
+    the parameter's file, or is ``policyengine_core.parameters.calculations``.
+    """
+
+    inputs: list[str]
+    """The names of the parameters the function reads."""
+
+    arguments: dict
+    """Other settings that the function takes."""
+
+
+class UpratingRoundingConfig(dict):
+    """The ``rounding`` of the older forms of uprating metadata."""
+
+    type: str
+    """Either 'nearest', 'upwards' or 'downwards'."""
+
+    interval: float
+    """The interval to round to."""
+
+    carry_unrounded: bool
+    """Deprecated: write ``grow_from: previous_value``."""
+
 
 class UpratingBase(dict):
-    """The statutory base amount that base-mode uprating projects from."""
+    """The statutory base amount that base-mode uprating projects from.
+
+    Deprecated: write ``grow_from.base``, with ``rounding.applies_to: increase``.
+    """
 
     period: int | str
     """
@@ -55,21 +178,47 @@ class UpratingBase(dict):
 
 
 class UpratingSchema(dict):
-    """A schema for uprating a parameter node."""
+    """A schema for uprating a parameter node: a growth rule in four parts.
+
+    The keys marked deprecated are those of the older forms, which core still reads,
+    with a warning and the same values. "Older forms" in the parameters guide says what
+    to write instead.
+    """
+
+    index: UpratingIndexReading
+    """The index the parameter grows with, and when it is read."""
+
+    grow_from: str | UpratingGrowthStart
+    """
+    What each value grows from: 'previous_value', the default, for the last law value;
+    'previous_rounded_value' for the value before it, as rounded; or a fixed ``base``.
+    """
+
+    limits: UpratingLimits
+    """The limits on a grown value. None by default."""
 
     parameter: UpratingIndex
     """
-    The name of the parameter whose values are used to uprate the parameter node.
+    Deprecated: write ``index.parameter``. The name of the parameter whose values are
+    used to uprate the parameter node.
     """
 
     start_instant: int
     """
-    The instant to add uprated values after. Chained mode only.
+    Deprecated: write ``grow_from.base.period``. The instant to add uprated values
+    after. Chained mode only.
     """
 
-    rounding: UpratingRoundingConfig | float
+    at_defined_interval: dict
     """
-    The rounding to apply. Chained mode rounds the uprated amount, taking an exact half
+    Deprecated: write ``index.read`` and ``index.values_start``. The dates between which
+    each value's growth is measured, and the date it starts.
+    """
+
+    rounding: UpratingRounding | UpratingRoundingConfig | float
+    """
+    The rounding to apply. None by default. A bare float is deprecated. In the older
+    forms, chained mode rounds the uprated amount, taking an exact half
     to the even multiple; base mode rounds the increase over the base amount, computed
     exactly on the decimals the inputs print as, taking an exact half up. A bare float
     rounds to the nearest multiple of it in either mode, and base mode also reads a bare
@@ -78,10 +227,11 @@ class UpratingSchema(dict):
 
     base: UpratingBase
     """
-    Opts in to base mode: each value after the last explicit one is the base amount plus
-    the increase the index implies since the base period, with ``rounding`` applied to
-    that increase and, with ``floor``, an index ratio of at least 1. Base mode takes
-    only ``parameter``, ``base`` and ``rounding``.
+    Deprecated: write ``grow_from.base``. Opts in to base mode: each value after the
+    last explicit one is the base amount plus the increase the index implies since the
+    base period, with ``rounding`` applied to that increase and, with ``floor``, an
+    index ratio of at least 1. Base mode takes only ``parameter``, ``base`` and
+    ``rounding``.
     """
 
 
@@ -113,9 +263,9 @@ class ParameterMetadata:
     """The real-world meaning of a particular value."""
 
     uprating: UpratingIndex | UpratingSchema
-    """The schema for uprating this parameter.
+    """The schema for uprating this parameter: an index's name, or a growth rule.
 
-    By default (chained mode), the process for uprating parameter :math:`X` based on
+    With an index's name alone, the process for uprating parameter :math:`X` based on
     parameter :math:`Y` is as follows:
 
     1. Look at :math:`X` and :math:`Y` at the same time, and move forward in history.
@@ -123,7 +273,12 @@ class ParameterMetadata:
     2. If :math:`Y` increases by :math:`z` percent, then increase :math:`X`
        by :math:`z` percent.
 
-    With ``base`` (base mode), each value after the last explicit one is a fixed base
-    amount plus the increase :math:`Y` implies since the base period. See "Uprating" in
-    the parameters guide.
+    A rule in four parts can change when the index is read, what a value grows from,
+    how it is rounded and how low it can fall. See "Uprating" in the parameters guide.
+    """
+
+    calculated: CalculatedSchema
+    """The function that calculates this parameter's values, in place of ``uprating``.
+
+    See "Calculated parameters" in the parameters guide.
     """

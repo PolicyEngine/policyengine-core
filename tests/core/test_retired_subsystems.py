@@ -455,7 +455,9 @@ def test_a_scale_with_average_rates_warns_once_when_it_is_built():
     with recorded_deprecations() as deprecations:
         ParameterScale("scale", AVERAGE_RATE_SCALE, "")
 
-    assert_warns_once(deprecations, "The parameter key average_rate", NO_REPLACEMENT)
+    assert_warns_once(
+        deprecations, "The key `average_rate` in a parameter file", NO_REPLACEMENT
+    )
 
 
 def test_a_parameter_folder_with_average_rates_warns_at_the_code_that_loads_it(
@@ -474,7 +476,9 @@ def test_a_parameter_folder_with_average_rates_warns_at_the_code_that_loads_it(
         parameters = ParameterNode("", directory_path=str(tmp_path))
 
     assert "scale" in parameters.children
-    assert_warns_once(deprecations, "The parameter key average_rate", NO_REPLACEMENT)
+    assert_warns_once(
+        deprecations, "The key `average_rate` in a parameter file", NO_REPLACEMENT
+    )
 
 
 def test_make_simulation_warns():

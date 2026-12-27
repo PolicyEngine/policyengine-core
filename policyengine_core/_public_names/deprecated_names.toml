@@ -247,6 +247,14 @@ name = "policyengine_core.model_api.WEALTH"
 kind = "constant"
 replacement = "the string \"wealth\""
 
+# The forms that uprating metadata had before its four parts. Core's guide to
+# parameters lists each of them and what core reads it as.
+[[deprecated_name]]
+name = "An older form of `uprating` metadata in a parameter file"
+kind = "parameter key"
+first_release = "3.56.0"
+replacement = "the four parts `index`, `grow_from`, `rounding` and `limits`, which scripts/rewrite_uprating_metadata.py in policyengine-core writes,"
+
 # Storing values on disk when memory is short. A simulation does it only when it
 # has a MemoryConfig, or when it is dumped, which warns too.
 [[deprecated_name]]
@@ -475,7 +483,7 @@ first_release = "next"
 replacement = "none"
 
 [[deprecated_name]]
-name = "average_rate"
+name = "The key `average_rate` in a parameter file"
 kind = "parameter key"
 first_release = "next"
 replacement = "none"

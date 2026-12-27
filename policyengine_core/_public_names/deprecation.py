@@ -78,10 +78,7 @@ def deprecation_message(name: str) -> str:
             "docs/engineering/skills/deprecations.md says"
         )
         raise KeyError(message)
-    subject = entry.name
-    if entry.kind == "parameter key":
-        subject = f"The parameter key {entry.name}"
-    message = f"{subject} is deprecated and will be removed in a later release"
+    message = f"{entry.name} is deprecated and will be removed in a later release"
     if entry.replacement == NO_REPLACEMENT:
         return f"{message}. It has no replacement."
     return f"{message}: use {entry.replacement} instead."

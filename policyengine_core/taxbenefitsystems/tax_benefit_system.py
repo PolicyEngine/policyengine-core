@@ -26,7 +26,6 @@ from typing import (
 import yaml
 
 from policyengine_core import _calculation_counts, commons, periods, variables
-from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.errors import VariableNotFoundError
@@ -38,6 +37,7 @@ from policyengine_core.parameters import (
 from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.parameters._tree_state import raise_every_version
 from policyengine_core.parameters.parameter_node import holds_instant
+from policyengine_core.parameters.parameter_paths import declare_parameter_paths
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._applied_reforms import (
@@ -51,10 +51,11 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
     abolition_switches,
     apply_parameter_changes,
     build_parameters,
+    take_returned_tree,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from policyengine_core.entities import Entity, GroupEntity
     from policyengine_core.reforms.structural_reform_report import (
@@ -100,6 +101,12 @@ class TaxBenefitSystem(_VariableLoading):
     """
     parameters_dir: str = None
     """Directory containing the YAML parameter tree."""
+    parameter_aliases: Mapping[str, str] = {}
+    """Each renamed parameter's or folder's old path, with its current path. Every
+    read and write of an old path reaches the current parameter."""
+    removed_parameters: Mapping[str, str] = {}
+    """Each removed parameter's path, with a message, such as what to use instead.
+    Reading or changing the path raises ``RemovedParameterError`` with it."""
     auto_carry_over_input_variables: bool = False
     """Whether a variable with no formula result for a period (and no
     ``uprating`` path from an earlier period) takes an input from another
@@ -184,8 +191,8 @@ class TaxBenefitSystem(_VariableLoading):
         ``parameter_build.py`` and the class's ``parameter_steps``. ``reform``
         is then applied to a clone of the built parameters
         (``apply_parameter_changes``). Last, the modelled-policies metadata is
-        loaded. Raise ``ValueError`` if there are no entities, or
-        ``Exception`` if ``entities`` is empty.
+        loaded. Raise ``ValueError`` if there are no entities or the parameters
+        don't fit the declared paths, and ``Exception`` if ``entities`` is empty.
         """
         if entities is None:
             entities = self.entities
@@ -265,6 +272,7 @@ class TaxBenefitSystem(_VariableLoading):
                 reform.apply(self)
             # A modifier can have replaced the tree.
             record_writes_as_reform(self.__dict__.get("parameters"))
+            declare_parameter_paths(self, self.__dict__.get("parameters"))
 
     @property
     def simulation(self) -> Simulation:
@@ -529,7 +537,7 @@ class TaxBenefitSystem(_VariableLoading):
         self,
         path_to_yaml_dir: str,
     ) -> None:
-        """Load the legislation parameters from a directory of YAML parameter files.
+        """Load a directory of YAML parameter files, and declare the old paths.
 
         :param path_to_yaml_dir: Absolute path towards the YAML parameter directory.
 
@@ -537,14 +545,11 @@ class TaxBenefitSystem(_VariableLoading):
         >>> self.load_parameters('/path/to/yaml/parameters/dir')
 
         """
-        parameters = ParameterNode(
-            "",
-            directory_path=path_to_yaml_dir,
-        )
-
+        parameters = ParameterNode("", directory_path=path_to_yaml_dir)
+        declare_parameter_paths(self, parameters)
         if self.preprocess_parameters is not None:
             parameters = self.preprocess_parameters(parameters)
-
+            declare_parameter_paths(self, parameters)
         self.parameters = parameters
 
     def _get_baseline_parameters_at_instant(
@@ -773,16 +778,7 @@ class TaxBenefitSystem(_VariableLoading):
                 reform_parameters = modifier_function(parameters)
             finally:
                 self._clear_parameter_caches(parameters, reform_parameters)
-            if isinstance(reform_parameters, ParameterNode):
-                self.parameters = reform_parameters
-            else:
-                # Name the reform's own file: _timed_step puts two functions of
-                # core's, timed and _run_step, between it and this method.
-                warn_deprecated(
-                    "policyengine_core.TaxBenefitSystem.modify_parameters with a "
-                    "function that returns no parameter tree",
-                    stacklevel=4,
-                )
+            take_returned_tree(self, reform_parameters)
         return self
 
     @_timed_step()

@@ -8,11 +8,14 @@ command parses the package's files and never imports them, so the package can't 
 from __future__ import annotations
 
 import importlib
+import io
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from policyengine_core.scripts import policyengine_command
 from tests.fixtures.check_usage_command import (
     FINDINGS,
     NO_FINDING,
@@ -287,6 +290,86 @@ def test_a_base_that_does_not_parse_is_not_compared(repository):
     assert result.exit_code == NO_FINDING
     assert "can't read pkg/start_up.py" in result.out
     assert "in the base branch, so nothing was compared" in result.out
+
+
+@pytest.mark.parametrize("file", ["rate.yaml", "tests/test_rate.py"])
+def test_a_base_without_a_file_to_check_has_no_finding(repository, file):
+    git(repository, "checkout", "-q", "main")
+    git(repository, "rm", "-q", "-r", "pkg")
+    (repository / "pkg" / file).parent.mkdir(parents=True)
+    (repository / "pkg" / file).write_text("")
+    (repository / "rules" / "registry.toml").write_text(REGISTRY)
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Keep one file")
+    git(repository, "checkout", "-q", "-B", "change")
+    change(repository, {"simulation.py": replacing("set_input", "clone")}, rows=())
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    assert "2 findings, up from 0 in the base branch" in result.out
+
+
+def test_a_repository_that_starts_to_use_the_rules_passes(repository):
+    registry = repository / "rules" / "registry.toml"
+    git(repository, "rm", "-q", "--cached", "rules/registry.toml")
+    git(repository, "commit", "-q", "-m", "Have no registry")
+    git(repository, "branch", "-f", "main")
+    private = row(PRIVATE_NAMES, "saved_values.py", "read", "simulation._fast_cache")
+    registry.write_text(REGISTRY + "".join(ROWS) + private)
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Include the rules, with a row for each")
+
+    result = compare(repository)
+
+    assert result.exit_code == NO_FINDING
+    assert f"{PRIVATE_NAMES}: 0 findings in pkg, 0 in the base" in result.out
+
+
+def test_a_swap_of_two_replacements_needs_a_row(repository):
+    files = {"simulation.py": replacing("clone")}
+    change(repository, files, ROWS[1:])
+
+    without_a_row = compare(repository)
+
+    assert without_a_row.exit_code == FINDINGS
+    assert "CountrySimulation.clone: Simulation.clone is new" in without_a_row.out
+    assert 'function = "CountrySimulation.clone"' in without_a_row.out
+
+    accepted = ROWS[0].replace("set_input", "clone")
+    change(repository, files, (accepted, ROWS[1]))
+
+    assert compare(repository).exit_code == NO_FINDING
+
+
+def test_a_character_that_the_output_lacks_is_escaped(repository, monkeypatch):
+    change(repository, {"simulation.py": replacing("set_input", "clone", name="Δ")})
+    output = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    command = ["policyengine-core", "check-usage", "--base-ref", "main"]
+    monkeypatch.setattr(sys, "argv", [*command, "--root", str(repository)])
+    monkeypatch.setattr(sys, "stdout", output)
+
+    with pytest.raises(SystemExit) as stopped:
+        policyengine_command.main()
+
+    output.flush()
+    assert stopped.value.code == FINDINGS
+    assert rb"\u0394.clone: Simulation.clone is new" in output.buffer.getvalue()
+
+
+def test_a_copy_of_cores_example_country_is_read_from_its_own_files(tmp_path):
+    folder = tmp_path / "policyengine_core" / "country_template"
+    base = f"{SIMULATION_IMPORT}class Base(Simulation):\n    pass\n"
+    system = (
+        "from policyengine_core.country_template.constants import Base\n"
+        "class Country(Base):\n    def calculate(self):\n        pass\n"
+    )
+    write_package(folder.parent, {})
+    write_package(folder, {"constants.py": base, "system.py": system})
+
+    result = check_usage(folder)
+
+    assert "Country.calculate :: Simulation.calculate" in result.out
 
 
 def test_a_folder_inside_a_package_is_read_with_the_package(repository):

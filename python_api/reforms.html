@@ -289,7 +289,8 @@ one from <a class="reference internal" href="#policyengine_core.reforms.Reform.f
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>changes</strong> – The changes, applied together in this order: where two
-cover the same day of a parameter, the later one applies.</p></li>
+cover the same day of a parameter, the later one applies. A
+change’s path can be an old one that the country declares.</p></li>
 <li><p><strong>country_id</strong> – The country ID, stored on the reform class as
 <code class="docutils literal notranslate"><span class="pre">country_id</span></code>.</p></li>
 <li><p><strong>name</strong> – The reform’s name, stored on the reform class as <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p></li>
@@ -347,6 +348,10 @@ which names the accepted ones.</p>
 later-starting key never clobbers an earlier one. Entries sharing a
 start instant are applied in their given order (the last wins for any
 overlap). Non-string keys are coerced to <code class="docutils literal notranslate"><span class="pre">str</span></code>.</p>
+<p>A path can be an old one that the country declares. Entries that reach
+one parameter by two paths are applied as entries of one path, those of
+the path given later last, and a value given with no period replaces
+what was given before it.</p>
 <p>The reform checks every path, period and value before applying any update.
 An error inside a custom parameter’s update method can leave partial changes.</p>
 <dl class="field-list simple">

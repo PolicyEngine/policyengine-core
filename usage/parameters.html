@@ -313,7 +313,7 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">load</span></code></p></td>
-<td><p>Reads the files in <code class="docutils literal notranslate"><span class="pre">parameters_dir</span></code>.</p></td>
+<td><p>Reads the files in <code class="docutils literal notranslate"><span class="pre">parameters_dir</span></code>, and declares the old and removed paths (see <span class="xref myst">Renaming or removing a parameter</span>).</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">match_variable_structure</span></code></p></td>
 <td><p>Adds the missing members of nodes broken down by a variable’s values (<code class="docutils literal notranslate"><span class="pre">homogenize_parameter_structures</span></code>).</p></td>
@@ -339,6 +339,7 @@
 </tbody>
 </table>
 </div>
+<p>After the last step, the build checks that the parameters fit the declared old and removed paths.</p>
 <p>A country package changes the sequence with class attributes, instead of repeating it in its own constructor:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.taxbenefitsystems</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParameterStep</span><span class="p">,</span> <span class="n">TaxBenefitSystem</span>
 
@@ -402,9 +403,37 @@
 <span class="p">)</span>
 </pre></div>
 </div>
-<p>The dates are full dates, and both the first and the last day are included. A change with no end date keeps its value on every later day, and doesn’t grow. Where two changes cover the same day of a parameter, the later one in the list applies.</p>
+<p>A path can be an old one that the country declares. The dates are full dates, and both the first and the last day are included. A change with no end date keeps its value on every later day, and doesn’t grow. Where two changes cover the same day of a parameter, the later one in the list applies.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Reform.from_dict</span></code> makes the same changes from a dictionary. There, <code class="docutils literal notranslate"><span class="pre">&quot;2026-01-01.onward&quot;</span></code> has no end date, and nor does a range that ends on or after 2100-12-31.</p>
 </section>
+</section>
+<section id="renaming-or-removing-a-parameter">
+<h2>Renaming or removing a parameter<a class="headerlink" href="#renaming-or-removing-a-parameter" title="Permalink to this heading">#</a></h2>
+<p>Reforms, saved policies and formulas in other packages name a parameter by its path, so moving or deleting its file breaks them. A country package keeps them working by declaring the change on its system class:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">CountryTaxBenefitSystem</span><span class="p">(</span><span class="n">TaxBenefitSystem</span><span class="p">):</span>
+    <span class="n">parameter_aliases</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="c1"># old path: current path</span>
+        <span class="s2">&quot;gov.example.rates.main&quot;</span><span class="p">:</span> <span class="s2">&quot;gov.example.income_tax[1].rate&quot;</span><span class="p">,</span>
+        <span class="s2">&quot;gov.example.labor_supply&quot;</span><span class="p">:</span> <span class="s2">&quot;gov.example.labour_supply&quot;</span><span class="p">,</span>
+    <span class="p">}</span>
+    <span class="n">removed_parameters</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="c1"># removed path: what to do instead</span>
+        <span class="s2">&quot;gov.example.age.male&quot;</span><span class="p">:</span> <span class="s2">&quot;Change gov.example.age.by_birth_date instead.&quot;</span><span class="p">,</span>
+    <span class="p">}</span>
+</pre></div>
+</div>
+<p>An old path can stand for a parameter, a scale, a value of a scale’s bracket or a folder. An old path of a folder reaches everything below it. Every read and write of an old path reaches the current parameter: <code class="docutils literal notranslate"><span class="pre">get_child</span></code>, <code class="docutils literal notranslate"><span class="pre">get_parameter</span></code>, attributes of the tree, attributes and items of the tree at an instant, <code class="docutils literal notranslate"><span class="pre">update</span></code>, reform dictionaries, a change’s <code class="docutils literal notranslate"><span class="pre">indexing</span></code>, and <code class="docutils literal notranslate"><span class="pre">uprating</span></code> and <code class="docutils literal notranslate"><span class="pre">calculated</span></code> metadata. A trace records the current path. If a reform dictionary changes one parameter by two paths, the changes apply as if they were given for one path: in order of start date, and in the order given where they start together. A value given with no date replaces what was given before it. <code class="docutils literal notranslate"><span class="pre">ParameterChange</span></code> records apply in the order given, whichever path each names.</p>
+<p>Reading or changing a removed path raises <code class="docutils literal notranslate"><span class="pre">RemovedParameterError</span></code>, with the text “The parameter gov.example.age.male has been removed. Change gov.example.age.by_birth_date instead.” It is both a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> and an <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code>, so code that catches either still does. A removed path can be a folder that still holds parameters, which are read as before. <code class="docutils literal notranslate"><span class="pre">get_child</span></code>, <code class="docutils literal notranslate"><span class="pre">get_parameter</span></code> and a reform dictionary raise for the path itself. Reading it as an attribute, or at an instant, returns the folder, and calling <code class="docutils literal notranslate"><span class="pre">update</span></code> on that raises.</p>
+<p>Neither kind of path is in the tree. <code class="docutils literal notranslate"><span class="pre">children</span></code>, <code class="docutils literal notranslate"><span class="pre">get_descendants()</span></code>, iterating over a node at an instant, and reading one by an array of names all leave them out.</p>
+<p><code class="docutils literal notranslate"><span class="pre">resolve_parameter_path(system,</span> <span class="pre">path)</span></code>, from <code class="docutils literal notranslate"><span class="pre">policyengine_core.parameters</span></code>, returns the current path of an old one, and any other path unchanged. It raises <code class="docutils literal notranslate"><span class="pre">RemovedParameterError</span></code> for a removed path.</p>
+<p>A system that sets <code class="docutils literal notranslate"><span class="pre">parameters_dir</span></code> on its class checks its declarations when it is built, after its own <code class="docutils literal notranslate"><span class="pre">parameter_steps</span></code> and before a <code class="docutils literal notranslate"><span class="pre">reform</span></code> is applied. So an old path can stand for a parameter that a step adds. A system that calls <code class="docutils literal notranslate"><span class="pre">load_parameters</span></code> itself calls <code class="docutils literal notranslate"><span class="pre">check_parameter_paths(system)</span></code>, from <code class="docutils literal notranslate"><span class="pre">policyengine_core.parameters</span></code>, once its parameters are complete. The check raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> that lists every declaration that can’t work:</p>
+<ul class="simple">
+<li><p>an old path that is still in the parameters, or a removed one that still names a parameter</p></li>
+<li><p>an old path that stands for a path that is not in the parameters, is removed, or is itself an old path. A bracket is given by its place, as in <code class="docutils literal notranslate"><span class="pre">rates[1].threshold</span></code>, and not as <code class="docutils literal notranslate"><span class="pre">rates[-1]</span></code>.</p></li>
+<li><p>an old or removed path in a copy of the parameters that the country keeps in the tree, such as <code class="docutils literal notranslate"><span class="pre">current_law.gov.example.old</span></code>. A copy has the declared paths itself.</p></li>
+<li><p>an old or removed path in a folder that is not in the parameters. An attribute read such as <code class="docutils literal notranslate"><span class="pre">rates.main</span></code> starts in that folder, so keep it, with only a <code class="docutils literal notranslate"><span class="pre">README.md</span></code> if it holds no parameter now. When a whole folder is gone, declare the folder’s own path. When the folder is itself declared as an old path, declare the path in the current folder.</p></li>
+<li><p>an old or removed path that names a scale’s bracket or a value of one, such as <code class="docutils literal notranslate"><span class="pre">rates[7].rate</span></code></p></li>
+</ul>
 </section>
 <section id="when-two-brackets-start-at-the-same-amount">
 <h2>When two brackets start at the same amount<a class="headerlink" href="#when-two-brackets-start-at-the-same-amount" title="Permalink to this heading">#</a></h2>
@@ -416,6 +445,12 @@
 <span class="n">scale</span><span class="o">.</span><span class="n">rates</span>  <span class="c1"># [0.2, 0.4, 0.45]</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">thresholds</span></code> and <code class="docutils literal notranslate"><span class="pre">rates</span></code> are in the order the rates apply, which is not the order in the file once a reform moves a threshold past another. To read a bracket by its place in the file, use <code class="docutils literal notranslate"><span class="pre">brackets</span></code>. It holds the <code class="docutils literal notranslate"><span class="pre">threshold</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code>, <code class="docutils literal notranslate"><span class="pre">amount</span></code>, <code class="docutils literal notranslate"><span class="pre">average_rate</span></code> and <code class="docutils literal notranslate"><span class="pre">base</span></code> that each bracket has on the date, and <code class="docutils literal notranslate"><span class="pre">None</span></code> for one it doesn’t have:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">scale</span><span class="o">.</span><span class="n">brackets</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">threshold</span>  <span class="c1"># 0</span>
+<span class="n">scale</span><span class="o">.</span><span class="n">brackets</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">rate</span>  <span class="c1"># 0.4</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">brackets</span></code> keeps what the parameters gave. Changing the scale you read, with <code class="docutils literal notranslate"><span class="pre">add_bracket</span></code> or <code class="docutils literal notranslate"><span class="pre">multiply_rates</span></code> for example, does not change it.</p>
 <p>Thresholds of <code class="docutils literal notranslate"><span class="pre">-.inf</span></code> follow the same rules. Brackets at <code class="docutils literal notranslate"><span class="pre">.inf</span></code> are retired, so they need no order: Core merges them into one.</p>
 <p>If a parameter file itself repeats a threshold below <code class="docutils literal notranslate"><span class="pre">.inf</span></code>, and both brackets have a value on a date, reading the scale for that date raises an error.</p>
 </section>
@@ -918,6 +953,7 @@ to write instead.</p>
 <li><a class="reference internal" href="#parameter-changes">Parameter changes</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#renaming-or-removing-a-parameter">Renaming or removing a parameter</a></li>
 <li><a class="reference internal" href="#when-two-brackets-start-at-the-same-amount">When two brackets start at the same amount</a></li>
 <li><a class="reference internal" href="#uprating">Uprating</a><ul>
 <li><a class="reference internal" href="#the-four-parts-of-a-rule">The four parts of a rule</a></li>

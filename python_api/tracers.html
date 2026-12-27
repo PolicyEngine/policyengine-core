@@ -746,6 +746,9 @@ returned as another tracing view.</p>
 <code class="docutils literal notranslate"><span class="pre">getattr</span></code>, <code class="docutils literal notranslate"><span class="pre">hasattr</span></code>) or by key (<code class="docutils literal notranslate"><span class="pre">node[&quot;rate&quot;]</span></code>), is recorded too,
 at the missing child’s path with no value, because a formula can fall
 back on a default and a value added there would change its result.</p>
+<p>A read by an old name that the country declares is recorded at the current
+parameter’s path. A look-up of a removed name raises
+<code class="docutils literal notranslate"><span class="pre">RemovedParameterError</span></code>, and is recorded as one that finds nothing.</p>
 <p>These are not recorded when they find nothing: a look-up by a dotted
 name, which never names a child, a look-up by name on a vectorial node, a
 look-up by an array that names a missing child, and,
@@ -757,9 +760,10 @@ a scale.</p>
 <dd><p>Return <code class="docutils literal notranslate"><span class="pre">child</span></code>, read at <code class="docutils literal notranslate"><span class="pre">key</span></code> from the wrapped node, recording the read.</p>
 <p>A child node is returned as another <code class="docutils literal notranslate"><span class="pre">TracingParameterNodeAtInstant</span></code>,
 which records its own reads. A parameter value or a tax scale is
-recorded at the child’s path, <code class="docutils literal notranslate"><span class="pre">&lt;node</span> <span class="pre">path&gt;.&lt;key&gt;</span></code>, or at this node’s
-path when <code class="docutils literal notranslate"><span class="pre">key</span></code> is not a string or the node is vectorial. The root’s
-path is empty, so a child of the root is recorded as <code class="docutils literal notranslate"><span class="pre">.&lt;key&gt;</span></code>.</p>
+recorded at the child’s path, <code class="docutils literal notranslate"><span class="pre">&lt;node</span> <span class="pre">path&gt;.&lt;key&gt;</span></code>. When <code class="docutils literal notranslate"><span class="pre">key</span></code> is an
+old name, that is the current path of the parameter it reads, and when
+<code class="docutils literal notranslate"><span class="pre">key</span></code> is not a string or the node is vectorial, this node’s path. The
+root’s path is empty, so a child of the root is recorded as <code class="docutils literal notranslate"><span class="pre">.&lt;key&gt;</span></code>.</p>
 </dd></dl>
 
 </dd></dl>

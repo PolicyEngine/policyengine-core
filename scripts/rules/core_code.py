@@ -22,9 +22,9 @@ A plain name stands for what the module or function that binds it assigns to
 it, so ``kind = type(value).__name__`` followed by ``kind == "Enum"`` is a
 class-name test. That includes a tuple assignment, ``+=`` and the values that a
 loop or a comprehension runs over, but not the parts of a named collection's
-elements, as in ``for code, month in MONTHS``. The guard follows no attribute,
-argument or call further than that, and doesn't see a value looked up by a
-class's name, as in
+elements, as in ``for code, month in MONTHS``, nor an exception out of a named
+collection. The guard follows no attribute, argument or call further than that,
+and doesn't see a value looked up by a class's name, as in
 ``handlers[type(value).__name__]``: a tax-benefit system finds its variables by
 the names of their classes.
 
@@ -54,7 +54,7 @@ from policyengine_core.tools._rules.model import Violation
 from scripts.rules.locked_installs import tracked_files
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUARD_NAME = "core-code"
@@ -86,6 +86,8 @@ COUNTRY_NAMES = frozenset(
 )
 # In capitals, these mean California, gigabytes and Illinois.
 _OTHER_CODES = frozenset({"CA", "GB", "IL"})
+# Next to a separator, these are a verb and a size: can_deduct, memory_gb.
+_OTHER_PARTS = frozenset({"can", "gb"})
 # policyengine_uk, policyengine_us.variables, policyengine_us_data and so on.
 _COUNTRY_PACKAGE = re.compile(
     rf"(?<![a-z0-9])policyengine_(?:{'|'.join(sorted(COUNTRY_NAMES))})(?![a-z0-9])"
@@ -122,6 +124,7 @@ _CHECKED_NODES = (
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 Comprehension = ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp
 Scope = ast.Module | FunctionNode | ast.ClassDef | ast.Lambda | Comprehension
+Scopes = tuple[Scope, ...]
 
 
 @dataclass(frozen=True)
@@ -147,7 +150,7 @@ class Place:
 
     node: ast.AST
     name: str
-    scopes: tuple[Scope, ...]
+    scopes: Scopes
 
 
 @dataclass(frozen=True)
@@ -171,7 +174,7 @@ class SourceModule:
     def places(self) -> list[Place]:
         """The nodes the checks look at, in the order of the source."""
         found = []
-        waiting: list[tuple[ast.AST, str, tuple[Scope, ...]]] = [(self.tree, "", ())]
+        waiting: list[tuple[ast.AST, str, Scopes]] = [(self.tree, "", ())]
         while waiting:
             node, name, scopes = waiting.pop()
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -202,15 +205,44 @@ class SourceModule:
                     found.update(names)
         return found
 
-    def binding(self, name: ast.Name, scopes: tuple[Scope, ...]) -> Binding:
-        """Return what the innermost of ``scopes`` that binds ``name`` binds it to."""
-        for scope in reversed(scopes):
+    def binding(self, name: ast.Name, scopes: Scopes) -> tuple[Binding, Scopes]:
+        """Return what the innermost of ``scopes`` that binds ``name`` binds it to.
+
+        With it come the scopes in which to read what the name is bound to.
+        """
+        for depth in range(len(scopes), 0, -1):
+            scope = scopes[depth - 1]
             if scope not in self._bindings:
                 self._bindings[scope] = _bindings(scope)
             binding = self._bindings[scope].get(name.id)
             if binding is not None:
-                return binding
-        return Binding([], [])
+                return binding, scopes[:depth]
+        return Binding([], []), scopes
+
+    def followed(
+        self,
+        node: ast.expr,
+        scopes: Scopes,
+        parts: Callable[[ast.expr], Iterable[ast.expr]],
+    ) -> Iterator[tuple[ast.expr, Scopes]]:
+        """Yield ``node``, and each expression it stands for or is made of.
+
+        A name stands for what it is bound to, and ``parts`` returns what else to
+        look at in an expression. Each comes with the scopes that it is read in.
+        """
+        waiting, seen = [(node, scopes)], set()
+        while waiting:
+            current, scopes = waiting.pop()
+            if current in seen:
+                continue
+            seen.add(current)
+            yield current, scopes
+            if isinstance(current, ast.Name):
+                binding, bound_in = self.binding(current, scopes)
+                waiting.extend((value, bound_in) for value in binding.values)
+            else:
+                inner = (*scopes, current) if isinstance(current, Scope) else scopes
+                waiting.extend((part, inner) for part in parts(current))
 
     def finding(self, place: Place, node: ast.expr | ast.stmt | ast.pattern) -> Finding:
         """Return ``node``, at ``place``, as a finding."""
@@ -245,17 +277,6 @@ def _paired(target: ast.expr, value: ast.expr) -> Iterator[tuple[str, ast.expr]]
                 yield from _paired(part, part_value)
 
 
-def _run_over(iterated: ast.expr) -> list[ast.expr]:
-    """Return what a loop over ``iterated`` gives its target, as far as it shows.
-
-    A name stands for the collection it is bound to, whose elements the checks
-    read. A loop over a text gives its characters, which name nothing.
-    """
-    if isinstance(iterated, ast.Constant):
-        return []
-    return _collected(iterated) or [iterated]
-
-
 def _assigned(node: ast.AST) -> Iterator[tuple[str, ast.expr]]:
     """Yield each plain name that ``node`` assigns a value to, with the value."""
     if isinstance(node, ast.Assign):
@@ -265,8 +286,15 @@ def _assigned(node: ast.AST) -> Iterator[tuple[str, ast.expr]]:
         if node.value is not None:
             yield from _paired(node.target, node.value)
     elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
-        for value in _run_over(node.iter):
-            yield from _paired(node.target, value)
+        # A loop over a text gives its characters, which name nothing.
+        if isinstance(node.target, ast.Name) and not isinstance(
+            node.iter, ast.Constant
+        ):
+            # A star stands for one of the collection's elements.
+            yield node.target.id, ast.Starred(node.iter, ast.Load())
+        elif isinstance(node.iter, (*_SEQUENCES, ast.Set)):
+            for element in node.iter.elts:
+                yield from _paired(node.target, element)
 
 
 def _declared(node: ast.AST) -> Iterator[tuple[str, ast.expr | None]]:
@@ -341,87 +369,50 @@ def _collected(node: ast.expr) -> list[ast.expr]:
     return []
 
 
-class _Texts:
-    """The texts an expression at one place may hold: literals and class names."""
+def _text_parts(node: ast.expr) -> list[ast.expr]:
+    """Return the expressions whose texts are ``node``, or are in it."""
+    return [*_alternatives(node), *_collected(node)]
 
-    def __init__(self, module: SourceModule, place: Place) -> None:
+
+def _made_from(node: ast.expr) -> list[ast.expr]:
+    """Return the expressions that the text or the collection ``node`` is made from."""
+    if isinstance(node, ast.JoinedStr):
+        return [
+            part.value for part in node.values if isinstance(part, ast.FormattedValue)
+        ]
+    if isinstance(node, ast.Subscript):
+        return [node.value]
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        # A method of the text, such as lower().
+        return [node.func.value]
+    if isinstance(node, ast.Call) and _last_name(node.func) == "str":
+        return node.args[:1]
+    return _text_parts(node)
+
+
+class _Texts:
+    """The texts an expression may hold: literals and the names of classes."""
+
+    def __init__(self, module: SourceModule, scopes: Scopes) -> None:
         self._module = module
-        self._scopes = place.scopes
+        self._scopes = scopes
 
     def literals(self, node: ast.expr) -> list[str]:
         """Return the literal texts ``node`` is, or is a collection of."""
-        found: list[str] = []
-        waiting, followed = [node], set()
-        while waiting:
-            current = waiting.pop(0)
-            if isinstance(current, ast.Constant):
-                if isinstance(current.value, str):
-                    found.append(current.value)
-            elif isinstance(current, ast.Name):
-                if current.id not in followed:
-                    followed.add(current.id)
-                    waiting.extend(self._module.binding(current, self._scopes).values)
-            else:
-                waiting.extend([*_alternatives(current), *_collected(current)])
-        return found
-
-    def is_class(self, node: ast.expr) -> bool:
-        """Whether ``node`` is a class for certain."""
-        if isinstance(node, ast.Call):
-            return _last_name(node.func) == "type" and len(node.args) == 1
-        if isinstance(node, ast.Attribute):
-            return node.attr == "__class__"
-        if not isinstance(node, ast.Name):
-            return False
-        binding = self._module.binding(node, self._scopes)
-        return (
-            node.id == "cls"
-            or bool(_annotated(binding) & {"type", "Type"})
-            or any(
-                self.is_class(value)
-                for value in binding.values
-                if not isinstance(value, ast.Name)
-            )
-        )
-
-    def _may_be_class(self, node: ast.expr) -> bool:
-        """Whether nothing says that ``node`` is a module or a function."""
-        if not isinstance(node, ast.Name):
-            return True
-        annotated = _annotated(self._module.binding(node, self._scopes))
-        return not annotated or not annotated <= _NOT_CLASSES
+        return [
+            current.value
+            for current, _ in self._module.followed(node, self._scopes, _text_parts)
+            if isinstance(current, ast.Constant) and isinstance(current.value, str)
+        ]
 
     def is_class_name(self, node: ast.expr) -> bool:
         """Whether ``node`` is a class's name, or text or a collection made from one."""
-        waiting, followed = [node], set()
-        while waiting:
-            current = waiting.pop()
-            if self._reads_class_name(current):
-                return True
-            if isinstance(current, ast.Name):
-                if current.id not in followed:
-                    followed.add(current.id)
-                    waiting.extend(self._module.binding(current, self._scopes).values)
-            elif isinstance(current, ast.JoinedStr):
-                waiting.extend(
-                    part.value
-                    for part in current.values
-                    if isinstance(part, ast.FormattedValue)
-                )
-            elif isinstance(current, ast.Subscript):
-                waiting.append(current.value)
-            elif isinstance(current, ast.Call) and isinstance(
-                current.func, ast.Attribute
-            ):
-                # A method of the text, such as lower().
-                waiting.append(current.func.value)
-            elif isinstance(current, ast.Call) and _last_name(current.func) == "str":
-                waiting.extend(current.args[:1])
-            else:
-                waiting.extend([*_alternatives(current), *_collected(current)])
-        return False
+        return any(
+            _Texts(self._module, scopes).reads_class_name(current)
+            for current, scopes in self._module.followed(node, self._scopes, _made_from)
+        )
 
-    def _reads_class_name(self, node: ast.expr) -> bool:
+    def reads_class_name(self, node: ast.expr) -> bool:
         """Whether ``node`` reads a class's name from the class.
 
         ``value.__name__`` does unless ``value`` is known to be a module or a
@@ -436,8 +427,34 @@ class _Texts:
             and len(node.args) > 1
             and isinstance(node.args[1], ast.Constant)
             and node.args[1].value in _CLASS_NAMES
-            and self.is_class(node.args[0])
+            and self._is_class(node.args[0])
         )
+
+    def _is_class(self, node: ast.expr) -> bool:
+        """Whether ``node`` is a class for certain."""
+        if isinstance(node, ast.Call):
+            return _last_name(node.func) == "type" and len(node.args) == 1
+        if isinstance(node, ast.Attribute):
+            return node.attr == "__class__"
+        if not isinstance(node, ast.Name):
+            return False
+        binding, _ = self._module.binding(node, self._scopes)
+        return (
+            node.id == "cls"
+            or bool(_annotated(binding) & {"type", "Type"})
+            or any(
+                self._is_class(value)
+                for value in binding.values
+                if not isinstance(value, ast.Name)
+            )
+        )
+
+    def _may_be_class(self, node: ast.expr) -> bool:
+        """Whether nothing says that ``node`` is a module or a function."""
+        if not isinstance(node, ast.Name):
+            return True
+        annotated = _annotated(self._module.binding(node, self._scopes)[0])
+        return not annotated or not annotated <= _NOT_CLASSES
 
 
 def _compared(node: ast.Compare) -> Iterator[tuple[ast.expr, ast.cmpop, ast.expr]]:
@@ -463,8 +480,14 @@ def names_country(text: str) -> bool:
     """Whether ``text`` is a country's name or code, or names its package."""
     if text.strip() in _OTHER_CODES:
         return False
-    plain = re.sub(r"[\s-]+", "_", text.strip().lower())
-    return plain in COUNTRY_NAMES or _COUNTRY_PACKAGE.search(plain) is not None
+    plain = re.sub(r"[\s./:-]+", "_", text.strip().lower())
+    # Such as "uk_", which a text may start with.
+    part = plain.strip("_")
+    return (
+        plain in COUNTRY_NAMES
+        or part in COUNTRY_NAMES - _OTHER_PARTS
+        or _COUNTRY_PACKAGE.search(plain) is not None
+    )
 
 
 def _deciding_expressions(node: ast.AST) -> list[ast.expr]:
@@ -491,7 +514,7 @@ def country_names(module: SourceModule) -> list[Finding]:
     found = []
     for place in module.places:
         node = place.node
-        texts = _Texts(module, place)
+        texts = _Texts(module, place.scopes)
         named = any(
             names_country(text)
             for expression in _deciding_expressions(node)
@@ -538,7 +561,7 @@ def class_name_tests(module: SourceModule) -> list[Finding]:
     found = []
     for place in module.places:
         node = place.node
-        if _tests_class_name(node, _Texts(module, place)):
+        if _tests_class_name(node, _Texts(module, place.scopes)):
             shown = node.subject if isinstance(node, ast.Match) else node
             if isinstance(shown, ast.expr):
                 found.append(module.finding(place, shown))
@@ -603,24 +626,25 @@ def _declares_exception(annotation: ast.expr | None, own: frozenset[str]) -> boo
     return bool(members) and all(_is_exception_class(member, own) for member in members)
 
 
+def _exception_parts(node: ast.expr) -> list[ast.expr]:
+    """Return the expressions that ``node`` may be the value of.
+
+    A star stands for an element of the collection that a loop is written with.
+    """
+    if isinstance(node, ast.Starred):
+        return _collected(node.value)
+    return _alternatives(node)
+
+
 def _is_exception(
     module: SourceModule, place: Place, node: ast.expr, own: frozenset[str]
 ) -> bool:
     """Whether ``node`` may be an exception that the function makes or catches."""
-    waiting, followed = [node], set()
-    while waiting:
-        current = waiting.pop()
-        if current in module.caught_names:
-            return True
-        if isinstance(current, ast.Call) and _is_exception_class(current.func, own):
-            return True
-        if isinstance(current, ast.Name):
-            if current.id not in followed:
-                followed.add(current.id)
-                waiting.extend(module.binding(current, place.scopes).values)
-        else:
-            waiting.extend(_alternatives(current))
-    return False
+    return any(
+        current in module.caught_names
+        or (isinstance(current, ast.Call) and _is_exception_class(current.func, own))
+        for current, _ in module.followed(node, place.scopes, _exception_parts)
+    )
 
 
 def returned_exceptions(module: SourceModule) -> list[Finding]:

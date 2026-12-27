@@ -36,6 +36,7 @@ ADDRESS_POSITIONS = {
 EVENTS_AFTER_A_LOOKUP = {
     "connect": "socket.connect",
     "connect_ex": "socket.connect",
+    "sendmsg": "socket.sendmsg",
     "sendto": "socket.sendto",
 }
 
@@ -44,15 +45,12 @@ class RefusedConnectionError(OSError):
     """A connection or a host lookup that an import tried to make."""
 
 
-def import_modules(package_name: str) -> dict[str, list]:
-    """Import ``package_name``'s modules and return what the module docstring says."""
-    imported: list[str] = []
-    refused: list[str] = []
+def refuse_connections(report: Callable[[str], None]) -> None:
+    """Refuse, and ``report``, each call that looks up a host or sends to one."""
 
     def refuse(event: str, arguments: tuple) -> None:
         if event in ADDRESS_POSITIONS:
-            address = arguments[ADDRESS_POSITIONS[event]]
-            refused.append(f"{imported[-1]}: {event} {address!r}")
+            report(f"{event} {arguments[ADDRESS_POSITIONS[event]]!r}")
             raise RefusedConnectionError(event)
 
     def refusing(event: str) -> Callable[..., None]:
@@ -63,7 +61,16 @@ def import_modules(package_name: str) -> dict[str, list]:
 
     sys.addaudithook(refuse)
     for method, event in EVENTS_AFTER_A_LOOKUP.items():
-        setattr(socket.socket, method, refusing(event))
+        # Windows has no sendmsg.
+        if hasattr(socket.socket, method):
+            setattr(socket.socket, method, refusing(event))
+
+
+def import_modules(package_name: str) -> dict[str, list]:
+    """Import ``package_name``'s modules and return what the module docstring says."""
+    imported: list[str] = []
+    refused: list[str] = []
+    refuse_connections(lambda attempt: refused.append(f"{imported[-1]}: {attempt}"))
 
     def import_module(name: str) -> Any:
         imported.append(name)

@@ -41,12 +41,6 @@ def uses_weights(country, package, options):
             return month
     if country in {code: 1 for code in ("uk", "us")}:  # refused
         return True
-    codes = [code for code in ("uk", "us") if is_installed(code)]
-    if country in codes:  # refused
-        return True
-    for code in [code for code in ("uk", "us") if is_installed(code)]:
-        if country == code:  # refused
-            return True
     if country.startswith("uk_"):  # refused
         return True
     if "_us/" in country:  # refused
@@ -56,6 +50,18 @@ def uses_weights(country, package, options):
     if country in names:  # refused
         return True
     return options["it"]  # refused
+
+
+def is_known(country):
+    codes = [code for code in ("uk", "us") if is_installed(code)]
+    return country in codes  # refused
+
+
+def is_installed_country(country):
+    for name in [code for code in ("uk", "us") if is_installed(code)]:
+        if country == name:  # refused
+            return True
+    return False
 
 
 def first_month(country):

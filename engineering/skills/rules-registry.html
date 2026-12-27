@@ -299,8 +299,9 @@ requires a Pyright rule for every package; <code class="docutils literal notrans
 (<span class="xref myst">File length</span>); <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code> and <code class="docutils literal notranslate"><span class="pre">uv-version</span></code>
 (<span class="xref myst">Dependencies</span>); <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code>
 (<span class="xref myst">Workflow scripts</span>); <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code>
-(<span class="xref myst">Declared dependencies</span>); and <code class="docutils literal notranslate"><span class="pre">asserting-tests</span></code>
-(<span class="xref myst">Every test checks something</span>).</p>
+(<span class="xref myst">Declared dependencies</span>); <code class="docutils literal notranslate"><span class="pre">asserting-tests</span></code>
+(<span class="xref myst">Every test checks something</span>); and
+<code class="docutils literal notranslate"><span class="pre">core-code</span></code> (<span class="xref myst">Core’s own code</span>).</p>
 </section>
 <section id="adding-or-changing-a-rule">
 <h2>Adding or changing a rule<a class="headerlink" href="#adding-or-changing-a-rule" title="Permalink to this heading">#</a></h2>
@@ -1004,6 +1005,56 @@ added, circular ones included. They aren’t a design to keep: remove one whenev
 a change ends its imports. Nothing checks that a new entry has a comment, or that
 its reason is good. That is for the reviewer.</p>
 </section>
+<section id="core-s-own-code">
+<h2>Core’s own code<a class="headerlink" href="#core-s-own-code" title="Permalink to this heading">#</a></h2>
+<p>Four rules hold for the modules under <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>. The first three are
+checked by the <code class="docutils literal notranslate"><span class="pre">core-code</span></code> guard (<code class="docutils literal notranslate"><span class="pre">scripts/rules/core_code.py</span></code>), which reads the
+code without running it, and leaves out the two example packages,
+<code class="docutils literal notranslate"><span class="pre">country_template</span></code> and <code class="docutils literal notranslate"><span class="pre">extension_template</span></code>. Each message names the file, the
+rule and what to do instead.</p>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">core.quality.no-country-names</span></code>: core decides nothing by a country’s
+name.</strong> A comparison, a membership test, a <code class="docutils literal notranslate"><span class="pre">match</span></code> case, a <code class="docutils literal notranslate"><span class="pre">startswith</span></code> or
+<code class="docutils literal notranslate"><span class="pre">endswith</span></code> call and a dictionary key may not hold the name or the code of a
+country with a PolicyEngine package, or the package’s name. Any other text
+may, such as a help text or an error message. Instead, let the country package
+say what differs: core reads an attribute or calls a method of its tax-benefit
+system or its simulation, with a default in core’s own class, or takes an
+argument. When a new country gets a package, add its names to <code class="docutils literal notranslate"><span class="pre">COUNTRY_NAMES</span></code>
+in the guard. A code next to a separator counts too, as in <code class="docutils literal notranslate"><span class="pre">startswith(&quot;uk_&quot;)</span></code>,
+apart from <code class="docutils literal notranslate"><span class="pre">can_</span></code> and <code class="docutils literal notranslate"><span class="pre">_gb</span></code>. A short code can mean something else: the guard
+takes <code class="docutils literal notranslate"><span class="pre">CA</span></code>, <code class="docutils literal notranslate"><span class="pre">GB</span></code> and <code class="docutils literal notranslate"><span class="pre">IL</span></code> in capitals for California, gigabytes and Illinois.
+For a library’s code, such as numpy’s <code class="docutils literal notranslate"><span class="pre">us</span></code> for microseconds, compare with the
+value the library gives: <code class="docutils literal notranslate"><span class="pre">numpy.datetime_data(&quot;M8[us]&quot;)</span></code>.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">core.quality.no-class-name-tests</span></code>: core decides nothing by the name of a
+class.</strong> A test such as <code class="docutils literal notranslate"><span class="pre">type(simulation).__name__</span> <span class="pre">==</span> <span class="pre">&quot;Microsimulation&quot;</span></code>
+passes for an unrelated class of that name, and fails for a subclass. Use
+<code class="docutils literal notranslate"><span class="pre">isinstance</span></code>, or an attribute or a method that each class defines. A class’s
+name may still go into a message, and be the key a variable is registered
+under. If the guard takes a module or a function for a class, annotate the
+parameter or the variable as <code class="docutils literal notranslate"><span class="pre">ModuleType</span></code> or <code class="docutils literal notranslate"><span class="pre">Callable</span></code>.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">core.quality.no-returned-exceptions</span></code>: a function raises an exception
+instead of returning it.</strong> The caller of a function that returns one goes on
+as if nothing had failed. A function that builds the error for its caller to
+raise says so with its return type, such as <code class="docutils literal notranslate"><span class="pre">-&gt;</span> <span class="pre">ValueError</span></code>.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">core.quality.no-network-at-import</span></code>: importing a module of core opens no
+connection.</strong> <code class="docutils literal notranslate"><span class="pre">tests/core/test_imports_open_no_connection.py</span></code> imports every
+module, the example packages’ too, in a new process in which connections and
+host lookups are refused, and lists each attempt. Open the connection in the
+function that needs it.</p></li>
+</ul>
+<p>The class-name rule starts with the two tests core had when the check was added,
+in <code class="docutils literal notranslate"><span class="pre">rules/baselines/core-class-name-tests.txt</span></code>, one <code class="docutils literal notranslate"><span class="pre">&lt;module&gt;:&lt;function&gt;</span></code> each,
+without a row number, so that moving code within a module changes nothing. A
+test that is gone comes off the list, and the rule’s <code class="docutils literal notranslate"><span class="pre">count</span></code> goes down with it.</p>
+<p>The guard follows a plain name to what the same module assigns to it, a tuple
+assignment and the values that a loop runs over included. It follows no
+attribute, argument or call, nor the parts of a named collection’s elements, as
+in <code class="docutils literal notranslate"><span class="pre">for</span> <span class="pre">code,</span> <span class="pre">month</span> <span class="pre">in</span> <span class="pre">MONTHS</span></code>, nor an exception taken out of a named
+collection. So it doesn’t see, for example, a country’s name that reaches a
+comparison through an argument, or code that picks a function from a dictionary
+by a class’s name: those are for the reviewer.</p>
+</section>
 <section id="dependencies">
 <h2>Dependencies<a class="headerlink" href="#dependencies" title="Permalink to this heading">#</a></h2>
 <p>Core’s own installs and tests use the versions <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records, so CI and
@@ -1547,6 +1598,7 @@ commit) and is no longer kept in step with it: change the tool here.</p>
 <li><a class="reference internal" href="#coverage-of-changed-lines">Coverage of changed lines</a></li>
 <li><a class="reference internal" href="#public-names">Public names</a></li>
 <li><a class="reference internal" href="#imports-between-packages">Imports between packages</a></li>
+<li><a class="reference internal" href="#core-s-own-code">Core’s own code</a></li>
 <li><a class="reference internal" href="#dependencies">Dependencies</a><ul>
 <li><a class="reference internal" href="#declared-dependencies">Declared dependencies</a></li>
 </ul>

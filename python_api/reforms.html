@@ -376,8 +376,13 @@ An error inside a custom parameter’s update method can leave partial changes.<
 modifications.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>modifier_function</strong> – A function that takes a <a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParameterNode</span></code></a> and should
-return an object of the same type.</p>
+<dd class="field-odd"><p><strong>modifier_function</strong> – A function that takes a <a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParameterNode</span></code></a> and
+returns it with the changes. It is given a copy of the baseline’s
+parameters.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">modifier_function</span></code> returns anything else, such as
+    nothing.</p>
 </dd>
 </dl>
 </dd></dl>

@@ -18,12 +18,14 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Self, cast
 from policyengine_core.parameters._uprating_rule import refuse
 from policyengine_core.parameters.operations._last_value_uprating import law_values
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant as get_instant
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from policyengine_core.parameters.parameter import Parameter
+    from policyengine_core.parameters.parameter_change import ParameterChange
     from policyengine_core.periods import Instant
 
 #: Core's own functions that any parameter may name.
@@ -42,6 +44,7 @@ class DatedValue(NamedTuple):
     date: str
     value: Any
     metadata: Mapping[str, Any] = MappingProxyType({})
+    source: ValueSource = ValueSource.LAW
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,9 @@ class CalculationInputs:
     from.
     """
 
+    own_changes: tuple[ParameterChange, ...] = ()
+    """A reform's changes to the parameter. Core doesn't fill this in yet."""
+
     parameters: Mapping[str, Parameter] = field(default_factory=dict)
     """The declared inputs, by the path that the metadata gives each."""
 
@@ -71,6 +77,10 @@ class CalculationInputs:
     def input_values(self, path: str) -> tuple[DatedValue, ...]:
         """Return every dated value of the declared input ``path``, newest first."""
         return _dated_values(self._input(path).values_list)
+
+    def law_values(self, path: str) -> tuple[DatedValue, ...]:
+        """Return the law values of the declared input ``path``, newest first."""
+        return _dated_values(self._input(path).stated_values)
 
     def _input(self, path: str) -> Parameter:
         if path not in self.parameters:

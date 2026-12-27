@@ -229,6 +229,7 @@
     ],
     "ParameterChange": [
       "end",
+      "indexing",
       "path",
       "start",
       "value"

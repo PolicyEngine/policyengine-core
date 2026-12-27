@@ -5,6 +5,10 @@ from __future__ import annotations
 import datetime
 import re
 from dataclasses import KW_ONLY, dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._uprating_rule import UpratingRule
 
 ALL_TIME_START = "0000-01-01"
 """The start of a change that applies from before any other date."""
@@ -42,6 +46,7 @@ class ParameterChange:
         end: The last day it applies, or ``None`` for no end date. With no end
             date, the value stays as it is on every later day.
         value: The value.
+        indexing: How the value grows after its first year. Core doesn't read this yet.
 
     Raises ``ValueError`` when the path is empty, a date isn't a full date, or
     the end is before the start.
@@ -53,6 +58,7 @@ class ParameterChange:
     end: str | None = None
     _: KW_ONLY
     value: object
+    indexing: UpratingRule | None = None
 
     def __post_init__(self) -> None:
         """Check the path and the dates."""

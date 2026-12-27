@@ -179,7 +179,7 @@ changes = parameter_changes_from_dict(
 
 The changes come in the order they apply: each parameter's by their first day, and those that start together as they were given. The conversion doesn't look a path up in a parameter tree. Applying the reform does, and raises an error for a path that doesn't exist.
 
-- **Ranges that don't overlap:** `separate_overlapping_changes(changes)` rewrites one parameter's changes so that each day has one. Here it gives 0.2 for 2026 and 2027, 0.25 for 2028, and 0.2 from 2029.
+- **Ranges that don't overlap:** `separate_overlapping_changes(changes)` rewrites one parameter's changes so that each day has one. Here it gives 0.2 for 2026 and 2027, 0.25 for 2028, and 0.2 from 2029. An indexed value that resumes goes on growing as if nothing had interrupted it.
 - **Other meanings for some keys:** pass `read_period_key=`, a function that takes a key and its path and returns the first and the last day, with `None` for no end date. It can call core's own `read_period_key` for the keys it doesn't read itself. The key is `None` for a value given with no key.
 - **A reform's changes:** `Reform.parameter_changes` gives the changes of a class made by `from_dict` or `from_changes`. It is `None` on any other reform class.
 - **Errors:** a dictionary or key that can't be read raises `ReformDictionaryError`, a `ValueError`. For a key, it names the parameter's path, the key and the two forms to use.
@@ -198,7 +198,7 @@ Write a key as `YYYY-MM-DD.YYYY-MM-DD`, or as `YYYY-MM-DD.onward` for a value wi
 | `ETERNITY` | All time | Refused | Refused | Yes |
 | A value with no key | 2000 to 2099 | From 1 January 2023 in `Simulation(reform=...)`, 2000 to 2099 in `Scenario(parameter_changes=...)` | From 1 January of the simulated year | Yes |
 
-Months and days have two digits, and core refuses any other key. policyengine-uk reads a class made by core's `Reform.from_dict` by core's meanings, not those of its own dictionaries, except that policyengine-uk 3.26 refuses `onward` there too.
+A key's value can also be `{"value": …, "indexing": {…}}` (see [Indexed reform values](#indexed-reform-values)). Months and days have two digits, and core refuses any other key. policyengine-uk reads a class made by core's `Reform.from_dict` by core's meanings, not those of its own dictionaries, except that policyengine-uk 3.26 refuses `onward` there too.
 
 ## When two brackets start at the same amount
 
@@ -397,7 +397,7 @@ The value for 2027 is \$18,000 times the index's growth from 1 January 2026 to 1
 
 - `index.parameter` is `current_law`: the value grows as the parameter's own current-law values do, even where the reform also changes their index.
 - `index.read` is always yearly, on the system's `index_reading_day`.
-- `grow_from` is a `base`, whose value is always the one the reform sets, at the year the change starts. `first_year` is the year after.
+- `grow_from` is a `base`, whose value is always the one the reform sets, at the year the change starts. `first_year` is the year after. A base that states its `value` and `period` can have an earlier `first_year`: the value has then already grown by the day the change starts. `separate_overlapping_changes` writes such a base for an indexed value that resumes after another one.
 - `rounding` has the `type` and the `interval` that the parameter's own file states, but not its `halves` or `applies_to`. Without them it is to the nearest whole number, or cent for a value with cents.
 
 An index that names a parameter reads the values that the reform gives that parameter. Where the index has no value, or 0, on the date growth is measured from, the reform's value stays fixed.

@@ -12,9 +12,15 @@ import datetime
 import re
 from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from policyengine_core.parameters import ParameterChange, UpratingRule
+from policyengine_core.parameters.growth import (
+    FIRST_OF_JANUARY,
+    Base,
+    PreviousRoundedValue,
+    PreviousValue,
+)
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
 from policyengine_core.periods import Instant
 from policyengine_core.periods import instant as instant_
@@ -220,6 +226,49 @@ def _next_to(date: str, days: int) -> str | None:
     return day.isoformat()
 
 
+def _whole_base(change: ParameterChange, rule: UpratingRule) -> Base | None:
+    """Return the amount and the years that an indexed change grows from.
+
+    They are the ones that growth uses where ``rule`` leaves them out. A value that
+    grows from its own rounded values has none.
+    """
+    year = int(change.start[:4])
+    stated = rule.grow_from or Base()
+    if isinstance(stated, PreviousRoundedValue):
+        return None
+    if isinstance(stated, PreviousValue):
+        # It grows from the change's start, which is in the year whose value started
+        # on that day or last did.
+        month, day = rule.index.values_start or FIRST_OF_JANUARY
+        year -= change.start[5:] < f"{month:02}-{day:02}"
+        stated = Base()
+    return Base(
+        period=year if stated.period is None else stated.period,
+        value=cast("float", change.value),
+        first_year=stated.first_year or year + 1,
+    )
+
+
+def _from_day(change: ParameterChange, first_day: str) -> ParameterChange:
+    """Return the part of ``change`` that starts on ``first_day``, after its own start.
+
+    An indexed value grows from the change's start unless its rule says otherwise,
+    so the part's rule states the amount and the years that the whole one grows from.
+    """
+    rule = change.indexing
+    if rule is None:
+        return replace(change, start=first_day)
+    base = _whole_base(change, rule)
+    if base is None:
+        message = (
+            f"The value that a reform gives {change.path} from {change.start} grows "
+            "with `grow_from: previous_rounded_value`, so it can't resume on "
+            f"{first_day}. Index it with `grow_from.base` instead."
+        )
+        raise ValueError(message)
+    return replace(change, start=first_day, indexing=replace(rule, grow_from=base))
+
+
 def _outside(earlier: ParameterChange, later: ParameterChange) -> list[ParameterChange]:
     """Return the parts of ``earlier`` on the days that ``later`` doesn't cover."""
     if (earlier.end is not None and earlier.end < later.start) or (
@@ -234,7 +283,7 @@ def _outside(earlier: ParameterChange, later: ParameterChange) -> list[Parameter
     if later.end is not None and (earlier.end is None or later.end < earlier.end):
         first_day = _next_to(later.end, 1)
         if first_day is not None:
-            parts.append(replace(earlier, start=first_day))
+            parts.append(_from_day(earlier, first_day))
     return parts
 
 
@@ -248,8 +297,13 @@ def separate_overlapping_changes(
     100 from 2026 and then 200 for 2028 become 100 for 2026 to 2027, 200 for
     2028 and 100 from 2029.
 
+    A part of an indexed value that starts later than the whole one keeps its
+    amount as ``value``, and its ``indexing`` states the amount and the years it
+    grows from. So it goes on growing as if nothing had come before it.
+
     Raises:
-        ValueError: The changes name more than one path.
+        ValueError: The changes name more than one path, or a value that grows from
+            its own rounded values would resume.
 
     """
     given_changes = list(changes)

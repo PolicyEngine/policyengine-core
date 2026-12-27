@@ -18,6 +18,7 @@ from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
 )
+from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
 
 # The form of a cadence date, YYYY-MM-DD: its parts, the digits in each part,
@@ -288,6 +289,7 @@ def uprate_by_cadence(
         entry = ParameterAtInstant(
             parameter.name, enactment_instant, data={"value": published_value}
         )
+        entry.source = ValueSource.CALCULATED
         if carry_unrounded:
             entry._unrounded_cadence_value = unrounded_value
         uprated_data.append(entry)

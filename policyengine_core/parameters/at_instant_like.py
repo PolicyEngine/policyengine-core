@@ -2,17 +2,86 @@
 
 import abc
 import datetime
-from typing import Any
+from typing import Any, Self, cast
 
 from policyengine_core import periods
+from policyengine_core.parameters._tree_state import (
+    members_directly_below,
+    record_change,
+    tree_state,
+)
 from policyengine_core.periods import Instant, Period
 
 # Cache for instant -> string conversions used in get_at_instant
 _instant_str_cache: dict = {}
 
 
+def _attributes_and_slots(state: object) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Split a state into the attributes and the slots it holds."""
+    attributes, slots = cast(
+        "tuple[dict | None, dict]", state if isinstance(state, tuple) else (state, {})
+    )
+    # Copied in one step, as a read in another thread can add to it.
+    return dict(attributes or {}), slots
+
+
+def _restore_state(instance: object, state: object) -> None:
+    """Give ``instance`` a state that ``object.__getstate__`` returned."""
+    attributes, slots = _attributes_and_slots(state)
+    instance.__dict__.update(attributes)
+    for name, value in slots.items():
+        setattr(instance, name, value)
+
+
 class AtInstantLike(abc.ABC):
     """Base class for types of parameters implementing the at instant protocol."""
+
+    # The state of the tree the object is in: see ``_tree_state.py``.
+    __slots__ = ("_tree_state",)
+
+    modified: bool
+
+    @property
+    def _change_count(self) -> int:
+        """The version of the tree this is in, which every change to it raises."""
+        return tree_state(self).version
+
+    def mark_as_modified(self) -> None:
+        """Record a change: raise the tree's version, and set ``modified``.
+
+        ``modified`` is set on this object and on everything above it.
+        """
+        record_change(self)
+
+    def __copy__(self) -> Self:
+        """Return a shallow copy, which holds the same children or values.
+
+        A copied node also holds the same cached nodes at instant, and refers
+        to the same tree state, so a change made through either reaches both.
+        """
+        if members_directly_below(self):
+            tree_state(self)
+        copied = object.__new__(type(self))
+        _restore_state(copied, object.__getstate__(self))
+        return copied
+
+    def __getstate__(self) -> dict | tuple[dict, dict]:
+        """Return the state to deep copy or pickle: a tree of its own.
+
+        It holds neither the ``parent`` nor the state of the tree this is in.
+        """
+        attributes, slots = _attributes_and_slots(object.__getstate__(self))
+        if "parent" in attributes:
+            attributes["parent"] = None
+        slots.pop("_tree_state", None)
+        return (attributes, slots) if slots else attributes
+
+    def __setstate__(self, state: dict | tuple[dict | None, dict]) -> None:
+        """Restore a deep copy or a pickle, and link what is below to it."""
+        _restore_state(self, state)
+        for member in members_directly_below(self):
+            if getattr(member, "parent", None) is None:
+                member.parent = self
 
     def __call__(
         self, instant: Instant | Period | datetime.date | str | int | tuple

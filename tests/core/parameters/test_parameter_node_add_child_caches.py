@@ -1,10 +1,10 @@
-"""``ParameterNode.add_child`` clears the cached nodes at instant up the tree.
+"""``ParameterNode.add_child`` makes a tree's cached nodes at instant be made again.
 
-It clears the nodes at instant cached by the node it changes and by every node
-above it.
+A tree has one version, which every change to it raises, so this holds for the
+nodes at instant cached anywhere in the tree.
 
 A node at instant lists the children its parameter node had when it was
-built. Without clearing, a node at instant cached before ``add_child`` was
+built. If it were kept, a node at instant cached before ``add_child`` would be
 served again afterwards, without the new child.
 """
 
@@ -68,7 +68,7 @@ def test_merged_children_are_in_nodes_requested_afterwards():
     assert tree(INSTANT).gov.tax.allowance == 500
 
 
-def test_add_child_leaves_other_branches_cached():
+def test_add_child_keeps_what_other_branches_give():
     tree = ParameterNode(
         "",
         data={
@@ -80,7 +80,9 @@ def test_add_child_leaves_other_branches_cached():
 
     tree.gov.tax.add_child("allowance", leaf("gov.tax.allowance", 500))
 
-    assert tree(INSTANT).other is other_at_instant
+    # A tree has one version, so its other branches are read again too.
+    assert tree(INSTANT).other is not other_at_instant
+    assert tree(INSTANT).other.amount == other_at_instant.amount == 3
 
 
 def test_a_node_held_from_before_add_child_keeps_the_children_it_had():

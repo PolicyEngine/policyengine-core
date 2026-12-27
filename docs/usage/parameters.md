@@ -67,6 +67,100 @@ parameter.metadata["reference"] = [*parameter.metadata["reference"], new_referen
 
 The same holds within one tree: a dated value written in dictionary form (`value:`, with or without `metadata:`) holds its parameter's metadata values, and `propagate_parameter_metadata` gives a node's descendants the node's values.
 
+## How a system's parameters are built
+
+`TaxBenefitSystem.__init__` builds the parameters in named steps, in this order:
+
+| Step | What it does |
+|---|---|
+| `load` | Reads the files in `parameters_dir`, and declares the old and removed paths (see [Renaming or removing a parameter](#renaming-or-removing-a-parameter)). |
+| `match_variable_structure` | Adds the missing members of nodes broken down by a variable's values (`homogenize_parameter_structures`). |
+| `propagate_metadata` | Gives the members of a node the metadata it passes on (`propagate_parameter_metadata`). |
+| `interpolate` | Fills in the values between two dated values, where the metadata asks for it (`interpolate_parameters`). |
+| `grow` | Adds values after the last one from an index (`uprate_parameters`; see [Uprating](#uprating)). |
+| `propagate_metadata_again` | Passes metadata on once more, to what growth added. |
+| `backdate` | Copies each parameter's first value to `first_parameter_instant`. Does nothing when that is `None`, the default. |
+| `add_abolition_switches` | Adds a switch under `gov.abolitions` for each calculated numeric variable. |
+
+After the last step, the build checks that the parameters fit the declared old and removed paths.
+
+A country package changes the sequence with class attributes, instead of repeating it in its own constructor:
+
+```python
+from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
+
+
+def add_forecasts(system):
+    system.parameters.add_child("forecasts", read_forecasts())
+
+
+class CountryTaxBenefitSystem(TaxBenefitSystem):
+    parameters_dir = PARAMETERS_FOLDER
+    first_parameter_instant = "2015-01-01"
+    parameter_steps = (ParameterStep("add_forecasts", add_forecasts, after="load"),)
+    skipped_parameter_steps = ("add_abolition_switches",)
+```
+
+A step's function is called with the system. It changes `system.parameters` or replaces it. Steps that follow the same step run in the order they are declared.
+
+### What happens when a reform is applied
+
+A reform given to the constructor is applied once, to a clone of the built parameters. Then only what follows from its changes is worked out again: parameters grow again where the values they grow from changed, or where the index did.
+
+A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `backdate` or a later step. A step that runs once can't change the same parameters after it: the build raises `ValueError`, since a reform would take that change back. The function takes the system and the paths of the parameters whose values changed, or `None` when the system is built:
+
+```python
+def annualise(system, changed_paths):
+    for parameter in parameters_to_annualise(system.parameters, changed_paths):
+        ...
+
+
+ParameterStep("annualise", annualise, after="backdate", runs_again_after_changes=True)
+```
+
+The function can write in any way: assign `values_list`, change a dated value in place, or call `Parameter.update`. What it writes counts as calculated. A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives, so the function always gets values it hasn't changed yet.
+
+A reform can also change parameters without `Parameter.update`. Its edits are read date by date, whether it makes them before or after a call of `update`:
+
+- Setting a law value in place, adding a dated value to `values_list`, and changing the `uprating` or `interpolation` metadata change the law's values. What follows from them is worked out again.
+- Setting a calculated value, or a value the reform gave, in place is a reform's change, from its date to the next dated value. So is adding a dated value on a day that a change of the reform already covers.
+- Assigning a `values_list` that lacks a date the parameter had replaces all its values.
+
+A simulation given the reformed system and the same reform doesn't apply it again. There are two exceptions. A reform that reads `self.simulation` applies to each simulation as well (see [the reforms notebook](reforms.ipynb)), and so do the reforms after it in a tuple, so that they still apply last. A reform dictionary whose content has changed since applies again.
+
+### Where a value comes from
+
+Each dated value in `Parameter.values_list` has a `source`, a `ValueSource`. On a day that several could give, a parameter reads, in this order:
+
+1. `REFORM`: a reform's value, inside its own dates.
+2. `LAW`: a value stated in a parameter file, or written before a reform was applied. It applies until the next law value.
+3. `CALCULATED`: a value after the last law value, worked out by growth. Interpolated values, and those written by a step declared with `runs_again_after_changes=True`, have this source too.
+4. `BACKDATED`: the first law value, copied to an earlier date.
+
+So a reform value for 2028 doesn't stop 2026 and 2027 from growing, and after a range ends the parameter reads what it would have read without the reform. `Parameter.stated_values` gives the law's own values, and `Parameter.reform_values` the reform's changes.
+
+`parameters.baseline` is deprecated, and warns with `CoreDeprecationWarning`. Without a child of that name, core makes a copy of the law's parameters when it is read. Read `system.parameters` of the system without the reform instead.
+
+### Parameter changes
+
+`Reform.from_changes` makes a reform from `ParameterChange` records:
+
+```python
+from policyengine_core.parameters import ParameterChange
+from policyengine_core.reforms import Reform
+
+reform = Reform.from_changes(
+    [
+        ParameterChange("taxes.income_tax_rate", "2026-01-01", value=0.2),
+        ParameterChange("benefits.basic_income", "2026-01-01", "2027-12-31", value=800),
+    ]
+)
+```
+
+A path can be an old one that the country declares. The dates are full dates, and both the first and the last day are included. A change with no end date keeps its value on every later day, and doesn't grow. Where two changes cover the same day of a parameter, the later one in the list applies.
+
+`Reform.from_dict` makes the same changes from a dictionary. There, `"2026-01-01.onward"` has no end date, and nor does a range that ends on or after 2100-12-31.
+
 ## Renaming or removing a parameter
 
 Reforms, saved policies and formulas in other packages name a parameter by its path, so moving or deleting its file breaks them. A country package keeps them working by declaring the change on its system class:
@@ -84,7 +178,7 @@ class CountryTaxBenefitSystem(TaxBenefitSystem):
     }
 ```
 
-An old path can stand for a parameter, a scale, a value of a scale's bracket or a folder. An old path of a folder reaches everything below it. Every read and write of an old path reaches the current parameter: `get_child`, `get_parameter`, attributes of the tree, attributes and items of the tree at an instant, `update`, reform dictionaries and `uprating` metadata. A trace records the current path. If a reform dictionary changes one parameter by two paths, the changes apply as if they were given for one path: in order of start date, and in the order given where they start together. A value given with no date replaces what was given before it.
+An old path can stand for a parameter, a scale, a value of a scale's bracket or a folder. An old path of a folder reaches everything below it. Every read and write of an old path reaches the current parameter: `get_child`, `get_parameter`, attributes of the tree, attributes and items of the tree at an instant, `update`, reform dictionaries and `uprating` metadata. A trace records the current path. If a reform dictionary changes one parameter by two paths, the changes apply as if they were given for one path: in order of start date, and in the order given where they start together. A value given with no date replaces what was given before it. `ParameterChange` records apply in the order given, whichever path each names.
 
 Reading or changing a removed path raises `RemovedParameterError`, with the text "The parameter gov.example.age.male has been removed. Change gov.example.age.by_birth_date instead." It is both a `ValueError` and an `AttributeError`, so code that catches either still does. A removed path can be a folder that still holds parameters, which are read as before. `get_child`, `get_parameter` and a reform dictionary raise for the path itself. Reading it as an attribute, or at an instant, returns the folder, and calling `update` on that raises.
 
@@ -92,11 +186,11 @@ Neither kind of path is in the tree. `children`, `get_descendants()`, iterating 
 
 `resolve_parameter_path(system, path)`, from `policyengine_core.parameters`, returns the current path of an old one, and any other path unchanged. It raises `RemovedParameterError` for a removed path.
 
-A system that sets `parameters_dir` on its class checks its declarations when it is built, unless it is given a `reform`. One that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, after its last build step. The check raises a `ValueError` that lists every declaration that can't work:
+A system that sets `parameters_dir` on its class checks its declarations when it is built, after its own `parameter_steps` and before a `reform` is applied. So an old path can stand for a parameter that a step adds. A system that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, once its parameters are complete. The check raises a `ValueError` that lists every declaration that can't work:
 
 - an old path that is still in the parameters, or a removed one that still names a parameter
 - an old path that stands for a path that is not in the parameters, is removed, or is itself an old path. A bracket is given by its place, as in `rates[1].threshold`, and not as `rates[-1]`.
-- an old or removed path in a copy of the parameters that is kept in the tree, such as `baseline.gov.example.old`. A copy has the declared paths itself.
+- an old or removed path in a copy of the parameters that the country keeps in the tree, such as `current_law.gov.example.old`. A copy has the declared paths itself.
 - an old or removed path in a folder that is not in the parameters. An attribute read such as `rates.main` starts in that folder, so keep it, with only a `README.md` if it holds no parameter now. When a whole folder is gone, declare the folder's own path. When the folder is itself declared as an old path, declare the path in the current folder.
 - an old or removed path that names a scale's bracket or a value of one, such as `rates[7].rate`
 
@@ -180,7 +274,7 @@ value(t) = base + round(base × (index(t) / index(base.period) − 1))
 applying `rounding`'s type and interval to the increase. A bare number, such as `rounding: 10`, rounds to the nearest multiple. Without `rounding`, `value(t) = base × index(t) / index(base.period)`.
 
 - `base.period` is a year, such as `2025`, or a date, such as `1997-01-01`. It names the base in the index's own periods, since base mode reads the index there. Where the index's value at period `Y` measures calendar year `Y − 1`, as in the example above, a statute's base year `Y − 1` is `period: Y`.
-- `base.value` defaults to the parameter's own value at `base.period`. When the parameter has a value there, a stated `base.value` must match it to one part in a billion, which catches a period one year off. State it when the parameter has no value at the base period, such as a 1997 base for a parameter whose history starts later; elsewhere, leaving it out lets the base follow a reform (see below).
+- `base.value` defaults to the parameter's own value at `base.period`. When the parameter has a value there, a stated `base.value` must match it to one part in a billion, which catches a period one year off. State it when the parameter has no value at the base period, such as a 1997 base for a parameter whose history starts later.
 - `base.floor: true` counts the index as no lower than its base-period level: base mode uses `max(index(t) / index(base.period), 1)` as the ratio, so a positive base never projects below itself. Statutes that add "the percentage (if any) by which" an index exceeds its base-year level floor the adjustment this way; 26 U.S.C. 1(f)(3), which sets the cost-of-living adjustment in the example above, is one. Without `floor`, an index below its base-period level gives a value below the base.
 - Base mode takes only `parameter`, `base` and `rounding`. It raises an error for `start_instant`, `at_defined_interval`, `parameter: self` and any other key, rather than ignore them.
 - Base mode computes the increase exactly, in rational arithmetic on the decimals the base, the index values and the interval print as, so an index written as `102.6` counts as 102.6. A 40% rise on \$1,400 is exactly \$560, though floats compute it as 559.9999999999998, so rounding down to \$10 keeps all of it. `nearest` takes an exact half up: a \$25 increase on a \$10 interval becomes \$30.
@@ -189,12 +283,15 @@ applying `rounding`'s type and interval to the increase. A bare number, such as 
 
 ### Base mode and reforms
 
-Base mode's projections depend on the explicit values only through the base amount, not on the values just before them. That matters where reforms apply before uprating, as in a `TaxBenefitSystem` that loads its parameters and receives a `reform`: it applies the reform, then uprates. Take the head-of-household example and a reform that sets \$30,000 from some date on:
+A reform changes the days its own dates cover, in either mode. Growth starts from the law's values, so the rest of the projection stays as it is. Take the head-of-household example and a reform that sets \$30,000:
 
-- From 2026 on, the reform sets 2026 to \$30,000, and the base is still \$23,625, so 2027 follows the statute again. Chained mode would instead project 2027 from \$30,000.
-- From 2020 on, the reform also sets the base period's value. With `base.value` left out, \$30,000 becomes the base and the projections index it. A stated `base.value` of \$23,625 no longer matches, and uprating raises an error that says to leave it out.
+- For 2026 only (`2026-01-01.2026-12-31`), 2027 is \$24,925, as without the reform.
+- From 2026 with no end date (`2026-01-01.onward`), every later year is \$30,000. The reform's value doesn't grow.
+- For 2025 only (`2025-01-01.2025-12-31`), the base period's year, 2026 and 2027 still follow from the law's base of \$23,625.
 
-A reform that should hold its value in later years can give it a range covering them, such as `2026-01-01.2100-12-31`. Country packages that apply reforms after uprating, as PolicyEngine US does, see projected values as before: a reform replaces them from its start.
+A reform that changes the index changes the projections made from it, on the days the reform doesn't set the parameter itself.
+
+Calling `uprate_parameters` on a tree of your own is different: a value written with `Parameter.update` counts as the law's there, so a base left out of the metadata follows it, and one that contradicts a stated `base.value` raises an error.
 
 ### How the modes differ
 

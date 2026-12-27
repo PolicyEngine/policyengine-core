@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from policyengine_core.parameters import Parameter, ParameterNode
+from policyengine_core.parameters import Parameter, ParameterNode, ValueSource
 from policyengine_core.parameters.operations.uprate_parameters import (
     get_parameter_paths,
     sort_parameters_by_uprating_dependencies,
@@ -18,6 +18,8 @@ from policyengine_core.parameters.operations.uprate_parameters import (
 )
 from policyengine_core.periods import Instant
 
+LAW = ValueSource.LAW
+CALCULATED = ValueSource.CALCULATED
 INDEX = {
     "2020-01-01": 100,
     "2021-01-01": 110,
@@ -52,9 +54,9 @@ def amount_of(root: ParameterNode) -> Parameter:
     return amount
 
 
-def history(parameter: Parameter) -> list[tuple[str, object, str]]:
+def history(parameter: Parameter) -> list[tuple[str, object, ValueSource]]:
     return [
-        (value.instant_str, value.value, type(value).__name__)
+        (value.instant_str, value.value, value.source)
         for value in parameter.values_list
     ]
 
@@ -222,10 +224,10 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             "index",
             INDEX,
             [
-                ("2023-01-01", 13.309999999999999, "_Projection"),
-                ("2022-01-01", 12.1, "_Projection"),
-                ("2021-01-01", 11.0, "_Projection"),
-                ("2020-01-01", 10, "ParameterAtInstant"),
+                ("2023-01-01", 13.309999999999999, CALCULATED),
+                ("2022-01-01", 12.1, CALCULATED),
+                ("2021-01-01", 11.0, CALCULATED),
+                ("2020-01-01", 10, LAW),
             ],
         ),
         (
@@ -233,10 +235,10 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             {"parameter": "index", "rounding": {"type": "nearest", "interval": 1}},
             INDEX,
             [
-                ("2023-01-01", 13, "_Projection"),
-                ("2022-01-01", 12, "_Projection"),
-                ("2021-01-01", 11, "_Projection"),
-                ("2020-01-01", 10, "ParameterAtInstant"),
+                ("2023-01-01", 13, CALCULATED),
+                ("2022-01-01", 12, CALCULATED),
+                ("2021-01-01", 11, CALCULATED),
+                ("2020-01-01", 10, LAW),
             ],
         ),
         (
@@ -244,9 +246,9 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             "index",
             INDEX,
             [
-                ("2022-01-01", None, "ParameterAtInstant"),
-                ("2021-01-01", 11.0, "_Projection"),
-                ("2020-01-01", 10, "ParameterAtInstant"),
+                ("2022-01-01", None, LAW),
+                ("2021-01-01", 11.0, CALCULATED),
+                ("2020-01-01", 10, LAW),
             ],
         ),
         (
@@ -254,10 +256,10 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             {"parameter": "index", "start_instant": "2020-01-01"},
             INDEX,
             [
-                ("2023-01-01", 6.654999999999999, "_Projection"),
-                ("2022-01-01", 6.05, "_Projection"),
-                ("2021-01-01", 10, "ParameterAtInstant"),
-                ("2020-01-01", 5, "ParameterAtInstant"),
+                ("2023-01-01", 6.654999999999999, CALCULATED),
+                ("2022-01-01", 6.05, CALCULATED),
+                ("2021-01-01", 10, LAW),
+                ("2020-01-01", 5, LAW),
             ],
         ),
         (
@@ -265,8 +267,8 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             "index",
             {"2020-01-01": 100, "2021-01-01": None, "2022-01-01": 120},
             [
-                ("2022-01-01", 12.0, "_Projection"),
-                ("2020-01-01", 10, "ParameterAtInstant"),
+                ("2022-01-01", 12.0, CALCULATED),
+                ("2020-01-01", 10, LAW),
             ],
         ),
         (
@@ -274,10 +276,10 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             {"parameter": "self", "number": 2, "interval": "month"},
             None,
             [
-                ("2021-03-01", 80.0, "_Projection"),
-                ("2021-02-01", 40.0, "_Projection"),
-                ("2021-01-01", 20, "ParameterAtInstant"),
-                ("2020-01-01", 10, "ParameterAtInstant"),
+                ("2021-03-01", 80.0, CALCULATED),
+                ("2021-02-01", 40.0, CALCULATED),
+                ("2021-01-01", 20, LAW),
+                ("2020-01-01", 10, LAW),
             ],
         ),
         (
@@ -289,10 +291,10 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             },
             INDEX,
             [
-                ("2023-01-01", 13.0, "ParameterAtInstant"),
-                ("2022-01-01", 12.0, "ParameterAtInstant"),
-                ("2021-01-01", 11.0, "ParameterAtInstant"),
-                ("2020-01-01", 10, "ParameterAtInstant"),
+                ("2023-01-01", 13.0, CALCULATED),
+                ("2022-01-01", 12.0, CALCULATED),
+                ("2021-01-01", 11.0, CALCULATED),
+                ("2020-01-01", 10, LAW),
             ],
         ),
         (
@@ -300,9 +302,9 @@ def test_sort_raises(parameters: list[Parameter], message: str):
             {"parameter": "index", "at_defined_interval": CADENCE},
             CADENCE_INDEX,
             [
-                ("2022-07-01", 12.100000000000001, "ParameterAtInstant"),
-                ("2021-07-01", 11.0, "ParameterAtInstant"),
-                ("2020-07-01", 10, "ParameterAtInstant"),
+                ("2022-07-01", 12.100000000000001, CALCULATED),
+                ("2021-07-01", 11.0, CALCULATED),
+                ("2020-07-01", 10, LAW),
             ],
         ),
     ],
@@ -338,9 +340,9 @@ def test_self_uprating_defaults_to_ten_yearly_values(
     )
 
     assert history(amount_of(root))[:3] == [
-        ("2031-01-01", 20480.0, "_Projection"),
-        ("2030-01-01", 10240.0, "_Projection"),
-        ("2029-01-01", 5120.0, "_Projection"),
+        ("2031-01-01", 20480.0, CALCULATED),
+        ("2030-01-01", 10240.0, CALCULATED),
+        ("2029-01-01", 5120.0, CALCULATED),
     ]
     assert len(amount_of(root).values_list) == 12
     assert counter.calls == 1
@@ -360,8 +362,7 @@ def test_uprate_parameter_that_adds_nothing_leaves_the_parent_cache(
     root, counter = uprate_amount(monkeypatch, values, "index", index)
 
     assert history(amount_of(root)) == [
-        (instant_str, value, "ParameterAtInstant")
-        for instant_str, value in values.items()
+        (instant_str, value, LAW) for instant_str, value in values.items()
     ]
     assert counter.calls == 0
 

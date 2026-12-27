@@ -148,7 +148,7 @@ class ParameterAliases:
         """Return what is wrong with the alias ``old`` of ``current``."""
         if old in self.removed:
             yield f"{old} is declared both as an old path and as removed."
-        if _find(root, old) is not None:
+        if find_in_tree(root, old) is not None:
             yield f"The old path {old} is in the parameters."
         else:
             yield from self._place_problems(root, f"The old path {old}", old)
@@ -163,7 +163,7 @@ class ParameterAliases:
             yield f"{target} is itself below an old path. Give the current path."
         elif current in self.removed:
             yield f"{target} is declared removed."
-        elif _find(root, current) is None:
+        elif find_in_tree(root, current) is None:
             yield f"{target} isn't in the parameters."
         elif not _WRITTEN_PATH.fullmatch(current):
             yield (
@@ -173,7 +173,7 @@ class ParameterAliases:
 
     def _removed_path_problems(self, root: ParameterNode, path: str) -> Iterator[str]:
         """Return what is wrong with the removed path ``path``."""
-        found = _find(root, path)
+        found = find_in_tree(root, path)
         if found is None or _is_folder(found):
             yield from self._place_problems(root, f"The removed path {path}", path)
         else:
@@ -202,12 +202,12 @@ class ParameterAliases:
                 f"{label} is in {copied_tree}, a copy of the parameters that has the "
                 f"declared paths itself. Declare the path without {copied_tree}."
             )
-        elif current_folder and _is_folder(_find(root, current_folder)):
+        elif current_folder and _is_folder(find_in_tree(root, current_folder)):
             yield (
                 f"{label} is in the folder {folder}, which the system declares as an "
                 f"old path. Declare {current_folder}.{name} instead."
             )
-        elif folder and not _is_folder(_find(root, folder)):
+        elif folder and not _is_folder(find_in_tree(root, folder)):
             yield (
                 f"{label} is in the folder {folder}, which isn't a folder of the "
                 "parameters. Keep the folder, with a README, or declare the folder's "
@@ -232,7 +232,7 @@ def _copy_above(root: ParameterNode, path: str) -> str | None:
     parts = path.split(".")
     for length in range(1, len(parts)):
         above = ".".join(parts[:length])
-        if _declared_on(_find(root, above)) is not None:
+        if _declared_on(find_in_tree(root, above)) is not None:
             return above
     return None
 
@@ -253,8 +253,11 @@ def _join(folder: str, name: str) -> str:
     return f"{folder}.{name}" if folder else name
 
 
-def _find(root: ParameterNode, path: str) -> PathTarget | None:
-    """Return the node at ``path`` in the tree itself, or ``None``."""
+def find_in_tree(root: ParameterNode, path: str) -> PathTarget | None:
+    """Return the node at ``path`` in the tree itself, or ``None``.
+
+    The declarations aren't asked, so a removed folder that is still there is found.
+    """
     node: PathTarget = root
     try:
         for part in path.split("."):
@@ -320,7 +323,7 @@ def _find_declared(
     current = declared.aliases.current_path(folder_path, name)
     if current is None:
         return None
-    found = _find(declared.root, current)
+    found = find_in_tree(declared.root, current)
     return None if found is None else (found, current)
 
 
@@ -455,10 +458,10 @@ def check_parameter_paths(system: DeclaresParameterPaths) -> None:
     """Raise ``ValueError`` if ``system``'s parameters don't fit its declared paths.
 
     The error names every entry of ``parameter_aliases`` and
-    ``removed_parameters`` that can't work. ``TaxBenefitSystem`` checks the tree
+    ``removed_parameters`` that can't work. ``build_parameters`` checks the tree
     it builds from ``parameters_dir``. A system that calls ``load_parameters``
-    itself calls this after its last build step, since a step can add a
-    parameter that an old path stands for.
+    itself calls this once its parameters are complete, since a later step can
+    add a parameter that an old path stands for.
     """
     tree = system.parameters
     if tree is None:
@@ -492,9 +495,8 @@ class OldNamesAtInstant:
     """The old and removed names of one folder, read at one instant.
 
     A node at instant asks it for a name it does not have. The value is read
-    through the current parameter each time and not kept: a change to that
-    parameter clears the nodes at instant above it, which the old name's folder
-    need not be.
+    through the current parameter each time and not kept here: the parameter's own
+    tree, which can be a copy kept in the folder's, says when it is out of date.
 
     A deep copy or a pickle takes the values the old names have then, and no
     parameter nodes, as it does for the node's children.

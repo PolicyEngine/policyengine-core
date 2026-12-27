@@ -22,7 +22,7 @@ Each step is timed wherever it is called from, so the steps a country package's 
 
 - `TaxBenefitSystem.__init__` and its steps: `add_variables_from_directory`, `_check_defined_for_variables`, `load_parameters`, `apply_reform_set`, `add_abolition_parameters` and `add_modelled_policy_metadata`;
 - `TaxBenefitSystem.add_variables`;
-- each copy of a parameter tree (`ParameterNode.clone`), such as the copy a system keeps as `baseline` and the copies a reform or `TaxBenefitSystem.clone` makes;
+- each copy of a parameter tree (`ParameterNode.clone`), such as the ones a system makes to apply its reform, and those `Reform.__init__` and `TaxBenefitSystem.clone` make;
 - the parameter operations `homogenize_parameter_structures`, `propagate_parameter_metadata`, `interpolate_parameters` and `uprate_parameters`;
 - reform derivation: `Reform.__init__` and the reform's `apply` it calls (`Reform.apply`); `Reform.modify_parameters` and its deep copy of the baseline parameters (`copy.deepcopy`); `TaxBenefitSystem.modify_parameters`; and `TaxBenefitSystem.clone`;
 - the system a `Simulation` builds when it is given no system (`Simulation.default_tax_benefit_system`): for a reform, or when its class keeps no ready-built system; and the current-law copy a reform simulation builds when it first needs one (`Simulation._build_current_law_simulation`).

@@ -193,10 +193,6 @@ def test_each_scenario_is_built_once_in_order_with_its_periods_and_calculation(
         for scenario, simulation in built.items()
         if isinstance(simulation, str)
     } == {
-        "couple_add_dynamic_variable_passed_to_simulation": (
-            "VariableNameConflictError"
-        ),
-        "couple_add_new_tax_passed_to_simulation": "VariableNameConflictError",
         "couple_modify_social_security_taxation_passed_to_simulation": (
             "AttributeError"
         ),

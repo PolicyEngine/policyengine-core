@@ -23,16 +23,18 @@ import numpy as np
 import pytest
 
 from policyengine_core import parameters
+from policyengine_core._public_names.deprecation import CoreDeprecationWarning
 from policyengine_core.country_template import entities as template_entities
 from policyengine_core.errors import ParameterNotFoundError
 from policyengine_core.parameters import (
     Parameter,
+    ParameterChange,
     ParameterNode,
     get_parameter,
     uprate_parameters,
 )
 from policyengine_core.reforms import Reform, set_parameter
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
 from policyengine_core.tracers import (
     FullTracer,
     TracingParameterNode,
@@ -82,6 +84,13 @@ brackets:
 }
 
 
+def keep_a_copy(system) -> None:
+    system.parameters.add_child("current_law", system.parameters.clone())
+
+
+KEEPS_A_COPY = (ParameterStep("keep_a_copy", keep_a_copy, after="load"),)
+
+
 def build_system(directory, files=(), reform=None, **declared) -> Any:
     """Return a system whose files are ``FILES``, with ``files`` added."""
     for file_name, text in {**FILES, **dict(files)}.items():
@@ -94,6 +103,7 @@ def build_system(directory, files=(), reform=None, **declared) -> Any:
         parameters_dir = str(directory)
         parameter_aliases = declared.get("aliases", {})
         removed_parameters = declared.get("removed", {})
+        parameter_steps = declared.get("steps", ())
         preprocess_parameters = declared.get(
             "preprocess", TaxBenefitSystem.preprocess_parameters
         )
@@ -434,18 +444,57 @@ def test_alias_below_an_empty_folder(system):
         ({"aliases": {".old": "gov.pension"}}, ".old has an empty name"),
         ({"removed": {"": "Gone."}}, "has an empty name"),
         (
-            {"aliases": {"baseline.gov.old": "gov.pension"}},
-            "baseline.gov.old is in baseline, a copy",
+            {"aliases": {"current_law.gov.old": "gov.pension"}, "steps": KEEPS_A_COPY},
+            "current_law.gov.old is in current_law, a copy",
         ),
         (
-            {"removed": {"baseline.gov.pension.age": "Gone."}},
-            "baseline.gov.pension.age is in baseline, a copy",
+            {"removed": {"current_law.gov.pension.age": ""}, "steps": KEEPS_A_COPY},
+            "current_law.gov.pension.age is in current_law, a copy",
         ),
     ],
 )
 def test_a_wrong_declaration_is_refused(tmp_path, declared, message):
     with pytest.raises(ValueError, match=re.escape(message)):
         build_system(tmp_path, **declared)
+
+
+def test_a_wrong_declaration_is_refused_when_a_reform_is_given(tmp_path):
+    with pytest.raises(ValueError, match=r"gov\.missing, which isn't"):
+        build_system(
+            tmp_path,
+            aliases={"gov.old": "gov.missing"},
+            reform={RATE: {"2020-01-01": 0.2}},
+        )
+
+
+def test_an_old_path_can_stand_for_what_the_last_step_adds(tmp_path):
+    def add_forecasts(system):
+        forecasts = ParameterNode("forecasts", data={"prices": {"2015-01-01": 3}})
+        system.parameters.add_child("forecasts", forecasts)
+
+    system = build_system(
+        tmp_path,
+        aliases={"gov.prices": "forecasts.prices"},
+        steps=(ParameterStep("add", add_forecasts, after="add_abolition_switches"),),
+    )
+
+    assert system.parameters.gov.prices(INSTANT) == 3
+
+
+def test_a_step_that_returns_another_tree_keeps_the_old_paths(tmp_path):
+    def load_again(system):
+        system.parameters = ParameterNode("", directory_path=str(tmp_path))
+
+    system = build_system(
+        tmp_path,
+        aliases=ALIASES,
+        removed=REMOVED,
+        steps=(ParameterStep("load_again", load_again, after="load"),),
+    )
+
+    assert system.parameters.get_child(OLD_RATE)(INSTANT) == 0.12
+    with pytest.raises(ValueError, match="Nothing read it"):
+        system.parameters.get_child(REMOVED_SWITCH)
 
 
 def test_every_wrong_declaration_is_named(tmp_path):
@@ -586,7 +635,9 @@ def test_an_old_path_in_a_copy_kept_in_the_tree_reaches_the_copy(system):
 
 def test_an_old_name_below_an_alias_of_a_copy_reaches_the_copy(tmp_path):
     before = "gov.before"
-    system = build_system(tmp_path, aliases={**ALIASES, before: "baseline.gov"})
+    system = build_system(
+        tmp_path, aliases={**ALIASES, before: "current_law.gov"}, steps=KEEPS_A_COPY
+    )
     old_path = OLD_RATE.replace("gov", before, 1)
     changed = reformed(system, {RATE: {"2015-01-01": 0.2}})
 
@@ -594,11 +645,26 @@ def test_an_old_name_below_an_alias_of_a_copy_reaches_the_copy(tmp_path):
         assert read(changed, old_path) == 0.12
         assert read(changed, OLD_RATE) == 0.2
     assert core_parameters.resolve_parameter_path(changed, old_path) == (
-        f"baseline.{RATE}"
+        f"current_law.{RATE}"
     )
     changed.parameters.get_child(old_path).update(start="2015-01-01", value=0.9)
-    assert changed.parameters.get_child(f"baseline.{RATE}")(INSTANT) == 0.9
+    assert changed.parameters.get_child(f"current_law.{RATE}")(INSTANT) == 0.9
     assert changed.parameters.get_child(RATE)(INSTANT) == 0.2
+
+
+def test_the_deprecated_baseline_has_the_old_paths(system):
+    changed = reformed(system, {RATE: {"2015-01-01": 0.2}})
+
+    with pytest.warns(CoreDeprecationWarning):
+        law = changed.parameters.baseline
+    with pytest.warns(CoreDeprecationWarning):
+        law_at_instant = changed.parameters(INSTANT).baseline
+
+    assert read_attributes(law, OLD_RATE)(INSTANT) == 0.12
+    assert read_attributes(law_at_instant, OLD_RATE) == 0.12
+    assert read_attributes(changed.parameters(INSTANT), OLD_RATE) == 0.2
+    with pytest.raises(ValueError, match="Nothing read it"):
+        law.get_child(REMOVED_SWITCH)
 
 
 def test_a_parameter_in_a_copy_grows_with_the_copys_index():
@@ -675,6 +741,39 @@ def test_changes_through_two_paths_apply_in_the_order_given(system, paths):
     assert (rate("2020-01-01"), rate("2022-01-01")) == (0.3, 0.3)
 
 
+def test_a_change_that_another_path_replaces_is_checked(system):
+    changes = {OLD_RATE: {"2022-02-30": 0.2}, RATE: 0.3}
+
+    with pytest.raises(ValueError, match="day 30 must be in range"):
+        reformed(system, changes)
+
+
+def test_parameter_changes_can_name_an_old_path(system):
+    reform = Reform.from_changes(
+        [
+            ParameterChange(OLD_RATE, "2022-01-01", value=0.2),
+            ParameterChange(RATE, "2020-01-01", "2022-12-31", value=0.3),
+            ParameterChange(OLD_INCOME_ELASTICITY, "2020-01-01", value=0.7),
+        ]
+    )
+
+    tree = reformed(system, reform).parameters
+
+    rate = tree.get_child(RATE)
+    # In the order given, whichever path each change names.
+    assert [rate(f"{year}-01-01") for year in (2019, 2020, 2022, 2023)] == [
+        0.12,
+        0.3,
+        0.3,
+        0.2,
+    ]
+    assert {change.path for change in rate.reform_values} == {RATE}
+    assert tree.get_child(INCOME_ELASTICITY)(INSTANT) == 0.7
+    removed = Reform.from_changes([ParameterChange(REMOVED_SWITCH, INSTANT, value=1)])
+    with pytest.raises(ValueError, match="Nothing read it"):
+        reformed(system, removed)
+
+
 def test_two_spellings_of_a_bracket_apply_in_turn_without_aliases(tmp_path):
     undeclared = build_system(tmp_path)
     changes = {
@@ -687,25 +786,61 @@ def test_two_spellings_of_a_bracket_apply_in_turn_without_aliases(tmp_path):
     assert (rate("2020-01-01"), rate("2022-01-01")) == (0.6, 0.6)
 
 
+GROWTH_FILES = {
+    # Named so that the parameter is reached before both indexes.
+    "gov/a_benefit.yaml": (
+        "values: {2015-01-01: 100}\nmetadata: {uprating: gov.old_index}\n"
+    ),
+    "gov/index.yaml": "description: Government\n",
+    "gov/prices.yaml": "values: {2015-01-01: 1}\nmetadata: {uprating: gov.wages}\n",
+    "gov/wages.yaml": "values: {2015-01-01: 1, 2016-01-01: 2}\n",
+}
+
+
 def test_a_parameter_grows_with_an_index_named_by_its_old_path(tmp_path):
     system = build_system(
-        tmp_path,
-        files={
-            # Named so that the parameter is reached before both indexes.
-            "gov/a_benefit.yaml": (
-                "values: {2015-01-01: 100}\nmetadata: {uprating: gov.old_index}\n"
-            ),
-            "gov/index.yaml": "description: Government\n",
-            "gov/prices.yaml": (
-                "values: {2015-01-01: 1}\nmetadata: {uprating: gov.wages}\n"
-            ),
-            "gov/wages.yaml": "values: {2015-01-01: 1, 2016-01-01: 2}\n",
-        },
-        aliases={"gov.old_index": "gov.prices"},
+        tmp_path, files=GROWTH_FILES, aliases={"gov.old_index": "gov.prices"}
     )
 
     assert system.parameters.gov.prices("2016-01-01") == 2
     assert system.parameters.gov.a_benefit("2016-01-01") == 200
+
+
+@pytest.mark.parametrize("changed_path", ["gov.wages", "gov.prices", "gov.old_index"])
+def test_a_parameter_grows_again_when_that_index_changes(tmp_path, changed_path):
+    system = build_system(
+        tmp_path,
+        files=GROWTH_FILES,
+        aliases={"gov.old_index": "gov.prices"},
+        reform={changed_path: {"2016-01-01": 5}},
+    )
+
+    assert system.parameters.gov.prices("2016-01-01") == 5
+    assert system.parameters.gov.a_benefit("2016-01-01") == 500
+
+
+@pytest.mark.parametrize("removed", [{}, {REMOVED_AGE: "Gone."}])
+def test_a_reform_can_end_the_growth_of_a_removed_folders_children(tmp_path, removed):
+    class NoGrowth(Reform):
+        def apply(self):
+            tree: Any = self.parameters
+            del tree.gov.pension.age.male.metadata["uprating"]
+
+    system = build_system(
+        tmp_path,
+        files={
+            "gov/pension/age/male/index.yaml": (
+                "metadata:\n"
+                "  propagate_metadata_to_children: true\n"
+                "  uprating: gov.wages\n"
+            ),
+            "gov/wages.yaml": "values: {2015-01-01: 1, 2016-01-01: 2}\n",
+        },
+        removed=removed,
+        reform=NoGrowth,
+    )
+
+    assert system.parameters.gov.pension.age.male.before_1953("2016-01-01") == 65
 
 
 @pytest.mark.parametrize("read", [read_attributes, read_items])

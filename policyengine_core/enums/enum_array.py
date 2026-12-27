@@ -205,7 +205,7 @@ class EnumArray(np.ndarray):
         outputs = typing.cast("tuple[object, ...]", kwargs.get("out") or ())
         where = kwargs.get("where")
         if (
-            method == "__call__"
+            method in ("__call__", "outer")
             and ufunc in (np.equal, np.not_equal)
             and any(value is self for value in inputs)
         ):

@@ -23,6 +23,7 @@ from .operations import (
 )
 from .parameter import Parameter
 from .parameter_at_instant import ParameterAtInstant
+from .parameter_change import ParameterChange as ParameterChange
 from .parameter_node import ParameterNode
 from .parameter_node_at_instant import ParameterNodeAtInstant
 from .parameter_paths import ParameterAliases as ParameterAliases
@@ -32,6 +33,7 @@ from .parameter_paths import resolve_parameter_path as resolve_parameter_path
 from .parameter_scale import BracketAtInstant as BracketAtInstant
 from .parameter_scale import ParameterScale
 from .parameter_scale_bracket import ParameterScaleBracket
+from .value_sources import ValueSource as ValueSource
 from .vectorial_parameter_node_at_instant import (
     VectorialParameterNodeAtInstant,
 )

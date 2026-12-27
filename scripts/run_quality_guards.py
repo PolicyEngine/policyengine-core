@@ -17,6 +17,7 @@ from scripts import ruff_baselines  # noqa: E402  # needs the sys.path entry abo
 from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
     asserting_tests,
     ci_scripts,
+    core_code,
     declared_dependencies,
     file_length,
     locked_installs,
@@ -41,6 +42,7 @@ GUARDS: tuple[Guard, ...] = (
     ("ci-scripts", ci_scripts.check),
     ("declared-dependencies", declared_dependencies.check),
     ("asserting-tests", asserting_tests.check),
+    ("core-code", core_code.check),
 )
 
 

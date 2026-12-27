@@ -44,7 +44,7 @@ replacement = "policyengine_core.taxscales.TaxScaleLike"
 [[deprecated_name]]
 name = "policyengine_core.TaxBenefitSystem.modify_parameters with a function that returns no parameter tree"
 kind = "call"
-first_release = "next"
+first_release = "3.57.1"
 replacement = "a function that ends with `return parameters` (core 4.0.0 raises an error without it)"
 
 # model_api's functions that no country package calls.

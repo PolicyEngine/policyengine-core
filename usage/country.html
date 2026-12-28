@@ -275,16 +275,16 @@
 <p>The country package should define each of the main interfaces in the code block above, inheriting from Core classes and adding metadata. Here’s how the example country package does it:</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template</span><span class="w"> </span><span class="kn">import</span> <span class="n">entities</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_api</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">Microsimulation</span> <span class="k">as</span> <span class="n">CoreMicrosimulation</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_api</span><span class="w"> </span><span class="kn">import</span> <span class="n">Simulation</span> <span class="k">as</span> <span class="n">CoreSimulation</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_api</span><span class="w"> </span><span class="kn">import</span> <span class="n">TaxBenefitSystem</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template</span><span class="w"> </span><span class="kn">import</span> <span class="n">entities</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">COUNTRY_DIR</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template.data.datasets.country_template_dataset</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">CountryTemplateDataset</span><span class="p">,</span>
 <span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.simulations</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">Microsimulation</span> <span class="k">as</span> <span class="n">CoreMicrosimulation</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.simulations</span><span class="w"> </span><span class="kn">import</span> <span class="n">Simulation</span> <span class="k">as</span> <span class="n">CoreSimulation</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.taxbenefitsystems</span><span class="w"> </span><span class="kn">import</span> <span class="n">TaxBenefitSystem</span>
 
 <span class="n">DATASETS</span> <span class="o">=</span> <span class="p">[</span><span class="n">CountryTemplateDataset</span><span class="p">]</span>  <span class="c1"># Important: must be instantiated</span>
 

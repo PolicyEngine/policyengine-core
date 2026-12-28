@@ -246,9 +246,11 @@
           <section class="tex2jax_ignore mathjax_ignore" id="checking-how-a-package-uses-core">
 <h1>Checking how a package uses core<a class="headerlink" href="#checking-how-a-package-uses-core" title="Permalink to this heading">#</a></h1>
 <p><code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-usage</span></code> lists where a country package, or any other
-package built on core, uses core in a way that core doesn’t support. Such code
-can stop working with any release of core, because only the names in the
-<a class="reference internal" href="public_modules.html"><span class="doc std std-doc">public modules</span></a> are kept or deprecated first.</p>
+package built on core, uses core in a way that core doesn’t support, or that core
+has deprecated. Code that core doesn’t support can stop working with any release,
+because only the names in the <a class="reference internal" href="public_modules.html"><span class="doc std std-doc">public modules</span></a> are kept or
+deprecated first. Deprecated code stops working when core removes the name, at least
+90 days after it first warns.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>policyengine-core<span class="w"> </span>check-usage<span class="w"> </span>policyengine_us
 </pre></div>
 </div>
@@ -265,21 +267,28 @@ installed packages and links to folders inside the folder are never read.</p>
 <section id="what-it-prints">
 <h2>What it prints<a class="headerlink" href="#what-it-prints" title="Permalink to this heading">#</a></h2>
 <p>Each kind of use has a heading with its number of findings, and one row per
-finding, in the form <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;</span> <span class="pre">::</span> <span class="pre">&lt;function&gt;</span> <span class="pre">::</span> <span class="pre">&lt;expression&gt;</span></code>:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">private</span><span class="o">-</span><span class="n">names</span><span class="p">:</span> <span class="mi">2</span> <span class="n">findings</span>
-<span class="n">policyengine_us</span><span class="o">/</span><span class="n">saved_values</span><span class="o">.</span><span class="n">py</span> <span class="p">::</span> <span class="o">&lt;</span><span class="n">module</span><span class="o">&gt;</span> <span class="p">::</span> <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.simulations.simulation</span><span class="w"> </span><span class="kn">import</span> <span class="n">_latest_input_key</span>
-<span class="n">policyengine_us</span><span class="o">/</span><span class="n">saved_values</span><span class="o">.</span><span class="n">py</span> <span class="p">::</span> <span class="n">is_saved</span> <span class="p">::</span> <span class="n">simulation</span><span class="o">.</span><span class="n">_fast_cache</span>
+finding, in the form <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;</span> <span class="pre">::</span> <span class="pre">&lt;function&gt;</span> <span class="pre">::</span> <span class="pre">&lt;expression&gt;</span></code>. A row under
+<code class="docutils literal notranslate"><span class="pre">deprecated</span></code> ends with what to use instead:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>private-names: 2 findings
+policyengine_us/saved_values.py :: &lt;module&gt; :: from policyengine_core.simulations.simulation import _latest_input_key
+policyengine_us/saved_values.py :: is_saved :: simulation._fast_cache
 
-<span class="n">assignments</span><span class="p">:</span> <span class="mi">1</span> <span class="n">finding</span>
-<span class="n">policyengine_us</span><span class="o">/</span><span class="n">start_up</span><span class="o">.</span><span class="n">py</span> <span class="p">::</span> <span class="n">install</span> <span class="p">::</span> <span class="n">Simulation</span><span class="o">.</span><span class="n">clone</span>
+assignments: 1 finding
+policyengine_us/start_up.py :: install :: Simulation.clone
 
-<span class="n">overrides</span><span class="p">:</span> <span class="mi">1</span> <span class="n">finding</span>
-<span class="n">policyengine_us</span><span class="o">/</span><span class="n">system</span><span class="o">.</span><span class="n">py</span> <span class="p">::</span> <span class="n">Microsimulation</span><span class="o">.</span><span class="n">set_input</span> <span class="p">::</span> <span class="n">Simulation</span><span class="o">.</span><span class="n">set_input</span>
+overrides: 1 finding
+policyengine_us/system.py :: Microsimulation.set_input :: Simulation.set_input
+
+deprecated: 3 findings
+policyengine_us/parameters/rate.yaml :: metadata :: uprating :: use the four parts `index`, `grow_from`, `rounding` and `limits`, which ...
+policyengine_us/saved_values.py :: &lt;module&gt; :: from policyengine_core.simulations.simulation import _latest_input_key :: no public path: it is private to core
+policyengine_us/system.py :: &lt;module&gt; :: from policyengine_core.simulations import Microsimulation :: use policyengine_core.country_api.Microsimulation
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">&lt;function&gt;</span></code> is the function, method or class that holds the use, or <code class="docutils literal notranslate"><span class="pre">&lt;module&gt;</span></code>
-outside them. A row has no line number, so it stays the same when the code
-around it moves.</p>
+outside them. In a parameter file, it is the key that holds the deprecated one, such
+as <code class="docutils literal notranslate"><span class="pre">metadata</span></code> or <code class="docutils literal notranslate"><span class="pre">brackets.0.amount.metadata</span></code>. A row has no line number, so it stays
+the same when the code around it moves.</p>
 <p><code class="docutils literal notranslate"><span class="pre">private-names</span></code>
 : A name of core’s that starts with an underscore: an import of it, an
 expression that reads, sets or calls it, or a call that gives it as text,
@@ -295,7 +304,7 @@ of it, with that class’s name in the expression. The methods that core asks
 a package to define aren’t listed: <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.preprocess_situation</span></code>, a
 variable’s <code class="docutils literal notranslate"><span class="pre">formula</span></code> functions, <code class="docutils literal notranslate"><span class="pre">Reform.apply</span></code> and <code class="docutils literal notranslate"><span class="pre">Dataset.generate</span></code>.
 Setting a class attribute, or a table that a class declares, is how a package
-configures core, and is never listed.</p>
+configures core, and isn’t listed here.</p>
 <p>A class can also be joined to core’s while the package runs, as
 <code class="docutils literal notranslate"><span class="pre">type(name,</span> <span class="pre">(Mixin,</span> <span class="pre">type(system)),</span> <span class="pre">{})</span></code> does. So a class that has no base, or
 is based on <code class="docutils literal notranslate"><span class="pre">type(system)</span></code>, counts as based on core’s when only one of core’s
@@ -304,6 +313,25 @@ classes has all the methods that it calls on <code class="docutils literal notra
 may define them: <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.structural_reform_report</span></code>, which core
 plans to replace, and <code class="docutils literal notranslate"><span class="pre">Simulation._build_current_law_simulation</span></code>, which is
 private.</p>
+<p><code class="docutils literal notranslate"><span class="pre">deprecated</span></code>
+: Two things that still work and that core plans to remove.</p>
+<p>The first is a name that core has deprecated, by its record
+(<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/deprecated_names.toml</span></code>): an import of it, an
+expression that reads or sets it, a class body that gives core’s attribute or method
+one of its own, a call with a deprecated argument, shown as
+<code class="docutils literal notranslate"><span class="pre">simulation.calculate(map_to=...)</span></code>, a call of <code class="docutils literal notranslate"><span class="pre">modify_parameters</span></code> with a function
+that returns no parameter tree, or a deprecated key in a parameter file. A name that
+a star import hands over is listed where it is read. The row ends with the
+replacement that the record gives.</p>
+<p>The second is an import from a module of core’s other than the three public ones and
+the example country, <code class="docutils literal notranslate"><span class="pre">policyengine_core.country_template</span></code>. The row ends with the
+name’s path in a public module, or with “no public path” and what to do instead. A
+package that defines a tax-benefit system, not only reforms of one, is given the
+path in <code class="docutils literal notranslate"><span class="pre">policyengine_core.country_api</span></code>, and any other the path in
+<code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>, where both have the name. An import of a whole module, or of
+everything in it, is answered for each name that the file reads from it, or from a
+module inside it. These imports don’t warn yet.</p>
+<p>A private name that is imported from such a module is under <code class="docutils literal notranslate"><span class="pre">private-names</span></code> too.</p>
 <p>It exits with 0 when it finds nothing, 1 when it finds something and 2 when the
 folder can’t be checked.</p>
 <p>A use of <code class="docutils literal notranslate"><span class="pre">_uprating_index_value</span></code> or <code class="docutils literal notranslate"><span class="pre">_latest_input_key</span></code> in a formula is also
@@ -318,6 +346,13 @@ one of its own objects the name of a private one of core’s can hide a use.</p>
 <p>A name that a function gives several values keeps all of them, wherever they are
 given. So a use can be listed because of a value that the name had before, such as
 an earlier loop’s.</p>
+<p>A deprecated method, property or attribute is told by its object in the same way.
+Where the files don’t say what the object is, it is told by its name if core’s own
+functions take their objects under that name, as <code class="docutils literal notranslate"><span class="pre">parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">simulation</span></code> are.
+Otherwise it is listed only if nothing else, in core or in the package, has a member
+of that name. A parameter isn’t core’s when its annotation names only classes that come
+with Python, such as <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">argparse.Namespace</span></code>. A name from <code class="docutils literal notranslate"><span class="pre">typing</span></code> or
+<code class="docutils literal notranslate"><span class="pre">collections</span></code> doesn’t tell, and another library’s class can be based on core’s.</p>
 <p>These aren’t found:</p>
 <ul class="simple">
 <li><p>a private name that is given as text, unless it is written in full in one of
@@ -331,7 +366,22 @@ attribute or a dictionary;</p></li>
 <li><p>a method that replaces core’s in a class based on another package’s class, or
 that is assigned onto the package’s own class after its body;</p></li>
 <li><p>a private name used on an object that the package imports from another package
-built on core, such as <code class="docutils literal notranslate"><span class="pre">policyengine_us.system.system</span></code>.</p></li>
+built on core, such as <code class="docutils literal notranslate"><span class="pre">policyengine_us.system.system</span></code>;</p></li>
+<li><p>a deprecated argument that is passed in a dictionary or a list, as
+<code class="docutils literal notranslate"><span class="pre">calculate(**options)</span></code> does, or in a call that doesn’t name its method: <code class="docutils literal notranslate"><span class="pre">calc</span></code> for
+<code class="docutils literal notranslate"><span class="pre">Simulation.calculate</span></code>, an object that is itself called, as <code class="docutils literal notranslate"><span class="pre">person(&quot;age&quot;,</span> <span class="pre">period)</span></code>
+does, or a name that stands for one of several functions;</p></li>
+<li><p>most ways of giving <code class="docutils literal notranslate"><span class="pre">modify_parameters</span></code> a function that returns no parameter tree. One
+is found if the call names the function itself, a method included, if every
+definition of that name is a plain <code class="docutils literal notranslate"><span class="pre">def</span></code> with code in it and at most
+<code class="docutils literal notranslate"><span class="pre">&#64;staticmethod</span></code> or <code class="docutils literal notranslate"><span class="pre">&#64;classmethod</span></code>, and if none of its <code class="docutils literal notranslate"><span class="pre">return</span></code> statements gives a
+value other than a constant. A lambda, <code class="docutils literal notranslate"><span class="pre">functools.partial(change,</span> <span class="pre">1)</span></code>, a second name
+for the function and a function that another one makes aren’t found, nor is a call on
+a system whose own <code class="docutils literal notranslate"><span class="pre">modify_parameters</span></code> doesn’t pass the function on unchanged;</p></li>
+<li><p>a deprecated name in a quoted annotation, such as <code class="docutils literal notranslate"><span class="pre">scale:</span> <span class="pre">&quot;ParameterScale&quot;</span></code> after a
+star import;</p></li>
+<li><p>a deprecated key in a YAML file that core can’t load, such as a template;</p></li>
+<li><p>an import by text, such as <code class="docutils literal notranslate"><span class="pre">importlib.import_module(&quot;policyengine_core.periods&quot;)</span></code>.</p></li>
 </ul>
 </section>
 </section>

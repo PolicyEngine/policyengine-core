@@ -246,15 +246,16 @@
           <section class="tex2jax_ignore mathjax_ignore" id="deprecations">
 <h1>Deprecations<a class="headerlink" href="#deprecations" title="Permalink to this heading">#</a></h1>
 <p>Read this before deprecating or removing a name that code outside core may use.</p>
-<p>Core never removes a public name without warning first. A deprecated name keeps
-working, with a warning, for at least 90 days after the first release that
-warns, and its removal is a breaking change. Two rules check this:</p>
+<p>Core never removes a public name, or a module that other packages can import,
+without warning first. A deprecated name keeps working, with a warning, for at
+least 90 days after the first release that warns, and its removal is a breaking
+change. Two rules check this:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.deprecated-names-recorded</span></code>: every deprecated name is in
 one record, and every one whose use core can detect warns with
 <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.removed-names-waited</span></code>: a pull request that removes a
-public name fails unless 90 days have passed and it adds a <code class="docutils literal notranslate"><span class="pre">breaking</span></code>
+public name or a module fails unless 90 days have passed and it adds a <code class="docutils literal notranslate"><span class="pre">breaking</span></code>
 changelog fragment, and only the release writes a version into the record.</p></li>
 </ul>
 <section id="the-record">
@@ -281,7 +282,7 @@ names are examples):</p>
 <td><p>The name’s full path. For a name of a public module, its path in that module (<code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api.where</span></code>); for a member of a public class, the class’s path in a public module and the member (<code class="docutils literal notranslate"><span class="pre">policyengine_core.Simulation.derivative</span></code>). The removal check matches these paths with the snapshot of public names as text, and <code class="docutils literal notranslate"><span class="pre">test_recorded_public_names_use_their_public_path</span></code> fails on an entry that names a public object by another path.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kind</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">function</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code>, <code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">property</span></code>, <code class="docutils literal notranslate"><span class="pre">attribute</span></code>, <code class="docutils literal notranslate"><span class="pre">constant</span></code>, <code class="docutils literal notranslate"><span class="pre">module</span></code>, <code class="docutils literal notranslate"><span class="pre">call</span></code> (a way of calling a method, such as an argument) or <code class="docutils literal notranslate"><span class="pre">parameter</span> <span class="pre">key</span></code> (a key in a parameter file).</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">function</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code>, <code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">property</span></code>, <code class="docutils literal notranslate"><span class="pre">attribute</span></code>, <code class="docutils literal notranslate"><span class="pre">constant</span></code>, <code class="docutils literal notranslate"><span class="pre">module</span></code>, <code class="docutils literal notranslate"><span class="pre">call</span></code> (a way of calling a method, such as an argument) or <code class="docutils literal notranslate"><span class="pre">parameter</span> <span class="pre">key</span></code> (a key in a parameter file). A <code class="docutils literal notranslate"><span class="pre">parameter</span> <span class="pre">key</span></code> entry is named by the key, or by its path, such as <code class="docutils literal notranslate"><span class="pre">metadata.uprating</span></code>. One that is about a form of the key’s value has a name in words, and needs a function in <code class="docutils literal notranslate"><span class="pre">ENTRIES_BY_FORM</span></code> (<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_usage_check/parameter_files.py</span></code>), or <code class="docutils literal notranslate"><span class="pre">check-usage</span></code> can’t find it. So does a <code class="docutils literal notranslate"><span class="pre">call</span></code> entry about what a call passes, other than an argument by its name: its name starts with the method’s path, and its function goes in <code class="docutils literal notranslate"><span class="pre">CALLS_BY_FORM</span></code> (<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_usage_check/call_forms.py</span></code>).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">first_release</span></code></p></td>
 <td><p>The first release that warns. Write <code class="docutils literal notranslate"><span class="pre">first_release</span> <span class="pre">=</span> <span class="pre">&quot;next&quot;</span></code> on a text line of its own: the release’s version script (<code class="docutils literal notranslate"><span class="pre">.github/bump_version.py</span></code>) writes its version in, and <code class="docutils literal notranslate"><span class="pre">test_the_release_can_fill_every_unreleased_entry_of_the_record</span></code> fails on a <code class="docutils literal notranslate"><span class="pre">&quot;next&quot;</span></code> written in a form it can’t rewrite. Leave the key out for a name whose use core can’t detect, such as one that only a star import hands over: nothing warns about it, the tests ask for no decorator or <code class="docutils literal notranslate"><span class="pre">warn_deprecated</span></code> call, and the removal check refuses its removal. A pull request that adds an entry, or changes an entry’s <code class="docutils literal notranslate"><span class="pre">first_release</span></code>, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. Renaming an entry, for example to follow a name’s new public path, counts as adding one, so its <code class="docutils literal notranslate"><span class="pre">first_release</span></code> goes back to <code class="docutils literal notranslate"><span class="pre">&quot;next&quot;</span></code> and its 90 days start again.</p></td>
@@ -305,6 +306,36 @@ entry:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">&quot;from policyengine_core._public_names.deprecation import deprecation_message as m; print(m(&#39;policyengine_core.taxscales.AbstractTaxScale&#39;))&quot;</span>
 </pre></div>
 </div>
+<section id="import-paths">
+<h3>Import paths<a class="headerlink" href="#import-paths" title="Permalink to this heading">#</a></h3>
+<p>Other packages import core’s names from the three public modules
+(<a class="reference internal" href="../../usage/public_modules.html"><span class="doc std std-doc">docs/usage/public_modules.md</span></a>). The record’s one
+<code class="docutils literal notranslate"><span class="pre">[import_paths]</span></code> table deprecates every other path at once, so a name’s path in an
+internal module needs no entry of its own:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Key</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kept</span></code></p></td>
+<td><p>The modules that stay importable beside the public ones, with the modules inside them: core’s example country.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">no_public_path</span></code></p></td>
+<td><p>A table of the names, and whole modules, that country packages import and no public module exports. Each key is the path that a package imports, and its text says what to do instead, as it reads after “no public path:”. It stands for the same name at every other path.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Nothing warns about these paths, so the table has no <code class="docutils literal notranslate"><span class="pre">first_release</span></code> and allows no
+removal. The record refuses a name that is both in <code class="docutils literal notranslate"><span class="pre">no_public_path</span></code> and in an entry
+of its own: an entry’s <code class="docutils literal notranslate"><span class="pre">replacement</span></code> says what to use instead, so remove the name
+from <code class="docutils literal notranslate"><span class="pre">no_public_path</span></code> when you deprecate it. When a name in <code class="docutils literal notranslate"><span class="pre">no_public_path</span></code> gets a
+public path, remove it there too:
+<code class="docutils literal notranslate"><span class="pre">test_each_name_listed_without_a_public_path_has_none</span></code> fails until you do.</p>
+</section>
 </section>
 <section id="deprecating-a-name">
 <h2>Deprecating a name<a class="headerlink" href="#deprecating-a-name" title="Permalink to this heading">#</a></h2>
@@ -397,6 +428,47 @@ build, and logs which files use the key, since the warning’s text holds only w
 the record says. <code class="docutils literal notranslate"><span class="pre">test_todays_uprating_forms_warn</span></code> in
 <code class="docutils literal notranslate"><span class="pre">tests/core/test_parameter_growth.py</span></code> tests all three.</p>
 </section>
+<section id="a-module">
+<h3>A module<a class="headerlink" href="#a-module" title="Permalink to this heading">#</a></h3>
+<p>Before you rename or remove an internal module, or move its names to another one,
+leave a module at the old path that warns. The removal check asks for that
+unless a part of the module’s path starts with an underscore or is a <code class="docutils literal notranslate"><span class="pre">tests</span></code> folder.
+Record it with the kind <code class="docutils literal notranslate"><span class="pre">module</span></code>:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[[deprecated_name]]</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine_core.old_module&quot;</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;module&quot;</span>
+<span class="n">first_release</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;next&quot;</span>
+<span class="n">replacement</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine_core.new_module&quot;</span>
+</pre></div>
+</div>
+<p>In the module at the old path, keep nothing but its names and a <code class="docutils literal notranslate"><span class="pre">__getattr__</span></code> that
+warns. Python runs a module once, so a warning at its top reaches only the first
+file that imports it. <code class="docutils literal notranslate"><span class="pre">__getattr__</span></code> runs for each file that imports a name, and the
+warning is attributed to that file:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">&quot;&quot;&quot;Deprecated: these names are in ``policyengine_core.new_module``.&quot;&quot;&quot;</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">new_module</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core._public_names.deprecation</span><span class="w"> </span><span class="kn">import</span> <span class="n">warn_deprecated</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;one_name&quot;</span><span class="p">,</span> <span class="s2">&quot;another_name&quot;</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="fm">__getattr__</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">object</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Return a name of the new module, and warn that this one is deprecated.&quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">__all__</span><span class="p">:</span>
+        <span class="n">message</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;module </span><span class="si">{</span><span class="vm">__name__</span><span class="si">!r}</span><span class="s2"> has no attribute </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2">&quot;</span>
+        <span class="k">raise</span> <span class="ne">AttributeError</span><span class="p">(</span><span class="n">message</span><span class="p">)</span>
+    <span class="n">warn_deprecated</span><span class="p">(</span><span class="s2">&quot;policyengine_core.old_module&quot;</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">new_module</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>List in <code class="docutils literal notranslate"><span class="pre">__all__</span></code> every name that packages import from the old path: a star import
+reads its names there. Change core’s own imports of the old path in the same pull
+request.</p>
+<p>A package that becomes a single module of the same name, or the reverse, isn’t
+removed, and needs none of this. Each module of a package that stays needs its own
+entry; a package that goes needs one entry, for the package.</p>
+</section>
 <section id="tests">
 <h3>Tests<a class="headerlink" href="#tests" title="Permalink to this heading">#</a></h3>
 <p>Test the warning with <code class="docutils literal notranslate"><span class="pre">pytest.warns(CoreDeprecationWarning)</span></code>. <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code>
@@ -408,12 +480,15 @@ the name only warns.</p>
 <section id="removing-a-name">
 <h2>Removing a name<a class="headerlink" href="#removing-a-name" title="Permalink to this heading">#</a></h2>
 <p>A public name is one that <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/public_names.json</span></code>
-lists. A pull request that removes one (a rename counts as a removal and an
-addition) passes <code class="docutils literal notranslate"><span class="pre">.github/check_removed_names.py</span></code>, in the <code class="docutils literal notranslate"><span class="pre">check-changelog</span></code>
-job, only when:</p>
+lists. A module counts too, public or not, unless a part of its path starts with
+an underscore or is a <code class="docutils literal notranslate"><span class="pre">tests</span></code> folder. A pull request that removes one (a rename
+counts as a removal and an addition) passes <code class="docutils literal notranslate"><span class="pre">.github/check_removed_names.py</span></code>, in the
+<code class="docutils literal notranslate"><span class="pre">check-changelog</span></code> job, only when:</p>
 <ol class="arabic simple">
 <li><p>the record at the merge base has the name’s entry, with a <code class="docutils literal notranslate"><span class="pre">first_release</span></code>
-that has been released (not <code class="docutils literal notranslate"><span class="pre">&quot;next&quot;</span></code>, not left out);</p></li>
+that has been released (not <code class="docutils literal notranslate"><span class="pre">&quot;next&quot;</span></code>, not left out). For a module, the entry
+has the kind <code class="docutils literal notranslate"><span class="pre">module</span></code>: the <code class="docutils literal notranslate"><span class="pre">[import_paths]</span></code> table isn’t enough, since nothing
+has warned about its paths;</p></li>
 <li><p>that release’s date in <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> is at least 90 days before the day
 the check runs; the check names the date from which the name may go; and</p></li>
 <li><p>the pull request adds a <code class="docutils literal notranslate"><span class="pre">breaking</span></code> changelog fragment; one that the base
@@ -421,7 +496,9 @@ branch already holds, waiting for its release, doesn’t count.</p></li>
 </ol>
 <p>The check compares the snapshot at the merge base with the pull request’s. A
 class that leaves the snapshot counts as one removed name, the class’s own;
-its members don’t need entries of their own. In the pull request’s
+its members don’t need entries of their own. It compares the files in
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/</span></code> as well, and a package that is gone counts as one removed
+module. In the pull request’s
 description, name the release that first warned. Remove the record entry in
 the same pull request, and run <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code>.</p>
 </section>
@@ -484,10 +561,14 @@ the same pull request, and run <code class="docutils literal notranslate"><span 
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Deprecations</a><ul>
-<li><a class="reference internal" href="#the-record">The record</a></li>
+<li><a class="reference internal" href="#the-record">The record</a><ul>
+<li><a class="reference internal" href="#import-paths">Import paths</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#deprecating-a-name">Deprecating a name</a><ul>
 <li><a class="reference internal" href="#a-function-method-property-or-class">A function, method, property or class</a></li>
 <li><a class="reference internal" href="#anything-else">Anything else</a></li>
+<li><a class="reference internal" href="#a-module">A module</a></li>
 <li><a class="reference internal" href="#tests">Tests</a></li>
 </ul>
 </li>

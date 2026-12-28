@@ -419,7 +419,7 @@ Mark a draft ready to start them.</p>
 <td><p>30 minutes</p></td>
 </tr>
 <tr class="row-odd"><td><p>policyengine-uk</p></td>
-<td><p>Its Python tests of shards 1 to 9 of 10, and its YAML policy tests. Shard 10, whose tests need a licensed dataset, is left out, and so is <code class="docutils literal notranslate"><span class="pre">test_core_version_gate.py::test_the_installed_core_is_qualified</span></code>, which passes only with the Core versions policyengine-uk has qualified. Hypothesis doesn’t shrink a failing property test’s example: when a Core breaks many of them, shrinking them all can run the runner out of memory.</p></td>
+<td><p>Its Python tests of shards 1 to 20 of 23, and its YAML policy tests. Shards 21 to 23, whose tests need a licensed dataset, are left out, and so is <code class="docutils literal notranslate"><span class="pre">test_core_version_gate.py::test_the_installed_core_is_qualified</span></code>, which passes only with the Core versions policyengine-uk has qualified. Hypothesis doesn’t shrink a failing property test’s example: when a Core breaks many of them, shrinking them all can run the runner out of memory.</p></td>
 <td><p>50 minutes</p></td>
 </tr>
 </tbody>

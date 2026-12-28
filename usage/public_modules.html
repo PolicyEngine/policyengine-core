@@ -483,12 +483,197 @@ warnings in an ordinary run, pytest shows them, and a package that calls
 <section id="names-outside-the-three-modules">
 <h2>Names outside the three modules<a class="headerlink" href="#names-outside-the-three-modules" title="Permalink to this heading">#</a></h2>
 <p>Core’s other modules, such as <code class="docutils literal notranslate"><span class="pre">policyengine_core.periods</span></code> or
-<code class="docutils literal notranslate"><span class="pre">policyengine_core.simulations</span></code>, stay importable, but their names are internal
-to core. Core may deprecate any import path outside the three modules,
-including another path to a name they export, such as
-<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_core.simulations</span> <span class="pre">import</span> <span class="pre">Simulation</span></code>. A deprecated path keeps
-working, with a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>, for at least 90 days. After that, a
-name that none of the three modules exports may change or go without notice.</p>
+<code class="docutils literal notranslate"><span class="pre">policyengine_core.simulations</span></code>, are internal to core, and importing a name from
+one of them is deprecated. That includes another path to a name that the three
+modules export, such as <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_core.simulations</span> <span class="pre">import</span> <span class="pre">Simulation</span></code>.
+Only core’s example country, <code class="docutils literal notranslate"><span class="pre">policyengine_core.country_template</span></code>, and the modules
+inside it can be imported too.</p>
+<p>Nothing warns about these imports yet, and they keep working.
+<a class="reference internal" href="check_usage.html"><span class="doc std std-doc"><code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-usage</span></code></span></a> lists the ones in your package,
+each with the name’s public path. Core warns with a
+<code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code> for at least 90 days before it removes or renames one of
+its modules, unless a part of the module’s path starts with an underscore. Inside
+a module, a name that none of the three modules exports may change or go without
+notice.</p>
+<section id="where-each-name-is-now">
+<h3>Where each name is now<a class="headerlink" href="#where-each-name-is-now" title="Permalink to this heading">#</a></h3>
+<p>These are the names that country packages and applications import from core’s other
+modules, with the public modules that export them. Each is the same object. Use the
+module for your kind of file, as the first table on this page says.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Old module</p></th>
+<th class="head"><p>Name</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">country_api</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">model_api</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.commons.formulas</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MONTHS_IN_YEAR</span></code>, <code class="docutils literal notranslate"><span class="pre">WEEKS_IN_YEAR</span></code></p></td>
+<td><p></p></td>
+<td><p></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.data</span></code>, <code class="docutils literal notranslate"><span class="pre">policyengine_core.data.dataset</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Dataset</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.entities</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">build_entity</span></code></p></td>
+<td><p></p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.enums</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Enum</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">EnumArray</span></code></p></td>
+<td><p></p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.errors</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CycleError</span></code>, <code class="docutils literal notranslate"><span class="pre">ParameterNotFoundError</span></code>, <code class="docutils literal notranslate"><span class="pre">SituationParsingError</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.holders</span></code>, <code class="docutils literal notranslate"><span class="pre">policyengine_core.holders.holder</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Holder</span></code></p></td>
+<td><p></p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.parameters</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Parameter</span></code>, <code class="docutils literal notranslate"><span class="pre">ParameterNode</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ParameterScale</span></code>, <code class="docutils literal notranslate"><span class="pre">ParameterScaleBracket</span></code>, <code class="docutils literal notranslate"><span class="pre">get_parameter</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.parameters.operations.get_parameter</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">get_parameter</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.parameters.parameter_at_instant</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code></p></td>
+<td><p></p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.periods</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">DAY</span></code>, <code class="docutils literal notranslate"><span class="pre">MONTH</span></code>, <code class="docutils literal notranslate"><span class="pre">YEAR</span></code>, <code class="docutils literal notranslate"><span class="pre">ETERNITY</span></code>, <code class="docutils literal notranslate"><span class="pre">Period</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Instant</span></code>, <code class="docutils literal notranslate"><span class="pre">instant</span></code>, <code class="docutils literal notranslate"><span class="pre">period</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.populations</span></code>, <code class="docutils literal notranslate"><span class="pre">policyengine_core.populations.population</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Population</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.projectors</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Projector</span></code></p></td>
+<td><p></p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.reforms</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Reform</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.simulations</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Simulation</span></code>, <code class="docutils literal notranslate"><span class="pre">Microsimulation</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.simulations.simulation</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Simulation</span></code>, <code class="docutils literal notranslate"><span class="pre">get_parameter</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.simulations.simulation_builder</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">SimulationBuilder</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.taxbenefitsystems</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.tools.google_cloud</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">download_gcs_file</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.tools.hugging_face</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">download_huggingface_dataset</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.types</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ArrayLike</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core.variables</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Variable</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">QuantityType</span></code></p></td>
+<td><p></p></td>
+<td><p>yes</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="names-without-a-public-path">
+<h3>Names without a public path<a class="headerlink" href="#names-without-a-public-path" title="Permalink to this heading">#</a></h3>
+<p>Packages also import names that none of the three modules exports. The
+<code class="docutils literal notranslate"><span class="pre">[import_paths.no_public_path]</span></code> table of
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/deprecated_names.toml</span></code> lists them, each with what
+to do instead. A name with a part that starts with an underscore is private to core
+and isn’t listed there. If your package needs one of these names, ask for a public
+one as below.</p>
+</section>
 </section>
 <section id="proposing-a-new-public-name">
 <h2>Proposing a new public name<a class="headerlink" href="#proposing-a-new-public-name" title="Permalink to this heading">#</a></h2>
@@ -498,14 +683,16 @@ uses it for. The pull request that makes it public:</p>
 <ul class="simple">
 <li><p>imports it in the module and adds it to that module’s <code class="docutils literal notranslate"><span class="pre">__all__</span></code>, sorted as
 Ruff’s RUF022 rule wants. In <code class="docutils literal notranslate"><span class="pre">model_api</span></code>, add it to the first list, which
-<code class="docutils literal notranslate"><span class="pre">APPROVED_NAMES</span></code> copies, and to the table above;</p></li>
+<code class="docutils literal notranslate"><span class="pre">APPROVED_NAMES</span></code> copies, and to the table of names that formula files use;</p></li>
 <li><p>adds it to the module’s expected names, and changes their number, in
 <code class="docutils literal notranslate"><span class="pre">tests/core/test_public_modules.py</span></code>. For <code class="docutils literal notranslate"><span class="pre">model_api</span></code>, it does the same in both
 lists of names in <code class="docutils literal notranslate"><span class="pre">tests/core/model_api/test_star_exports.py</span></code>;</p></li>
-<li><p>regenerates the snapshot of public names with <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code>.</p></li>
+<li><p>regenerates the snapshot of public names with <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code>;</p></li>
+<li><p>if the name is in <code class="docutils literal notranslate"><span class="pre">[import_paths.no_public_path]</span></code> in <code class="docutils literal notranslate"><span class="pre">deprecated_names.toml</span></code>,
+removes it there, and adds it to the table of where each name is now.</p></li>
 </ul>
 <p>To approve one of <code class="docutils literal notranslate"><span class="pre">model_api</span></code>’s deprecated names, move it from the second list to
-the first instead, and to the table above. Remove its entry from
+the first instead, and to the table of names that formula files use. Remove its entry from
 <code class="docutils literal notranslate"><span class="pre">deprecated_names.toml</span></code>, and for a function its <code class="docutils literal notranslate"><span class="pre">&#64;deprecated</span></code> decorator and its row
 in the <code class="docutils literal notranslate"><span class="pre">DEPRECATED_HELPER_CALLS</span></code> of <code class="docutils literal notranslate"><span class="pre">test_star_exports.py</span></code>. In that file, add it to
 <code class="docutils literal notranslate"><span class="pre">APPROVED_NAMES</span></code> and change the numbers. Then run <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code>: the snapshot
@@ -592,7 +779,11 @@ three modules import names, and define none of their own, apart from
             <ul>
 <li><a class="reference internal" href="#">Public modules</a><ul>
 <li><a class="reference internal" href="#names-formula-files-use">Names formula files use</a></li>
-<li><a class="reference internal" href="#names-outside-the-three-modules">Names outside the three modules</a></li>
+<li><a class="reference internal" href="#names-outside-the-three-modules">Names outside the three modules</a><ul>
+<li><a class="reference internal" href="#where-each-name-is-now">Where each name is now</a></li>
+<li><a class="reference internal" href="#names-without-a-public-path">Names without a public path</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#proposing-a-new-public-name">Proposing a new public name</a></li>
 </ul>
 </li>

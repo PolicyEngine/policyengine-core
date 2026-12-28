@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from policyengine_core import CoreDeprecationWarning
-from policyengine_core.parameters import Parameter
+from policyengine_core.parameters import Parameter, ParameterAtInstant
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation
 from policyengine_core.taxbenefitsystems import (
@@ -280,6 +280,42 @@ def test_a_reform_gives_the_same_parameters_however_it_is_given(
     assert dated_values(system) == dated_values(built)
 
 
+def raise_the_amount_from_2022(system: TaxBenefitSystem) -> None:
+    parameters_of(system).amount.update(start="2022-01-01", value=1500)
+
+
+@pytest.mark.parametrize("give", WAYS)
+def test_an_index_set_to_its_own_value_changes_nothing(
+    tmp_path: Path, give: Callable[[Any, Any], Any]
+):
+    """Growth given again would replace what a country's step wrote after it."""
+    step = ParameterStep("raise_the_amount", raise_the_amount_from_2022, after="grow")
+    system_class = recalculating_class(tmp_path, parameter_steps=(step,))
+    the_same_index = {"price_index": {"2021-01-01.2021-12-31": 120}}
+
+    system = give(system_class(), the_same_index)
+
+    assert parameters_of(system).amount("2022-07-01") == 1500
+    built = system_class(reform=the_same_index)
+    assert dated_values(system)["amount"] == dated_values(built)["amount"]
+
+
+@pytest.mark.parametrize("give", WAYS)
+def test_a_system_that_does_not_declare_it_keeps_its_amounts(
+    tmp_path: Path, give: Callable[[Any, Any], Any]
+):
+    system_class = recalculating_class(tmp_path, recalculates_after_reforms=False)
+    built = system_class(reform={**THE_LAWS_AMOUNT_FROM_2022, **AN_INDEX_IN_A_NEW_YEAR})
+    assert (
+        dated_values(built)["supplement"] == dated_values(system_class())["supplement"]
+    )
+
+    system = give(system_class(), THE_INDEX)
+
+    assert parameters_of(system).price_index(MIDDLE_OF_2021) == 240
+    assert amount_in(system) == pytest.approx(1200)
+
+
 SECOND_AMOUNT = """
 description: An amount that grows with the first one, in steps of 100.
 metadata:
@@ -426,6 +462,67 @@ def test_a_new_simulation_drops_what_its_reform_calculated(tmp_path: Path):
     assert simulation.calculate("allowance", "2021-08") == [600]
 
 
+def test_a_new_simulation_keeps_the_inputs_of_its_populations(tmp_path: Path):
+    system = recalculating_class(tmp_path)()
+    reform: Any = THE_INDEX
+    populations: Any = system.instantiate_entities()
+    for population in populations.values():
+        population.count = 1
+        population.ids = ["only"]
+    populations["person"].get_holder("allowance").set_input("2021-08", [50])
+
+    simulation: Any = Simulation(
+        tax_benefit_system=system, populations=populations, reform=reform
+    )
+
+    assert simulation.calculate("allowance", "2021-08") == [50]
+    assert simulation.calculate("allowance", MONTH_OF_2021) == [2400]
+
+
+def test_a_new_simulation_can_get_its_population_later(tmp_path: Path):
+    system = recalculating_class(tmp_path)()
+    reform: Any = THE_INDEX
+
+    simulation: Any = Simulation(tax_benefit_system=system, reform=reform)
+    simulation.build_from_populations(
+        Simulation(tax_benefit_system=system, situation=ONE_PERSON).populations
+    )
+
+    assert simulation.calculate("allowance", MONTH_OF_2021) == [2400]
+
+
+def test_a_reform_removes_a_variable_that_has_an_input(tmp_path: Path):
+    class ChangesTheIndexAndRemovesRent(Reform):
+        def apply(self) -> None:
+            parameters_of(self).price_index.update(start="2021-01-01", value=240)
+            del self.variables["rent"]
+
+    system = recalculating_class(tmp_path)()
+    system.add_variable(person_variable("rent", lambda *_arguments: 0.0))
+    reform: Any = ChangesTheIndexAndRemovesRent
+    situation: Any = {"persons": {"person": {"rent": {MONTH_OF_2021: 700}}}}
+
+    simulation: Any = Simulation(
+        tax_benefit_system=system, situation=situation, reform=reform
+    )
+
+    assert simulation.calculate("allowance", MONTH_OF_2021) == [2400]
+
+
+def test_a_copy_that_a_reform_makes_of_its_system_recalculates(tmp_path: Path):
+    copies = []
+
+    class CopiesItsSystem(Reform):
+        def apply(self) -> None:
+            copies.append(self.clone())
+
+    recalculating_class(tmp_path)().apply_reform_set(CopiesItsSystem)
+
+    copies[0].apply_reform_set(THE_INDEX)
+
+    assert amount_in(copies[0]) == pytest.approx(2400)
+
+
 def test_a_new_simulation_keeps_values_when_no_amount_moved(tmp_path: Path):
     reform: Any = (WHAT_NOTHING_FOLLOWS, CalculatesTheAllowance)
     simulation: Any = Simulation(
@@ -562,8 +659,11 @@ def test_an_error_in_a_step_puts_back_what_it_wrote(tmp_path: Path):
     assert amount_in(system) == pytest.approx(3600)
 
 
-def test_a_simulation_reads_what_a_failing_reform_left(tmp_path: Path):
-    """What it had calculated from the values before the reform is dropped."""
+@pytest.mark.parametrize(("recalculates", "allowance"), [(True, 500), (False, 1200)])
+def test_a_simulation_reads_what_a_failing_reform_left(
+    tmp_path: Path, *, recalculates: bool, allowance: float
+):
+    """A system that doesn't recalculate keeps what it had calculated, as before."""
 
     class ChangesTheAmountThenFails(Reform):
         def apply(self) -> None:
@@ -571,14 +671,14 @@ def test_a_simulation_reads_what_a_failing_reform_left(tmp_path: Path):
             message = "stopped"
             raise RuntimeError(message)
 
-    system = recalculating_class(tmp_path)()
+    system = recalculating_class(tmp_path, recalculates_after_reforms=recalculates)()
     simulation: Any = Simulation(tax_benefit_system=system, situation=ONE_PERSON)
     assert simulation.calculate("allowance", MONTH_OF_2021) == [1200]
 
     with pytest.raises(RuntimeError, match="stopped"):
         simulation.apply_reform(ChangesTheAmountThenFails)
 
-    assert simulation.calculate("allowance", MONTH_OF_2021) == [500]
+    assert simulation.calculate("allowance", MONTH_OF_2021) == [allowance]
 
 
 class GivesTheAmountAWrongRule(Reform):
@@ -647,11 +747,9 @@ def test_the_next_reform_works_out_what_an_error_stopped(tmp_path: Path):
     errors_to_raise = ["The first run fails."]
 
     def put_a_copy_in_place(system: Any, paths: list[str] | None) -> None:
-        if paths is None:
-            return
-        system.parameters = system.parameters.clone()
-        system.parameters.amount.update(start="2021-01-01", value=1)
-        if errors_to_raise:
+        if paths is not None:
+            system.parameters = system.parameters.clone()
+        if paths is not None and errors_to_raise:
             raise RuntimeError(errors_to_raise.pop())
 
     step = ParameterStep(
@@ -663,15 +761,42 @@ def test_the_next_reform_works_out_what_an_error_stopped(tmp_path: Path):
     system = recalculating_class(tmp_path, parameter_steps=(step,))()
     with pytest.raises(RuntimeError, match="first run"):
         system.apply_reform_set(ChangesTheIndexAndAddsAnInterpolatedParameter)
-    assert system.parameters(MIDDLE_OF_2021).amount == pytest.approx(1200)
-    assert system.parameters(MIDDLE_OF_2021).added == 10
+    assert amount_in(system) == pytest.approx(1200)
+    assert parameters_of(system).added(MIDDLE_OF_2021) == 10
 
     system.apply_reform_set(WHAT_NOTHING_FOLLOWS)
 
-    assert system.parameters(MIDDLE_OF_2021).amount == 1
-    assert system.parameters(MIDDLE_OF_2021).added == 20
-    assert system.parameters("2020-07-01").amount == pytest.approx(1000)
-    assert system.parameters(MIDDLE_OF_2021).price_index == 240
+    assert amount_in(system) == pytest.approx(2400)
+    assert parameters_of(system).added(MIDDLE_OF_2021) == 20
+
+
+def test_the_parameters_at_a_date_follow_a_step_that_reads_them(tmp_path: Path):
+    """Reading them keeps them, until core says that the tree has changed."""
+    amounts_read = []
+
+    def read_then_double(system: Any, _paths: list[str] | None) -> None:
+        amounts_read.append(system.parameters(MIDDLE_OF_2021).amount)
+        for dated_value in system.parameters.amount.values_list:
+            dated_value.value *= 2
+        if system.parameters.price_index(MIDDLE_OF_2021) > 300:
+            message = "The index is too high."
+            raise RuntimeError(message)
+
+    step = ParameterStep(
+        "read_then_double",
+        read_then_double,
+        after="backdate",
+        runs_again_after_changes=True,
+    )
+    system = recalculating_class(tmp_path, parameter_steps=(step,))()
+
+    system.apply_reform_set(THE_INDEX)
+    assert system.parameters(MIDDLE_OF_2021).amount == pytest.approx(4800)
+    with pytest.raises(RuntimeError, match="too high"):
+        system.apply_reform_set(THE_INDEX_AGAIN)
+
+    assert system.parameters(MIDDLE_OF_2021).amount == pytest.approx(4800)
+    assert amounts_read == pytest.approx([1200, 2400, 3600])
 
 
 # ----- What a reform's system takes from the system it is made from ----- #
@@ -720,6 +845,56 @@ def test_a_reform_system_has_every_build_setting(tmp_path: Path):
     for name in parameter_build.PARAMETER_BUILD_SETTINGS:
         assert getattr(reform_system, name) == getattr(system, name)
         assert getattr(system, name) != getattr(TaxBenefitSystem, name)
+
+
+class DoublesAmounts:
+    """A country's own method, which its step calls."""
+
+    def double(self, paths: list[str] | None) -> None:
+        parameters: Any = vars(self)["parameters"]
+        if paths is None or "amount" in paths:
+            parameters.amount.values_list = [
+                ParameterAtInstant(
+                    "amount", dated_value.instant_str, {"value": dated_value.value * 2}
+                )
+                for dated_value in parameters.amount.values_list
+            ]
+
+
+def double_with_a_method(system: Any, paths: list[str] | None) -> None:
+    system.double(paths)
+
+
+def double_with_a_modifier(system: Any, paths: list[str] | None) -> None:
+    def double(parameters: Any) -> Any:
+        system_of_the_tree: Any = DoublesAmounts()
+        system_of_the_tree.parameters = parameters
+        system_of_the_tree.double(paths)
+        return parameters
+
+    system.modify_parameters(double)
+
+
+@pytest.mark.parametrize("double", [double_with_a_method, double_with_a_modifier])
+def test_a_step_writes_to_the_reforms_own_parameters(
+    tmp_path: Path, double: Callable[[Any, Any], None]
+):
+    """It is given a system of the country's class, with the reform's parameters."""
+    step = ParameterStep(
+        "double", double, after="backdate", runs_again_after_changes=True
+    )
+    country_class = recalculating_class(tmp_path, parameter_steps=(step,))
+    system_class: Any = type("DoublingSystem", (DoublesAmounts, country_class), {})
+    system = system_class()
+
+    first_reform_system = make_a_reform_system(system, THE_INDEX)
+    second_reform_system = make_a_reform_system(first_reform_system, THE_INDEX_AGAIN)
+
+    assert amount_in(system_class(reform=THE_INDEX)) == pytest.approx(4800)
+    assert amount_in(first_reform_system) == pytest.approx(4800)
+    assert parameters_of(first_reform_system).price_index(MIDDLE_OF_2021) == 240
+    assert amount_in(second_reform_system) == pytest.approx(7200)
+    assert amount_in(system) == pytest.approx(2400)
 
 
 # ----- Current law in a run that changes an index ----- #

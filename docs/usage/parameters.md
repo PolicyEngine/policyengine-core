@@ -87,7 +87,7 @@ After the last step, the build checks that the parameters fit the declared old a
 A country package changes the sequence with class attributes, instead of repeating it in its own constructor:
 
 ```python
-from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
+from policyengine_core.country_api import ParameterStep, TaxBenefitSystem
 
 
 def add_forecasts(system):
@@ -146,8 +146,7 @@ So a reform value for 2028 doesn't stop 2026 and 2027 from growing, and after a 
 `Reform.from_changes` makes a reform from `ParameterChange` records:
 
 ```python
-from policyengine_core.parameters import ParameterChange
-from policyengine_core.reforms import Reform
+from policyengine_core.country_api import ParameterChange, Reform
 
 reform = Reform.from_changes(
     [
@@ -184,7 +183,7 @@ Reading or changing a removed path raises `RemovedParameterError`, with the text
 
 Neither kind of path is in the tree. `children`, `get_descendants()`, iterating over a node at an instant, and reading one by an array of names all leave them out.
 
-`resolve_parameter_path(system, path)`, from `policyengine_core.parameters`, returns the current path of an old one, and any other path unchanged. It raises `RemovedParameterError` for a removed path.
+`resolve_parameter_path(system, path)`, from `policyengine_core.country_api`, returns the current path of an old one, and any other path unchanged. It raises `RemovedParameterError` for a removed path.
 
 A system that sets `parameters_dir` on its class checks its declarations when it is built, after its own `parameter_steps` and before a `reform` is applied. So an old path can stand for a parameter that a step adds. A system that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, once its parameters are complete. The check raises a `ValueError` that lists every declaration that can't work:
 

@@ -1,6 +1,7 @@
 # Every deprecated name of policyengine-core: one [[deprecated_name]] table
-# each, written by hand. docs/engineering/skills/deprecations.md says how to
-# add one (rule core.compatibility.deprecated-names-recorded).
+# each, written by hand, after one [import_paths] table.
+# docs/engineering/skills/deprecations.md says how to add one (rule
+# core.compatibility.deprecated-names-recorded).
 #
 # - name: the name's full path. For a public name, its path in a public module
 #   (policyengine_core.Simulation.derivative), as the snapshot of public names
@@ -19,6 +20,48 @@
 #
 # Warnings take their message from here, and the removal rule reads
 # first_release (rule core.compatibility.removed-names-waited).
+
+# The rule on import paths: other packages import core's names from its three
+# public modules (docs/usage/public_modules.md). A path in any other module of
+# core is deprecated without an entry of its own, except in the modules that kept
+# lists and those below them. Nothing warns about these paths yet, so the rule has
+# no first_release, and removing a module needs an entry of its own.
+# policyengine-core check-usage reports each use, with the name's public path.
+[import_paths]
+kept = ["policyengine_core.country_template"]
+
+# The names, and whole modules, that country packages import and no public module
+# exports: what to do instead, as it reads after "no public path:". Each is listed
+# by the path that a package imports it from, and stands for the same name at
+# every other path. A name that gets a public path, or an entry of its own, leaves
+# this table.
+[import_paths.no_public_path]
+"policyengine_core.commons.empty_clone" = "write object.__new__(type(original)), which is all that it does"
+"policyengine_core.data_storage.store_history.advance_sequence_past" = "set the saved inputs again with Simulation.set_input, in the order in which they were first set"
+"policyengine_core.data_storage.store_history.next_sequence_number" = "store the value with Simulation.set_input, which numbers it"
+"policyengine_core.errors.read_only_simulation_error.refuse_on_read_only" = "raise ReadOnlySimulationError, which is public, where simulation.read_only is true"
+"policyengine_core.holders.helpers" = "give the variable a set_input of model_api, set_input_divide_by_period or set_input_dispatch_by_period, or ask for a public name"
+"policyengine_core.parameters.ParameterNodeAtInstant" = "ask for a public name; parameters(instant) gives an object of this class"
+"policyengine_core.parameters.config" = "read the file with load_parameter_file, which is public"
+"policyengine_core.parameters.homogenize_parameter_structures" = "leave it to the system's match_variable_structure step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.operations.interpolate_parameters.interpolate_parameters" = "leave it to the system's interpolate step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.operations.propagate_parameter_metadata.propagate_parameter_metadata" = "leave it to the system's propagate_metadata step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.operations.uprate_parameters.get_parameter_paths" = "read each parameter's name, or ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.get_scoped_uprating_dependency_names" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.get_uprating_dependency_name" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.normalize_uprating_metadata" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.round_uprated_value" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.uprate_parameters" = "leave it to the system's grow step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.parameter_node.change_counting_nodes" = "ask for a public name"
+"policyengine_core.periods.key_period_size" = "sort the periods with a key of your own"
+"policyengine_core.simulations.simulation.NpEncoder" = "give json.dumps a default function that converts NumPy's values"
+"policyengine_core.taxscales.SingleAmountTaxScale" = "read a ParameterScale whose metadata has the type single_amount at an instant"
+"policyengine_core.tools.eval_expression" = "call numexpr.evaluate, or read a number with float"
+"policyengine_core.tools.google_cloud.parse_gs_url" = "split the address, gs://bucket/path/to/file@version, in your own code"
+"policyengine_core.tools.hugging_face.parse_hf_url" = "split the address, hf://owner/repo/path/to/file@version, in your own code"
+"policyengine_core.tracers.FullTracer" = "set simulation.trace = True, which gives the simulation one"
+"policyengine_core.tracers.SimpleTracer" = "set simulation.trace = False, which gives the simulation one"
+"policyengine_core.tracers.TracingParameterNode" = "read the formula's parameters argument, which core traces, or ask for a public name"
 
 # Retired in OpenFisca-Core 34.7.0, and warning since core's first release
 # that held them.

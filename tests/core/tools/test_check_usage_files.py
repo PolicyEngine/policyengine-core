@@ -340,7 +340,7 @@ def test_what_is_too_deep_to_follow_is_unknown(tmp_path):
         pytest.param(
             {"data/rates.txt": ""},
             "country/data",
-            "data holds no Python file to check",
+            "data holds no Python or parameter file to check",
             id="no-python-file",
         ),
         pytest.param(
@@ -358,7 +358,7 @@ def test_what_is_too_deep_to_follow_is_unknown(tmp_path):
         pytest.param(
             {"tests/module.py": ""},
             "country/tests",
-            "tests holds no Python file to check outside the tests",
+            "tests holds no Python or parameter file to check outside the tests",
             id="only-tests",
         ),
     ],

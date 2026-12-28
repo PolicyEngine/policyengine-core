@@ -9,12 +9,15 @@ country package has thousands of files.
 from __future__ import annotations
 
 import ast
+import sys
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
 from policyengine_core.tools._usage_check.files import PACKAGE_FILE, SourceError
+from policyengine_core.tools._usage_check.returns import returns_nothing
+from policyengine_core.tools._usage_check.watched import Watched, can_have_an_entry
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -163,6 +166,8 @@ class Scope:
     # The names that a ``global`` or ``nonlocal`` statement hands to an outer scope:
     # the module's, or None for a function's that is known once the file is read.
     handed_out: dict[str, Scope | None] = field(default_factory=dict)
+    # Whether it is a function that never returns a value.
+    returns_nothing: bool = False
 
     def bind(self, name: str, binding: Binding) -> None:
         """Record one more thing that the scope binds a name to."""
@@ -233,7 +238,20 @@ class Module:
     # Its path as the command prints it.
     path: str
     is_package: bool
+    watched: Watched = field(default_factory=Watched)
     star_imports: list[str] = field(default_factory=list)
+    # What the list it last assigned to ``__all__`` holds.
+    listed_names: list[ast.expr] = field(default_factory=list)
+    # The names that imports bind.
+    imported: set[str] = field(default_factory=set)
+    # Those of them that come from core.
+    imported_from_core: set[str] = field(default_factory=set)
+    # In a file with a star import, the names that it can give, each with the scope
+    # that reads it: every name after a star import from core, and otherwise only the
+    # watched ones.
+    reads: list[tuple[str, Scope]] = field(default_factory=list)
+    # The calls that can have an entry, each with the scope that holds it.
+    watched_calls: list[tuple[ast.Call, Scope]] = field(default_factory=list)
     # What ``nonlocal`` names are bound to, until the file is read.
     nonlocals: list[tuple[str, BoundIn]] = field(default_factory=list)
     # The calls of functions that the module defines, by the function's name, each
@@ -257,7 +275,9 @@ class Module:
 # --- reading a file ---------------------------------------------------------
 
 
-def read_module(name: str, file: Path, printed_path: str) -> Module:
+def read_module(
+    name: str, file: Path, printed_path: str, watched: Watched | None = None
+) -> Module:
     """Parse a file and return its scopes."""
     try:
         with warnings.catch_warnings():
@@ -267,7 +287,8 @@ def read_module(name: str, file: Path, printed_path: str) -> Module:
     except (OSError, SyntaxError, ValueError, RecursionError) as error:
         message = f"can't read {printed_path}: {error}"
         raise SourceError(message) from error
-    module = Module(name, printed_path, file.name == PACKAGE_FILE)
+    is_package = file.name == PACKAGE_FILE
+    module = Module(name, printed_path, is_package, watched or Watched())
     waiting: _Nodes = [(tree, module.scope)]
     while waiting:
         node, scope = waiting.pop()
@@ -300,12 +321,13 @@ def _children(node: ast.AST, scope: Scope) -> _Nodes:
 
 
 def _read_class(node: ast.ClassDef, scope: Scope) -> _Nodes:
-    inner = scope.open(Kind.CLASS, node.name, node.bases)
+    outer = _with_type_parameters(node, scope)
+    inner = outer.open(Kind.CLASS, node.name, node.bases)
     if any(isinstance(base, ast.Name) and base.id == node.name for base in node.bases):
         inner.replaced = scope.bindings.pop(node.name, [])
     scope.bind(node.name, inner)
-    outside = [*node.decorator_list, *node.bases, *node.keywords]
-    return _in(scope, outside) + _in(inner, node.body)
+    outside = _in(outer, [*node.bases, *node.keywords])
+    return _in(scope, node.decorator_list) + outside + _in(inner, node.body)
 
 
 def _read_function(
@@ -313,9 +335,31 @@ def _read_function(
 ) -> _Nodes:
     inner = scope.open(Kind.FUNCTION, node.name)
     scope.bind(node.name, inner)
+    inner.returns_nothing = returns_nothing(node)
     receiver = _receiver(node) if scope.kind is Kind.CLASS else None
-    outside = [*node.decorator_list, *_bind_parameters(inner, node.args, receiver)]
-    return _in(scope, [*outside, node.returns]) + _in(inner, node.body)
+    outside = [*_bind_parameters(inner, node.args, receiver), node.returns]
+    signature = _with_type_parameters(node, scope)
+    if signature is not scope:
+        inner.bindings = {**signature.bindings, **inner.bindings}
+    return (
+        _in(scope, node.decorator_list)
+        + _in(signature, outside)
+        + _in(inner, node.body)
+    )
+
+
+def _with_type_parameters(node: ast.AST, scope: Scope) -> Scope:
+    """Return a scope with ``Item`` of ``def first[Item](items)``, or the same one."""
+    names = [each.name for each in getattr(node, "type_params", ())]
+    inner = scope.open(Kind.EXPRESSION) if names else scope
+    for name in names:
+        inner.bind(name, Unknown())
+    return inner
+
+
+def _read_type_alias(node: ast.TypeAlias, scope: Scope) -> _Nodes:
+    _bind_target(scope, node.name, _bound(node.value))
+    return _in(_with_type_parameters(node, scope), [node.value])
 
 
 def _read_lambda(node: ast.Lambda, scope: Scope) -> _Nodes:
@@ -383,7 +427,7 @@ def _read_import(node: ast.Import, scope: Scope) -> _Nodes:
     for alias in node.names:
         top = alias.name.partition(".")[0]
         module = alias.name if alias.asname else top
-        scope.bind(alias.asname or top, ImportedName(module))
+        _bind_import(scope, alias.asname or top, ImportedName(module))
     return []
 
 
@@ -395,7 +439,20 @@ def _read_import_from(node: ast.ImportFrom, scope: Scope) -> _Nodes:
             scope.module.star_imports.append(module)
         else:
             name = alias.asname or alias.name
-            scope.bind(name, ImportedName(module, alias.name))
+            _bind_import(scope, name, ImportedName(module, alias.name))
+    return []
+
+
+def _bind_import(scope: Scope, name: str, source: ImportedName) -> None:
+    scope.bind(name, source)
+    scope.module.imported.add(name)
+    if source.module.partition(".")[0] == CORE_PACKAGE:
+        scope.module.imported_from_core.add(name)
+
+
+def _read_name(node: ast.Name, scope: Scope) -> _Nodes:
+    if isinstance(node.ctx, ast.Load):
+        scope.module.reads.append((node.id, scope))
     return []
 
 
@@ -422,6 +479,8 @@ def _bind_outside(name: str, binding: BoundIn) -> None:
 
 def _read_assignment(node: ast.Assign, scope: Scope) -> _Nodes:
     for target in node.targets:
+        if isinstance(target, ast.Name) and target.id == "__all__":
+            scope.module.listed_names = elements(node.value)
         _bind_target(scope, target, _bound(node.value), node.value)
     return _children(node, scope)
 
@@ -429,6 +488,8 @@ def _read_assignment(node: ast.Assign, scope: Scope) -> _Nodes:
 def _read_annotated(node: ast.AnnAssign, scope: Scope) -> _Nodes:
     if isinstance(node.target, ast.Name):
         if node.value is not None:
+            if node.target.id == "__all__":
+                scope.module.listed_names = elements(node.value)
             scope.bind(node.target.id, _bound(node.value))
         if scope.kind is Kind.CLASS:
             scope.declared.append(node.target.id)
@@ -451,13 +512,18 @@ def _read_loop(node: ast.For | ast.AsyncFor, scope: Scope) -> _Nodes:
 
 
 def _read_unfollowed(
-    node: ast.AugAssign | ast.withitem | ast.ExceptHandler | ast.MatchAs, scope: Scope
+    node: ast.AugAssign | ast.withitem | ast.ExceptHandler | ast.pattern, scope: Scope
 ) -> _Nodes:
     """Bind a name to something that isn't followed."""
     match node:
         case ast.AugAssign(target=target) | ast.withitem(optional_vars=target):
             _bind_target(scope, target, Unknown())
-        case ast.ExceptHandler(name=str() as name) | ast.MatchAs(name=str() as name):
+        case (
+            ast.ExceptHandler(name=str() as name)
+            | ast.MatchAs(name=str() as name)
+            | ast.MatchStar(name=str() as name)
+            | ast.MatchMapping(rest=str() as name)
+        ):
             scope.bind(name, Unknown())
     return _children(node, scope)
 
@@ -579,15 +645,17 @@ def _part(
 
 
 def _read_attribute(node: ast.Attribute, scope: Scope) -> _Nodes:
-    use = MemberUse(
-        node, node.value, node.attr, changes=not isinstance(node.ctx, ast.Load)
-    )
-    if is_private(node.attr) or use.changes or use.is_on_super:
-        scope.uses.append(use)
+    if isinstance(node.value, ast.Name) and node.value.id == "__all__":
+        # ``__all__.extend(names)`` changes the list.
+        scope.module.scope.bind(node.value.id, Unknown())
+    changes = not isinstance(node.ctx, ast.Load)
+    scope.uses.append(MemberUse(node, node.value, node.attr, changes))
     return _in(scope, [node.value])
 
 
 def _read_call(node: ast.Call, scope: Scope) -> _Nodes:
+    if can_have_an_entry(node, scope.module):
+        scope.module.watched_calls.append((node, scope))
     match node:
         case ast.Call(args=[ast.Constant(value=str() as text), *_]) if text.startswith(
             f"{CORE_PACKAGE}."
@@ -715,9 +783,14 @@ _READERS: dict[type[ast.AST], Callable[..., _Nodes]] = {
     ast.Lambda: _read_lambda,
     ast.ListComp: _read_comprehension,
     ast.MatchAs: _read_unfollowed,
+    ast.MatchMapping: _read_unfollowed,
+    ast.MatchStar: _read_unfollowed,
+    ast.Name: _read_name,
     ast.NamedExpr: _read_walrus,
     ast.Nonlocal: _read_nonlocal,
     ast.SetComp: _read_comprehension,
     ast.Subscript: _read_subscript,
     ast.withitem: _read_unfollowed,
 }
+if sys.version_info >= (3, 12):
+    _READERS[ast.TypeAlias] = _read_type_alias

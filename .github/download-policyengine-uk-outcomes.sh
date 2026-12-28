@@ -7,30 +7,32 @@
 # A release run (versioning.yaml on main) tests the version commit it makes,
 # which its release-manifest artifact names; the run's own head commit is the
 # one before. It keeps each Python test shard's outcome log for 7 days, as
-# test-outcomes-1 to test-outcomes-10, and these jobs use shards 1 to 9:
-# shard 10 holds the tests that need a licensed dataset. A run that released
+# test-outcomes-1 to test-outcomes-23, and these jobs use shards 1 to 20:
+# the last 3 hold the tests that need a licensed dataset. A run that released
 # nothing keeps no outcome logs. Only first attempts count, since a re-run
 # keeps an earlier attempt's artifacts. A run with any other set of outcome
 # artifacts splits its tests into other shards than PolicyEngineUKPython's
-# --shard K/10, so the script stops there. The Core version comes from
+# --shard K/23, so the script stops there. The Core version comes from
 # policyengine-uk's uv.lock at the tested commit, for the summary.
 set -euo pipefail
 
 repo=PolicyEngine/policyengine-uk
-shards=10
+shards=23
+dataset_shards=3
+last_shard=$((shards - dataset_shards))
 expected=$(seq 1 "$shards" | sed 's/^/test-outcomes-/' | sort)
 
-# Whether ./release and ./released hold the manifest and shards 1 to 9's logs.
+# Whether ./release and ./released hold the manifest and shards 1 to 20's logs.
 has_every_log() {
   [ -f release/manifest.json ] || return 1
   local shard
-  for shard in $(seq 1 $((shards - 1))); do
+  for shard in $(seq 1 "$last_shard"); do
     [ -f "released/test-outcomes-$shard/outcomes-$shard.jsonl" ] || return 1
   done
 }
 
 patterns=()
-for shard in $(seq 1 $((shards - 1))); do
+for shard in $(seq 1 "$last_shard"); do
   patterns+=(--pattern "test-outcomes-$shard")
 done
 runs=$(gh run list --repo "$repo" --workflow versioning.yaml --branch main \
@@ -66,5 +68,5 @@ for run in $runs; do
   fi
   echo "::warning::Release run $run lacks a test outcome log or its manifest; trying an earlier one."
 done
-echo "::error::No successful policyengine-uk release run from the last 7 days has the test outcomes of shards 1 to $((shards - 1))."
+echo "::error::No successful policyengine-uk release run from the last 7 days has the test outcomes of shards 1 to $last_shard."
 exit 1

@@ -99,6 +99,6 @@ UK = CountryPackage(
         "break."
     ),
     required_reports={"outcomes-yaml.jsonl": "the YAML policy tests"},
-    not_run=("shard 10's tests, which need a licensed dataset",),
+    not_run=("the tests of shards 21 to 23, which need a licensed dataset",),
 )
 PACKAGES = {"us": US, "uk": UK}

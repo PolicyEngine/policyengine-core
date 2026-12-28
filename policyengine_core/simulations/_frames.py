@@ -344,7 +344,8 @@ class _Frame:
         _hand_to_caller(self.outer, self)
         return False
 
-    def is_open(self) -> bool:
+    @property
+    def running(self) -> bool:
         """Whether the calculation is still running."""
         return self in self.registry
 
@@ -355,17 +356,20 @@ class _SharedFrame:
     ``frame`` was opened in the context this one was copied from, in another
     thread, say. Every note goes on ``frame`` itself, and every answer comes
     from it, as for any calculation that shares a frame (``_frame_for``). Only
-    :meth:`is_open` differs: this is open until both calculations have ended.
+    ``running`` and ``thread`` are its own.
 
-    Used as a context manager: entering takes the place of ``frame`` in this
-    context and is listed in the simulation's ``_open_frames``. Leaving hands
-    nothing to a caller, since all it noted is on ``frame`` already.
+    Used as a context manager: entering takes the place of the innermost entry
+    of this context, ``replaced``: ``frame``, or another ``_SharedFrame`` of
+    it. ``frame`` alone is listed in the simulation's ``_open_frames``, until
+    it closes. Leaving hands nothing to a caller, since all it noted is on
+    ``frame`` already.
     """
 
-    __slots__ = ("frame", "registry", "thread", "token")
+    __slots__ = ("frame", "replaced", "running", "thread", "token")
 
-    def __init__(self, frame: _Frame) -> None:
-        self.frame = frame
+    def __init__(self, replaced: _Frame | _SharedFrame) -> None:
+        self.frame = replaced.frame if isinstance(replaced, _SharedFrame) else replaced
+        self.replaced = replaced
 
     def __getattr__(self, name: str) -> object:
         return getattr(self.frame, name)
@@ -377,36 +381,39 @@ class _SharedFrame:
             setattr(self.frame, name, value)
 
     def __enter__(self) -> Self:
-        self.registry = self.frame.registry
-        self.registry.add(self)
+        self.running = True
         self.thread = get_ident()
         outer = _calculation_frames.get()[:-1]
         self.token = _calculation_frames.set((*outer, self))
         return self
 
     def __exit__(self, *exc_info: object) -> bool:
-        self.registry.discard(self)
+        self.running = False
         _calculation_frames.reset(self.token)
         return False
 
-    def is_open(self) -> bool:
-        """Whether this calculation, or the one that opened ``frame``, is running.
 
-        A context copied while this one ran holds only this, in the place of
-        ``frame``. Once this has ended, a call there is still made inside the
-        other one.
-        """
-        return self in self.registry or self.frame.is_open()
+def _is_running(frame: _Frame | _SharedFrame) -> bool:
+    """Whether ``frame``'s calculation runs, or one whose place it took.
+
+    A context copied while a ``_SharedFrame``'s calculation ran holds only
+    that, not what it replaced. Once that calculation has ended, a call there
+    is still made inside the replaced one, while that runs.
+    """
+    while not frame.running:
+        if not isinstance(frame, _SharedFrame):
+            return False
+        frame = frame.replaced
+    return True
 
 
 def calculation_is_running() -> bool:
     """Whether a calculation is running in this context, in any simulation.
 
-    A frame counts while it is listed in its simulation's ``_open_frames``. A
-    context copied while a calculation ran (for a worker thread, say) still
+    A context copied while a calculation ran (for a worker thread, say) still
     holds that calculation's frame after it has ended; then it doesn't count.
     """
-    return any(frame.is_open() for frame in reversed(_calculation_frames.get()))
+    return any(_is_running(frame) for frame in reversed(_calculation_frames.get()))
 
 
 def _dependency_recordings_open() -> bool:
@@ -481,7 +488,7 @@ def _frame_for(simulation: Simulation, outermost: bool) -> _Frame | None:
     innermost = frames[-1]
     if not innermost.may_keep():
         return _Frame(simulation, stale_parent=True)
-    if innermost.thread != get_ident() or innermost not in innermost.registry:
+    if innermost.thread != get_ident() or not innermost.running:
         # This context was copied from the calculation that opened the frame,
         # which has ended, or can end before this one does. A frame closes
         # before its thread ends, so an open frame's thread number can't

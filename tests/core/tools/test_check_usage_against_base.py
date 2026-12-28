@@ -405,6 +405,50 @@ def test_a_package_that_moves_is_compared_with_what_it_was(repository, package):
     assert added.out.count(" is new") == 1
 
 
+def test_the_rows_of_a_package_that_moves_count_as_if_it_had_not(repository):
+    unused = row(PRIVATE_NAMES, "start_up.py", "install", "simulation._store_history")
+    change(repository, {}, (*ROWS, unused))
+    git(repository, "branch", "-f", "main")
+    git(repository, "mv", "pkg", "moved")
+    names = reading("_fast_cache", "_store_history")
+    write_package(repository / "moved", {"saved_values.py": names})
+    accepted = row(PRIVATE_NAMES, "saved_values.py", "read", "simulation._fast_cache")
+    registry = REGISTRY + "".join([*ROWS, unused, accepted])
+    (repository / "rules" / "registry.toml").write_text(
+        registry.replace('"pkg', '"moved')
+    )
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Move the package, and read another name")
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    assert "in read: simulation._store_history is new" in result.out
+    assert result.out.count("  - [") == 1
+
+
+def test_a_package_can_move_out_of_the_root_folder(repository):
+    git(repository, "checkout", "-q", "main")
+    root_package = (REGISTRY + "".join(ROWS)).replace('"pkg/', '"')
+    root_package = root_package.replace('package = "pkg"', 'package = "."')
+    (repository / "rules" / "registry.toml").write_text(root_package)
+    git(repository, "rm", "-q", "-r", "pkg")
+    write_package(repository, FILES)
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Have the package in the root folder")
+    git(repository, "checkout", "-q", "-B", "change")
+    (repository / "pkg").mkdir()
+    git(repository, "mv", "__init__.py", *FILES, "pkg")
+    (repository / "rules" / "registry.toml").write_text(REGISTRY + "".join(ROWS))
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Move the package to a folder")
+
+    result = compare(repository)
+
+    assert result.exit_code == NO_FINDING
+    assert f"{REPLACED_METHODS}: 1 finding in pkg, 1 in the base" in result.out
+
+
 def test_a_package_that_moves_can_leave_a_folder_behind(repository):
     git(repository, "mv", "pkg", "moved")
     write_package(repository / "pkg", {"__init__.py": "from moved import *\n"})

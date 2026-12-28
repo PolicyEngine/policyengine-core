@@ -344,6 +344,10 @@ class _Frame:
         _hand_to_caller(self.outer, self)
         return False
 
+    def is_open(self) -> bool:
+        """Whether the calculation is still running."""
+        return self in self.registry
+
 
 class _SharedFrame:
     """A calculation that shares ``frame``, but can still run when that has closed.
@@ -351,7 +355,7 @@ class _SharedFrame:
     ``frame`` was opened in the context this one was copied from, in another
     thread, say. Every note goes on ``frame`` itself, and every answer comes
     from it, as for any calculation that shares a frame (``_frame_for``). Only
-    whether a calculation is running is its own (``calculation_is_running``).
+    :meth:`is_open` differs: this is open until both calculations have ended.
 
     Used as a context manager: entering takes the place of ``frame`` in this
     context and is listed in the simulation's ``_open_frames``. Leaving hands
@@ -385,6 +389,15 @@ class _SharedFrame:
         _calculation_frames.reset(self.token)
         return False
 
+    def is_open(self) -> bool:
+        """Whether this calculation, or the one that opened ``frame``, is running.
+
+        A context copied while this one ran holds only this, in the place of
+        ``frame``. Once this has ended, a call there is still made inside the
+        other one.
+        """
+        return self in self.registry or self.frame.is_open()
+
 
 def calculation_is_running() -> bool:
     """Whether a calculation is running in this context, in any simulation.
@@ -393,7 +406,7 @@ def calculation_is_running() -> bool:
     context copied while a calculation ran (for a worker thread, say) still
     holds that calculation's frame after it has ended; then it doesn't count.
     """
-    return any(frame in frame.registry for frame in reversed(_calculation_frames.get()))
+    return any(frame.is_open() for frame in reversed(_calculation_frames.get()))
 
 
 def _dependency_recordings_open() -> bool:

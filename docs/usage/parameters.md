@@ -27,7 +27,7 @@
 
 ## Parameter values
 
-Parameters are defined as a function of time, and are evaluated at a given instant. To achieve this, parameters must be defined with a **value history**: a set of time-dated values (where the value at a given instant is the last-set value before that instant). For example, the `child_benefit.basic.amount` parameter might have the following value history:
+Parameters are defined as a function of time, and are evaluated at a given instant. To achieve this, parameters must be defined with a **value history**: a set of time-dated values (where the value at a given instant is the last value set on or before that instant). For example, the `child_benefit.basic.amount` parameter might have the following value history:
 
 ```yaml
 values:
@@ -37,6 +37,92 @@ values:
    2019-04-04: 23.00
    2019-04-05: 24.00
 
+```
+
+## Reading parameter values
+
+Run these examples in order in one Python session. The country template comes with Core. Call a parameter with a date to get the most recent value set on or before that day.
+
+```pycon
+>>> from policyengine_core.country_template import CountryTaxBenefitSystem
+>>> parameters = CountryTaxBenefitSystem().parameters
+>>> rate = parameters.taxes.income_tax_rate
+>>> print(rate("2012-01-01"))
+0.16
+```
+
+To read several values for the same day, call the `taxes` node once. Read its children by name, or use a key if the name comes from a string.
+
+```pycon
+>>> day = "2017-01-01"
+>>> taxes = parameters.taxes(day)
+>>> print(taxes.income_tax_rate)
+0.15
+>>> print(taxes.housing_tax.rate)
+10
+>>> key = "income_tax_rate"
+>>> print(taxes[key])
+0.15
+```
+
+The social security contribution is a marginal scale. Pass an array of incomes to `calc` to get one contribution per income. On this date the first 6,000 euros are charged at 2% and the next 4,000 at 6%, giving 360 euros on 10,000. Brackets start at index zero, so `rates[1]` gives the second rate.
+
+```pycon
+>>> import numpy as np
+>>> scale = taxes.social_security_contribution
+>>> print(scale.calc(np.array([3000, 10000])).round(2).tolist())
+[60.0, 360.0]
+>>> print(scale.rates[1])
+0.06
+```
+
+For the full history, read `values_list` on the original parameter. It lists effective dates newest first. The template's `expected` placeholder for 2016 sets no value, so the 2015 rate still applies in 2017.
+
+```pycon
+>>> for entry in rate.values_list:
+...     print(entry.instant_str, entry.value)
+2015-01-01 0.15
+2014-01-01 0.14
+2013-01-01 0.13
+2012-01-01 0.16
+```
+
+If you have a dotted path, pass it to `get_parameter` with the original tree. Call the returned parameter with the date you want.
+
+```pycon
+>>> from policyengine_core.parameters.operations import get_parameter
+>>> by_path = get_parameter(parameters, "taxes.income_tax_rate")
+>>> print(by_path(day))
+0.15
+```
+
+Before the first effective date, calling the parameter returns `None`. A node for that date omits the parameter, so reading it as an attribute raises `ParameterNotFoundError`, just like an unknown name.
+
+```pycon
+>>> from policyengine_core.errors import ParameterNotFoundError
+>>> early = "2011-12-31"
+>>> print(rate(early))
+None
+>>> try:
+...     print(parameters.taxes(early).income_tax_rate)
+... except ParameterNotFoundError:
+...     print("No rate on this date")
+No rate on this date
+```
+
+A missing key raises `KeyError`. A dotted path that cannot be found raises `ValueError`.
+
+```pycon
+>>> try:
+...     print(taxes["unknown"])
+... except KeyError:
+...     print("Unknown key")
+Unknown key
+>>> try:
+...     get_parameter(parameters, "taxes.unknown")
+... except ValueError:
+...     print("Unknown path")
+Unknown path
 ```
 
 ## Metadata

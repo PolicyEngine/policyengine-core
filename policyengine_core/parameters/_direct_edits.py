@@ -21,8 +21,10 @@ from policyengine_core.parameters._dated_values import (
 )
 from policyengine_core.parameters._edited_values import law_and_changes
 from policyengine_core.parameters._reform_record import (
+    has_assigned_list,
     leaving_out_reform_values,
     record_of,
+    set_values,
     values_without_reform,
     write_reform,
 )
@@ -54,7 +56,7 @@ def record_edits(parameter: Parameter, earlier: Parameter) -> None:
     record = record_of(parameter)
     law = values_without_reform(parameter)
     earlier_law = values_without_reform(earlier)
-    if same_values(law, earlier_law):
+    if same_values(law, earlier_law) or has_assigned_list(parameter):
         return
     law, edits = law_and_changes(
         parameter.name,
@@ -65,6 +67,7 @@ def record_edits(parameter: Parameter, earlier: Parameter) -> None:
             changed_by_steps=False,
             written=as_written(earlier_law),
         ),
+        by_reform=True,
     )
     changes = edits if record is None else (*edits, *record.changes)
     if changes:
@@ -95,7 +98,7 @@ def drop_outdated_values(parameter: Parameter, earlier: Parameter) -> None:
     if all(is_stated(value) for value in law):
         return
     with leaving_out_reform_values(parameter):
-        parameter.values_list = law_entries(parameter.values_list)
+        set_values(parameter, law_entries(parameter.values_list))
 
 
 def keep_own_settings(member: TreeMember) -> None:

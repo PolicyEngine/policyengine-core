@@ -11,6 +11,7 @@ from policyengine_core.parameters._dated_values import (
 )
 from policyengine_core.parameters._reform_record import (
     leaving_out_reform_values,
+    set_values,
     values_without_reform,
 )
 from policyengine_core.parameters.growth import (
@@ -82,7 +83,7 @@ def grow_again(
         # The law's parameters grew before their first values were copied.
         if ends_with_copied_value(values_without_reform(parameter)):
             with leaving_out_reform_values(parameter):
-                parameter.values_list = without_copied_values(parameter.values_list)
+                set_values(parameter, without_copied_values(parameter.values_list))
             to_copy_back.add(path)
         earlier_values = list(parameter.values_list)
         earlier_law = list(values_without_reform(parameter))

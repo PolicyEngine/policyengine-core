@@ -13,7 +13,6 @@ from policyengine_core.periods.helpers import _instant_from_string
 
 from . import _reform_record
 from ._dated_values import NewValue, law_entries, values_after
-from ._tree_state import raise_own_tree_version
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS
 from .helpers import _compose_name, _validate_parameter
@@ -178,7 +177,8 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         as the law's. One set in place of a value a reform gave, or of a
         calculated one, counts as the reform's until the next dated value, as
         does a new one on a day that a change of the reform covers. A
-        list that lacks a date the parameter had replaces everything it held.
+        list that lacks a date the parameter had replaces everything it held. If a
+        reform assigns it, each value in it is the reform's, until the next one.
         """
         try:
             return self.__dict__["values_list"]
@@ -188,8 +188,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
 
     @values_list.setter
     def values_list(self, values: list[ParameterAtInstant]) -> None:
-        _reform_record.write_values(self, values)
-        raise_own_tree_version(self)
+        _reform_record.assign_values(self, values)
 
     @property
     def stated_values(self) -> list[ParameterAtInstant]:

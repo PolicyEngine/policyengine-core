@@ -350,7 +350,9 @@ def test_each_value_of_an_assigned_list_applies_until_the_next(
             ParameterChange("amount", "2020-01-01", "2020-12-31", value=500),
             ParameterChange("amount", "2021-01-01", value=700),
         )
-        assert parameters.baseline.amount(MIDDLE_OF_2021) == law(MIDDLE_OF_2021)
+        with pytest.warns(CoreDeprecationWarning):
+            baseline = parameters.baseline
+        assert baseline.amount(MIDDLE_OF_2021) == law(MIDDLE_OF_2021)
 
 
 @pytest.mark.parametrize("give", WAYS)

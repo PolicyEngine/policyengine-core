@@ -20,7 +20,10 @@ from policyengine_core.parameters._dated_values import (
     law_entries,
 )
 from policyengine_core.parameters._indexed_changes import index_changes_again
-from policyengine_core.parameters._reform_record import leaving_out_reform_values
+from policyengine_core.parameters._reform_record import (
+    leaving_out_reform_values,
+    set_values,
+)
 from policyengine_core.parameters._todays_uprating_forms import (
     TODAYS_KEYS,
     TodaysForm,
@@ -318,7 +321,7 @@ def _add_grown_values(
 
 def _drop_grown_values(parameter: Parameter) -> None:
     """Go back to what the parameter held before it first grew."""
-    parameter.values_list = law_entries(parameter.values_list)
+    set_values(parameter, law_entries(parameter.values_list))
     if parameter.interpolated:
         fill_gaps(parameter)
 
@@ -421,7 +424,7 @@ def _fill_values(
                     parameter, entry.instant_str, first_value, ValueSource.BACKDATED
                 )
             )
-    parameter.values_list = filled
+    set_values(parameter, filled)
     if values:
         _clear_parent_cache(parameter)
 

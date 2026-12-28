@@ -27,8 +27,16 @@ from policyengine_core.parameters._dated_values import (
     values_after_reform,
     without_copied_values,
 )
-from policyengine_core.parameters._edited_values import law_and_changes
-from policyengine_core.parameters._tree_state import top_of_tree
+from policyengine_core.parameters._edited_values import (
+    as_the_laws,
+    changes_in_a_list,
+    law_and_changes,
+)
+from policyengine_core.parameters._tree_state import (
+    raise_own_tree_version,
+    raise_tree_version,
+    top_of_tree,
+)
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.value_sources import ValueSource
 
@@ -53,6 +61,10 @@ worked out other values from."""
 _LAW_VALUES = "_values_before_later_reforms"
 """The attribute, on a parameter, that holds a :class:`.RecordedValues`: what it held
 before its growth first followed a reform given to a system that was built already."""
+
+_BEFORE_ASSIGNMENT = "_values_before_assignment"
+"""The attribute, on a parameter, that holds a :class:`.RecordedValues`: what it held
+before a reform first assigned ``values_list``, until core reads that list."""
 
 
 # ----- Whose writes a tree records ----- #
@@ -85,7 +97,12 @@ def record_of(parameter: Parameter) -> ValueRecord | None:
     record = vars(parameter).get(_RECORD)
     if record is None or record.written == as_written(parameter.values_list):
         return record
-    law, changes = law_and_changes(parameter.name, parameter.values_list, record)
+    law, changes = law_and_changes(
+        parameter.name,
+        parameter.values_list,
+        record,
+        by_reform=writes_are_reform(parameter),
+    )
     _keep_record(parameter, law, changes, changed_by_steps=record.changed_by_steps)
     return vars(parameter).get(_RECORD)
 
@@ -120,6 +137,12 @@ def write_values(parameter: Parameter, values: DatedValues) -> None:
     vars(parameter)["values_list"] = values
 
 
+def set_values(parameter: Parameter, values: DatedValues) -> None:
+    """Set ``values_list`` in a build step of core's own."""
+    write_values(parameter, values)
+    raise_own_tree_version(parameter)
+
+
 def write_reform(
     parameter: Parameter,
     values: DatedValues,
@@ -141,7 +164,7 @@ def go_back_to_the_law(parameter: Parameter) -> None:
         give_own_values(parameter)
     record = record_of(parameter)
     if record is not None and record.changes:
-        parameter.values_list = record.without_reform
+        set_values(parameter, record.without_reform)
         vars(parameter).pop(_RECORD)
 
 
@@ -165,13 +188,83 @@ def law_values(parameter: Parameter) -> DatedValues:
     return kept.without_reform.as_they_were()
 
 
+# ----- Lists that a reform assigns ----- #
+
+
+def assign_values(parameter: Parameter, values: DatedValues) -> None:
+    """Set ``values_list`` for code outside core, and keep what a reform replaces.
+
+    The parameter itself reads the same either way. A system that declares
+    ``recalculates_after_reforms`` looks at what was kept.
+    """
+    if _BEFORE_ASSIGNMENT not in vars(parameter) and writes_are_reform(parameter):
+        vars(parameter)[_BEFORE_ASSIGNMENT] = recorded_values(parameter)
+        # The parameter itself can lack the state whose version ``set_values`` raises.
+        raise_tree_version(parameter)
+    set_values(parameter, values)
+
+
+def has_assigned_list(parameter: Parameter) -> bool:
+    """Whether the reform's changes start with a list in place of the law's values."""
+    record = record_of(parameter)
+    if record is None:
+        return False
+    changes = changes_in_a_list(parameter.name, record.without_reform)
+    return bool(changes) and record.changes[: len(changes)] == changes
+
+
+def forget_assignment(parameter: Parameter) -> RecordedValues | None:
+    """Return what ``assign_values`` kept, if anything, and keep it no longer."""
+    return vars(parameter).pop(_BEFORE_ASSIGNMENT, None)
+
+
+def record_assigned_list(
+    parameter: Parameter, held_before: RecordedValues, *, keeps_the_law: bool
+) -> bool:
+    """Count a list that a reform assigned after the build as the reform's.
+
+    That is one that lacks a date the parameter had. Without this, growth would
+    start from it as from the law's. Returns whether it is one.
+
+    :param parameter: The parameter.
+    :param held_before: What it held before.
+    :param keeps_the_law: Whether nothing else holds the law's values.
+    """
+    record = record_of(parameter)
+    assigned = parameter.values_list if record is None else record.without_reform
+    dates = {value.instant_str for value in assigned}
+    if all(value.instant_str in dates for value in held_before.values.as_they_were()):
+        return False
+    if keeps_the_law:
+        keep_law_values(parameter, held_before)
+    parameter.interpolated = False
+    if not assigned or has_assigned_list(parameter):
+        return True
+    law = as_the_laws(assigned)
+    changes = (
+        *changes_in_a_list(parameter.name, law),
+        *(() if record is None else record.changes),
+    )
+    write_reform(
+        parameter,
+        values_after_reform(law, changes, parameter_name=parameter.name),
+        law,
+        changes,
+        changed_by_steps=record is not None and record.changed_by_steps,
+    )
+    return True
+
+
+# ----- What others were worked out from ----- #
+
+
 def take_values_of(parameter: Parameter, original: Parameter) -> None:
     """Give ``parameter`` a copy of ``original``'s dated values, as the law's.
 
     It then has no reform's change, but keeps what was worked out from it
     (:func:`worked_out_from`).
     """
-    parameter.values_list = _clones(original.values_list)
+    set_values(parameter, _clones(original.values_list))
     vars(parameter).pop(_RECORD, None)
 
 

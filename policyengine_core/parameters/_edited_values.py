@@ -10,7 +10,9 @@ there, date by date, shows what was edited:
   once it is set in place, and so does a new value in place of a reform's, or on
   a day that one of the reform's changes covers. The change lasts from its date
   to the next dated value.
-- A list that lacks a date the parameter had replaces everything it held.
+- A list that lacks a date the parameter had replaces everything it held. Where a
+  reform assigned it, every value in it is a change of the reform's, from its date
+  to the next one. Growth and interpolation then don't replace any of them.
 
 The law's values can have other dates than the list, which a build step that
 runs again may have changed. Each of them belongs to the last date in the list
@@ -45,16 +47,41 @@ class _Written(NamedTuple):
     source: ValueSource
 
 
+def changes_in_a_list(
+    parameter_name: str, values: DatedValues
+) -> tuple[ParameterChange, ...]:
+    """Return each dated value as a change that applies until the next one."""
+    by_date = _first_of_each_date((value.instant_str, value.value) for value in values)
+    next_date = dict(pairwise(sorted(by_date)))
+    return tuple(
+        ParameterChange(
+            parameter_name, date, day_before(next_date.get(date)), value=by_date[date]
+        )
+        for date in sorted(by_date)
+    )
+
+
+def as_the_laws(values: DatedValues) -> DatedValues:
+    """Return copies of the dated values that count as stated by the law."""
+    copies = [value.clone() for value in values]
+    for value in copies:
+        value.source = ValueSource.LAW
+    return copies
+
+
 def law_and_changes(
-    parameter_name: str, values: DatedValues, record: ValueRecord
+    parameter_name: str, values: DatedValues, record: ValueRecord, *, by_reform: bool
 ) -> tuple[DatedValues, tuple[ParameterChange, ...]]:
     """Return the law's dated values and the reform's changes after an edit.
 
-    A dated value that has become the reform's is marked as its.
+    A dated value that has become the reform's is marked as its. A list that a
+    reform put in place of the law's is returned as both: growth, and the copy to
+    earlier dates, start from it.
 
     :param parameter_name: The parameter's name.
     :param values: Its dated values now, newest first.
     :param record: What core last wrote there, and what that was made from.
+    :param by_reform: Whether a reform made the edit.
     """
     now = _first_of_each_date((value.instant_str, value) for value in values)
     written = _first_of_each_date(
@@ -64,6 +91,11 @@ def law_and_changes(
         (value.instant_str, value) for value in record.without_reform
     )
     is_replaced = not written.keys() <= now.keys()
+    if is_replaced and by_reform:
+        law_values = as_the_laws(values)
+        for value in values:
+            value.source = ValueSource.REFORM
+        return law_values, changes_in_a_list(parameter_name, values)
     changes = [] if is_replaced else list(record.changes)
     new_law: LawValues = {}
     gone: set[str] = set()

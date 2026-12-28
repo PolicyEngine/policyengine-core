@@ -263,6 +263,7 @@ def _run_repeated_step(
     for path, parameter in _parameters_by_path(_tree(system)).items():
         if path in before:
             _reform_record.record_step_values(parameter, before[path])
+            _reform_record.forget_assignment(parameter)
 
 
 def _run_step_after_repeated_ones(
@@ -329,10 +330,8 @@ def _copy_first_values_back(
                         (first_date, first_change.value),
                     ]
             if copies or len(values) < len(parameter.values_list):
-                parameter.values_list = [
-                    *values,
-                    *(_copied_value(parameter, *copy) for copy in copies),
-                ]
+                copied_values = [_copied_value(parameter, *copy) for copy in copies]
+                _reform_record.set_values(parameter, [*values, *copied_values])
 
 
 def _copied_value(parameter: Parameter, date: str, value: object) -> ParameterAtInstant:
@@ -396,6 +395,7 @@ def apply_parameter_changes(
     came_from = _LawParameters(law_parameters, parameters_before)
     for path, parameter in _parameters_by_path(reformed_tree).items():
         law_parameter = came_from.of(path, parameter)
+        _reform_record.forget_assignment(parameter)
         if law_parameter is not None:
             _direct_edits.record_edits(parameter, law_parameter)
     if "match_variable_structure" in steps:
@@ -650,7 +650,16 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
     that it had before the work, so ``tree`` has what the reform wrote.
     """
     parameters = dict(list_parameters(tree))
-    changed = {
+    keeps_the_law = LAW_TREE not in vars(tree)
+    assigned_lists = {
+        path
+        for path, parameter in parameters.items()
+        if (held := _reform_record.forget_assignment(parameter)) is not None
+        and _reform_record.record_assigned_list(
+            parameter, held, keeps_the_law=keeps_the_law
+        )
+    }
+    changed = assigned_lists | {
         path
         for path, parameter in parameters.items()
         if _reform_record.has_new_changes(parameter)
@@ -659,8 +668,10 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
         return set()
     steps = {step.name: step for step in parameter_steps_of(system)}
     paths = {id(parameter): path for path, parameter in parameters.items()}
-    growing = growing_parameters_reached(parameters.values(), set(), changed, paths)
-    if not growing and not any(
+    growing = growing_parameters_reached(
+        parameters.values(), assigned_lists, changed, paths
+    )
+    if not (growing or assigned_lists) and not any(
         step.runs_again_after_changes for step in steps.values()
     ):
         return set()
@@ -668,14 +679,14 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
         path: _reform_record.recorded_values(parameter)
         for path, parameter in parameters.items()
     }
-    if LAW_TREE not in vars(tree):
+    if keeps_the_law:
         # The build was given no reform, so it kept no copy of the law's tree.
         for parameter in growing:
             _reform_record.keep_law_values(parameter, held_before[paths[id(parameter)]])
     try:
         # Nothing says which parameters the reform added.
         came_from = _LawParameters({}, {})
-        _work_out_from(system, parameters, (set(), changed), came_from, steps)
+        _work_out_from(system, parameters, (assigned_lists, changed), came_from, steps)
     except BaseException:
         system.parameters = tree
         for path, recorded in held_before.items():

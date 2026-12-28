@@ -167,7 +167,7 @@ A reform can also change parameters without `Parameter.update`. Its edits are re
 
 - Setting a law value in place, adding a dated value to `values_list`, and changing the `uprating` or `interpolation` metadata change the law's values. What follows from them is worked out again.
 - Setting a calculated value, or a value the reform gave, in place is a reform's change, from its date to the next dated value. So is adding a dated value on a day that a change of the reform already covers.
-- Assigning a `values_list` that lacks a date the parameter had replaces all its values.
+- Assigning a `values_list` that lacks a date the parameter had replaces all its values with the reform's. Each value in the list applies from its date to the day before the next one, and the last one from then on, so growth and interpolation don't replace them. The first one is copied to earlier dates, as the law's first value is.
 
 A simulation given the reformed system and the same reform doesn't apply it again. There are two exceptions. A reform that reads `self.simulation` applies to each simulation as well (see [the reforms notebook](reforms.ipynb)), and so do the reforms after it in a tuple, so that they still apply last. A reform dictionary whose content has changed since applies again.
 
@@ -489,9 +489,10 @@ In a system that doesn't declare it, such a reform sets only its own values, and
 
 Core does this work once, after the whole reform or tuple of reforms has applied. So a reform in a tuple reads an amount as it was before the changes of the others. Apply them one after the other if it needs the amount that follows from those. A simulation, or a branch with a system of its own, that a reform makes while it applies keeps such earlier amounts. A reform that writes no parameter costs nothing more.
 
-Core finds only the changes that `Parameter.update` and reform dictionaries record in the system's own parameters. What follows from any other edit can be missing, so give a reform when the system is built if it does something else, such as:
+Core finds the changes that `Parameter.update` and reform dictionaries record in the system's own parameters, and a new `values_list` that lacks a date. What follows from any other edit can be missing, so give a reform when the system is built if it does something else, such as:
 
-- it replaces a parameter's `values_list` or a scale's `brackets`, or adds to them, or puts another parameter in a parameter's place;
+- it assigns a `values_list` that has every date the parameter had, or adds a value to the list that is there. Core finds one that lacks a date;
+- it replaces a scale's `brackets`, or adds to them, or puts another parameter in a parameter's place;
 - it calls `update` with `remove_after=True`;
 - it changes a dated value in place, as in `values_list[0].value = 240`, or a parameter's `metadata`;
 - it adds a parameter or a folder, or loads or makes a new parameter tree. What it adds can lack its own growth and interpolation, the settings that its folder passes on, a value from `first_parameter_instant`, and what the country's steps write;

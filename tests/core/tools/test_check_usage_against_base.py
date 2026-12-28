@@ -245,7 +245,8 @@ def test_a_new_deprecated_name_needs_a_row_and_is_given_its_replacement(reposito
     assert without_a_row.exit_code == FINDINGS
     statement = "from policyengine_core.periods import YEAR"
     assert f"pkg/periods.py: {statement} is new" in without_a_row.out
-    assert "Fix: use policyengine_core.YEAR, or accept it" in without_a_row.out
+    fix = "write it without breaking the rule (use policyengine_core.YEAR), or accept"
+    assert f"Fix: {fix} it by adding this row" in without_a_row.out
 
     accepted = row(DEPRECATED_NAMES, "periods.py", "", statement)
     change(repository, files, (*ROWS, accepted.replace('function = ""\n', "")))
@@ -262,6 +263,7 @@ def test_a_new_deprecated_parameter_key_needs_a_row(repository):
 
     assert without_a_row.exit_code == FINDINGS
     assert "pkg/parameters/rate.yaml, in metadata: uprating is new" in without_a_row.out
+    assert "policyengine-core writes), or accept it by" in without_a_row.out
 
     accepted = row(DEPRECATED_NAMES, "parameters/rate.yaml", "metadata", "uprating")
     change(repository, files, (*ROWS, accepted))
@@ -401,6 +403,39 @@ def test_a_package_that_moves_is_compared_with_what_it_was(repository, package):
     assert added.exit_code == FINDINGS
     assert f"{package}/more.py, in Other.clone: Simulation.clone is new" in added.out
     assert added.out.count(" is new") == 1
+
+
+def test_a_package_that_moves_can_leave_a_folder_behind(repository):
+    git(repository, "mv", "pkg", "moved")
+    write_package(repository / "pkg", {"__init__.py": "from moved import *\n"})
+    registry = (REGISTRY + "".join(ROWS)).replace('"pkg', '"moved')
+    (repository / "rules" / "registry.toml").write_text(registry)
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Rename the package, and keep its old name")
+
+    result = compare(repository)
+
+    assert f"{REPLACED_METHODS}: 1 finding in moved, 1 in the base" in result.out
+    assert "simulation.py, in CountrySimulation.set_input" not in result.out
+
+
+def test_only_one_new_package_can_be_the_one_that_moved(repository):
+    git(repository, "mv", "pkg", "moved")
+    write_package(repository / "second", {"simulation.py": replacing("clone")})
+    include = REGISTRY[REGISTRY.index("[[include]]") :]
+    registry = (REGISTRY + "".join(ROWS)).replace('"pkg', '"moved')
+    function, finding = "CountrySimulation.clone", "Simulation.clone"
+    accepted = row(REPLACED_METHODS, "simulation.py", function, finding)
+    second = (include + accepted).replace('"pkg', '"second')
+    (repository / "rules" / "registry.toml").write_text(registry + second)
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Rename the package, and add another")
+
+    result = compare(repository)
+
+    assert result.exit_code == FINDINGS
+    added = "second/simulation.py, in CountrySimulation.clone: Simulation.clone is new"
+    assert added in result.out
 
 
 def test_another_package_in_place_of_one_that_is_gone_is_not_that_one(repository):

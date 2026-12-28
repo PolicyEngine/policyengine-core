@@ -19,12 +19,20 @@ if TYPE_CHECKING:
 
 # The keys of a parameter's or a bracket's metadata that hold an uprating block.
 UPRATING_KEYS = frozenset({"uprating", "threshold_uprating"})
-# The entries that are named by what a key holds, and not by the key: the keys, and
-# whether what one of them holds is deprecated.
-ENTRIES_BY_FORM: dict[str, tuple[frozenset[str], Callable[[object], bool]]] = {
+# The entries that have a name in words: the keys above the deprecated one, its names,
+# and, where only some of what it holds is deprecated, whether a value is.
+ENTRIES_BY_FORM: dict[
+    str, tuple[tuple[str, ...], frozenset[str], Callable[[object], bool] | None]
+] = {
     "An older form of `uprating` metadata in a parameter file": (
+        (),
         UPRATING_KEYS,
         is_todays_form,
+    ),
+    "The key `average_rate` in a parameter file": (
+        ("brackets",),
+        frozenset({"average_rate"}),
+        None,
     ),
 }
 
@@ -41,10 +49,9 @@ class DeprecatedKey:
 
     @classmethod
     def of(cls, entry: DeprecatedName) -> DeprecatedKey:
-        """Read an entry's name: a key, or nested ones joined by dots."""
+        """Read an entry's name: words, a key, or nested keys joined by dots."""
         if entry.name in ENTRIES_BY_FORM:
-            names, is_deprecated = ENTRIES_BY_FORM[entry.name]
-            return cls(entry, (), names, is_deprecated)
+            return cls(entry, *ENTRIES_BY_FORM[entry.name])
         *above, name = entry.name.split(".")
         return cls(entry, tuple(above), frozenset({name}), None)
 

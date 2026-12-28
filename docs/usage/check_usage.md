@@ -91,7 +91,7 @@ the same when the code around it moves.
   `simulation.calculate(map_to=...)`, a call of `modify_parameters` with a function
   that returns no parameter tree, or a deprecated key in a parameter file. A name that
   a star import hands over is listed where it is read. The row ends with the
-  replacement that the record gives.
+  replacement that the record gives, or with "no replacement".
 
   The second is an import from a module of core's other than the three public ones and
   the example country, `policyengine_core.country_template`. The row ends with the

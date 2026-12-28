@@ -24,7 +24,6 @@ from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
-from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple, TypeVar
 
 from policyengine_core.tools._rules import shared
@@ -313,7 +312,7 @@ class PackageScan:
     # The folder around the package that is read, if that is more than the package.
     folder: str | None = None
     # The ending of each kind of file that is read, with what to call such a file.
-    file_types: Mapping[str, str] = MappingProxyType({".py": "Python"})
+    file_types: Mapping[str, str] = field(default_factory=lambda: {".py": "Python"})
 
 
 def scan_against_base(

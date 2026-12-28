@@ -160,6 +160,112 @@ def test_calls_from_outside_warn_when_the_setting_is_on(tmp_path):
         assert Path(file).name == "country_code.py"
 
 
+def test_each_kind_of_member_warns_at_the_code_that_uses_it(tmp_path):
+    """Core's own use gives no warning, whatever Python code runs in between."""
+    code = """
+        import functools
+        import json
+        import warnings
+
+        from policyengine_core._public_names.internal import internal
+
+
+        class Members:
+            @internal
+            def method(self):
+                return 1
+
+            @property
+            @internal
+            def fact(self):
+                return 1
+
+            @functools.cached_property
+            @internal
+            def kept_fact(self):
+                return 1
+
+            @staticmethod
+            @internal
+            def helper():
+                return 1
+
+            @classmethod
+            @internal
+            def build(cls):
+                return 1
+
+
+        USES = {
+            "method": "Members().method()",
+            "property": "Members().fact",
+            "cached property": "Members().kept_fact",
+            "static method": "Members().helper()",
+            "class method": "Members.build()",
+        }
+
+
+        def modules_warned_at(use, module):
+            with warnings.catch_warnings(record=True) as given:
+                warnings.simplefilter("always")
+                file = f"{module}.py"
+                names = {"__name__": module, "Members": Members}
+                assert eval(compile(use, file, "eval"), names) == 1
+            return [each.filename for each in given]
+
+
+        print(
+            json.dumps(
+                [
+                    {kind: modules_warned_at(use, module) for kind, use in USES.items()}
+                    for module in ("policyengine_core.example", "country.example")
+                ]
+            )
+        )
+    """
+
+    in_core, outside_core = run_in_new_process(tmp_path, code, "1")
+
+    assert len(in_core) == 5
+    assert in_core == {kind: [] for kind in in_core}
+    assert outside_core == {kind: ["country.example.py"] for kind in in_core}
+
+
+def test_a_warning_keeps_nothing_of_its_caller(tmp_path):
+    """A formula's arrays go when it ends, without Python's garbage collector."""
+    code = """
+        import gc
+        import json
+        import warnings
+        import weakref
+
+        from policyengine_core.country_api import SimulationBuilder
+        from policyengine_core.country_template import CountryTaxBenefitSystem
+
+
+        class Values:
+            pass
+
+
+        def formula(population):
+            values = Values()
+            population.has_stored_values()
+            return weakref.ref(values)
+
+
+        population = (
+            SimulationBuilder()
+            .build_default_simulation(CountryTaxBenefitSystem())
+            .persons
+        )
+        warnings.simplefilter("ignore")
+        gc.disable()
+        print(json.dumps(formula(population)() is None))
+    """
+
+    assert run_in_new_process(tmp_path, code, "1") is True
+
+
 @pytest.mark.parametrize("setting", [None, "0"], ids=["left-out", "zero"])
 def test_marker_returns_the_same_function_when_off(tmp_path, setting):
     code = """

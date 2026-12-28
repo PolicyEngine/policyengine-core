@@ -337,8 +337,8 @@ of these calls, so a run shows which current-law values a formula read.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">person.current_law(&quot;income_tax&quot;,</span> <span class="pre">period)</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>A parameter’s value</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then, <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, as a temporary exception</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period).taxes.income_tax_rate</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period).taxes.income_tax_rate</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Whether there is a reform to compare with</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code></p></td>
@@ -350,8 +350,9 @@ of these calls, so a run shows which current-law values a formula read.</p>
 <ul class="simple">
 <li><p>The variable must declare <code class="docutils literal notranslate"><span class="pre">current_law_read</span> <span class="pre">=</span> <span class="pre">True</span></code>; otherwise the call
 raises <code class="docutils literal notranslate"><span class="pre">UndeclaredCurrentLawReadError</span></code>.</p></li>
-<li><p>Add an exception row for each parameter read through
-<code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, with <code class="docutils literal notranslate"><span class="pre">until</span></code> naming what ends it.</p></li>
+<li><p>A formula written before core had <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code> may still read
+<code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>. Its exception row ends when it
+moves to the call above.</p></li>
 <li><p>Without a reform to compare with, the first two return the simulation’s own
 values.</p></li>
 <li><p>A test reads current law with the same calls, for example
@@ -394,9 +395,9 @@ law leaves the copy behind, and the command can’t see it.</p></li>
 <td><p><code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">policyengine_us.system</span> <span class="pre">import</span> <span class="pre">system</span></code></p></td>
 <td><p>the variable or parameter call above</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code>, or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code> for anything but the temporary exception above</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation().calculate(&quot;income_tax&quot;,</span> <span class="pre">period)</span></code></p></td>
-<td><p>the variable call above, or a shared helper</p></td>
+<td><p>the variable or parameter call above, or a shared helper</p></td>
 </tr>
 </tbody>
 </table>

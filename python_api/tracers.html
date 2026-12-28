@@ -502,6 +502,16 @@ not recorded.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.tracers.full_tracer.FullTracer.record_current_law_parameter_access">
+<span class="sig-name descname"><span class="pre">record_current_law_parameter_access</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.tracers.trace_node.TraceNode" title="policyengine_core.tracers.trace_node.TraceNode"><span class="pre">TraceNode</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.tracers.full_tracer.FullTracer.record_current_law_parameter_access" title="Permalink to this definition">#</a></dt>
+<dd><p>Record that the calculation running now read a parameter of current law’s.</p>
+<p>The formula read it with <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>. It is
+kept apart from the reads <code class="docutils literal notranslate"><span class="pre">record_parameter_access</span></code> records, in the
+calculation’s <code class="docutils literal notranslate"><span class="pre">current_law_parameters</span></code>. A read made outside any
+calculation is not recorded.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.tracers.full_tracer.FullTracer.record_formula_run">
 <span class="sig-name descname"><span class="pre">record_formula_run</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.tracers.full_tracer.FullTracer.record_formula_run" title="Permalink to this definition">#</a></dt>
 <dd><p>Note that the calculation running now ran its formula.</p>
@@ -632,6 +642,12 @@ the variable’s <code class="docutils literal notranslate"><span class="pre">na
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.tracers.simple_tracer.SimpleTracer.record_current_law_parameter_access">
+<span class="sig-name descname"><span class="pre">record_current_law_parameter_access</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">read</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.tracers.trace_node.TraceNode" title="policyengine_core.tracers.trace_node.TraceNode"><span class="pre">TraceNode</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.tracers.simple_tracer.SimpleTracer.record_current_law_parameter_access" title="Permalink to this definition">#</a></dt>
+<dd><p>Do nothing: this tracer does not record parameter reads.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.tracers.simple_tracer.SimpleTracer.record_formula_run">
 <span class="sig-name descname"><span class="pre">record_formula_run</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.tracers.simple_tracer.SimpleTracer.record_formula_run" title="Permalink to this definition">#</a></dt>
 <dd><p>Do nothing: this tracer does not note formula runs.</p>
@@ -656,7 +672,7 @@ the variable’s <code class="docutils literal notranslate"><span class="pre">na
 <h2>TraceNode<a class="headerlink" href="#tracenode" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.tracers.trace_node.TraceNode">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.tracers.trace_node.</span></span><span class="sig-name descname"><span class="pre">TraceNode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name:</span> <span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period:</span> <span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">'default'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parent:</span> <span class="pre">TraceNode</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">children:</span> <span class="pre">list[TraceNode]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameters:</span> <span class="pre">list[TraceNode]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value:</span> <span class="pre">Array</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start:</span> <span class="pre">float</span> <span class="pre">=</span> <span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end:</span> <span class="pre">float</span> <span class="pre">=</span> <span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">formula_ran:</span> <span class="pre">bool</span> <span class="pre">=</span> <span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_law_calls:</span> <span class="pre">list[CurrentLawCall]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.tracers.trace_node.TraceNode" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.tracers.trace_node.</span></span><span class="sig-name descname"><span class="pre">TraceNode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name:</span> <span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period:</span> <span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">'default'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parent:</span> <span class="pre">TraceNode</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">children:</span> <span class="pre">list[TraceNode]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameters:</span> <span class="pre">list[TraceNode]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value:</span> <span class="pre">Array</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start:</span> <span class="pre">float</span> <span class="pre">=</span> <span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end:</span> <span class="pre">float</span> <span class="pre">=</span> <span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">formula_ran:</span> <span class="pre">bool</span> <span class="pre">=</span> <span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_law_calls:</span> <span class="pre">list[CurrentLawCall]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_law_parameters:</span> <span class="pre">list[TraceNode]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.tracers.trace_node.TraceNode" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>The record of one traced calculation, or of one parameter read.</p>
 <p>A calculation’s node holds the variable’s <code class="docutils literal notranslate"><span class="pre">name</span></code>, the <code class="docutils literal notranslate"><span class="pre">period</span></code> and
@@ -729,6 +745,26 @@ is set), the node inside that view is wrapped again for this tracer.</p>
 <dt class="sig sig-object py" id="policyengine_core.tracers.tracing_parameter_node_at_instant.TracingParameterNode.get_child">
 <span class="sig-name descname"><span class="pre">get_child</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">object</span></span></span><a class="headerlink" href="#policyengine_core.tracers.tracing_parameter_node_at_instant.TracingParameterNode.get_child" title="Permalink to this definition">#</a></dt>
 <dd><p>Return the descendant at <code class="docutils literal notranslate"><span class="pre">path</span></code>, traced if it is a parameter or node.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="currentlawparameterreads">
+<h2>CurrentLawParameterReads<a class="headerlink" href="#currentlawparameterreads" title="Permalink to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.tracers.tracing_parameter_node_at_instant.CurrentLawParameterReads">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.tracers.tracing_parameter_node_at_instant.</span></span><span class="sig-name descname"><span class="pre">CurrentLawParameterReads</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tracer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.tracers.tracing_parameter_node_at_instant.CurrentLawParameterReads" title="Permalink to this definition">#</a></dt>
+<dd><p>Records the reads of current law’s parameters in a simulation’s tracer.</p>
+<p>A tracing view of current law’s parameter tree is given this in place of
+the tracer, so the tracer keeps those reads apart from the reads of the
+simulation’s own parameters (<code class="docutils literal notranslate"><span class="pre">record_current_law_parameter_access</span></code>). A
+tracer without that method (one written before core had these reads) is
+not told.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.tracers.tracing_parameter_node_at_instant.CurrentLawParameterReads.record_parameter_access">
+<span class="sig-name descname"><span class="pre">record_parameter_access</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parameter</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.tracers.tracing_parameter_node_at_instant.CurrentLawParameterReads.record_parameter_access" title="Permalink to this definition">#</a></dt>
+<dd><p>Record in the tracer that current law’s <code class="docutils literal notranslate"><span class="pre">parameter</span></code> was read.</p>
 </dd></dl>
 
 </dd></dl>
@@ -872,6 +908,7 @@ traced.</p>
 <li><a class="reference internal" href="#simpletracer">SimpleTracer</a></li>
 <li><a class="reference internal" href="#tracenode">TraceNode</a></li>
 <li><a class="reference internal" href="#tracingparameternode">TracingParameterNode</a></li>
+<li><a class="reference internal" href="#currentlawparameterreads">CurrentLawParameterReads</a></li>
 <li><a class="reference internal" href="#tracingparameternodeatinstant">TracingParameterNodeAtInstant</a></li>
 <li><a class="reference internal" href="#tracingchildren">TracingChildren</a></li>
 </ul>

@@ -263,8 +263,12 @@ dictionary of parameter changes (read with <code class="docutils literal notrans
 tuple of reforms, applied in order. The populations and holders are
 then bound to the changed system, and every calculated value is
 dropped, here and in every branch below, keeping the inputs; a
-read-only branch keeps its values. Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>
-on a read-only simulation.</p>
+read-only branch keeps its values. Values that grow or are calculated
+from a changed parameter stay as they were. A reform that changes a
+parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code> changes it in current law
+too: the current-law simulation core built is replaced by a new one,
+from this simulation’s inputs, when current law is next read. Raises
+<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -591,8 +595,11 @@ reported to the simulation’s tracer.</p>
 <p>For a simulation that compares with current law, the system its
 current-law copy calculates with: the copy’s, once built or assigned,
 and before that the <code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code> of the
-simulation it will be built from. Otherwise this simulation’s own
-system. A declared call, reported to the simulation’s tracer.</p>
+simulation it will be built from. In a run whose reform sets values on
+parameters marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>, it is instead a copy of
+that system with those values, and with what grew or was calculated
+from them in the run. Otherwise this simulation’s own system. A
+declared call, reported to the simulation’s tracer.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1395,7 +1402,10 @@ and checks each array’s length against its variable’s entity. Any of
 these failing raises <code class="docutils literal notranslate"><span class="pre">CurrentLawValuesMismatchError</span></code>, naming the
 entity or the variable, and leaves the simulation as it was. Every
 other check on where the values came from (current law, dataset,
-year, model version and settings) belongs to the caller.</p>
+year, model version and settings) belongs to the caller. In a run that
+changes an index parameter, current law has the run’s values of it (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.current_law_system" title="policyengine_core.simulations.simulation.Simulation.current_law_system"><code class="xref py py-attr docutils literal notranslate"><span class="pre">current_law_system</span></code></a>), so the caller supplies only values that
+were calculated with the same ones.</p>
 <p>While the simulation compares with current law,
 <code class="docutils literal notranslate"><span class="pre">Population.current_law</span></code> (called without options) and
 <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.supplied_current_law_value" title="policyengine_core.simulations.simulation.Simulation.supplied_current_law_value"><code class="xref py py-meth docutils literal notranslate"><span class="pre">supplied_current_law_value()</span></code></a> return a supplied value, not
@@ -1597,9 +1607,19 @@ current law, for a variable that declares <code class="docutils literal notransl
 current-law tax-benefit system; any other variable raises
 <code class="docutils literal notranslate"><span class="pre">UndeclaredCurrentLawReadError</span></code>. Without a reform it returns the
 simulation’s own value.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, on a formula’s <code class="docutils literal notranslate"><span class="pre">parameters</span></code> argument (a
+<code class="docutils literal notranslate"><span class="pre">FormulaParameters</span></code>, below), returns current law’s parameters on the first day of
+the period: the parameters of <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>. It isn’t
+reported as a current-law call. The tracer records each path read
+(<code class="docutils literal notranslate"><span class="pre">record_current_law_parameter_access</span></code>, kept as
+<code class="docutils literal notranslate"><span class="pre">TraceNode.current_law_parameters</span></code> by the full tracer, and not shown in a
+<code class="docutils literal notranslate"><span class="pre">FlatTrace</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code> says whether the simulation compares
 with current law.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code> is the current-law tax-benefit system.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code> is the current-law tax-benefit system. In a
+run whose reform sets values on parameters marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>, it
+has those values (“Current law in a run that changes an index” in the
+parameters guide).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> is the simulation that calculates
 current-law values: the simulation itself without a reform.</p></li>
 </ul>
@@ -1609,9 +1629,9 @@ current-law values: the simulation itself without a reform.</p></li>
 <p>Construction no longer branches a copy under current law. The copy is built the
 first time something needs it, by the overridable
 <code class="docutils literal notranslate"><span class="pre">_build_current_law_simulation()</span></code>: a branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>, under
-<code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code>, holding the inputs the simulation holds
-then and none of its calculated values. <code class="docutils literal notranslate"><span class="pre">compares_with_current_law</span></code> and
-<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code> never build it. The first declared call that reaches it
+<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code>, holding the inputs the simulation holds
+then and none of its calculated values. <code class="docutils literal notranslate"><span class="pre">compares_with_current_law</span></code>,
+<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code> and <code class="docutils literal notranslate"><span class="pre">parameters.current_law</span></code> never build it. The first declared call that reaches it
 makes it read-only (see above). A read-only simulation registers the copy it
 builds in <code class="docutils literal notranslate"><span class="pre">branches</span></code>, unlike its other branches. Branches read their parent’s
 copy; <code class="docutils literal notranslate"><span class="pre">clone()</span></code> and <code class="docutils literal notranslate"><span class="pre">subsample()</span></code> keep a copy only if one was built.</p>
@@ -1652,7 +1672,9 @@ can read, it also maps each Enum value to the variable’s Enum class in the
 current-law system by member name and checks each array’s length against its
 variable’s entity. Any of these failing raises <code class="docutils literal notranslate"><span class="pre">CurrentLawValuesMismatchError</span></code>,
 naming the entity or the variable. Every other check on where the values came
-from belongs to the caller.</p>
+from belongs to the caller. In a run that changes a parameter marked
+<code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>, current law has the run’s values of it, so supply only
+values that were calculated with the same ones.</p>
 <p>While the simulation compares with current law, <code class="docutils literal notranslate"><span class="pre">population.current_law(...)</span></code>
 without options returns a supplied value, not writable, without building the
 current-law copy, and <code class="docutils literal notranslate"><span class="pre">simulation.supplied_current_law_value(variable,</span> <span class="pre">period)</span></code>
@@ -1726,9 +1748,11 @@ without keeping any array:</p>
 keys the value under. Each <code class="docutils literal notranslate"><span class="pre">KeyRecord</span></code> lists the keys the value read (the
 calculations its formula asked for, stored values read directly, values read
 from the simulations its own was branched from, and inputs), the parameter
-paths read, the variables whose known periods it listed, the inputs its
-formula set on branches, the declared current-law calls its formula made
-(<code class="docutils literal notranslate"><span class="pre">flagged</span></code>), the store-history records written while it was calculated
+paths read (<code class="docutils literal notranslate"><span class="pre">parameter_paths</span></code>), those read in current law’s parameters
+(<code class="docutils literal notranslate"><span class="pre">current_law_parameter_paths</span></code>), the variables whose known periods it listed,
+the inputs its formula set on branches, the declared current-law calls its
+formula made and its reads of current law’s parameters that can give something
+else in a reform run (either makes it <code class="docutils literal notranslate"><span class="pre">flagged</span></code>), the store-history records written while it was calculated
 (<code class="docutils literal notranslate"><span class="pre">store_marks</span></code>), and whether it is an input, was stored twice with different
 arrays, or had a formula that built or calculated a simulation not recorded
 with it. <code class="docutils literal notranslate"><span class="pre">record.branch_creations</span></code> counts how many times each branch path was
@@ -1768,6 +1792,59 @@ recorded, as a clone is not: it has no recorder, and an empty <code class="docut
 stands in for its recording tracer.</p>
 </section>
 </section>
+<section id="formulaparameters">
+<h2>FormulaParameters<a class="headerlink" href="#formulaparameters" title="Permalink to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.simulations.formula_parameters.FormulaParameters">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.formula_parameters.</span></span><span class="sig-name descname"><span class="pre">FormulaParameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="tracers.html#policyengine_core.tracers.tracing_parameter_node_at_instant.TracingParameterNode" title="policyengine_core.tracers.tracing_parameter_node_at_instant.TracingParameterNode"><span class="pre">TracingParameterNode</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_law_tree</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="tracers.html#policyengine_core.tracers.tracing_parameter_node_at_instant.TracingParameterNode" title="policyengine_core.tracers.tracing_parameter_node_at_instant.TracingParameterNode"><span class="pre">TracingParameterNode</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/simulations/formula_parameters.html#FormulaParameters"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.simulations.formula_parameters.FormulaParameters" title="Permalink to this definition">#</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">parameters</span></code> argument of a formula.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">parameters(period)</span></code> gives the values of the simulation’s own
+tax-benefit system on the first day of <code class="docutils literal notranslate"><span class="pre">period</span></code>: the reform’s, in a
+simulation with a reform.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code> gives current law’s values on that
+day (see <a class="reference internal" href="#policyengine_core.simulations.formula_parameters.FormulaParameters.current_law" title="policyengine_core.simulations.formula_parameters.FormulaParameters.current_law"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law()</span></code></a>).</p></li>
+<li><p>Any other name is read from the simulation’s own parameter tree, so a
+formula can pick a parameter before a date, as in
+<code class="docutils literal notranslate"><span class="pre">parameters.taxes.income_tax_rate(period)</span></code>.</p></li>
+</ul>
+<p>Core makes one for each formula it runs. It is not a <code class="docutils literal notranslate"><span class="pre">ParameterNode</span></code>.
+In a traced simulation, both calls return a view of the node at the
+instant (a <code class="docutils literal notranslate"><span class="pre">TracingParameterNodeAtInstant</span></code>) that gives the same values
+and records what is read through it in the simulation’s tracer; what is
+read through <code class="docutils literal notranslate"><span class="pre">current_law</span></code> is recorded apart from the rest.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.formula_parameters.FormulaParameters.current_law">
+<span class="sig-name descname"><span class="pre">current_law</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">datetime.date</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">tuple</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant" title="policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant"><span class="pre">ParameterNodeAtInstant</span></a></span></span><a class="reference internal" href="../_modules/policyengine_core/simulations/formula_parameters.html#FormulaParameters.current_law"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.simulations.formula_parameters.FormulaParameters.current_law" title="Permalink to this definition">#</a></dt>
+<dd><p>Return current law’s parameters on the first day of <code class="docutils literal notranslate"><span class="pre">period</span></code>.</p>
+<p>They are the parameters of the system the simulation’s current-law
+values are calculated with (<code class="docutils literal notranslate"><span class="pre">Simulation.current_law_system</span></code>). A
+simulation that does not compare with current law gives its own, so
+with no reform this equals <code class="docutils literal notranslate"><span class="pre">parameters(period)</span></code>. No copy of the
+simulation is built.</p>
+<p>A traced simulation records what is read through it apart from the
+formula’s other reads (<code class="docutils literal notranslate"><span class="pre">TraceNode.current_law_parameters</span></code> and
+<code class="docutils literal notranslate"><span class="pre">KeyRecord.current_law_parameter_paths</span></code>). It is not a declared
+current-law call: a reform that changes a parameter leaves current
+law’s value of it unchanged, so a value calculated from it can be
+reused. The exception is a parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>,
+whose value current law takes from the run: <code class="docutils literal notranslate"><span class="pre">classify_keys</span></code> reuses
+nothing for a reform that changes one. A dependency record notes the
+read as such a call only where it can give something else in a reform
+run (see <code class="docutils literal notranslate"><span class="pre">KeyRecord</span></code>).</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if the simulation compares with current law and
+there is no current-law system, or it has no parameters.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.formula_parameters.FormulaParameters.get_child">
+<span class="sig-name descname"><span class="pre">get_child</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">object</span></span></span><a class="reference internal" href="../_modules/policyengine_core/simulations/formula_parameters.html#FormulaParameters.get_child"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.simulations.formula_parameters.FormulaParameters.get_child" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the parameter or node at <code class="docutils literal notranslate"><span class="pre">path</span></code> in the simulation’s own tree.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
 <section id="microsimulation">
 <h2>Microsimulation<a class="headerlink" href="#microsimulation" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
@@ -1792,8 +1869,12 @@ dictionary of parameter changes (read with <code class="docutils literal notrans
 tuple of reforms, applied in order. The populations and holders are
 then bound to the changed system, and every calculated value is
 dropped, here and in every branch below, keeping the inputs; a
-read-only branch keeps its values. Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>
-on a read-only simulation.</p>
+read-only branch keeps its values. Values that grow or are calculated
+from a changed parameter stay as they were. A reform that changes a
+parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code> changes it in current law
+too: the current-law simulation core built is replaced by a new one,
+from this simulation’s inputs, when current law is next read. Raises
+<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -2082,8 +2163,11 @@ reported to the simulation’s tracer.</p>
 <p>For a simulation that compares with current law, the system its
 current-law copy calculates with: the copy’s, once built or assigned,
 and before that the <code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code> of the
-simulation it will be built from. Otherwise this simulation’s own
-system. A declared call, reported to the simulation’s tracer.</p>
+simulation it will be built from. In a run whose reform sets values on
+parameters marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>, it is instead a copy of
+that system with those values, and with what grew or was calculated
+from them in the run. Otherwise this simulation’s own system. A
+declared call, reported to the simulation’s tracer.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -2892,7 +2976,10 @@ and checks each array’s length against its variable’s entity. Any of
 these failing raises <code class="docutils literal notranslate"><span class="pre">CurrentLawValuesMismatchError</span></code>, naming the
 entity or the variable, and leaves the simulation as it was. Every
 other check on where the values came from (current law, dataset,
-year, model version and settings) belongs to the caller.</p>
+year, model version and settings) belongs to the caller. In a run that
+changes an index parameter, current law has the run’s values of it (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_system" title="policyengine_core.simulations.microsimulation.Microsimulation.current_law_system"><code class="xref py py-attr docutils literal notranslate"><span class="pre">current_law_system</span></code></a>), so the caller supplies only values that
+were calculated with the same ones.</p>
 <p>While the simulation compares with current law,
 <code class="docutils literal notranslate"><span class="pre">Population.current_law</span></code> (called without options) and
 <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.supplied_current_law_value" title="policyengine_core.simulations.microsimulation.Microsimulation.supplied_current_law_value"><code class="xref py py-meth docutils literal notranslate"><span class="pre">supplied_current_law_value()</span></code></a> return a supplied value, not
@@ -3526,6 +3613,7 @@ group is given.</p>
 <li><a class="reference internal" href="#recording-what-each-stored-value-was-calculated-from">Recording what each stored value was calculated from</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#formulaparameters">FormulaParameters</a></li>
 <li><a class="reference internal" href="#microsimulation">Microsimulation</a></li>
 <li><a class="reference internal" href="#simulationbuilder">SimulationBuilder</a></li>
 <li><a class="reference internal" href="#deprecated-names">Deprecated names</a></li>

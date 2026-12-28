@@ -279,6 +279,42 @@
 </pre></div>
 </div>
 </section>
+<section id="reading-parameters-in-a-formula">
+<h2>Reading parameters in a formula<a class="headerlink" href="#reading-parameters-in-a-formula" title="Permalink to this heading">#</a></h2>
+<p>A formula’s third argument, <code class="docutils literal notranslate"><span class="pre">parameters</span></code>, gives the parameter tree’s values on the first day of a period. It is a <code class="docutils literal notranslate"><span class="pre">FormulaParameters</span></code>, which a country package imports from <code class="docutils literal notranslate"><span class="pre">policyengine_core.country_api</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">def</span><span class="w"> </span><span class="nf">formula</span><span class="p">(</span><span class="n">person</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">parameters</span><span class="p">):</span>
+    <span class="n">rate</span> <span class="o">=</span> <span class="n">parameters</span><span class="p">(</span><span class="n">period</span><span class="p">)</span><span class="o">.</span><span class="n">taxes</span><span class="o">.</span><span class="n">income_tax_rate</span>
+    <span class="n">current_law_rate</span> <span class="o">=</span> <span class="n">parameters</span><span class="o">.</span><span class="n">current_law</span><span class="p">(</span><span class="n">period</span><span class="p">)</span><span class="o">.</span><span class="n">taxes</span><span class="o">.</span><span class="n">income_tax_rate</span>
+    <span class="k">return</span> <span class="n">person</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">rate</span> <span class="o">-</span> <span class="n">current_law_rate</span><span class="p">)</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">parameters(period)</span></code> gives the values of the simulation’s own tax-benefit system. In a simulation with a reform, those are the reform’s.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code> gives current law’s values on the same day. It is the one way a formula reads a parameter’s value under current law. In a simulation that doesn’t compare with current law, such as one without a reform, it gives the same values as <code class="docutils literal notranslate"><span class="pre">parameters(period)</span></code>.</p></li>
+<li><p>Any other name is read from the simulation’s own tree, so <code class="docutils literal notranslate"><span class="pre">parameters.taxes.income_tax_rate(period)</span></code> works too.</p></li>
+</ul>
+<p>A traced simulation keeps the two kinds of read apart: <code class="docutils literal notranslate"><span class="pre">TraceNode.parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">KeyRecord.parameter_paths</span></code> list what a formula read with <code class="docutils literal notranslate"><span class="pre">parameters(period)</span></code>, and <code class="docutils literal notranslate"><span class="pre">TraceNode.current_law_parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">KeyRecord.current_law_parameter_paths</span></code> what it read with <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>.</p>
+<section id="current-law-in-a-run-that-changes-an-index">
+<h3>Current law in a run that changes an index<a class="headerlink" href="#current-law-in-a-run-that-changes-an-index" title="Permalink to this heading">#</a></h3>
+<p>Amounts and inputs often grow from an index, such as a price index or a wage forecast. Mark each such parameter with <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Consumer price index.</span>
+<span class="nt">values</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">2025-01-01</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">321.9</span>
+<span class="nt">metadata</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">index_parameter</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</pre></div>
+</div>
+<p>A run that changes a marked parameter compares its policy with current law grown the same way. Its current-law side has:</p>
+<ul class="simple">
+<li><p>the values that the run’s reform sets on marked parameters, on the dates it sets them, with the later values of a change that states its <code class="docutils literal notranslate"><span class="pre">indexing</span></code>;</p></li>
+<li><p>current law’s values of every other parameter;</p></li>
+<li><p>the amounts that grow or are calculated from the marked parameters, calculated again from those. A reform applied to a system that is already built calculates none of them again (see “Growth and reforms” below), so they stay as they were on both sides.</p></li>
+</ul>
+<p>A reform’s value is one set with <code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code> or a reform dictionary. The current-law side doesn’t take a change of another kind, such as an edit of the law’s own values, the removal of its later ones, a value set together with <code class="docutils literal notranslate"><span class="pre">remove_after=True</span></code>, or another parameter put in the place of a marked one.</p>
+<p><code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, <code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> and the branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code> all use this one system. Core builds it the first time something reads current law, as a copy, so the system that a country package’s simulations share is never changed. A run that changes no marked parameter uses the shared system itself. If <code class="docutils literal notranslate"><span class="pre">simulation.apply_reform</span></code> changes a marked parameter later, current law takes the new values too: the next read builds a new current-law simulation from the run’s inputs. What was set on the one before is lost, and code that kept it still has the earlier values.</p>
+<p>Mark the parameters that a run changes, not what core works out from them: an index with <code class="docutils literal notranslate"><span class="pre">uprating</span></code> or <code class="docutils literal notranslate"><span class="pre">calculated</span></code> metadata is calculated again without a mark of its own, as long as the parameters it follows are marked. The mark counts on a parameter, or on a bracket’s rate, amount or threshold. On a folder it has an effect only if the folder passes its metadata on with <code class="docutils literal notranslate"><span class="pre">propagate_metadata_to_children</span></code>. Core finds a marked parameter by its path, so a reform that removes a scale’s bracket puts another bracket’s values in its place. A simulation that a country package assigns to <code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code> keeps the system it was built with.</p>
+</section>
+</section>
 <section id="metadata">
 <h2>Metadata<a class="headerlink" href="#metadata" title="Permalink to this heading">#</a></h2>
 <p>Each parameter (or parameter node) can also set <strong>metadata</strong>: data that describes the parameter, such as its name, description, and units. While the metadata for each parameter and node is freeform, using the schemas defined in <code class="docutils literal notranslate"><span class="pre">policyengine_core.data_structures</span></code> will ensure consistency between country packages, and better maintainability.</p>
@@ -389,6 +425,12 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">BACKDATED</span></code>: the first law value, copied to an earlier date.</p></li>
 </ol>
 <p>So a reform value for 2028 doesn’t stop 2026 and 2027 from growing, and after a range ends the parameter reads what it would have read without the reform. <code class="docutils literal notranslate"><span class="pre">Parameter.stated_values</span></code> gives the law’s own values, and <code class="docutils literal notranslate"><span class="pre">Parameter.reform_values</span></code> the reform’s changes.</p>
+<p>Core marks a system’s own tree when a reform applies: <code class="docutils literal notranslate"><span class="pre">apply_reform_set</span></code> and <code class="docutils literal notranslate"><span class="pre">Simulation.apply_reform</span></code> call <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.record_reform_writes()</span></code>. A country package whose system keeps its tree elsewhere than in its <code class="docutils literal notranslate"><span class="pre">parameters</span></code> attribute, or shares it with other systems, overrides that method to name the tree the reform writes to:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">CountrySystem</span><span class="p">(</span><span class="n">TaxBenefitSystem</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">record_reform_writes</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tree</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">record_reform_writes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">kept_tree</span> <span class="k">if</span> <span class="n">tree</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">tree</span><span class="p">)</span>
+</pre></div>
+</div>
 <p><code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code> is deprecated, and warns with <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>. Without a child of that name, core makes a copy of the law’s parameters when it is read. Read <code class="docutils literal notranslate"><span class="pre">system.parameters</span></code> of the system without the reform instead.</p>
 </section>
 <section id="parameter-changes">
@@ -944,6 +986,10 @@ to write instead.</p>
             <ul>
 <li><a class="reference internal" href="#">Writing parameters</a><ul>
 <li><a class="reference internal" href="#parameter-values">Parameter values</a></li>
+<li><a class="reference internal" href="#reading-parameters-in-a-formula">Reading parameters in a formula</a><ul>
+<li><a class="reference internal" href="#current-law-in-a-run-that-changes-an-index">Current law in a run that changes an index</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#metadata">Metadata</a><ul>
 <li><a class="reference internal" href="#metadata-in-copies">Metadata in copies</a></li>
 </ul>

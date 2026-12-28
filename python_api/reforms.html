@@ -469,12 +469,12 @@ default.</p>
 <h2>Matching a reform’s changes to recorded values<a class="headerlink" href="#matching-a-reform-s-changes-to-recorded-values" title="Permalink to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">policyengine_core.simulations.reform_matching</span></code> works out which values a baseline run recorded (see <code class="docutils literal notranslate"><span class="pre">Simulation.record_dependencies()</span></code>) a reform run may reuse. <code class="docutils literal notranslate"><span class="pre">classify_keys(record,</span> <span class="pre">reform_simulation)</span></code> compares the reform simulation’s built parameter tree with current law’s, path by path at every date, and sorts the recorded keys:</p>
 <ul class="simple">
-<li><p><strong>recomputed:</strong> the key read a changed parameter path, or depends, directly or through other keys, on a key that did. A path read matches a changed path when it is the same path, lies above it or lies under it, with bracket indices as path components: a change to <code class="docutils literal notranslate"><span class="pre">scale[2].rate</span></code> matches a read recorded at the scale’s own path. A changed <code class="docutils literal notranslate"><span class="pre">gov.abolitions.&lt;variable&gt;</span></code> changes every key of that variable.</p></li>
-<li><p><strong>flagged:</strong> the key’s formula made a declared current-law call; it is never reusable.</p></li>
+<li><p><strong>recomputed:</strong> the key read a changed parameter path, or depends, directly or through other keys, on a key that did. A path read matches a changed path when it is the same path, lies above it or lies under it, with bracket indices as path components: a change to <code class="docutils literal notranslate"><span class="pre">scale[2].rate</span></code> matches a read recorded at the scale’s own path. A path read in current law’s parameters (<code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>) is not compared with the changed paths when the reform run compares with current law, whose values the reform leaves as they are. A changed <code class="docutils literal notranslate"><span class="pre">gov.abolitions.&lt;variable&gt;</span></code> changes every key of that variable.</p></li>
+<li><p><strong>flagged:</strong> the key’s formula made a declared current-law call, or a read of current law’s parameters that can give something else in a reform run (on a branch with parameters or a <code class="docutils literal notranslate"><span class="pre">baseline</span></code> of its own, or in a recorded run whose current law isn’t the system it ran under); or the key is on a branch whose system was replaced by a formula that made such a call. It is never reusable.</p></li>
 <li><p><strong>reusable:</strong> every other key, except keys on a branch created more than once while recording or under one, keys stored twice, keys on a branch whose system a formula replaced or under one, and keys with no stored value. A key whose value came from an unknown source (a macro-cache read) is recomputed whenever the reform changes any parameter path.</p></li>
-<li><p><strong>conditional:</strong> the reusable keys that depend on flagged keys, each with those flagged keys.</p></li>
+<li><p><strong>conditional:</strong> the reusable keys that depend on flagged keys, each with those flagged keys. A key that depends on a flagged key without exactly one value (never stored, stored twice, or on a branch created more than once) is not reusable.</p></li>
 </ul>
-<p>It refuses, giving the reason in <code class="docutils literal notranslate"><span class="pre">refusal</span></code>, when there is no current-law system to compare with; when either system’s <code class="docutils literal notranslate"><span class="pre">structural_reform_report()</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>; when the two systems applied different structural reforms; when the reform changes a path that is, lies above or lies under a reported detection path or path without seeds; when the reform adds a parameter path; when the reform adds, removes, replaces, neutralises or restores a variable (compared by name, neutralisation and where the variable’s class was defined); and when a recorded formula built or calculated a simulation not recorded with it. <code class="docutils literal notranslate"><span class="pre">parameter_tree_digest(parameters)</span></code> gives a SHA-256 digest of a parameter tree: two builds of the same system give the same digest, and any change of a value at any date, or of the set of paths, changes it (it also tells <code class="docutils literal notranslate"><span class="pre">1</span></code> from <code class="docutils literal notranslate"><span class="pre">1.0</span></code>, which the comparison treats as one value).</p>
+<p>It refuses, giving the reason in <code class="docutils literal notranslate"><span class="pre">refusal</span></code>, when the reform changes a parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>, whose value the run’s current law takes too; when there is no current-law system to compare with; when either system’s <code class="docutils literal notranslate"><span class="pre">structural_reform_report()</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>; when the two systems applied different structural reforms; when the reform changes a path that is, lies above or lies under a reported detection path or path without seeds; when the reform adds a parameter path; when the reform adds, removes, replaces, neutralises or restores a variable (compared by name, neutralisation and where the variable’s class was defined); and when a recorded formula built or calculated a simulation not recorded with it. <code class="docutils literal notranslate"><span class="pre">parameter_tree_digest(parameters)</span></code> gives a SHA-256 digest of a parameter tree: two builds of the same system give the same digest, and any change of a value at any date, or of the set of paths, changes it (it also tells <code class="docutils literal notranslate"><span class="pre">1</span></code> from <code class="docutils literal notranslate"><span class="pre">1.0</span></code>, which the comparison treats as one value).</p>
 <p>What the comparison cannot see:</p>
 <ul class="simple">
 <li><p>The record must come from a run under the current-law system the reform is compared with. Nothing in the record says which system that was, so the caller checks it, for example by saving the current-law tree’s digest with the record and comparing it before reusing values.</p></li>
@@ -492,14 +492,20 @@ recorded keys into:</p>
 date, or depends, directly or through other keys, on a key that did;</p></li>
 <li><p><strong>flagged:</strong> the key’s formula made a declared current-law call
 (<code class="docutils literal notranslate"><span class="pre">current_law_simulation</span></code>, <code class="docutils literal notranslate"><span class="pre">compares_with_current_law</span></code>,
-<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code> or the deprecated <code class="docutils literal notranslate"><span class="pre">baseline</span></code>), so its value may
+<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code> or the deprecated <code class="docutils literal notranslate"><span class="pre">baseline</span></code>), or a read of
+current law’s parameters that can give something else in a reform run
+(<code class="docutils literal notranslate"><span class="pre">CURRENT_LAW_PARAMETERS</span></code> in <code class="docutils literal notranslate"><span class="pre">dependency_record</span></code>), so its value may
 differ in a run that compares with current law even when nothing it read
-changed;</p></li>
+changed; so may a key on a branch whose tax-benefit system was replaced by
+a formula that made such a call;</p></li>
 <li><p><strong>reusable:</strong> a key the reform cannot change, whose value a seeded reform
 run may take from the baseline run;</p></li>
 <li><p><strong>conditional:</strong> the reusable keys that depend on flagged keys, each with
 those flagged keys: reusable only if the flagged keys’ values turn out
-unchanged.</p></li>
+unchanged. A key that depends on a flagged key without exactly one value
+(never stored, stored twice, or on a branch made more than once) is not
+reusable: there is no value to compare, or comparing the last one says
+nothing of the others.</p></li>
 </ul>
 <p>When it cannot compare the reform this way, it refuses: every set is empty
 and <code class="docutils literal notranslate"><span class="pre">refusal</span></code> says why. The reform then runs without seeds.</p>
@@ -512,7 +518,9 @@ reusing values).</p>
 bracket indices as components, so a change to <code class="docutils literal notranslate"><span class="pre">scale[2].rate</span></code> matches a
 read recorded at the scale’s own path. A recorded path matches a changed
 path when it is the same path, lies above it (a read of a node or scale
-stands for everything below it) or lies under it.</p>
+stands for everything below it) or lies under it. Paths read in current law’s
+parameters (<code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>) are recorded apart, and are not
+compared with the changed paths when the reform run compares with current law.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.simulations.reform_matching.KeyClassification">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.reform_matching.</span></span><span class="sig-name descname"><span class="pre">KeyClassification</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">recomputed:</span> <span class="pre">frozenset[DependencyKey]</span> <span class="pre">=</span> <span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">flagged:</span> <span class="pre">frozenset[DependencyKey]</span> <span class="pre">=</span> <span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reusable:</span> <span class="pre">frozenset[DependencyKey]</span> <span class="pre">=</span> <span class="pre">frozenset({})</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">conditional:</span> <span class="pre">Mapping[DependencyKey</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frozenset[DependencyKey]]</span> <span class="pre">=</span> <span class="pre">&lt;factory&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">refusal:</span> <span class="pre">str</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.reform_matching.KeyClassification" title="Permalink to this definition">#</a></dt>
@@ -546,13 +554,15 @@ recorded under the name.</p></li>
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.reform_matching.</span></span><span class="sig-name descname"><span class="pre">classify_keys</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">DependencyRecord</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reform_simulation</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.reform_matching.KeyClassification" title="policyengine_core.simulations.reform_matching.KeyClassification"><span class="pre">KeyClassification</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.reform_matching.classify_keys" title="Permalink to this definition">#</a></dt>
 <dd><p>Sort a baseline run’s recorded keys into recomputed, flagged and reusable.</p>
 <p>The keys are sorted into those a reform run must recompute, those
-flagged for a declared current-law call and those it may reuse (see the
+flagged for a current-law call and those it may reuse (see the
 module’s documentation); or the classification refuses, with the reason.</p>
 <p><code class="docutils literal notranslate"><span class="pre">reform_simulation</span></code> is the reform run’s simulation; current law’s
 system is the one it compares with, or, if it does not compare with
 current law, its class’s <code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code>.</p>
 <p>It refuses when:</p>
 <ul class="simple">
+<li><p>the reform changes a parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>, whose
+value the run’s current-law side takes too;</p></li>
 <li><p>there is no current-law system to compare with;</p></li>
 <li><p>either system’s <code class="docutils literal notranslate"><span class="pre">structural_reform_report()</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>: the
 country package does not report its structural reforms;</p></li>
@@ -570,7 +580,8 @@ with it.</p></li>
 <p>Besides the recomputed and flagged keys, these keys are never reusable:
 keys on a branch path created more than once while recording, or under
 one; keys stored twice; keys on a branch path whose tax-benefit system
-a formula replaced, or under one; and keys with no stored value. A key
+a formula replaced, or under one; keys with no stored value; and keys
+that depend on a flagged key without exactly one value. A key
 whose calculation read values from an unknown source (a macro-cache
 read) is recomputed whenever the reform changes any parameter path.</p>
 <p>What it cannot see: <code class="docutils literal notranslate"><span class="pre">record</span></code> must come from a run under the

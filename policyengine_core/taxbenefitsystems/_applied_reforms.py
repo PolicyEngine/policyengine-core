@@ -163,9 +163,27 @@ def continue_record(system: object, baseline: object) -> None:
     vars(system)[_RECORD] = _record_of(baseline)
 
 
-def forget_applied_reforms(system: object) -> None:
-    """Empty the system's record, so that it applies a reform it is given again."""
-    vars(system)[_RECORD] = AppliedReforms()
+@contextlib.contextmanager
+def forgotten_after_an_error(system: object) -> Iterator[None]:
+    """After an error, take what the block added out of the system's record.
+
+    The system then applies those reforms when it is given them again. What it
+    applied before the block, it doesn't apply twice.
+    """
+    entries_before = _record_of(system).entries
+    try:
+        yield
+    except BaseException:
+        record = _record_of(system)
+        # A new simulation can have shortened the record first.
+        kept = itertools.takewhile(
+            lambda pair: pair[0] is pair[1],
+            zip(entries_before, record.entries, strict=False),
+        )
+        vars(system)[_RECORD] = dataclasses.replace(
+            record, entries=tuple(entry for entry, _ in kept)
+        )
+        raise
 
 
 def _members(reform: object) -> tuple[object, ...]:

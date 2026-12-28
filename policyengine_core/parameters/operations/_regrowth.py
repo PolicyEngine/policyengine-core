@@ -37,6 +37,8 @@ def grow_again(
     law_edited: set[str],
     value_changed: set[str],
     system: HasIndexReadingDay | None = None,
+    *,
+    passes_on_covered_growth: bool = False,
 ) -> tuple[set[str], set[str]]:
     """Give the values that growth, a function or indexing gives after a reform.
 
@@ -51,6 +53,10 @@ def grow_again(
         growth metadata the reform changed, or which it added.
     :param value_changed: The paths of the parameters with a changed value.
     :param system: The system the tree belongs to, for its ``index_reading_day``.
+    :param passes_on_covered_growth: Whether a parameter also counts as changed when
+        a reform's own change covers all of its new growth. What grows from it then
+        gets that growth's dates, as it does where the reform's values aren't the
+        law's own (see ``values_on_the_laws_dates``).
     :returns: The paths of the parameters whose values this changed, and of those
         whose first value has to be copied to the first instant again.
     """
@@ -78,11 +84,9 @@ def grow_again(
         earlier_values = list(parameter.values_list)
         earlier_law = list(values_without_reform(parameter))
         grow_parameter(parameter, root, paths, system, again=True)
-        # A reform's change can cover growth on a new date. What grows from the
-        # parameter still gets that date (see ``values_on_the_laws_dates``).
-        if not (
-            same_values(parameter.values_list, earlier_values)
-            and same_values(values_without_reform(parameter), earlier_law)
+        if not same_values(parameter.values_list, earlier_values) or (
+            passes_on_covered_growth
+            and not same_values(values_without_reform(parameter), earlier_law)
         ):
             value_changed.add(path)
             grown.add(path)

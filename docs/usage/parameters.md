@@ -487,14 +487,15 @@ In a system that doesn't declare it, such a reform sets only its own values, and
 
 Core does this work once, after the whole reform or tuple of reforms has applied. So a reform in a tuple reads an amount as it was before the changes of the others. Apply them one after the other if it needs the amount that follows from those. A reform that writes no parameter costs nothing more.
 
-Core finds the changes that `Parameter.update` and reform dictionaries record. Give a reform when the system is built if it makes one of these edits instead, because the amounts that follow from them can stay as they were:
+Core finds the changes that `Parameter.update` and reform dictionaries record. Give a reform when the system is built if it makes one of these edits instead, because what follows from them can be missing:
 
-- it replaces a parameter's `values_list`, or a scale's `brackets`;
+- it replaces a parameter's `values_list` or a scale's `brackets`, or puts another parameter in a parameter's place;
 - it calls `update` with `remove_after=True`;
 - it changes a dated value in place, as in `values_list[0].value = 240`, or a parameter's `metadata`;
-- it adds a parameter that has to be worked out itself. Such a parameter grows only if the reform also changes the index it grows from.
+- it adds a parameter or a folder. What it adds can lack its own growth, the settings that its folder passes on, a value from `first_parameter_instant`, and what the country's steps write;
+- it adds a variable with a formula. The variable then has no switch under `gov.abolitions`.
 
-The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Cannot uprate a nonzero amount from a zero index`. The system then has the values that the reform set, and all others as they were before it. Build a new simulation after an error.
+The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Cannot uprate a nonzero amount from a zero index`. The parameters then have the values that the reform set, and all others as they were before it. Anything else that a country's step changed before the error, such as `metadata`, stays changed. Build a new system and a new simulation after an error.
 
 ### Indexed reform values
 

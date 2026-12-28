@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from policyengine_core import CoreDeprecationWarning
 from policyengine_core.parameters import Parameter
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation
@@ -381,7 +382,8 @@ def test_the_laws_parameters_stay_without_the_reform(
     """``ParameterNode.baseline`` gives the law's index and what grows from it."""
     system = give(give(recalculating_class(tmp_path)(), THE_INDEX), THE_INDEX_AGAIN)
 
-    law = parameters_of(system).baseline
+    with pytest.warns(CoreDeprecationWarning, match="baseline"):
+        law = parameters_of(system).baseline
 
     assert law.price_index(MIDDLE_OF_2021) == 120
     assert law.amount(MIDDLE_OF_2021) == pytest.approx(1200)

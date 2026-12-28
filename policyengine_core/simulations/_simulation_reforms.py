@@ -15,6 +15,7 @@ from policyengine_core.simulations._simulation_current_law import (
     _CurrentLawReads,
 )
 from policyengine_core.taxbenefitsystems._applied_reforms import (
+    apply_once,
     mark_tree_reforms_write_to,
 )
 from policyengine_core.taxbenefitsystems.parameter_build import working_out_changes
@@ -64,7 +65,8 @@ class _ReformApplication(_CurrentLawReads):
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation. An error
         in moving those amounts, such as growth from an index of 0, leaves them
-        as they were before the reform. Build a new simulation after an error.
+        as they were before the reform. Build a new system and a new simulation
+        after an error.
         """
         refuse_on_read_only(self, "apply_reform")
         system = self.tax_benefit_system
@@ -86,6 +88,15 @@ class _ReformApplication(_CurrentLawReads):
                 # holder storage populated with pre-reform values, so the next
                 # ``calculate`` call returned stale values (bug H3).
                 self._invalidate_all_caches()
+
+    def _apply_the_given_reform(self, reform: tuple | Reform) -> None:
+        """Apply the constructor's ``reform``, unless the system has it already."""
+        system = self.tax_benefit_system
+        with working_out_changes(system) as worked_out_from:
+            apply_once(system, reform)
+        if worked_out_from:
+            # The reform can have calculated variables before the amounts moved.
+            self._invalidate_all_caches()
 
     def _apply_to_the_system(self, reform: tuple | Reform) -> None:
         """Apply ``reform``, or each member of a tuple, to the system."""

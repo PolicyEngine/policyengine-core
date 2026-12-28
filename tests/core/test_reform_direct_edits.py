@@ -208,7 +208,7 @@ def test_edited_value_is_marked_as_the_reforms(tmp_path: Path):
 
 
 def test_list_without_the_reforms_value_replaces_it(tmp_path: Path):
-    """Nothing the parameter held before comes back under an assigned list."""
+    """Nothing the parameter held before comes back, and the list doesn't grow."""
 
     def assign_one_value(parameters: Any) -> None:
         parameters.amount.values_list = [
@@ -219,8 +219,10 @@ def test_list_without_the_reforms_value_replaces_it(tmp_path: Path):
         reform=(FIVE_IN_2022, reform_that(assign_one_value))
     )
 
-    assert list(yearly_values(system, "amount").values()) == [1, 2, 4, 8, 16, 16]
-    assert parameters_of(system).amount.reform_values == ()
+    assert list(yearly_values(system, "amount").values()) == [1, 1, 1, 1, 1, 1]
+    assert parameters_of(system).amount.reform_values == (
+        ParameterChange("amount", "2020-01-01", value=1),
+    )
 
 
 def test_list_that_keeps_only_the_reforms_value_and_the_laws(tmp_path: Path):
@@ -243,6 +245,7 @@ def test_list_that_keeps_only_the_reforms_value_and_the_laws(tmp_path: Path):
 
     assert list(yearly_values(system, "flat").values()) == [10, 10, 5, 5, 5, 5]
     assert parameters_of(system).flat.reform_values == (
+        ParameterChange("flat", "2020-01-01", "2021-12-31", value=10),
         ParameterChange("flat", "2022-01-01", value=5),
     )
 
@@ -520,7 +523,8 @@ def remove_interpolation(parameters: Any) -> None:
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
-        (assign_the_list, [0, 100, 200, 300, 400, 400]),
+        # Each value of a list that the reform assigns applies until the next one.
+        (assign_the_list, [0, 0, 0, 0, 400, 400]),
         (set_the_last_value, [0, 100, 200, 300, 400, 400]),
         (remove_interpolation, [0, 0, 0, 0, 40, 40]),
         # A dated change leaves the law's interpolated values as they are.

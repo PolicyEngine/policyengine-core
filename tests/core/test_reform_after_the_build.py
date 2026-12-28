@@ -13,7 +13,12 @@ import pytest
 
 from policyengine_core import CoreDeprecationWarning
 from policyengine_core.errors import ReadOnlySimulationError
-from policyengine_core.parameters import Parameter, ParameterAtInstant
+from policyengine_core.parameters import (
+    Parameter,
+    ParameterAtInstant,
+    ParameterChange,
+    ValueSource,
+)
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation
 from policyengine_core.taxbenefitsystems import (
@@ -216,6 +221,37 @@ class UpdatesAndAddsAParameter(Reform):
         parameters.flat.update(start="2021-01-01", value=7)
 
 
+def assign_two_amounts(system: Any) -> None:
+    """Leave out 2022, which the amount had a value for, grown with the index."""
+    parameters_of(system).amount.values_list = [
+        ParameterAtInstant("amount", "2021-01-01", {"value": 700}),
+        ParameterAtInstant("amount", "2020-01-01", {"value": 500}),
+    ]
+
+
+class AssignsAList(Reform):
+    def apply(self) -> None:
+        assign_two_amounts(self)
+
+
+class AssignsAListAndChangesTheIndex(Reform):
+    def apply(self) -> None:
+        assign_two_amounts(self)
+        parameters_of(self).price_index.update(start="2021-01-01", value=240)
+
+
+class AssignsAListThenUpdates(Reform):
+    def apply(self) -> None:
+        assign_two_amounts(self)
+        parameters_of(self).amount.update(period="2021", value=600)
+
+
+class UpdatesThenAssignsAList(Reform):
+    def apply(self) -> None:
+        parameters_of(self).amount.update(period="2021", value=600)
+        assign_two_amounts(self)
+
+
 @dataclasses.dataclass(frozen=True)
 class KindOfChange:
     """Reforms given one after the other, and the amount they leave in 2021."""
@@ -257,6 +293,18 @@ KINDS_OF_CHANGE = {
     "two updates and an added parameter": KindOfChange(
         (UpdatesAndAddsAParameter,), 2400
     ),
+    "an assigned list": KindOfChange((AssignsAList,), 700),
+    "an assigned list, then an index": KindOfChange((AssignsAList, THE_INDEX), 700),
+    "an index, then an assigned list": KindOfChange((THE_INDEX, AssignsAList), 700),
+    "an assigned list and an index in one reform": KindOfChange(
+        (AssignsAListAndChangesTheIndex,), 700
+    ),
+    "an assigned list, an update, then an index": KindOfChange(
+        (AssignsAListThenUpdates, THE_INDEX), 600
+    ),
+    "an update, an assigned list, then an index": KindOfChange(
+        (UpdatesThenAssignsAList, THE_INDEX), 700
+    ),
 }
 
 
@@ -279,6 +327,59 @@ def test_a_reform_gives_the_same_parameters_however_it_is_given(
 
     assert amount_in(system) == pytest.approx(change.amount)
     assert dated_values(system) == dated_values(built)
+
+
+@pytest.mark.parametrize("give", WAYS)
+@pytest.mark.parametrize("settings", SYSTEM_SETTINGS.values(), ids=SYSTEM_SETTINGS)
+def test_each_value_of_an_assigned_list_applies_until_the_next(
+    tmp_path: Path, give: Callable[[Any, Any], Any], settings: dict[str, Any]
+):
+    """Current law keeps the values that it had."""
+    system_class = recalculating_class(tmp_path, **settings)
+    law = parameters_of(system_class()).amount
+    reform = AssignsAListAndChangesTheIndex
+
+    for system in (system_class(reform=reform), give(system_class(), reform)):
+        parameters = parameters_of(system)
+        assert [parameters.amount(f"{year}-07-01") for year in (2020, 2021, 2024)] == [
+            500,
+            700,
+            700,
+        ]
+        assert parameters.amount.reform_values == (
+            ParameterChange("amount", "2020-01-01", "2020-12-31", value=500),
+            ParameterChange("amount", "2021-01-01", value=700),
+        )
+        assert parameters.baseline.amount(MIDDLE_OF_2021) == law(MIDDLE_OF_2021)
+
+
+@pytest.mark.parametrize("give", WAYS)
+def test_a_list_assigned_outside_a_reform_is_the_laws(
+    tmp_path: Path, give: Callable[[Any, Any], Any]
+):
+    """The amount grows from its last value, as current law's does."""
+    system = recalculating_class(tmp_path)()
+    assign_two_amounts(system)
+
+    system = give(system, AN_INDEX_IN_A_NEW_YEAR)
+
+    assert parameters_of(system).amount.reform_values == ()
+    assert parameters_of(system).amount("2023-07-01") == pytest.approx(1400)
+
+
+def test_a_list_that_a_countrys_step_assigns_is_calculated(tmp_path: Path):
+    """The step assigns a list for each parameter, with other dates than before."""
+    system = recalculating_class(
+        tmp_path, **SYSTEM_SETTINGS["a step that runs again"]
+    )()
+    system.apply_reform_set(THE_INDEX)
+
+    amount = parameters_of(system).amount
+
+    assert amount.reform_values == ()
+    assert {dated_value.source for dated_value in amount.values_list} == {
+        ValueSource.CALCULATED
+    }
 
 
 def raise_the_amount_from_2022(system: TaxBenefitSystem) -> None:

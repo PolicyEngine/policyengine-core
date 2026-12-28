@@ -350,15 +350,13 @@ MARKED_MEMBERS = {
 
 def test_marked_members_are_listed_apart(write_package):
     """An unmarked method that replaces a marked one is public, as Python finds it."""
-    split_members = getattr(public_names, "split_members", None)
-    assert split_members is not None, "the collector doesn't tell marked members"
     package = write_package("sample_marked", MARKED_MEMBERS)
     members = {
         "Entity": package.Entity,
         "Population": package.Population,
     }
 
-    public, core_internal = split_members(members, package="sample_marked")
+    public, core_internal = public_names.split_members(members, package="sample_marked")
 
     assert public == {"Entity": [], "Population": ["read", "replaced"]}
     assert core_internal == {

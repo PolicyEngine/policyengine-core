@@ -303,9 +303,7 @@ def test_the_api_reference_leaves_marked_members_out():
     }
 
     answers = {
-        name: extension.skip_internal(
-            None, "class", name, member, skip=False, options=None
-        )
+        name: extension.skip_internal(*(None, "class", name, member, False, None))
         for name, member in {**marked, "unmarked": members["unmarked"]}.items()
     }
 

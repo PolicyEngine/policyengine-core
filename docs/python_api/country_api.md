@@ -29,7 +29,7 @@ object as at its other import paths.
 | Reform dictionaries | `parameter_changes_from_dict`, `read_period_key`, `separate_overlapping_changes`, `ReformDictionaryError` |
 | Run information and downloads | `get_runtime_metadata`, `download_huggingface_dataset`, `download_gcs_file` |
 | Errors | `CurrentLawValuesMismatchError`, `CycleError`, `EmptyArgumentError`, `NaNCreationError`, `NonDeterministicFormulaError`, `ParameterNotFoundError`, `ParameterParsingError`, `PeriodMismatchError`, `ReadOnlySimulationError`, `RemovedParameterError`, `SituationParsingError`, `SpiralError`, `UndeclaredCurrentLawReadError`, `VariableNameConflictError`, `VariableNotFoundError` |
-| Warnings | `CoreDeprecationWarning`, `LibYAMLWarning`, `ParameterKeyWarning`, `TempfileWarning` |
+| Warnings | `CoreDeprecationWarning`, `CoreInternalUseWarning`, `LibYAMLWarning`, `ParameterKeyWarning`, `TempfileWarning` |
 
 ```{eval-rst}
 .. automodule:: policyengine_core.country_api

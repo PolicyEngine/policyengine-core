@@ -10,6 +10,10 @@ modules that aren't public: a module that is gone needs what a public name does,
 unless a part of its path starts with an underscore or is a tests folder. A
 package that is gone counts once, without the modules that it held.
 
+A class's member that the pull request marks @internal, for core's own use, isn't
+removed: it moves to the snapshot's core_internal, and still works. The names
+there aren't public, so they may be removed at any time.
+
 Each name or module the pull request removes needs:
 
 - an entry in the record of deprecated names at the merge base,
@@ -108,7 +112,8 @@ def removed_names(base: Mapping, head: Mapping) -> list[str]:
     """Return the public names ``base`` has and ``head`` doesn't, sorted.
 
     The members of a class that ``head`` no longer lists are left out: the
-    class's own name in its module is the removed name.
+    class's own name in its module is the removed name. So is a member that
+    ``head`` lists as core-internal, since it still works.
     """
     head_classes = head.get("classes", {})
     kept_classes = {
@@ -117,7 +122,8 @@ def removed_names(base: Mapping, head: Mapping) -> list[str]:
         if class_name in head_classes
     }
     compared = {"modules": base.get("modules", {}), "classes": kept_classes}
-    return sorted(public_names(compared) - public_names(head))
+    core_internal = public_names({"classes": head.get("core_internal", {})})
+    return sorted(public_names(compared) - public_names(head) - core_internal)
 
 
 def importable_modules(files: Iterable[str]) -> set[str]:

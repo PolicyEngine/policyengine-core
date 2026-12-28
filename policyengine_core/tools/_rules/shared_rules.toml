@@ -172,6 +172,14 @@ statement = "A package doesn't import, read, set or call a name of core's that s
 rationale = "docs/engineering/skills/usage-rules.md#private-names"
 
 [[rule]]
+id = "core.usage.core-internal-names"
+check = "check-usage"
+category = "usage"
+tier = "mechanical"
+statement = "A package doesn't read, set or call a method or property of core's classes that core marks `@internal`: it is for core's own use, and core may change or remove it in any release."
+rationale = "docs/engineering/skills/usage-rules.md#core-internal-names"
+
+[[rule]]
 id = "core.usage.deprecated-names"
 check = "check-usage"
 category = "usage"

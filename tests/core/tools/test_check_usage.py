@@ -161,12 +161,12 @@ from country.system import CountrySystem
 
 
 class Table:
-    def has_stored_values(self):
-        return True
+    def stored_definition(self, variable):
+        return variable
 
 
-def stored(system: CountrySystem):
-    return Table().has_stored_values() and system.get_package_version()
+def definition(system: CountrySystem, name):
+    return Table().stored_definition(system.get_variable(name))
 """,
 }
 

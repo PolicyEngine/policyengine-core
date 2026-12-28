@@ -17,6 +17,7 @@ from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import _text_helpers, periods
 from policyengine_core._public_names.deprecation import warn_deprecated
+from policyengine_core._public_names.internal import internal
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.holders import (
@@ -645,6 +646,7 @@ class Variable(_VariableAttributes):
             clone.metadata = dict(self.metadata)
         return clone
 
+    @internal
     def parse_boolean_input(self, value: ArrayLike) -> NDArray[np.bool_]:
         """Read boolean inputs without treating missing values or text as truthy."""
         return read_boolean_input(self.name, value)

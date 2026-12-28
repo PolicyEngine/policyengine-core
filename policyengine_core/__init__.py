@@ -5,11 +5,12 @@ The package's top level exports the names an application imports, which
 ``Variable``, ``Enum``, ``Population``, ``ArrayLike``, the period and parameter
 names, the reading of a reform dictionary, the error classes,
 ``get_runtime_metadata``, the two download functions, the step-timing tools
-and ``CoreDeprecationWarning``, the warning category of core's deprecated
-names.
+and two warning categories: ``CoreDeprecationWarning``, of core's deprecated
+names, and ``CoreInternalUseWarning``, of the methods for core's own use.
 """
 
 from policyengine_core._public_names.deprecation import CoreDeprecationWarning
+from policyengine_core._public_names.internal import CoreInternalUseWarning
 from policyengine_core._step_timings import (
     StepTiming,
     StepTimings,
@@ -88,6 +89,7 @@ __all__ = [
     "YEAR",
     "ArrayLike",
     "CoreDeprecationWarning",
+    "CoreInternalUseWarning",
     "CurrentLawValuesMismatchError",
     "CycleError",
     "Dataset",

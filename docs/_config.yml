@@ -28,3 +28,7 @@ sphinx:
     - "sphinx.ext.viewcode"
     - "sphinx.ext.napoleon"
     - "sphinx.ext.mathjax"
+  # An extension's module, and its folder, given from this file's.
+  local_extensions:
+    # Leaves the methods that core marks @internal out of the API reference.
+    skip_internal_names: .

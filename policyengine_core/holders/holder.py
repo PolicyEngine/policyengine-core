@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import _text_helpers, commons, holders, periods
+from policyengine_core._public_names.internal import internal
 from policyengine_core.data_storage import InMemoryStorage
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
@@ -207,6 +208,7 @@ class Holder(_HolderInputs):
         if variable is not self.variable and self.fits_definition(variable):
             self.variable = variable
 
+    @internal
     def fits_definition(self, variable: "Variable") -> bool:
         """Return whether ``variable`` fits this holder's entity and storage.
 

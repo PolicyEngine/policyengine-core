@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from policyengine_core import parameters, periods, taxscales, tools
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 
 
 def test_bracket_indices():
@@ -130,6 +131,7 @@ def test_calc_agrees_with_to_marginal_from_last_threshold_up():
     )
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 def test_calc_of_average_rate_parameter_scale():
     # A parameter scale with ``average_rate`` brackets loads as a
     # LinearAverageRateTaxScale, with no infinite last threshold.

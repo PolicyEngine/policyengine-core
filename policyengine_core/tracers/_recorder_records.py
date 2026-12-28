@@ -50,6 +50,7 @@ class _Data:
         "branch_inputs",
         "created_simulation",
         "current_law_calls",
+        "current_law_parameter_paths",
         "known_periods_reads",
         "order_only_known_periods",
         "order_only_reads",
@@ -61,6 +62,7 @@ class _Data:
     def __init__(self) -> None:
         self.reads: dict[DependencyKey, None] = {}
         self.parameter_paths: dict[str, None] = {}
+        self.current_law_parameter_paths: dict[str, None] = {}
         self.known_periods_reads: dict[KnownPeriodsRead, None] = {}
         self.branch_inputs: dict[DependencyKey, None] = {}
         self.current_law_calls: dict[CurrentLawCallRecord, None] = {}
@@ -75,6 +77,7 @@ class _Data:
             if read != key:
                 self.reads[read] = None
         self.parameter_paths.update(other.parameter_paths)
+        self.current_law_parameter_paths.update(other.current_law_parameter_paths)
         self.known_periods_reads.update(other.known_periods_reads)
         self.branch_inputs.update(other.branch_inputs)
         self.current_law_calls.update(other.current_law_calls)
@@ -85,17 +88,20 @@ class _Data:
                 self.order_only_reads[read] = None
         self.order_only_known_periods.update(other.order_only_known_periods)
 
-    def take_reads_so_far(self, other: _Data, key: DependencyKey) -> None:
+    def take_reads_so_far(self, other: _Data, key: DependencyKey | None) -> None:
         """Add what a value stored by ``other``'s calculation was calculated from.
 
         That is ``other``'s reads so far, leaving out reads of ``key``, with
-        its parameter paths and its reads of known periods.
+        its parameter paths, current law's among them, its reads of known
+        periods and its current-law calls.
         """
         for read in other.reads:
             if read != key:
                 self.reads[read] = None
         self.parameter_paths.update(other.parameter_paths)
+        self.current_law_parameter_paths.update(other.current_law_parameter_paths)
         self.known_periods_reads.update(other.known_periods_reads)
+        self.current_law_calls.update(other.current_law_calls)
 
 
 class _Frame:

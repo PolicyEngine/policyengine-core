@@ -3,16 +3,25 @@
 ``make_simulation`` fails today: without a ``situation`` it raises
 ``AttributeError`` because the simulation has no ``persons`` attribute, and with
 one it raises ``AttributeError`` because a population has no ``is_person``
-attribute.
+attribute. It is deprecated, with no replacement.
 """
 
 import random
 
 import numpy as np
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.simulations import Simulation
 
 
+@deprecated(
+    "policyengine_core.scripts.simulation_generator.make_simulation is deprecated and "
+    "will be removed in a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)
 def make_simulation(tax_benefit_system, nb_persons, nb_groups, **kwargs):
     """Generate a simulation containing nb_persons persons spread in nb_groups groups.
 

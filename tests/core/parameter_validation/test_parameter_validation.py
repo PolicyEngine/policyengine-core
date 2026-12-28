@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from policyengine_core import CoreDeprecationWarning
 from policyengine_core import warnings as core_warnings
 from policyengine_core.parameters import (
     ParameterNode,
@@ -13,6 +14,7 @@ from policyengine_core.parameters import (
     load_parameter_file,
 )
 from policyengine_core.periods import Instant
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 
 BASE_DIR = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 year = 2016
@@ -88,6 +90,7 @@ def test_yaml_hierarchy():
     assert parameters_at_instant.node1.param == 1.0
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize("key", ["amount", "rate", "average_rate"])
 def test_bracket_needs_overlapping_histories(key: str) -> None:
     brackets = [
@@ -102,9 +105,13 @@ def test_bracket_needs_overlapping_histories(key: str) -> None:
         {"threshold": {"2020-01-01": 200}, key: {"2020-01-01": {"value": None}}},
         {"threshold": {"2020-01-01": None}, key: {"2020-01-01": 1}},
     ]
-    with pytest.warns(UserWarning, match=r"tax\.scale\[") as record:
+    with pytest.warns(UserWarning, match=r"tax\.scale\[") as caught:
         scale = ParameterScale("tax.scale", {"brackets": brackets}, "tax.yaml")
 
+    # average_rate, a retired key, gives its own warning too.
+    record = [
+        warning for warning in caught if warning.category is not CoreDeprecationWarning
+    ]
     assert len(record) == 3
     for index, warning in enumerate(record, start=1):
         assert warning.category is core_warnings.ParameterBracketWarning

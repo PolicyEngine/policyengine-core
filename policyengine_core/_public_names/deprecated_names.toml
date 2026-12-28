@@ -1,23 +1,67 @@
 # Every deprecated name of policyengine-core: one [[deprecated_name]] table
-# each, written by hand. docs/engineering/skills/deprecations.md says how to
-# add one (rule core.compatibility.deprecated-names-recorded).
+# each, written by hand, after one [import_paths] table.
+# docs/engineering/skills/deprecations.md says how to add one (rule
+# core.compatibility.deprecated-names-recorded).
 #
 # - name: the name's full path. For a public name, its path in a public module
 #   (policyengine_core.Simulation.derivative), as the snapshot of public names
-#   writes it.
+#   writes it. For a key in a parameter file, a phrase that says what it is.
 # - kind: function, class, method, property, attribute, constant, module, call
 #   or parameter key.
 # - first_release: the first release that warns. Write "next" on a text line
 #   of its own: the release writes its version in, and a pull request that
 #   writes a release here fails. Leave it out for a name whose use core can't
 #   detect, which nothing warns about.
-# - replacement: what to use instead, as it reads after "use".
+# - replacement: what to use instead, as it reads after "use", or "none" for a
+#   name that nothing replaces.
 # - covered_by: for a name without a warning of its own, the entry whose
 #   warning reaches its users, such as its deprecated class. Both entries
 #   have a first_release, and the covering entry has no covered_by itself.
 #
 # Warnings take their message from here, and the removal rule reads
 # first_release (rule core.compatibility.removed-names-waited).
+
+# The rule on import paths: other packages import core's names from its three
+# public modules (docs/usage/public_modules.md). A path in any other module of
+# core is deprecated without an entry of its own, except in the modules that kept
+# lists and those below them. Nothing warns about these paths yet, so the rule has
+# no first_release, and removing a module needs an entry of its own.
+# policyengine-core check-usage reports each use, with the name's public path.
+[import_paths]
+kept = ["policyengine_core.country_template"]
+
+# The names, and whole modules, that country packages import and no public module
+# exports: what to do instead, as it reads after "no public path:". Each is listed
+# by the path that a package imports it from, and stands for the same name at
+# every other path. A name that gets a public path, or an entry of its own, leaves
+# this table.
+[import_paths.no_public_path]
+"policyengine_core.commons.empty_clone" = "write object.__new__(type(original)), which is all that it does"
+"policyengine_core.data_storage.store_history.advance_sequence_past" = "set the saved inputs again with Simulation.set_input, in the order in which they were first set"
+"policyengine_core.data_storage.store_history.next_sequence_number" = "store the value with Simulation.set_input, which numbers it"
+"policyengine_core.errors.read_only_simulation_error.refuse_on_read_only" = "raise ReadOnlySimulationError, which is public, where simulation.read_only is true"
+"policyengine_core.holders.helpers" = "give the variable a set_input of model_api, set_input_divide_by_period or set_input_dispatch_by_period, or ask for a public name"
+"policyengine_core.parameters.ParameterNodeAtInstant" = "ask for a public name; parameters(instant) gives an object of this class"
+"policyengine_core.parameters.config" = "read the file with load_parameter_file, which is public"
+"policyengine_core.parameters.homogenize_parameter_structures" = "leave it to the system's match_variable_structure step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.operations.interpolate_parameters.interpolate_parameters" = "leave it to the system's interpolate step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.operations.propagate_parameter_metadata.propagate_parameter_metadata" = "leave it to the system's propagate_metadata step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.operations.uprate_parameters.get_parameter_paths" = "read each parameter's name, or ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.get_scoped_uprating_dependency_names" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.get_uprating_dependency_name" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.normalize_uprating_metadata" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.round_uprated_value" = "ask for a public name"
+"policyengine_core.parameters.operations.uprate_parameters.uprate_parameters" = "leave it to the system's grow step, and add your own steps with ParameterStep"
+"policyengine_core.parameters.parameter_node.change_counting_nodes" = "ask for a public name"
+"policyengine_core.periods.key_period_size" = "sort the periods with a key of your own"
+"policyengine_core.simulations.simulation.NpEncoder" = "give json.dumps a default function that converts NumPy's values"
+"policyengine_core.taxscales.SingleAmountTaxScale" = "read a ParameterScale whose metadata has the type single_amount at an instant"
+"policyengine_core.tools.eval_expression" = "call numexpr.evaluate, or read a number with float"
+"policyengine_core.tools.google_cloud.parse_gs_url" = "split the address, gs://bucket/path/to/file@version, in your own code"
+"policyengine_core.tools.hugging_face.parse_hf_url" = "split the address, hf://owner/repo/path/to/file@version, in your own code"
+"policyengine_core.tracers.FullTracer" = "set simulation.trace = True, which gives the simulation one"
+"policyengine_core.tracers.SimpleTracer" = "set simulation.trace = False, which gives the simulation one"
+"policyengine_core.tracers.TracingParameterNode" = "read the formula's parameters argument, which core traces, or ask for a public name"
 
 # Retired in OpenFisca-Core 34.7.0, and warning since core's first release
 # that held them.
@@ -261,3 +305,492 @@ name = "An older form of `uprating` metadata in a parameter file"
 kind = "parameter key"
 first_release = "3.56.0"
 replacement = "the four parts `index`, `grow_from`, `rounding` and `limits`, which scripts/rewrite_uprating_metadata.py in policyengine-core writes,"
+
+# Storing values on disk when memory is short. A simulation does it only when it
+# has a MemoryConfig, or when it is dumped, which warns too.
+[[deprecated_name]]
+name = "policyengine_core.experimental.MemoryConfig"
+kind = "class"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.warnings.MemoryConfigWarning"
+kind = "class"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.Simulation.memory_config"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.Microsimulation.memory_config"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.Simulation.data_storage_dir"
+kind = "property"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.Microsimulation.data_storage_dir"
+kind = "property"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.country_api.Holder.create_disk_storage"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.data_storage.OnDiskStorage"
+kind = "class"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.data_storage.on_disk_storage"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.data_storage.storage_directory"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.experimental"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.experimental.memory_config"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+[[deprecated_name]]
+name = "policyengine_core.warnings.memory_config_warning"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.experimental.MemoryConfig"
+
+# The macro cache, which stores calculated values in files beside a dataset. A
+# simulation with either setting on warns when it first calculates a value.
+[[deprecated_name]]
+name = "policyengine_core.Simulation.macro_cache_read"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.Simulation.macro_cache_write"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.Variable.exhaustive_parameter_dependencies"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.Microsimulation.macro_cache_read"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_read"
+
+[[deprecated_name]]
+name = "policyengine_core.Microsimulation.macro_cache_write"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_write"
+
+[[deprecated_name]]
+name = "policyengine_core.Simulation.check_macro_cache"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_read"
+
+[[deprecated_name]]
+name = "policyengine_core.Microsimulation.check_macro_cache"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_read"
+
+# Core reads data_modified only for the macro cache. Code outside core that
+# reads or sets it gets no warning.
+[[deprecated_name]]
+name = "policyengine_core.TaxBenefitSystem.data_modified"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_read"
+
+[[deprecated_name]]
+name = "policyengine_core.Reform.data_modified"
+kind = "attribute"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_read"
+
+[[deprecated_name]]
+name = "policyengine_core.simulations.simulation_macro_cache.SimulationMacroCache"
+kind = "class"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_read"
+
+[[deprecated_name]]
+name = "policyengine_core.simulations.simulation_macro_cache"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.Simulation.macro_cache_read"
+
+# Building a simulation from a hypothetical household, step by step. The
+# constructor warns, not the class: policyengine-us declares a subclass.
+[[deprecated_name]]
+name = "policyengine_core.simulations.IndividualSim.__init__"
+kind = "method"
+first_release = "3.60.1"
+replacement = "policyengine_core.Simulation(situation=...)"
+
+[[deprecated_name]]
+name = "policyengine_core.simulations.IndividualSim"
+kind = "class"
+first_release = "3.60.1"
+replacement = "policyengine_core.Simulation(situation=...)"
+covered_by = "policyengine_core.simulations.IndividualSim.__init__"
+
+[[deprecated_name]]
+name = "policyengine_core.simulations.individual_sim"
+kind = "module"
+first_release = "3.60.1"
+replacement = "policyengine_core.Simulation(situation=...)"
+covered_by = "policyengine_core.simulations.IndividualSim.__init__"
+
+# Writing a simulation to files and reading it back.
+[[deprecated_name]]
+name = "policyengine_core.tools.simulation_dumper.dump_simulation"
+kind = "function"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.tools.simulation_dumper.restore_simulation"
+kind = "function"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.tools.simulation_dumper"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.tools.simulation_dumper.dump_simulation"
+
+# The link to a trace tool, which nothing uses.
+[[deprecated_name]]
+name = "policyengine_core.tools.get_trace_tool_link"
+kind = "function"
+first_release = "3.60.1"
+replacement = "none"
+
+# The retired tax scales. A parameter file's average_rate key makes core build a
+# LinearAverageRateTaxScale.
+[[deprecated_name]]
+name = "policyengine_core.taxscales.LinearAverageRateTaxScale"
+kind = "class"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "The key `average_rate` in a parameter file"
+kind = "parameter key"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.combine_tax_scales"
+kind = "function"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.MarginalRateTaxScale.inverse"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.MarginalRateTaxScale.marginal_rates"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.MarginalRateTaxScale.rate_from_tax_base"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.MarginalRateTaxScale.scale_tax_scales"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.MarginalRateTaxScale.to_average"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.RateTaxScaleLike.multiply_rates"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.RateTaxScaleLike.threshold_from_tax_base"
+kind = "method"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.abstract_rate_tax_scale"
+kind = "module"
+first_release = "3.60.1"
+replacement = "policyengine_core.taxscales.RateTaxScaleLike"
+covered_by = "policyengine_core.taxscales.AbstractRateTaxScale"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.abstract_tax_scale"
+kind = "module"
+first_release = "3.60.1"
+replacement = "policyengine_core.taxscales.TaxScaleLike"
+covered_by = "policyengine_core.taxscales.AbstractTaxScale"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.helpers"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.taxscales.combine_tax_scales"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.linear_average_rate_tax_scale"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.taxscales.LinearAverageRateTaxScale"
+
+# The charts, which policyengine.py draws.
+[[deprecated_name]]
+name = "policyengine_core.charts.bar_chart"
+kind = "function"
+first_release = "3.60.1"
+replacement = "plotly.express.bar with policyengine.utils.plotting.format_fig"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.cardinal"
+kind = "function"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.cross_section_bar_chart"
+kind = "function"
+first_release = "3.60.1"
+replacement = "plotly.express.bar with policyengine.utils.plotting.format_fig"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.display_fig"
+kind = "function"
+first_release = "3.60.1"
+replacement = "policyengine.utils.plotting.format_fig"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.format_fig"
+kind = "function"
+first_release = "3.60.1"
+replacement = "policyengine.utils.plotting.format_fig"
+
+[[deprecated_name]]
+name = "policyengine_core.charts"
+kind = "module"
+first_release = "3.60.1"
+replacement = "policyengine.utils.plotting and policyengine.utils.design"
+covered_by = "policyengine_core.charts.format_fig"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.bar"
+kind = "module"
+first_release = "3.60.1"
+replacement = "policyengine.utils.plotting and policyengine.utils.design"
+covered_by = "policyengine_core.charts.format_fig"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.formatting"
+kind = "module"
+first_release = "3.60.1"
+replacement = "policyengine.utils.plotting and policyengine.utils.design"
+covered_by = "policyengine_core.charts.format_fig"
+
+# The charts' colours. No warning: a constant can't give one.
+[[deprecated_name]]
+name = "policyengine_core.charts.BLACK"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.BLUE"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.BLUE_98"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.BLUE_COLOUR_SCALE"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.BLUE_LIGHT"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.BLUE_PRESSED"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.BLUE_PRIMARY"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.DARKEST_BLUE"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.DARK_GRAY"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.DARK_GREEN"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.GRAY"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.GREEN"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.LIGHT_GRAY"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.LIGHT_GREEN"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.MEDIUM_DARK_GRAY"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.TEAL_98"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.TEAL_ACCENT"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.TEAL_LIGHT"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.TEAL_PRESSED"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+[[deprecated_name]]
+name = "policyengine_core.charts.WHITE"
+kind = "constant"
+replacement = "a colour of policyengine.utils.design.COLORS"
+
+# Code that only core's own tests use.
+[[deprecated_name]]
+name = "policyengine_core.extension_template"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.extension_template.local_benefit"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.extension_template"
+
+[[deprecated_name]]
+name = "policyengine_core.scripts.simulation_generator.make_simulation"
+kind = "function"
+first_release = "3.60.1"
+replacement = "none"
+
+[[deprecated_name]]
+name = "policyengine_core.scripts.simulation_generator"
+kind = "module"
+first_release = "3.60.1"
+replacement = "none"
+covered_by = "policyengine_core.scripts.simulation_generator.make_simulation"

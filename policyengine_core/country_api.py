@@ -63,6 +63,7 @@ from policyengine_core.reforms import (
     separate_overlapping_changes,
 )
 from policyengine_core.simulations import (
+    FormulaParameters,
     Microsimulation,
     Simulation,
     SimulationBuilder,
@@ -91,6 +92,7 @@ __all__ = [
     "EmptyArgumentError",
     "Enum",
     "EnumArray",
+    "FormulaParameters",
     "GroupPopulation",
     "Holder",
     "Instant",

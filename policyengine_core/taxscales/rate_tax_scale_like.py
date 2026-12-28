@@ -10,6 +10,10 @@ import typing
 import numpy as np
 
 from policyengine_core import _text_helpers
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.errors import EmptyArgumentError
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
@@ -77,6 +81,11 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         self.thresholds.insert(i, threshold)
         self.rates.insert(i, rate)
 
+    @deprecated(
+        "policyengine_core.taxscales.RateTaxScaleLike.multiply_rates is deprecated "
+        "and will be removed in a later release. It has no replacement.",
+        category=CoreDeprecationWarning,
+    )
     def multiply_rates(
         self,
         factor: float,
@@ -216,6 +225,11 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
 
         return (base1 - thresholds1 >= 0).sum(axis=1) - 1
 
+    @deprecated(
+        "policyengine_core.taxscales.RateTaxScaleLike.threshold_from_tax_base is "
+        "deprecated and will be removed in a later release. It has no replacement.",
+        category=CoreDeprecationWarning,
+    )
     def threshold_from_tax_base(
         self,
         tax_base: NumericalArray,

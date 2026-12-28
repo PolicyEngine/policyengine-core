@@ -62,6 +62,9 @@ class TraceNode:
     # when the simulation that calculates them shares this tracer (core's
     # current-law copy does; a simulation assigned to ``baseline`` may not).
     current_law_calls: list[CurrentLawCall] = dataclasses.field(default_factory=list)
+    # The parameters the formula read with ``parameters.current_law(period)``,
+    # as ``parameters`` lists those it read with ``parameters(period)``.
+    current_law_parameters: list[TraceNode] = dataclasses.field(default_factory=list)
 
     def calculation_time(self, round_: bool = True) -> Time:
         """Return the seconds from the calculation's start to its end.

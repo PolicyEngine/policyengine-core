@@ -51,9 +51,19 @@ tracer):
   current-law tax-benefit system; any other variable raises
   `UndeclaredCurrentLawReadError`. Without a reform it returns the
   simulation's own value.
+- `parameters.current_law(period)`, on a formula's `parameters` argument (a
+  `FormulaParameters`, below), returns current law's parameters on the first day of
+  the period: the parameters of `simulation.current_law_system`. It isn't
+  reported as a current-law call. The tracer records each path read
+  (`record_current_law_parameter_access`, kept as
+  `TraceNode.current_law_parameters` by the full tracer, and not shown in a
+  `FlatTrace`).
 - `simulation.compares_with_current_law` says whether the simulation compares
   with current law.
-- `simulation.current_law_system` is the current-law tax-benefit system.
+- `simulation.current_law_system` is the current-law tax-benefit system. In a
+  run whose reform sets values on parameters marked `index_parameter: true`, it
+  has those values ("Current law in a run that changes an index" in the
+  parameters guide).
 - `simulation.current_law_simulation()` is the simulation that calculates
   current-law values: the simulation itself without a reform.
 
@@ -64,9 +74,9 @@ Which of these a formula may use, and for what, is the rule
 Construction no longer branches a copy under current law. The copy is built the
 first time something needs it, by the overridable
 `_build_current_law_simulation()`: a branch named `baseline`, under
-`default_tax_benefit_system_instance`, holding the inputs the simulation holds
-then and none of its calculated values. `compares_with_current_law` and
-`current_law_system` never build it. The first declared call that reaches it
+`current_law_system`, holding the inputs the simulation holds
+then and none of its calculated values. `compares_with_current_law`,
+`current_law_system` and `parameters.current_law` never build it. The first declared call that reaches it
 makes it read-only (see above). A read-only simulation registers the copy it
 builds in `branches`, unlike its other branches. Branches read their parent's
 copy; `clone()` and `subsample()` keep a copy only if one was built.
@@ -108,7 +118,9 @@ can read, it also maps each Enum value to the variable's Enum class in the
 current-law system by member name and checks each array's length against its
 variable's entity. Any of these failing raises `CurrentLawValuesMismatchError`,
 naming the entity or the variable. Every other check on where the values came
-from belongs to the caller.
+from belongs to the caller. In a run that changes a parameter marked
+`index_parameter: true`, current law has the run's values of it, so supply only
+values that were calculated with the same ones.
 
 While the simulation compares with current law, `population.current_law(...)`
 without options returns a supplied value, not writable, without building the
@@ -187,9 +199,11 @@ record.save("dependencies.json.gz")
 keys the value under. Each `KeyRecord` lists the keys the value read (the
 calculations its formula asked for, stored values read directly, values read
 from the simulations its own was branched from, and inputs), the parameter
-paths read, the variables whose known periods it listed, the inputs its
-formula set on branches, the declared current-law calls its formula made
-(`flagged`), the store-history records written while it was calculated
+paths read (`parameter_paths`), those read in current law's parameters
+(`current_law_parameter_paths`), the variables whose known periods it listed,
+the inputs its formula set on branches, the declared current-law calls its
+formula made and its reads of current law's parameters that can give something
+else in a reform run (either makes it `flagged`), the store-history records written while it was calculated
 (`store_marks`), and whether it is an input, was stored twice with different
 arrays, or had a formula that built or calculated a simulation not recorded
 with it. `record.branch_creations` counts how many times each branch path was
@@ -231,6 +245,13 @@ a simulation that is not recorded with it.
 A copy or pickle of a recorded simulation made during the block is not
 recorded, as a clone is not: it has no recorder, and an empty `SimpleTracer`
 stands in for its recording tracer.
+
+## FormulaParameters
+
+```{eval-rst}
+.. autoclass:: policyengine_core.simulations.formula_parameters.FormulaParameters
+    :members:
+```
 
 ## Microsimulation
 
@@ -274,3 +295,14 @@ the builder's default period. A year and one of its months have distinct keys.
     :inherited-members:
     :show-inheritance:
 ```
+
+## Deprecated names
+
+Core 4.0.0 removes these names. [Core's record of deprecated names](https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml) gives the first release that warned.
+
+| Name | Use instead | What gives a `CoreDeprecationWarning` |
+|---|---|---|
+| `IndividualSim` | `Simulation(situation=...)` | Making one, or one of a subclass; declaring a subclass gives none |
+| The macro cache, which stores calculated values in files beside a dataset: `macro_cache_read`, `macro_cache_write`, `check_macro_cache` and `SimulationMacroCache` | No replacement | A simulation's first calculation with a setting on, once for each setting; setting one to `False` gives none |
+| `Variable.exhaustive_parameter_dependencies` and `TaxBenefitSystem.data_modified`, which core reads only for the macro cache | No replacement | Adding a variable that declares the first; using the second gives none |
+| Storing values on disk: `memory_config` and `data_storage_dir` | No replacement | Making a [`MemoryConfig`](experimental.md) |

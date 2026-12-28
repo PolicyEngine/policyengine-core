@@ -1,3 +1,41 @@
+## [3.61.0] - 2026-12-28
+
+### Added
+
+- Add `parameters.current_law(period)`, with which a formula reads current law's parameter values through its `parameters` argument, now a `FormulaParameters` (exported from `policyengine_core.country_api`).
+- Read `index_parameter: true` in a parameter's metadata: the current-law side of a run whose reform sets such a parameter, such as a price index, has the run's values of it, and grows amounts from them where the run did.
+- `TaxBenefitSystem.record_reform_writes(tree=None)` says which parameter tree a reform writes to, for a country package whose system keeps its tree elsewhere than in `parameters`, or shares it.
+
+### Fixed
+
+- Let a deep copy or pickle of a read-only simulation with a reform calculate, instead of raising `ReadOnlySimulationError`.
+
+
+## [3.60.1] - 2026-12-28
+
+### Changed
+
+- Give a `CoreDeprecationWarning` when a subsystem that core 4.0.0 removes is used: `MemoryConfig`, the macro cache, `IndividualSim`, `dump_simulation` and `restore_simulation`, `get_trace_tool_link`, the charts, `extension_template`, `make_simulation`, and the linear average rate and other unused tax-scale functions. Each still works, and each warning names what to use instead or says that nothing replaces it.
+
+
+## [3.60.0] - 2026-12-28
+
+### Added
+
+- Added a `deprecated` heading to `policyengine-core check-usage`, which lists each use of a name that core has deprecated, with its replacement, and each import from a module of core's that isn't public, with the name's public path.
+
+### Changed
+
+- Deprecated importing core's names from any module other than `policyengine_core`, `policyengine_core.country_api` and `policyengine_core.model_api`, except its example country, `policyengine_core.country_template`. These imports still work and don't warn yet; `docs/usage/public_modules.md` gives each name's public path. A module of core is now removed only 90 days after a release that warns about it.
+
+
+## [3.59.0] - 2026-12-27
+
+### Added
+
+- List in `rules/public-names.toml` which public names of `Simulation`, `TaxBenefitSystem`, `Holder`, `Population`, `GroupPopulation` and `Variable` stay, which leave and which will be added.
+
+
 ## [3.58.0] - 2026-12-27
 
 ### Added

@@ -12,9 +12,8 @@ from policyengine_core.country_template.entities import Household
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import MONTH, Period
-from policyengine_core.tracers import TracingParameterNode
+from policyengine_core.simulations import FormulaParameters
 from policyengine_core.variables import Variable
 
 
@@ -32,7 +31,7 @@ class total_benefits(Variable):
     reference = "https://stats.gov.example/benefits"
 
     def formula(
-        household, period: Period, _parameters: ParameterNode | TracingParameterNode
+        household, period: Period, _parameters: FormulaParameters
     ) -> np.ndarray:
         """Total benefits."""
         basic_income_i = household.members(
@@ -60,7 +59,7 @@ class total_taxes(Variable):
     reference = "https://stats.gov.example/taxes"
 
     def formula(
-        household, period: Period, _parameters: ParameterNode | TracingParameterNode
+        household, period: Period, _parameters: FormulaParameters
     ) -> np.ndarray:
         """Total taxes."""
         income_tax_i = household.members("income_tax", period)

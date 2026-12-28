@@ -39,6 +39,47 @@ values:
 
 ```
 
+## Reading parameters in a formula
+
+A formula's third argument, `parameters`, gives the parameter tree's values on the first day of a period. It is a `FormulaParameters`, which a country package imports from `policyengine_core.country_api`:
+
+```python
+def formula(person, period, parameters):
+    rate = parameters(period).taxes.income_tax_rate
+    current_law_rate = parameters.current_law(period).taxes.income_tax_rate
+    return person("salary", period) * (rate - current_law_rate)
+```
+
+- `parameters(period)` gives the values of the simulation's own tax-benefit system. In a simulation with a reform, those are the reform's.
+- `parameters.current_law(period)` gives current law's values on the same day. It is the one way a formula reads a parameter's value under current law. In a simulation that doesn't compare with current law, such as one without a reform, it gives the same values as `parameters(period)`.
+- Any other name is read from the simulation's own tree, so `parameters.taxes.income_tax_rate(period)` works too.
+
+A traced simulation keeps the two kinds of read apart: `TraceNode.parameters` and `KeyRecord.parameter_paths` list what a formula read with `parameters(period)`, and `TraceNode.current_law_parameters` and `KeyRecord.current_law_parameter_paths` what it read with `parameters.current_law(period)`.
+
+### Current law in a run that changes an index
+
+Amounts and inputs often grow from an index, such as a price index or a wage forecast. Mark each such parameter with `index_parameter: true`:
+
+```yaml
+description: Consumer price index.
+values:
+  2025-01-01: 321.9
+metadata:
+  index_parameter: true
+```
+
+A run that changes a marked parameter compares its policy with current law grown the same way. Its current-law side has:
+
+- the values that the run's reform sets on marked parameters, on the dates it sets them, with the later values of a change that states its `indexing`;
+- current law's values of every other parameter;
+- the amounts that grow or are calculated from the marked parameters, calculated again from those. A reform applied to a system that is already built calculates none of them again (see "Growth and reforms" below), so they stay as they were on both sides.
+
+A reform's value is one set with `Parameter.update` or a reform dictionary. The current-law side doesn't take a change of another kind, such as an edit of the law's own values, the removal of its later ones, a value set together with `remove_after=True`, or another parameter put in the place of a marked one.
+
+`parameters.current_law(period)`, `simulation.current_law_system`, `simulation.current_law_simulation()` and the branch named `baseline` all use this one system. Core builds it the first time something reads current law, as a copy, so the system that a country package's simulations share is never changed. A run that changes no marked parameter uses the shared system itself. If `simulation.apply_reform` changes a marked parameter later, current law takes the new values too: the next read builds a new current-law simulation from the run's inputs. What was set on the one before is lost, and code that kept it still has the earlier values.
+
+Mark the parameters that a run changes, not what core works out from them: an index with `uprating` or `calculated` metadata is calculated again without a mark of its own, as long as the parameters it follows are marked. The mark counts on a parameter, or on a bracket's rate, amount or threshold. On a folder it has an effect only if the folder passes its metadata on with `propagate_metadata_to_children`. Core finds a marked parameter by its path, so a reform that removes a scale's bracket puts another bracket's values in its place. A simulation that a country package assigns to `simulation.baseline` keeps the system it was built with.
+
 ## Metadata
 
 Each parameter (or parameter node) can also set **metadata**: data that describes the parameter, such as its name, description, and units. While the metadata for each parameter and node is freeform, using the schemas defined in `policyengine_core.data_structures` will ensure consistency between country packages, and better maintainability.
@@ -87,7 +128,7 @@ After the last step, the build checks that the parameters fit the declared old a
 A country package changes the sequence with class attributes, instead of repeating it in its own constructor:
 
 ```python
-from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
+from policyengine_core.country_api import ParameterStep, TaxBenefitSystem
 
 
 def add_forecasts(system):
@@ -139,6 +180,14 @@ Each dated value in `Parameter.values_list` has a `source`, a `ValueSource`. On 
 
 So a reform value for 2028 doesn't stop 2026 and 2027 from growing, and after a range ends the parameter reads what it would have read without the reform. `Parameter.stated_values` gives the law's own values, and `Parameter.reform_values` the reform's changes.
 
+Core marks a system's own tree when a reform applies: `apply_reform_set` and `Simulation.apply_reform` call `TaxBenefitSystem.record_reform_writes()`. A country package whose system keeps its tree elsewhere than in its `parameters` attribute, or shares it with other systems, overrides that method to name the tree the reform writes to:
+
+```python
+class CountrySystem(TaxBenefitSystem):
+    def record_reform_writes(self, tree=None):
+        super().record_reform_writes(self.kept_tree if tree is None else tree)
+```
+
 `parameters.baseline` is deprecated, and warns with `CoreDeprecationWarning`. Without a child of that name, core makes a copy of the law's parameters when it is read. Read `system.parameters` of the system without the reform instead.
 
 ### Parameter changes
@@ -146,8 +195,7 @@ So a reform value for 2028 doesn't stop 2026 and 2027 from growing, and after a 
 `Reform.from_changes` makes a reform from `ParameterChange` records:
 
 ```python
-from policyengine_core.parameters import ParameterChange
-from policyengine_core.reforms import Reform
+from policyengine_core.country_api import ParameterChange, Reform
 
 reform = Reform.from_changes(
     [
@@ -164,7 +212,7 @@ A path can be an old one that the country declares. The dates are full dates, an
 `Reform.from_dict` makes the same changes from a dictionary, which maps each parameter's path to its values by date key. `parameter_changes_from_dict` is the conversion it uses, and it is public:
 
 ```python
-from policyengine_core.reforms import (
+from policyengine_core.country_api import (
     parameter_changes_from_dict,
     separate_overlapping_changes,
 )
@@ -225,7 +273,7 @@ Reading or changing a removed path raises `RemovedParameterError`, with the text
 
 Neither kind of path is in the tree. `children`, `get_descendants()`, iterating over a node at an instant, and reading one by an array of names all leave them out.
 
-`resolve_parameter_path(system, path)`, from `policyengine_core.parameters`, returns the current path of an old one, and any other path unchanged. It raises `RemovedParameterError` for a removed path.
+`resolve_parameter_path(system, path)`, from `policyengine_core.country_api`, returns the current path of an old one, and any other path unchanged. It raises `RemovedParameterError` for a removed path.
 
 A system that sets `parameters_dir` on its class checks its declarations when it is built, after its own `parameter_steps` and before a `reform` is applied. So an old path can stand for a parameter that a step adds. A system that calls `load_parameters` itself calls `check_parameter_paths(system)`, from `policyengine_core.parameters`, once its parameters are complete. The check raises a `ValueError` that lists every declaration that can't work:
 

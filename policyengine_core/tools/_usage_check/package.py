@@ -8,6 +8,9 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import numpy as np
+import pandas as pd
+
 from policyengine_core.tools._usage_check.core_names import (
     CORE_PACKAGE,
     CoreNames,
@@ -16,6 +19,7 @@ from policyengine_core.tools._usage_check.core_names import (
 )
 from policyengine_core.tools._usage_check.files import (
     SourceError,
+    files_ending,
     module_name,
     outermost_package,
     python_files,
@@ -24,7 +28,9 @@ from policyengine_core.tools._usage_check.follow import (
     ClassObject,
     Instance,
     Meaning,
+    ModuleObject,
     OtherObject,
+    Place,
     UnknownObject,
 )
 from policyengine_core.tools._usage_check.source import Kind, Module, Scope
@@ -33,6 +39,11 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
 
     from policyengine_core.tools._usage_check.follow import Sources
+
+
+PARAMETER_FILES = (".yaml", ".yml")
+# What an object that the files don't tell can be, beside those of core's classes.
+OTHER_OBJECTS = (dict, list, set, str, np.ndarray, pd.DataFrame, pd.Series)
 
 
 def is_test_file(file: Path) -> bool:
@@ -55,6 +66,9 @@ class Package:
     others: list[Module]
     # The files that only tests use.
     tests: frozenset[Module]
+    # The checked files that can hold parameters, each with its path as the command
+    # prints it.
+    parameter_files: list[tuple[Path, str]]
 
     @classmethod
     def read(cls, folder: Path, core: CoreNames, *, include_tests: bool) -> Package:
@@ -85,9 +99,14 @@ class Package:
                     tests.append(entry)
             elif not is_test and not in_core(name):
                 others.append(entry)
-        if not checked:
+        parameter_files = [
+            (file, (path / file.relative_to(folder)).as_posix())
+            for file in files_ending(folder, PARAMETER_FILES)
+            if include_tests or not is_test_file(file.relative_to(package or folder))
+        ]
+        if not (checked or parameter_files):
             outside = "" if include_tests else " outside the tests"
-            message = f"{path} holds no Python file to check{outside}"
+            message = f"{path} holds no Python or parameter file to check{outside}"
             raise SourceError(message)
         if any(in_core(name) for name, *_ in checked):
             message = f"{path} is {CORE_PACKAGE}'s own code"
@@ -98,6 +117,7 @@ class Package:
             checked=[read(*entry) for entry in checked],
             others=[read(*entry) for entry in others],
             tests=frozenset(read(*entry) for entry in tests),
+            parameter_files=parameter_files,
         )
 
     @property
@@ -119,6 +139,62 @@ class Package:
             for scope in module.scope.walk()
             if scope.kind is Kind.CLASS
         ]
+
+    @cached_property
+    def defines_a_system(self) -> bool:
+        """Whether the package defines a country's tax-benefit system.
+
+        Core's ``Reform`` is based on its system, but changes another one.
+        """
+        return any(
+            "TaxBenefitSystem" in names and "Reform" not in names
+            for class_scope in self._classes
+            if class_scope.module not in self.tests
+            for order in [self.sources.lookup_order(class_scope)]
+            for names in [{each.name for each in order if is_core_class(each)}]
+        )
+
+    def places_read_from(
+        self, core_module: str, module: Module, before: frozenset[str] = frozenset()
+    ) -> set[Place]:
+        """Return the names that a file reads from one of core's modules.
+
+        They are read from the module by name, or handed over by a star import of it.
+        A module inside it stands for the names that the file reads from that one.
+        """
+        found = set()
+        before |= {core_module}
+        for name in self._names_read_from(core_module, module):
+            place = Place(core_module, name)
+            inner = self.core.deprecated.definition(place)
+            read: set[Place] = set()
+            if (
+                inner is not None
+                and inner.name is None
+                and in_core(inner.module)
+                and inner.module not in before
+            ):
+                read = self.places_read_from(inner.module, module, before)
+            found |= read or {place}
+        return found
+
+    def _names_read_from(self, core_module: str, module: Module) -> set[str]:
+        read = {
+            name
+            for scope in module.scope.walk()
+            for use in scope.uses
+            if ModuleObject(core_module) in self.sources.meanings(use.holder, scope)
+            for name in self.sources.names_given(use, scope)
+            # Python gives every module names such as ``__file__``.
+            if not name.startswith("__")
+        }
+        given = {
+            name
+            for name, _scope in module.reads
+            if core_module in module.star_imports
+            and Place(core_module, name) in self.sources.places(module.name, name)
+        }
+        return read | given
 
     @cached_property
     def _all_orders(self) -> dict[Scope, list[list[Scope]]]:
@@ -150,10 +226,19 @@ class Package:
         mixin), those that follow it in each class that lists it as a base.
         """
         orders = [
-            list(filter(is_core_class, order[order.index(class_scope) + 1 :]))
-            for order in self._orders(class_scope)
+            list(filter(is_core_class, order))
+            for order in self.orders_after(class_scope)
         ]
-        return list(filter(None, orders)) or [self._joined_when_run(class_scope)]
+        return list(filter(None, orders)) or [[]]
+
+    def orders_after(self, class_scope: Scope) -> list[list[Scope]]:
+        """Return the classes in which Python looks after a package's class."""
+        orders = [
+            order[order.index(class_scope) + 1 :] for order in self._orders(class_scope)
+        ]
+        if any(is_core_class(each) for order in orders for each in order):
+            return orders
+        return [self._joined_when_run(class_scope)]
 
     def core_classes_after(self, class_scope: Scope) -> set[Scope]:
         """Return every class in ``core_orders_after``."""
@@ -251,6 +336,36 @@ class Package:
             for scope in method.walk()
             for use in scope.uses
         )
+
+    def only_sets(self, class_scope: Scope, name: str) -> bool:
+        """Whether a class of the package has a name only from what its methods set.
+
+        ``self.trace = True`` in a class based on core's sets the attribute of core's.
+        """
+        return (
+            not is_core_class(class_scope)
+            and name not in class_scope.bindings
+            and name in self.sources.members(class_scope).names
+        )
+
+    def is_only_cores(self, core_class: Scope, name: str) -> bool:
+        """Whether only the objects of one core class have a member of this name."""
+        others = {
+            scope
+            for file in map(self.sources.module, self.core.modules)
+            for scope in (file.scope.walk() if file else ())
+            if scope.kind is Kind.CLASS and self.defines([scope], name)
+        }
+        # The class can be made of parts, which name the methods of each other.
+        others -= set(self.sources.lookup_order(core_class))
+        is_builtin = any(hasattr(each, name) for each in OTHER_OBJECTS)
+        own = [
+            each
+            for each in self._classes
+            if not self.only_sets(each, name)
+            or core_class not in self.sources.lookup_order(each)
+        ]
+        return not (others or is_builtin or self.defines(own, name))
 
     def owns(self, name: str, module: Module) -> bool:
         """Whether a private name of core's can be the package's own in one file.

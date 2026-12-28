@@ -3,7 +3,9 @@
 The classes here wrap the parameter tree, its nodes at an instant and their
 ``_children`` mappings, and record each read in the tracer they are given:
 the simulation's ``FullTracer``, or its ``RecordingTracer`` while
-``Simulation.record_dependencies`` runs.
+``Simulation.record_dependencies`` runs. For current law's parameters
+(``parameters.current_law(period)``), a ``CurrentLawParameterReads`` stands
+between them.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import numpy as np
 
 from policyengine_core import parameters, periods
 from policyengine_core.taxscales import TaxScaleLike
+from policyengine_core.tracers.trace_node import TraceNode
 
 if typing.TYPE_CHECKING:
     import datetime
@@ -117,6 +120,29 @@ def _record_value_read(
     elif not isinstance(value, (np.ndarray, *parameters.ALLOWED_PARAM_TYPES)):
         return
     tracer.record_parameter_access(name, instant_str, branch_name, value)
+
+
+class CurrentLawParameterReads:
+    """Records the reads of current law's parameters in a simulation's tracer.
+
+    A tracing view of current law's parameter tree is given this in place of
+    the tracer, so the tracer keeps those reads apart from the reads of the
+    simulation's own parameters (``record_current_law_parameter_access``). A
+    tracer without that method (one written before core had these reads) is
+    not told.
+    """
+
+    def __init__(self, tracer: object) -> None:
+        """Record in ``tracer``, the simulation's tracer."""
+        self.tracer = tracer
+
+    def record_parameter_access(
+        self, parameter: str, period: str, branch_name: str, value: ArrayLike
+    ) -> None:
+        """Record in the tracer that current law's ``parameter`` was read."""
+        record = getattr(self.tracer, "record_current_law_parameter_access", None)
+        if record is not None:
+            record(TraceNode(parameter, period, branch_name, value=value))
 
 
 class TracingParameterNode:

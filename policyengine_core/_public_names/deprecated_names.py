@@ -1,8 +1,9 @@
 """The record of deprecated names: deprecated_names.toml, beside this file.
 
 Every deprecated name of policyengine-core has an entry there (rule
-core.compatibility.deprecated-names-recorded). This module is the one
-definition of the record, which four readers share:
+core.compatibility.deprecated-names-recorded). Its [import_paths] table adds one
+rule: an import from any module but the public ones is deprecated too. This
+module is the one definition of the record, which its readers share:
 
 - deprecation.py, whose warnings take their messages from it;
 - .github/bump_version.py, the release's version script, which writes the
@@ -38,6 +39,9 @@ if TYPE_CHECKING:
 RECORD_FILE = Path(__file__).resolve().parent / "deprecated_names.toml"
 # Each entry is one [[deprecated_name]] table.
 TABLE = "deprecated_name"
+# The rule on import paths is one [import_paths] table.
+IMPORT_PATHS = "import_paths"
+CORE_PACKAGE = "policyengine_core"
 KINDS = (
     "function",
     "class",
@@ -59,8 +63,26 @@ UNRELEASED_FIRST_RELEASE = re.compile(
     re.MULTILINE,
 )
 RELEASE = re.compile(r"\d+\.\d+\.\d+")
+# The replacement of a name that nothing replaces.
+NO_REPLACEMENT = "none"
 REQUIRED_KEYS = ("name", "kind", "replacement")
 OPTIONAL_KEYS = ("first_release", "covered_by")
+
+
+class ImportPaths(NamedTuple):
+    """The record's rule on import paths: core's other modules are deprecated.
+
+    A path in a module of core that isn't one of the three public ones is
+    deprecated, in ``import`` statements of other packages, without an entry
+    of its own.
+    """
+
+    # Modules that stay importable beside the three public ones, with the
+    # modules below them.
+    kept: tuple[str, ...]
+    # For each name or module that other packages import and no public module
+    # exports, by the path of its definition, what to do instead.
+    no_public_path: dict[str, str]
 
 
 class DeprecatedName(NamedTuple):
@@ -68,6 +90,7 @@ class DeprecatedName(NamedTuple):
 
     name: str
     kind: str
+    # What to use instead: NO_REPLACEMENT if nothing replaces the name.
     replacement: str
     # The first release that warns: UNRELEASED until it is released, or None
     # for a name whose use core can't detect, which nothing warns about.
@@ -149,26 +172,13 @@ def _covered_by_problems(entries: Mapping[str, DeprecatedName]) -> list[str]:
     return problems
 
 
-def read_record(text: str) -> dict[str, DeprecatedName]:
-    """Return the record's entries by name, in the order it lists them.
-
-    Raise ValueError naming every problem: a key other than an array of
-    [[deprecated_name]] tables, an entry without a name, kind or replacement,
-    an unknown key, kind or first_release, a name listed twice, or a
-    covered_by on an entry without first_release, or that names no other
-    entry, one with a covered_by of its own or one without first_release.
-    """
-    document = tomllib.loads(text)
-    problems = [
-        f"The record has {key!r}, but holds only [[{TABLE}]] tables"
-        for key in sorted(set(document) - {TABLE})
-    ]
-    tables = document.get(TABLE, [])
+def _entries(tables: object) -> tuple[dict[str, DeprecatedName], list[str]]:
+    """Return the entries of the [[deprecated_name]] tables, and what is wrong."""
     if not (
         isinstance(tables, list) and all(isinstance(table, dict) for table in tables)
     ):
-        problems.append(f"{TABLE} isn't an array of tables, one [[{TABLE}]] per name")
-        tables = []
+        return {}, [f"{TABLE} isn't an array of tables, one [[{TABLE}]] per name"]
+    problems: list[str] = []
     entries: dict[str, DeprecatedName] = {}
     for number, table in enumerate(tables, start=1):
         found = _table_problems(number, table)
@@ -186,10 +196,83 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
             first_release=table.get("first_release"),
             covered_by=table.get("covered_by"),
         )
-    problems.extend(_covered_by_problems(entries))
+    return entries, [*problems, *_covered_by_problems(entries)]
+
+
+def _import_paths(
+    table: object, entries: Mapping[str, DeprecatedName]
+) -> tuple[ImportPaths, list[str]]:
+    """Return the rule of the [import_paths] table, and what is wrong with it."""
+    if not isinstance(table, dict):
+        return ImportPaths((), {}), [f"{IMPORT_PATHS} isn't a table"]
+    problems = []
+    unknown = sorted(set(table) - set(ImportPaths._fields))
+    if unknown:
+        problems.append(
+            f"[{IMPORT_PATHS}] has keys the record doesn't use: {', '.join(unknown)}"
+        )
+    kept = table.get("kept", [])
+    if not (isinstance(kept, list) and all(isinstance(name, str) for name in kept)):
+        problems.append(f"[{IMPORT_PATHS}] kept isn't a list of modules")
+        kept = []
+    no_public_path = table.get("no_public_path", {})
+    if not isinstance(no_public_path, dict):
+        problems.append(f"[{IMPORT_PATHS}.no_public_path] isn't a table")
+        no_public_path = {}
+    problems.extend(
+        f"[{IMPORT_PATHS}] lists {name}, which isn't in {CORE_PACKAGE}"
+        for name in (*kept, *no_public_path)
+        if not name.startswith(f"{CORE_PACKAGE}.")
+    )
+    for name, instead in no_public_path.items():
+        if not (isinstance(instead, str) and instead.strip()):
+            problems.append(
+                f"[{IMPORT_PATHS}.no_public_path] {name} has no text that says what "
+                "to do instead"
+            )
+        if name in entries:
+            problems.append(
+                f"[{IMPORT_PATHS}.no_public_path] {name} has an entry of its own, "
+                "whose replacement says what to do instead"
+            )
+    return ImportPaths(tuple(kept), no_public_path), problems
+
+
+def _read(text: str) -> tuple[dict[str, DeprecatedName], ImportPaths]:
+    """Return all the record holds, or raise ValueError naming every problem."""
+    document = tomllib.loads(text)
+    problems = [
+        f"The record has {key!r}, but holds only [[{TABLE}]] tables and one "
+        f"[{IMPORT_PATHS}] table"
+        for key in sorted(set(document) - {TABLE, IMPORT_PATHS})
+    ]
+    entries, entry_problems = _entries(document.get(TABLE, []))
+    import_paths, path_problems = _import_paths(document.get(IMPORT_PATHS, {}), entries)
+    problems += [*entry_problems, *path_problems]
     if problems:
         raise ValueError("\n".join(problems))
-    return entries
+    return entries, import_paths
+
+
+def read_record(text: str) -> dict[str, DeprecatedName]:
+    """Return the record's entries by name, in the order it lists them.
+
+    Raise ValueError naming every problem: a key other than an array of
+    [[deprecated_name]] tables and the [import_paths] table, an entry without a
+    name, kind or replacement, an unknown key, kind or first_release, a name
+    listed twice, or a covered_by on an entry without first_release, or that
+    names no other entry, one with a covered_by of its own or one without
+    first_release. A malformed [import_paths] table is a problem too.
+    """
+    return _read(text)[0]
+
+
+def read_import_paths(text: str) -> ImportPaths:
+    """Return the record's rule on import paths, its [import_paths] table.
+
+    Raise ValueError as read_record does.
+    """
+    return _read(text)[1]
 
 
 def _text_or_none(value: object) -> str | None:

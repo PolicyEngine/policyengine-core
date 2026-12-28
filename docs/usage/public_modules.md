@@ -85,12 +85,62 @@ warnings in an ordinary run, pytest shows them, and a package that calls
 ## Names outside the three modules
 
 Core's other modules, such as `policyengine_core.periods` or
-`policyengine_core.simulations`, stay importable, but their names are internal
-to core. Core may deprecate any import path outside the three modules,
-including another path to a name they export, such as
-`from policyengine_core.simulations import Simulation`. A deprecated path keeps
-working, with a `CoreDeprecationWarning`, for at least 90 days. After that, a
-name that none of the three modules exports may change or go without notice.
+`policyengine_core.simulations`, are internal to core, and importing a name from
+one of them is deprecated. That includes another path to a name that the three
+modules export, such as `from policyengine_core.simulations import Simulation`.
+Only core's example country, `policyengine_core.country_template`, and the modules
+inside it can be imported too.
+
+Nothing warns about these imports yet, and they keep working.
+[`policyengine-core check-usage`](check_usage.md) lists the ones in your package,
+each with the name's public path. Core warns with a
+`CoreDeprecationWarning` for at least 90 days before it removes or renames one of
+its modules, unless a part of the module's path starts with an underscore. Inside
+a module, a name that none of the three modules exports may change or go without
+notice.
+
+### Where each name is now
+
+These are the names that country packages and applications import from core's other
+modules, with the public modules that export them. Each is the same object. Use the
+module for your kind of file, as the first table on this page says.
+
+| Old module | Name | `policyengine_core` | `country_api` | `model_api` |
+|---|---|---|---|---|
+| `policyengine_core.commons.formulas` | `MONTHS_IN_YEAR`, `WEEKS_IN_YEAR` | | | yes |
+| `policyengine_core.data`, `policyengine_core.data.dataset` | `Dataset` | yes | yes | |
+| `policyengine_core.entities` | `build_entity` | | yes | |
+| `policyengine_core.enums` | `Enum` | yes | yes | yes |
+| | `EnumArray` | | yes | |
+| `policyengine_core.errors` | `CycleError`, `ParameterNotFoundError`, `SituationParsingError` | yes | yes | |
+| `policyengine_core.holders`, `policyengine_core.holders.holder` | `Holder` | | yes | |
+| `policyengine_core.parameters` | `Parameter`, `ParameterNode` | yes | yes | yes |
+| | `ParameterScale`, `ParameterScaleBracket`, `get_parameter` | yes | yes | |
+| `policyengine_core.parameters.operations.get_parameter` | `get_parameter` | yes | yes | |
+| `policyengine_core.parameters.parameter_at_instant` | `ParameterAtInstant` | | yes | |
+| `policyengine_core.periods` | `DAY`, `MONTH`, `YEAR`, `ETERNITY`, `Period` | yes | yes | yes |
+| | `Instant`, `instant`, `period` | yes | yes | |
+| `policyengine_core.populations`, `policyengine_core.populations.population` | `Population` | yes | yes | yes |
+| `policyengine_core.projectors` | `Projector` | | yes | |
+| `policyengine_core.reforms` | `Reform` | yes | yes | yes |
+| `policyengine_core.simulations` | `Simulation`, `Microsimulation` | yes | yes | |
+| `policyengine_core.simulations.simulation` | `Simulation`, `get_parameter` | yes | yes | |
+| `policyengine_core.simulations.simulation_builder` | `SimulationBuilder` | yes | yes | |
+| `policyengine_core.taxbenefitsystems` | `TaxBenefitSystem` | yes | yes | |
+| `policyengine_core.tools.google_cloud` | `download_gcs_file` | yes | yes | |
+| `policyengine_core.tools.hugging_face` | `download_huggingface_dataset` | yes | yes | |
+| `policyengine_core.types` | `ArrayLike` | yes | yes | yes |
+| `policyengine_core.variables` | `Variable` | yes | yes | yes |
+| | `QuantityType` | | yes | |
+
+### Names without a public path
+
+Packages also import names that none of the three modules exports. The
+`[import_paths.no_public_path]` table of
+`policyengine_core/_public_names/deprecated_names.toml` lists them, each with what
+to do instead. A name with a part that starts with an underscore is private to core
+and isn't listed there. If your package needs one of these names, ask for a public
+one as below.
 
 ## Proposing a new public name
 
@@ -100,14 +150,16 @@ uses it for. The pull request that makes it public:
 
 - imports it in the module and adds it to that module's `__all__`, sorted as
   Ruff's RUF022 rule wants. In `model_api`, add it to the first list, which
-  `APPROVED_NAMES` copies, and to the table above;
+  `APPROVED_NAMES` copies, and to the table of names that formula files use;
 - adds it to the module's expected names, and changes their number, in
   `tests/core/test_public_modules.py`. For `model_api`, it does the same in both
   lists of names in `tests/core/model_api/test_star_exports.py`;
-- regenerates the snapshot of public names with `make public-names`.
+- regenerates the snapshot of public names with `make public-names`;
+- if the name is in `[import_paths.no_public_path]` in `deprecated_names.toml`,
+  removes it there, and adds it to the table of where each name is now.
 
 To approve one of `model_api`'s deprecated names, move it from the second list to
-the first instead, and to the table above. Remove its entry from
+the first instead, and to the table of names that formula files use. Remove its entry from
 `deprecated_names.toml`, and for a function its `@deprecated` decorator and its row
 in the `DEPRECATED_HELPER_CALLS` of `test_star_exports.py`. In that file, add it to
 `APPROVED_NAMES` and change the numbers. Then run `make public-names`: the snapshot

@@ -19,8 +19,7 @@ Supports Python 3.11–3.14.
 Most users reach this package transitively through a country model. Import directly if you're building a new country model, writing a reform, or extending the core:
 
 ```python
-from policyengine_core.simulations import Simulation
-from policyengine_core.reforms import Reform
+from policyengine_core import Reform, Simulation
 ```
 
 See the [documentation](https://policyengine.github.io/policyengine-core/) for API reference and tutorials.

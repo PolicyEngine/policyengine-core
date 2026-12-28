@@ -9,6 +9,10 @@ import typing
 import numpy as np
 
 from policyengine_core import taxscales
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 
 if typing.TYPE_CHECKING:
@@ -141,6 +145,11 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         for k in range(i, j):
             self.rates[k] += rate
 
+    @deprecated(
+        "policyengine_core.taxscales.MarginalRateTaxScale.marginal_rates is "
+        "deprecated and will be removed in a later release. It has no replacement.",
+        category=CoreDeprecationWarning,
+    )
     def marginal_rates(
         self,
         tax_base: NumericalArray,
@@ -208,6 +217,11 @@ class MarginalRateTaxScale(RateTaxScaleLike):
 
         return np.array(self.rates)[bracket_indice]
 
+    @deprecated(
+        "policyengine_core.taxscales.MarginalRateTaxScale.rate_from_tax_base is "
+        "deprecated and will be removed in a later release. It has no replacement.",
+        category=CoreDeprecationWarning,
+    )
     def rate_from_tax_base(
         self,
         tax_base: NumericalArray,
@@ -232,6 +246,11 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         """
         return self.rate_from_bracket_indice(self.bracket_indices(tax_base))
 
+    @deprecated(
+        "policyengine_core.taxscales.MarginalRateTaxScale.inverse is deprecated and "
+        "will be removed in a later release. It has no replacement.",
+        category=CoreDeprecationWarning,
+    )
     def inverse(self) -> MarginalRateTaxScale:
         """Return a new MarginalRateTaxScale that inverts this one.
 
@@ -282,11 +301,21 @@ class MarginalRateTaxScale(RateTaxScaleLike):
 
         return inverse
 
+    @deprecated(
+        "policyengine_core.taxscales.MarginalRateTaxScale.scale_tax_scales is "
+        "deprecated and will be removed in a later release. It has no replacement.",
+        category=CoreDeprecationWarning,
+    )
     def scale_tax_scales(self, factor: float) -> MarginalRateTaxScale:
         """Scale all the MarginalRateTaxScales in the node."""
         scaled_tax_scale = self.copy()
         return scaled_tax_scale.multiply_thresholds(factor)
 
+    @deprecated(
+        "policyengine_core.taxscales.MarginalRateTaxScale.to_average is deprecated "
+        "and will be removed in a later release. It has no replacement.",
+        category=CoreDeprecationWarning,
+    )
     def to_average(self) -> taxscales.LinearAverageRateTaxScale:
         """Convert the scale to a LinearAverageRateTaxScale.
 

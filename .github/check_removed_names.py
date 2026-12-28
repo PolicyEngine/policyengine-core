@@ -1,16 +1,23 @@
-"""Fail a pull request that removes a public name too soon.
+"""Fail a pull request that removes a public name or a module too soon.
 
 A deprecated public name keeps working, with a warning, for at least 90 days
 after the first release that warns, and its removal is a breaking change
 (rule core.compatibility.removed-names-waited). This check compares the
 snapshot of public names, policyengine_core/_public_names/public_names.json,
 at the merge base with the pull request's; a rename counts as a removal and
-an addition. Each name the pull request removes needs:
+an addition. It compares core's files too, since other packages import from
+modules that aren't public: a module that is gone needs what a public name does,
+unless a part of its path starts with an underscore or is a tests folder. A
+package that is gone counts once, without the modules that it held.
+
+Each name or module the pull request removes needs:
 
 - an entry in the record of deprecated names at the merge base,
   policyengine_core/_public_names/deprecated_names.toml, whose first_release
   has been released. An entry still saying next, or without first_release,
-  refuses the removal, since nothing has warned yet;
+  refuses the removal, since nothing has warned yet. For a module, the entry has
+  the kind module: the record's [import_paths] table says that every internal
+  module is deprecated, but nothing warns about them, so it allows no removal;
 - that release's date in CHANGELOG.md at least 90 days before today;
 - a breaking changelog fragment that the pull request adds.
 
@@ -34,17 +41,18 @@ import os
 import re
 import subprocess
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from types import ModuleType
 
     from policyengine_core._public_names.deprecated_names import DeprecatedName
 
 ROOT = Path(__file__).resolve().parent.parent
-PUBLIC_NAMES = "policyengine_core/_public_names"
+CORE_FOLDER = "policyengine_core"
+PUBLIC_NAMES = f"{CORE_FOLDER}/_public_names"
 SNAPSHOT = f"{PUBLIC_NAMES}/public_names.json"
 RECORD = f"{PUBLIC_NAMES}/deprecated_names.toml"
 CHANGELOG = "CHANGELOG.md"
@@ -112,6 +120,44 @@ def removed_names(base: Mapping, head: Mapping) -> list[str]:
     return sorted(public_names(compared) - public_names(head))
 
 
+def importable_modules(files: Iterable[str]) -> set[str]:
+    """Return the modules among core's files that other packages can rely on.
+
+    A path with a part that starts with an underscore is private, and a tests
+    folder holds nothing that a package imports.
+    """
+    modules = set()
+    for file in map(PurePosixPath, files):
+        parts = file.with_suffix("").parts
+        if parts[-1] == "__init__":
+            parts = parts[:-1]
+        if file.suffix == ".py" and not any(
+            part.startswith("_") or part == "tests" for part in parts
+        ):
+            modules.add(".".join(parts))
+    return modules
+
+
+def removed_modules(base_files: Iterable[str], head_files: Iterable[str]) -> list[str]:
+    """Return the modules ``base_files`` has and ``head_files`` doesn't, sorted.
+
+    The modules of a package that is gone whole are left out: the package is the
+    removed module. A module that becomes a package of the same name isn't gone.
+    """
+    head_modules = importable_modules(head_files)
+    gone = importable_modules(base_files) - head_modules
+    gone_whole = [
+        package
+        for package in gone
+        if not any(module.startswith(f"{package}.") for module in head_modules)
+    ]
+    return sorted(
+        module
+        for module in gone
+        if not any(module.startswith(f"{package}.") for package in gone_whole)
+    )
+
+
 def release_dates(changelog: str) -> dict[str, date]:
     """Return each release's date, by version, from CHANGELOG.md's headings."""
     return {
@@ -165,9 +211,10 @@ def problems(
 ) -> list[str]:
     """Return why the removal of ``removed`` is refused on ``today``.
 
-    ``entries`` are the merge base's public record entries, by the snapshot's
-    form of each name (deprecated_names.public_entries); ``breaking`` says
-    whether the pull request adds a breaking changelog fragment.
+    ``entries`` are the merge base's record entries: the public ones, by the
+    snapshot's form of each name (deprecated_names.public_entries), and those of
+    modules, by the module's name; ``breaking`` says whether the pull request
+    adds a breaking changelog fragment.
     """
     found = [
         problem
@@ -176,8 +223,8 @@ def problems(
     ]
     if removed and not breaking:
         found.append(
-            "Removing a public name is a breaking change: add a changelog "
-            f"fragment {CHANGELOG_DIRECTORY}/<slug>.breaking.md."
+            "Removing a public name or a module is a breaking change: add a "
+            f"changelog fragment {CHANGELOG_DIRECTORY}/<slug>.breaking.md."
         )
     return found
 
@@ -245,6 +292,17 @@ def read_at(root: Path, revision: str, path: str) -> str | None:
     return shown.stdout.decode("utf-8") if shown.returncode == 0 else None
 
 
+def core_files(root: Path, revision: str) -> list[str]:
+    """Return the paths of the files in core's package at ``revision``."""
+    listed = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", "--name-only", revision, "--", CORE_FOLDER],
+        cwd=root,
+        capture_output=True,
+        check=True,
+    ).stdout
+    return listed.decode("utf-8").split("\0")[:-1]
+
+
 def first_release_problems(
     base: Mapping[str, DeprecatedName], head: Mapping[str, DeprecatedName]
 ) -> list[str]:
@@ -300,29 +358,43 @@ def record_problems(
 def removal_problems(
     root: Path, base: str, base_record: Mapping[str, DeprecatedName], today: date
 ) -> list[str]:
-    """Return why the pull request may not yet remove the public names it removes."""
+    """Return why the pull request may not yet remove what it removes.
+
+    That is the public names and the modules that the merge base has and the
+    pull request doesn't.
+    """
+    names: list[str] = []
+    entries: dict[str, DeprecatedName] = {}
     base_text = read_at(root, base, SNAPSHOT)
+    head_file = root / SNAPSHOT
     if base_text is None:
         print(f"The merge base has no {SNAPSHOT}: no public names to compare.")
-        return []
-    head_file = root / SNAPSHOT
-    if not head_file.is_file():
+    elif not head_file.is_file():
         deleted = (
             f"The pull request deletes {SNAPSHOT}, the snapshot of core's public "
             "names. Write it again with make public-names."
         )
         return [deleted]
-    base_snapshot = json.loads(base_text)
-    removed = removed_names(
-        base_snapshot, json.loads(head_file.read_text(encoding="utf-8"))
-    )
+    else:
+        base_snapshot = json.loads(base_text)
+        names = removed_names(
+            base_snapshot, json.loads(head_file.read_text(encoding="utf-8"))
+        )
+        entries = deprecated_names.public_entries(base_record, base_snapshot)
+        print(f"Public names the pull request removes: {', '.join(names) or 'none'}")
+    modules = removed_modules(core_files(root, base), core_files(root, "HEAD"))
+    entries |= {
+        entry.name: entry
+        for entry in base_record.values()
+        if entry.kind == "module" and entry.name in modules
+    }
+    print(f"Modules the pull request removes: {', '.join(modules) or 'none'}")
+    removed = [*names, *modules]
     if not removed:
-        print("The pull request removes no public name.")
         return []
-    print(f"The pull request removes these public names: {', '.join(removed)}")
     found = problems(
         removed,
-        deprecated_names.public_entries(base_record, base_snapshot),
+        entries,
         release_dates((root / CHANGELOG).read_text(encoding="utf-8")),
         today,
         breaking=adds_breaking_fragment(root, base),

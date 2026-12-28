@@ -45,6 +45,10 @@
       "decode_to_str",
       "possible_values"
     ],
+    "FormulaParameters": [
+      "current_law",
+      "get_child"
+    ],
     "GroupPopulation": [
       "all",
       "any",
@@ -427,6 +431,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "record_reform_writes",
       "removed_parameters",
       "replace_variable",
       "simulation",
@@ -643,6 +648,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "record_reform_writes",
       "removed_parameters",
       "replace_variable",
       "simulation",
@@ -741,7 +747,21 @@
     ]
   },
   "deprecated": [
+    "policyengine_core.Microsimulation.check_macro_cache",
+    "policyengine_core.Microsimulation.data_storage_dir",
+    "policyengine_core.Microsimulation.macro_cache_read",
+    "policyengine_core.Microsimulation.macro_cache_write",
+    "policyengine_core.Microsimulation.memory_config",
     "policyengine_core.ParameterNode.baseline",
+    "policyengine_core.Reform.data_modified",
+    "policyengine_core.Simulation.check_macro_cache",
+    "policyengine_core.Simulation.data_storage_dir",
+    "policyengine_core.Simulation.macro_cache_read",
+    "policyengine_core.Simulation.macro_cache_write",
+    "policyengine_core.Simulation.memory_config",
+    "policyengine_core.TaxBenefitSystem.data_modified",
+    "policyengine_core.Variable.exhaustive_parameter_dependencies",
+    "policyengine_core.country_api.Holder.create_disk_storage",
     "policyengine_core.model_api.Any",
     "policyengine_core.model_api.ArrayType",
     "policyengine_core.model_api.CONSUMPTION",
@@ -843,6 +863,7 @@
       "EmptyArgumentError",
       "Enum",
       "EnumArray",
+      "FormulaParameters",
       "GroupPopulation",
       "Holder",
       "Instant",

@@ -17,6 +17,7 @@ from policyengine_core.taxscales import (
     MarginalRateTaxScale,
     SingleAmountTaxScale,
 )
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 
 
 def _scale(brackets, **metadata) -> Any:
@@ -81,6 +82,7 @@ def test_a_marginal_amount_scale_from_brackets_with_amounts():
     assert result.amounts == [10, 20]
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 def test_a_linear_average_rate_scale_multiplies_rates_by_their_base():
     scale = _scale(
         [

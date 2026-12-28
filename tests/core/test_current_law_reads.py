@@ -32,6 +32,7 @@ from policyengine_core.country_template.entities import Household, Person
 from policyengine_core.periods import MONTH, YEAR
 from policyengine_core.populations import Population
 from policyengine_core.variables import Variable
+from tests.fixtures.announced_clones import clone_announced_as_a_branch
 
 MONTH_PERIOD = "2022-01"
 YEAR_PERIOD = "2022"
@@ -845,22 +846,9 @@ def test_assigning_baseline_on_a_read_only_simulation_raises():
     assert simulation.compares_with_current_law is True
 
 
-def _clone_announced_as_a_branch(simulation):
-    """Clone as policyengine-uk's subsample does, sharing arrays like a branch."""
-    from policyengine_core.simulations.simulation import _branch_clone, _BranchClone
-
-    request = _BranchClone(simulation)
-    token = _branch_clone.set(request)
-    try:
-        return simulation.clone()
-    finally:
-        request.pending = False
-        _branch_clone.reset(token)
-
-
 def test_a_clone_announced_as_a_branch_builds_its_own_copy():
     simulation = _declared_simulation()
-    clone = _clone_announced_as_a_branch(simulation)
+    clone = clone_announced_as_a_branch(simulation)
 
     clone.set_input("salary", MONTH_PERIOD, OTHER_MONTHLY_SALARY)
 
@@ -881,7 +869,7 @@ def test_a_clone_announced_as_a_branch_does_not_refer_to_its_source():
     """
     simulation = _declared_simulation(reform=None)
 
-    clone = _clone_announced_as_a_branch(simulation)
+    clone = clone_announced_as_a_branch(simulation)
 
     record = clone._current_law_source()
     assert record.owner is clone

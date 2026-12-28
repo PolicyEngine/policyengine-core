@@ -559,7 +559,7 @@ def uk_release_runs_gh(artifacts: dict[str, str], missing: str = "") -> str:
 
     ``artifacts`` gives the "name expired" lines of each run's test-outcomes
     artifacts; a run it leaves out has none. ``gh run download`` writes the
-    release manifest and the outcome logs of shards 1 to 9, except the files
+    release manifest and the outcome logs of shards 1 to 20, except the files
     ``missing`` names, given as "<run>:<path>".
     """
     cases = "\n".join(
@@ -585,7 +585,7 @@ case "$1 $2" in
         fi
       done
     else
-      for shard in 1 2 3 4 5 6 7 8 9; do
+      for shard in $(seq 1 20); do
         file="released/test-outcomes-$shard/outcomes-$shard.jsonl"
         [ "$3:$file" = {shlex.quote(missing)} ] && continue
         mkdir -p "$(dirname "$file")"
@@ -617,7 +617,7 @@ def uk_artifacts_call(run: str) -> tuple[str, ...]:
 def uk_downloads(run: str) -> list[tuple[str, ...]]:
     """Return the calls that download a release run's manifest and outcomes."""
     patterns = []
-    for shard in range(1, 10):
+    for shard in range(1, 21):
         patterns += ["--pattern", f"test-outcomes-{shard}"]
     return [
         (
@@ -669,7 +669,7 @@ def uk_baseline(run: str) -> str:
 def test_download_outcomes_keeps_the_newest_run_that_tested_a_release(tmp_path):
     workspace = Workspace(tmp_path)
     # Run 201 released nothing, so it kept no test outcomes.
-    workspace.stand_in("gh", uk_release_runs_gh({"202": outcome_artifacts(10)}))
+    workspace.stand_in("gh", uk_release_runs_gh({"202": outcome_artifacts(23)}))
     result = workspace.run("download-policyengine-uk-outcomes.sh", workspace.root)
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
@@ -684,7 +684,7 @@ def test_download_outcomes_keeps_the_newest_run_that_tested_a_release(tmp_path):
     ]
     released = workspace.root / "released"
     assert sorted(path.name for path in released.iterdir()) == sorted(
-        f"test-outcomes-{shard}" for shard in range(1, 10)
+        f"test-outcomes-{shard}" for shard in range(1, 21)
     )
 
 
@@ -693,7 +693,7 @@ def test_download_outcomes_skips_a_run_that_lacks_an_outcome_log(tmp_path):
     workspace.stand_in(
         "gh",
         uk_release_runs_gh(
-            {"202": outcome_artifacts(10), "203": outcome_artifacts(10)},
+            {"202": outcome_artifacts(23), "203": outcome_artifacts(23)},
             missing="202:released/test-outcomes-5/outcomes-5.jsonl",
         ),
     )
@@ -715,26 +715,26 @@ def test_download_outcomes_skips_a_run_that_lacks_an_outcome_log(tmp_path):
     ("artifacts", "expected_error"),
     [
         (
-            {"202": outcome_artifacts(11)},
+            {"202": outcome_artifacts(10)},
             (
-                "::error::policyengine-uk's release run 202 kept 11 test outcome "
-                "artifacts, not test-outcomes-1 to test-outcomes-10: its tests are "
+                "::error::policyengine-uk's release run 202 kept 10 test outcome "
+                "artifacts, not test-outcomes-1 to test-outcomes-23: its tests are "
                 "split differently now, so PolicyEngineUKPython's shards need to "
                 "change with them."
             ),
         ),
         (
-            {"202": outcome_artifacts(10, expired=True)},
+            {"202": outcome_artifacts(23, expired=True)},
             (
                 "::error::No successful policyengine-uk release run from the last 7 "
-                "days has the test outcomes of shards 1 to 9."
+                "days has the test outcomes of shards 1 to 20."
             ),
         ),
         (
             {},
             (
                 "::error::No successful policyengine-uk release run from the last 7 "
-                "days has the test outcomes of shards 1 to 9."
+                "days has the test outcomes of shards 1 to 20."
             ),
         ),
     ],
@@ -797,7 +797,9 @@ def test_python_shard_runs_policyengine_uks_shard_command(tmp_path, uv_exit_stat
             "--dist",
             "worksteal",
             "--shard",
-            "3/10",
+            "3/23",
+            "--dataset-shards",
+            "3",
             "--continue-on-collection-errors",
             "--deselect",
             UK_LEFT_OUT,
@@ -811,7 +813,7 @@ def test_python_shard_needs_its_shard_number(tmp_path):
     checkout.mkdir()
     result = workspace.run("run-policyengine-uk-python-shard.sh", checkout)
     assert result.returncode != 0
-    assert "SHARD: Set SHARD to the shard number, 1 to 9" in result.stderr
+    assert "SHARD: Set SHARD to the shard number, 1 to 20" in result.stderr
     assert workspace.calls() == []
 
 

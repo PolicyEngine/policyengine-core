@@ -270,7 +270,7 @@ uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </
 </div>
 <p>The rules tool is part of the installed package, in
 <code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules</span></code>, so any repository that installs core has its
-command (<span class="xref myst">The tool in other repositories</span>).
+command (<a class="reference internal" href="#the-tool-in-other-repositories"><span class="std std-doc">The tool in other repositories</span></a>).
 <code class="docutils literal notranslate"><span class="pre">validate</span></code>, <code class="docutils literal notranslate"><span class="pre">render</span></code> and <code class="docutils literal notranslate"><span class="pre">guard</span></code> read the registry of the repository they run
 in: the closest folder, from the current one upwards, that holds
 <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>, or the one <code class="docutils literal notranslate"><span class="pre">--root</span></code> names. They exit with 0 when they
@@ -278,32 +278,32 @@ find no violation, 1 when they list one, and 2 for a wrong argument or no
 registry. Without <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code> or <code class="docutils literal notranslate"><span class="pre">--base-ref</span></code>, <code class="docutils literal notranslate"><span class="pre">guard</span></code> skips the
 comparison with the base branch, which refuses a weakened rule. When a rule has
 a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section, <code class="docutils literal notranslate"><span class="pre">guard</span></code> also runs <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> to look up its
-tracking issue; see <span class="xref myst">Baselines</span>.</p>
+tracking issue; see <a class="reference internal" href="#baselines"><span class="std std-doc">Baselines</span></a>.</p>
 <p>The checks that only core runs are in <code class="docutils literal notranslate"><span class="pre">scripts/rules</span></code> and
 <code class="docutils literal notranslate"><span class="pre">scripts/ruff_baselines</span></code>, which aren’t part of the package. They use the
 standard library and the rules tool, and run other programs: the Ruff baseline
 check runs Ruff, the <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code> check and its tests run shellcheck, and the
 <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code> check and its tests run deptry
-(<span class="xref myst">Declared dependencies</span>). CI runs them as the commands
+(<a class="reference internal" href="#declared-dependencies"><span class="std std-doc">Declared dependencies</span></a>). CI runs them as the commands
 above do, in the locked environment, so the Ruff, shellcheck and deptry
 releases <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records are the ones used. The Ruff baseline check imports
 only the standard library, and <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-S</span></code>, which leaves site-packages off the
 import path, holds its tests to that. CI runs these two sets of tests, and the
 quality guards and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--check</span></code> through <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>, in the
 Quality checks job (<code class="docutils literal notranslate"><span class="pre">quality</span></code>) of <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>; see
-<span class="xref myst">make quality</span>. The rules tool’s own tests, in
+<a class="reference internal" href="#make-quality"><span class="std std-doc">make quality</span></a>. The rules tool’s own tests, in
 <code class="docutils literal notranslate"><span class="pre">tests/core/tools/rules</span></code>, run with core’s other tests, through <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> runs each guard in its <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code> list. Today
 those are <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code>, the registry check itself; <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code>
-(<span class="xref myst">Ruff baselines</span>); <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code> and <code class="docutils literal notranslate"><span class="pre">suppressions</span></code>
-(<span class="xref myst">Inline suppressions</span>); <code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code>, which
+(<a class="reference internal" href="#ruff-baselines"><span class="std std-doc">Ruff baselines</span></a>); <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code> and <code class="docutils literal notranslate"><span class="pre">suppressions</span></code>
+(<a class="reference internal" href="#inline-suppressions"><span class="std std-doc">Inline suppressions</span></a>); <code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code>, which
 requires a Pyright rule for every package; <code class="docutils literal notranslate"><span class="pre">file-length</span></code>
-(<span class="xref myst">File length</span>); <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code> and <code class="docutils literal notranslate"><span class="pre">uv-version</span></code>
-(<span class="xref myst">Dependencies</span>); <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code>
-(<span class="xref myst">Workflow scripts</span>); <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code>
-(<span class="xref myst">Declared dependencies</span>); <code class="docutils literal notranslate"><span class="pre">asserting-tests</span></code>
-(<span class="xref myst">Every test checks something</span>); and
-<code class="docutils literal notranslate"><span class="pre">core-code</span></code> (<span class="xref myst">Core’s own code</span>).</p>
+(<a class="reference internal" href="#file-length"><span class="std std-doc">File length</span></a>); <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code> and <code class="docutils literal notranslate"><span class="pre">uv-version</span></code>
+(<a class="reference internal" href="#dependencies"><span class="std std-doc">Dependencies</span></a>); <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code>
+(<a class="reference internal" href="#workflow-scripts"><span class="std std-doc">Workflow scripts</span></a>); <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code>
+(<a class="reference internal" href="#declared-dependencies"><span class="std std-doc">Declared dependencies</span></a>); <code class="docutils literal notranslate"><span class="pre">asserting-tests</span></code>
+(<a class="reference internal" href="testing.html#every-test-checks-something"><span class="std std-doc">Every test checks something</span></a>); and
+<code class="docutils literal notranslate"><span class="pre">core-code</span></code> (<a class="reference internal" href="#core-s-own-code"><span class="std std-doc">Core’s own code</span></a>).</p>
 </section>
 <section id="adding-or-changing-a-rule">
 <h2>Adding or changing a rule<a class="headerlink" href="#adding-or-changing-a-rule" title="Permalink to this heading">#</a></h2>
@@ -351,7 +351,7 @@ read, so the tool assumes no repository’s layout. Every key is required except
 <td><p>Globs of the package directories, each holding a <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>; <code class="docutils literal notranslate"><span class="pre">.</span></code> is the repository root. The Pyright coverage check requires a Pyright rule for each.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">file_exception_directories</span></code></p></td>
-<td><p>Directory names under which a Ruff per-file ignore may switch rules off (see <span class="xref myst">File-level exceptions</span>).</p></td>
+<td><p>Directory names under which a Ruff per-file ignore may switch rules off (see <a class="reference internal" href="#file-level-exceptions"><span class="std std-doc">File-level exceptions</span></a>).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">generated_docs</span></code></p></td>
 <td><p>Whether the repository keeps the rendered views, <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> and the Rules block in <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>; <code class="docutils literal notranslate"><span class="pre">true</span></code> when left out. With <code class="docutils literal notranslate"><span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">guard</span></code> asks for neither and <code class="docutils literal notranslate"><span class="pre">render</span></code> writes nothing.</p></td>
@@ -407,7 +407,7 @@ once a rule registers them.</p>
 <td><p>What checks the rule; <code class="docutils literal notranslate"><span class="pre">kind</span></code> plus kind-specific fields.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[[rule.ci]]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">workflow</span></code>, <code class="docutils literal notranslate"><span class="pre">job</span></code>, and an <code class="docutils literal notranslate"><span class="pre">invocation</span></code> string that must appear in that job’s <code class="docutils literal notranslate"><span class="pre">run:</span></code> text, its reusable-workflow <code class="docutils literal notranslate"><span class="pre">uses:</span></code>, or a step’s <code class="docutils literal notranslate"><span class="pre">uses:</span></code> (as <code class="docutils literal notranslate"><span class="pre">rhysd/actionlint</span></code> does for <code class="docutils literal notranslate"><span class="pre">lint-workflows</span></code>). The steps of the repository’s own actions count as the job’s: see <span class="xref myst">Actions a job runs</span>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">workflow</span></code>, <code class="docutils literal notranslate"><span class="pre">job</span></code>, and an <code class="docutils literal notranslate"><span class="pre">invocation</span></code> string that must appear in that job’s <code class="docutils literal notranslate"><span class="pre">run:</span></code> text, its reusable-workflow <code class="docutils literal notranslate"><span class="pre">uses:</span></code>, or a step’s <code class="docutils literal notranslate"><span class="pre">uses:</span></code> (as <code class="docutils literal notranslate"><span class="pre">rhysd/actionlint</span></code> does for <code class="docutils literal notranslate"><span class="pre">lint-workflows</span></code>). The steps of the repository’s own actions count as the job’s: see <a class="reference internal" href="#actions-a-job-runs"><span class="std std-doc">Actions a job runs</span></a>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[rule.proof]</span></code></p></td>
 <td><p>Optional; see “Proof”.</p></td>
@@ -419,7 +419,7 @@ once a rule registers them.</p>
 <td><p>Temporary carve-out: <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">reason</span></code>, <code class="docutils literal notranslate"><span class="pre">expires</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">reason</span></code>, and <code class="docutils literal notranslate"><span class="pre">issue</span></code>: the number of an open issue in the registry’s <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code> that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. Optionally <code class="docutils literal notranslate"><span class="pre">max_count</span></code>, a whole number of at least 0 that a person records: the highest count a pull request may raise the rule’s baseline count to, read from the base branch (see <span class="xref myst">Baselines</span>).</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">reason</span></code>, and <code class="docutils literal notranslate"><span class="pre">issue</span></code>: the number of an open issue in the registry’s <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code> that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. Optionally <code class="docutils literal notranslate"><span class="pre">max_count</span></code>, a whole number of at least 0 that a person records: the highest count a pull request may raise the rule’s baseline count to, read from the base branch (see <a class="reference internal" href="#baselines"><span class="std std-doc">Baselines</span></a>).</p></td>
 </tr>
 </tbody>
 </table>
@@ -463,7 +463,7 @@ repository, or one from a second checkout, as <code class="docutils literal notr
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ruff</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">mode</span></code> = <code class="docutils literal notranslate"><span class="pre">format</span></code>, <code class="docutils literal notranslate"><span class="pre">lint</span></code> (with <code class="docutils literal notranslate"><span class="pre">codes</span></code>) or <code class="docutils literal notranslate"><span class="pre">per-file-ignore</span></code> (with <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">codes</span></code>)</p></td>
-<td><p>Codes are selected / the ignore entry exists and covers only <span class="xref myst">files allowed file-level exceptions</span></p></td>
+<td><p>Codes are selected / the ignore entry exists and covers only <a class="reference internal" href="#file-level-exceptions"><span class="std std-doc">files allowed file-level exceptions</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mypy</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">paths</span></code></p></td>
@@ -580,12 +580,12 @@ third-party tool or a CI job enforces (<code class="docutils literal notranslate
 <ul class="simple">
 <li><p><strong>Ruff:</strong> every rule family <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> selects is described by a Ruff
 lint rule, and every one applies except those listed in <code class="docutils literal notranslate"><span class="pre">ignore</span></code> and the
-registered <span class="xref myst">file-level exceptions</span>. A whole family
+registered <a class="reference internal" href="#file-level-exceptions"><span class="std std-doc">file-level exceptions</span></a>. A whole family
 in <code class="docutils literal notranslate"><span class="pre">ignore</span></code> has a baseline of its findings; see
-<span class="xref myst">Ruff baselines</span>.</p></li>
+<a class="reference internal" href="#ruff-baselines"><span class="std std-doc">Ruff baselines</span></a>.</p></li>
 <li><p><strong>Inline suppressions</strong> may not grow in number, except up to a <code class="docutils literal notranslate"><span class="pre">max_count</span></code>
 a person recorded (below), and each new one names its codes and gives a
-reason: see <span class="xref myst">Inline suppressions</span>.</p></li>
+reason: see <a class="reference internal" href="#inline-suppressions"><span class="std std-doc">Inline suppressions</span></a>.</p></li>
 <li><p>Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
 <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code> with a baseline file of tolerated violations. A new rule that
 starts ratcheted with a count above 0 needs a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section,
@@ -701,7 +701,7 @@ site.</p></li>
 list a lazily loaded package in Ruff’s <code class="docutils literal notranslate"><span class="pre">banned-module-level-imports</span></code>
 instead of suppressing each deferred import of it.</p></li>
 <li><p><strong>A file-level exception</strong>, only where
-<span class="xref myst">File-level exceptions</span> allows one.</p></li>
+<a class="reference internal" href="#file-level-exceptions"><span class="std std-doc">File-level exceptions</span></a> allows one.</p></li>
 </ol>
 <p>Keep a suppression only when each of these would change behaviour that
 callers rely on, or when the rule doesn’t fit the code. Give the reason after
@@ -748,7 +748,7 @@ entry.</p></li>
 entry with fewer directives left than it lists. The rule’s baseline count may
 not grow against the base branch, except up to the <code class="docutils literal notranslate"><span class="pre">max_count</span></code> a person
 recorded in the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> on the base branch (see
-<span class="xref myst">Baselines</span>); otherwise a pull request adds a suppression only by
+<a class="reference internal" href="#baselines"><span class="std std-doc">Baselines</span></a>); otherwise a pull request adds a suppression only by
 removing another. A person approves each new entry in review. The check
 counts directives only: a swap at the same total, a renamed file or a code
 added to an existing comment passes once the baseline lists the result.</p>
@@ -1093,7 +1093,7 @@ by a class’s name: those are for the reviewer.</p>
 <p>Core’s own installs and tests use the versions <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records, so CI and
 every contributor run the same dependency versions, and only a reviewed pull
 request changes them. The six rules listed here cover this. A seventh,
-<span class="xref myst">Declared dependencies</span>, keeps the requirements in
+<a class="reference internal" href="#declared-dependencies"><span class="std std-doc">Declared dependencies</span></a>, keeps the requirements in
 <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> to what the package imports.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.lock-committed</span></code>: <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> is committed and matches
@@ -1268,7 +1268,7 @@ allowed only where that’s the norm rather than an exception to it:</p>
 <li><p>modules that run as a program through <code class="docutils literal notranslate"><span class="pre">if</span> <span class="pre">__name__</span> <span class="pre">==</span> <span class="pre">&quot;__main__&quot;:</span></code>.</p></li>
 </ul>
 <p>Everywhere else, fix the finding: an inline suppression is the last resort
-(see <span class="xref myst">Suppression comments are a last resort</span>).</p>
+(see <a class="reference internal" href="#suppression-comments-are-a-last-resort"><span class="std std-doc">Suppression comments are a last resort</span></a>).</p>
 <p>Each entry needs a <code class="docutils literal notranslate"><span class="pre">per-file-ignore</span></code> rule. The guard expands the entry’s
 pattern like Ruff does and fails when the pattern:</p>
 <ul class="simple">
@@ -1309,7 +1309,7 @@ make<span class="w"> </span>quality-check<span class="w">  </span><span class="c
 <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">format</span> <span class="pre">--check</span> <span class="pre">.</span></code>, Pyright (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">pyright</span> <span class="pre">--sync</span></code>;
 see <code class="docutils literal notranslate"><span class="pre">type-checking.md</span></code>), Import Linter
 (<code class="docutils literal notranslate"><span class="pre">lint-imports</span> <span class="pre">--no-cache</span> <span class="pre">pyproject.toml</span></code>; see
-<span class="xref myst">Imports between packages</span>), every guard in
+<a class="reference internal" href="#imports-between-packages"><span class="std std-doc">Imports between packages</span></a>), every guard in
 <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> and <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-formulas</span></code> on the
 country template (see <code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code>), all but the first through
 <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>. Pyright’s <code class="docutils literal notranslate"><span class="pre">--sync</span></code> first makes <code class="docutils literal notranslate"><span class="pre">.venv</span></code> match
@@ -1334,7 +1334,7 @@ rule’s tracking issue, which the job looks up on GitHub, one call per
 rule. To look them up locally, run
 <code class="docutils literal notranslate"><span class="pre">GH_TOKEN=&quot;$(gh</span> <span class="pre">auth</span> <span class="pre">token)&quot;</span> <span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span> <span class="pre">python</span> <span class="pre">scripts/run_quality_guards.py</span></code>;</p></li>
 <li><p>the job also runs the tests of core’s own checks and the Ruff baseline
-check’s tests, which <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> doesn’t. Run them (<span class="xref myst">Commands</span>)
+check’s tests, which <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> doesn’t. Run them (<a class="reference internal" href="#commands"><span class="std std-doc">Commands</span></a>)
 after changing either tool, a workflow or a make target: some of them read
 this repository’s workflows and Makefile.</p></li>
 </ul>
@@ -1514,7 +1514,7 @@ library, but the command needs core’s own dependencies, as any
 <code class="docutils literal notranslate"><span class="pre">policyengine-core</span></code> command does. The folder’s name starts with <code class="docutils literal notranslate"><span class="pre">_</span></code> because other
 repositories use the command, not its modules, which may change in any release.</p>
 <p>A registry starts with these tables, followed by its rules, as
-<span class="xref myst">Fields</span> describes them, and its includes:</p>
+<a class="reference internal" href="#fields"><span class="std std-doc">Fields</span></a> describes them, and its includes:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
 <span class="n">repo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine-uk&quot;</span>
 <span class="n">issue_repository</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;PolicyEngine/policyengine-uk&quot;</span>
@@ -1540,7 +1540,7 @@ repositories use the command, not its modules, which may change in any release.<
 </pre></div>
 </div>
 <p>A repository that reads its rules from the registry file alone sets
-<code class="docutils literal notranslate"><span class="pre">generated_docs</span> <span class="pre">=</span> <span class="pre">false</span></code>, as here (<span class="xref myst">Repository settings</span>). A
+<code class="docutils literal notranslate"><span class="pre">generated_docs</span> <span class="pre">=</span> <span class="pre">false</span></code>, as here (<a class="reference internal" href="#repository-settings"><span class="std std-doc">Repository settings</span></a>). A
 workflow checks out the base branch’s commit too, with <code class="docutils literal notranslate"><span class="pre">fetch-depth:</span> <span class="pre">0</span></code>, or
 <code class="docutils literal notranslate"><span class="pre">fetch-depth:</span> <span class="pre">2</span></code> and <code class="docutils literal notranslate"><span class="pre">--base-ref</span> <span class="pre">HEAD^1</span></code> for a pull request’s merge commit.</p>
 <p>The checks in <code class="docutils literal notranslate"><span class="pre">scripts/rules</span></code> aren’t in the package: only core runs them.

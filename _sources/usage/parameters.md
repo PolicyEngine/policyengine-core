@@ -207,7 +207,48 @@ reform = Reform.from_changes(
 
 A path can be an old one that the country declares. The dates are full dates, and both the first and the last day are included. A change with no end date keeps its value on every later day, and doesn't grow. Where two changes cover the same day of a parameter, the later one in the list applies.
 
-`Reform.from_dict` makes the same changes from a dictionary. There, `"2026-01-01.onward"` has no end date, and nor does a range that ends on or after 2100-12-31.
+### Reform dictionaries
+
+`Reform.from_dict` makes the same changes from a dictionary, which maps each parameter's path to its values by date key. `parameter_changes_from_dict` is the conversion it uses, and it is public:
+
+```python
+from policyengine_core.country_api import (
+    parameter_changes_from_dict,
+    separate_overlapping_changes,
+)
+
+changes = parameter_changes_from_dict(
+    {
+        "taxes.income_tax_rate": {
+            "2026-01-01.onward": 0.2,
+            "2028-01-01.2028-12-31": 0.25,
+        }
+    }
+)
+```
+
+The changes come in the order they apply: each parameter's by their first day, and those that start together as they were given. The conversion doesn't look a path up in a parameter tree. Applying the reform does, and raises an error for a path that doesn't exist.
+
+- **Ranges that don't overlap:** `separate_overlapping_changes(changes)` rewrites one parameter's changes so that each day has one. Here it gives 0.2 for 2026 and 2027, 0.25 for 2028, and 0.2 from 2029. An indexed value that resumes goes on growing as if nothing had interrupted it: its `indexing` states the amount and the years it grows from, and its `value` is that amount, not the value on its first day.
+- **Other meanings for some keys:** pass `read_period_key=`, a function that takes a key and its path and returns the first and the last day, with `None` for no end date. It can call core's own `read_period_key` for the keys it doesn't read itself. The key is `None` for a value given with no key.
+- **A reform's changes:** `Reform.parameter_changes` gives the changes of a class made by `from_dict` or `from_changes`. It is `None` on any other reform class, and on a subclass with an `apply` of its own. A class made by `from_dict` converts its dictionary at each read, so reading its changes raises an error if a key can't be read.
+- **Errors:** a dictionary or key that can't be read raises `ReformDictionaryError`, a `ValueError`. For a key, it names the parameter's path, the key and the two forms to use.
+
+Write a key as `YYYY-MM-DD.YYYY-MM-DD`, or as `YYYY-MM-DD.onward` for a value with no end date. Core reads other forms too, but policyengine-uk and .py (the `policyengine` package) read some of them differently or not at all. The last column says which forms a later release of core will warn about before it stops reading them. The packages' readings are those of policyengine-uk 3.26 and `policyengine` 6.31.
+
+| Key | In core | In a UK reform dictionary | In .py | Will warn |
+|---|---|---|---|---|
+| `2026-01-01.2027-12-31` | The first day to the last | The same | The same | No |
+| `2026-01-01.onward` | From that day, with no end date | Refused | Refused | No |
+| A range that ends on or after 2100-12-31 | From the first day, with no end date | From the first day to the last | From the first day to the last | Yes |
+| `2026-01-01` | From that day, with no end date | That day only, on the parameter's yearly values, or calendar year 2026 for a parameter with calendar-year values | From that day to the day before the next value starts | Yes |
+| `2026-01` | From 1 January 2026, with no end date | That month only, on the parameter's yearly values | Refused | Yes |
+| `2026` | From 1 January 2026, with no end date | The fiscal year from 6 April 2026, or calendar year 2026 for a parameter with calendar-year values | Refused | Yes |
+| `year:2026:5`, `month:2026-01:3` | The five years 2026 to 2030, the three months January to March | The same | Refused | Yes |
+| `ETERNITY` | All time | Refused | Refused | Yes |
+| A value with no key | 2000 to 2099 | From 1 January 2023 in `Simulation(reform=...)`, 2000 to 2099 in `Scenario(parameter_changes=...)` | From 1 January of the simulated year | Yes |
+
+A key's value can also be `{"value": …, "indexing": {…}}` (see [Indexed reform values](#indexed-reform-values)). Months and days have two digits, and core refuses any other key. policyengine-uk reads a class made by core's `Reform.from_dict` by core's meanings, not those of its own dictionaries, except that policyengine-uk 3.26 refuses `onward` there too.
 
 ## Renaming or removing a parameter
 
@@ -380,17 +421,17 @@ metadata:
 
 ```python
 def average_of(inputs: CalculationInputs) -> dict[str, float]:
-    prices, earnings = inputs.parameters
     weight = inputs.arguments["weight"]
-    return {
-        entry.date: weight * inputs(prices, entry.date)
-        + (1 - weight) * inputs(earnings, entry.date)
-        for path in inputs.parameters
-        for entry in inputs.input_values(path)
-    }
+    averages = {}
+    for path in inputs.parameters:
+        for entry in inputs.input_values(path):
+            prices, earnings = (inputs(name, entry.date) for name in inputs.parameters)
+            if prices is not None and earnings is not None:
+                averages[entry.date] = weight * prices + (1 - weight) * earnings
+    return averages
 ```
 
-Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. The function can read:
+Core calls the function with a `CalculationInputs` once every input has its values, and the function returns the parameter's values by date. They fill the dates on which the parameter has no law value, between two law values too; a law value of `null` counts as none, so where the function returns nothing for its date either, the value before it goes on. A function that combines inputs should return a value for the dates of each of them, as this one does: with the dates of the prices alone, it would miss a change in earnings between two of them. An input has no value before its first one, which can be after another input's, as when a reform changes one input from an earlier date. A value for all time has the date `0000-01-01`. A function can read an input on it and return a value for it, but `datetime.date` doesn't accept it. The function can read:
 
 - `inputs(path, instant)`: the value of a declared input on a date.
 - `inputs.input_values(path)`: every dated value of a declared input, newest first, each with its `date`, `value`, `metadata` and `source` (the law, a reform or a calculation). Where a reform changes the input, its values take the place of the law's, on the law's dates too.
@@ -399,7 +440,7 @@ Core calls the function with a `CalculationInputs` once every input has its valu
 - `inputs.own_changes`: a reform's changes to the parameter itself, as `ParameterChange`s in the order they apply, and empty without a reform.
 - `inputs.arguments`: the settings under `arguments`.
 
-A reform that changes an input, or the parameter itself, runs the function again. The reform's changes to the parameter then apply on top of what the function returns, as they apply on top of law values. So a function reads `own_changes` only to have the values after a change follow it, as where next year's threshold is indexed from the one a reform sets.
+A reform that changes an input, or the parameter itself, runs the function again. The reform's changes to the parameter then apply on top of what the function returns, as they apply on top of law values. So a function reads `own_changes` only to have the values after a change follow it, as where next year's threshold is indexed from the one a reform sets. Go by the value in force on a day, not by the days on which changes start: the same reform can come as changes that overlap or as [ranges that don't](#reform-dictionaries), which start on other days.
 
 The function must be in the country package that owns the parameter's file, or in core's own `policyengine_core.parameters.calculations`, so that loading a parameter file can't run other code. A parameter can't have `calculated` together with `uprating` or `interpolation` of its own, and its function takes the place of either one that its scale, bracket or folder gives it.
 
@@ -448,7 +489,7 @@ The value for 2027 is \$18,000 times the index's growth from 1 January 2026 to 1
 
 - `index.parameter` is `current_law`: the value grows as the parameter's own current-law values do, even where the reform also changes their index.
 - `index.read` is always yearly, on the system's `index_reading_day`.
-- `grow_from` is a `base`, whose value is always the one the reform sets, at the year the change starts. `first_year` is the year after.
+- `grow_from` is a `base`, whose value is always the one the reform sets, at the year the change starts. `first_year` is the year after. A base that states its `value` and `period` can have an earlier `first_year`: the value has then already grown by the day the change starts. `separate_overlapping_changes` writes such a base for an indexed value that resumes after another one.
 - `rounding` has the `type` and the `interval` that the parameter's own file states, but not its `halves` or `applies_to`. Without them it is to the nearest whole number, or cent for a value with cents.
 
 An index that names a parameter reads the values that the reform gives that parameter. Where the index has no value, or 0, on the date growth is measured from, the reform's value stays fixed.

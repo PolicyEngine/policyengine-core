@@ -305,60 +305,43 @@ change’s path can be an old one that the country declares.</p></li>
 <dt class="sig sig-object py" id="policyengine_core.reforms.Reform.from_dict">
 <em class="property"><span class="pre">static</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">parameter_values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">country_id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.reforms.Reform" title="policyengine_core.reforms.reform.Reform"><span class="pre">Reform</span></a></span></span><a class="headerlink" href="#policyengine_core.reforms.Reform.from_dict" title="Permalink to this definition">#</a></dt>
 <dd><p>Create a reform from a dictionary of parameters.</p>
+<p><code class="docutils literal notranslate"><span class="pre">parameter_changes_from_dict</span></code> reads the dictionary when the reform
+applies, and <code class="docutils literal notranslate"><span class="pre">read_period_key</span></code> lists the date keys.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>parameter_values</strong> – A mapping of <code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">-&gt;</span> <span class="pre">{period_key:</span> <span class="pre">value}</span></code>
-(or the <code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">-&gt;</span> <span class="pre">scalar</span></code> shorthand, applied across
-<code class="docutils literal notranslate"><span class="pre">year:2000:100</span></code>).</p></li>
+<li><p><strong>parameter_values</strong> – Each parameter’s path, with its values by date key
+or with one value, which applies from 2000 to 2099.</p></li>
 <li><p><strong>country_id</strong> – The country ID, stored on the reform class as
 <code class="docutils literal notranslate"><span class="pre">country_id</span></code>.</p></li>
 <li><p><strong>name</strong> – The reform’s name, stored on the reform class as <code class="docutils literal notranslate"><span class="pre">name</span></code>.</p></li>
 </ul>
 </dd>
 </dl>
-<p>Period-key formats, interpreted per parameter (see the module-level
-<code class="docutils literal notranslate"><span class="pre">_*_update_kwargs</span></code> helpers):</p>
-<blockquote>
-<div><ul class="simple">
-<li><p>Bare ISO instant (<code class="docutils literal notranslate"><span class="pre">&quot;2026&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;2026-01&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;2026-01-01&quot;</span></code>):
-the value applies <strong>from that instant onward</strong>, flattening any
-later scheduled breakpoints (e.g. uprating). The instant is
-literal: <code class="docutils literal notranslate"><span class="pre">{&quot;2026-06-01&quot;:</span> <span class="pre">v}</span></code> applies from 1 June 2026, so an
-annual value read at 1 January 2026 is still the baseline - use
-<code class="docutils literal notranslate"><span class="pre">&quot;2026-01-01&quot;</span></code> for a full-year-onward change. To keep later
-breakpoints, bound the change with a range instead.</p></li>
-<li><p>Range <code class="docutils literal notranslate"><span class="pre">&quot;start.stop&quot;</span></code> (e.g. <code class="docutils literal notranslate"><span class="pre">&quot;2026-01-01.2027-12-31&quot;</span></code>): the
-value applies over the bounded interval <code class="docutils literal notranslate"><span class="pre">[start,</span> <span class="pre">stop]</span></code>; the
-prior value is restored afterwards.</p></li>
-<li><p>Range <code class="docutils literal notranslate"><span class="pre">&quot;start.onward&quot;</span></code>: the value applies from <code class="docutils literal notranslate"><span class="pre">start</span></code> with no
-end date, as with a bare instant.</p></li>
-<li><p>Compound bounded period (<code class="docutils literal notranslate"><span class="pre">&quot;year:2026:5&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;month:2026-01:3&quot;</span></code>):
-the value applies over that bounded period only.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;ETERNITY&quot;</span></code>: the value applies for all time.</p></li>
-</ul>
-</div></blockquote>
+<p>A value applies on the days its key names. With no end date it also
+replaces the parameter’s later values, such as uprated ones, and with one
+the parameter has its own values again afterwards. The first day is
+literal: <code class="docutils literal notranslate"><span class="pre">{&quot;2026-06-01&quot;:</span> <span class="pre">v}</span></code> applies from 1 June 2026, so an annual
+value read at 1 January 2026 is still the baseline’s.</p>
 <p>A value can also be <code class="docutils literal notranslate"><span class="pre">{&quot;value&quot;:</span> <span class="pre">&lt;value&gt;,</span> <span class="pre">&quot;indexing&quot;:</span> <span class="pre">{...}}</span></code>. Its
 <code class="docutils literal notranslate"><span class="pre">indexing</span></code> states how the value grows in later years, with the keys of a
 parameter file’s <code class="docutils literal notranslate"><span class="pre">uprating</span></code> metadata (see <code class="xref py py-class docutils literal notranslate"><span class="pre">UpratingRule</span></code>), and
 each of them can be left out. <code class="docutils literal notranslate"><span class="pre">index.parameter</span></code> is then <code class="docutils literal notranslate"><span class="pre">current_law</span></code>:
 the value grows as the parameter does in current law.</p>
-<p>A range or period that ends on or after 2100-12-31 has no end date.
-Months and days have two digits. Any other key raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>,
-which names the accepted ones.</p>
-<p>Entries are applied in ascending start-instant order, so a
-later-starting key never clobbers an earlier one. Entries sharing a
-start instant are applied in their given order (the last wins for any
-overlap). Non-string keys are coerced to <code class="docutils literal notranslate"><span class="pre">str</span></code>.</p>
-<p>A path can be an old one that the country declares. Entries that reach
-one parameter by two paths are applied as entries of one path, those of
-the path given later last, and a value given with no period replaces
-what was given before it.</p>
-<p>The reform checks every path, period and value before applying any update.
+<p>A parameter’s values apply in the order of their first days, so where two
+cover the same day, the one that starts later applies. Of values that
+start together, the last one given applies.</p>
+<p>A path can be an old one that the country declares. The changes that reach
+one parameter by two paths apply as changes of one path, and a value given
+with no key replaces what was given before it.</p>
+<p>The reform checks every path, key and value before applying any update.
 An error inside a custom parameter’s update method can leave partial changes.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>A reform.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#policyengine_core.reforms.ReformDictionaryError" title="policyengine_core.reforms.ReformDictionaryError"><strong>ReformDictionaryError</strong></a> – <code class="docutils literal notranslate"><span class="pre">parameter_values</span></code> isn’t a dictionary.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -391,7 +374,7 @@ parameters.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.reforms.Reform.preprocess_situation">
-<span class="sig-name descname"><span class="pre">preprocess_situation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">situation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.reforms.Reform.preprocess_situation" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">preprocess_situation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">situation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.reforms.Reform.preprocess_situation" title="Permalink to this definition">#</a></dt>
 <dd><p>Return <code class="docutils literal notranslate"><span class="pre">situation</span></code> as preprocessed by the country system’s hook.</p>
 <p>The hook is <code class="docutils literal notranslate"><span class="pre">preprocess_situation</span></code>, and the country system is the first
 baseline, through any chain of reforms, that is not a <code class="docutils literal notranslate"><span class="pre">Reform</span></code>. Its
@@ -415,6 +398,128 @@ method runs bound to its own instance.</p>
 reaches the country’s override.</p>
 </dd></dl>
 
+</dd></dl>
+
+</section>
+<section id="reform-dictionaries">
+<h2>Reform dictionaries<a class="headerlink" href="#reform-dictionaries" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">parameter_changes_from_dict</span></code> turns the dictionary that <code class="docutils literal notranslate"><span class="pre">Reform.from_dict</span></code> takes into <code class="docutils literal notranslate"><span class="pre">ParameterChange</span></code> records, and <code class="docutils literal notranslate"><span class="pre">Reform.from_dict</span></code> applies what it returns. <a class="reference internal" href="../usage/parameters.html#reform-dictionaries"><span class="std std-doc">Reform dictionaries</span></a> in the parameters guide lists every date key and what it means in core, in policyengine-uk and in .py.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="policyengine_core.reforms.parameter_changes_from_dict">
+<span class="sig-prename descclassname"><span class="pre">policyengine_core.reforms.</span></span><span class="sig-name descname"><span class="pre">parameter_changes_from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="pre">reform:</span> <span class="pre">Mapping,</span> <span class="pre">*,</span> <span class="pre">read_period_key:</span> <span class="pre">Callable[[str</span> <span class="pre">|</span> <span class="pre">None,</span> <span class="pre">str],</span> <span class="pre">tuple[str,</span> <span class="pre">str</span> <span class="pre">|</span> <span class="pre">None]]</span> <span class="pre">=</span> <span class="pre">&lt;function</span> <span class="pre">read_period_key&gt;,</span> <span class="pre">by_start:</span> <span class="pre">bool</span> <span class="pre">=</span> <span class="pre">True</span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_change.ParameterChange" title="policyengine_core.parameters.parameter_change.ParameterChange"><span class="pre">ParameterChange</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.reforms.parameter_changes_from_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the changes a reform dictionary makes, in the order they apply.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Reform.from_dict</span></code> applies exactly these. Where two changes to a parameter
+cover the same day, the later one in the list applies. The paths aren’t
+looked up in a parameter tree.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>reform</strong> – Each parameter’s path, with its values by date key or with one
+value. <code class="docutils literal notranslate"><span class="pre">read_period_key</span></code> lists the keys.</p></li>
+<li><p><strong>read_period_key</strong> – Called with each key, as text, and its path. It returns
+the first and the last day, as core’s own <code class="docutils literal notranslate"><span class="pre">read_period_key</span></code> does,
+and can call that one for the keys it doesn’t read itself. The key is
+<code class="docutils literal notranslate"><span class="pre">None</span></code> for a value given with no key.</p></li>
+<li><p><strong>by_start</strong> – Order each parameter’s changes by their first day, and those
+that start together as they were given. <code class="docutils literal notranslate"><span class="pre">False</span></code> leaves all of them
+as they were given.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#policyengine_core.reforms.ReformDictionaryError" title="policyengine_core.reforms.ReformDictionaryError"><strong>ReformDictionaryError</strong></a> – <code class="docutils literal notranslate"><span class="pre">reform</span></code> isn’t a dictionary, a path isn’t text
+    or a key can’t be read.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="policyengine_core.reforms.read_period_key">
+<span class="sig-prename descclassname"><span class="pre">policyengine_core.reforms.</span></span><span class="sig-name descname"><span class="pre">read_period_key</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.reforms.read_period_key" title="Permalink to this definition">#</a></dt>
+<dd><p>Return the first and the last day that a date key of a reform names.</p>
+<p>Each day is written <code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code>, and the last one is <code class="docutils literal notranslate"><span class="pre">None</span></code> for a value
+with no end date.</p>
+<div class="table-wrapper docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Key</p></th>
+<th class="head"><p>Days</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">2026-01-01.2027-12-31</span></code></p></td>
+<td><p>From the first to the last</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">2026-01-01.onward</span></code></p></td>
+<td><p>From the first, with no end date</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">2026-01-01</span></code></p></td>
+<td><p>From that day, with no end date</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">2026-01</span></code> or <code class="docutils literal notranslate"><span class="pre">2026</span></code></p></td>
+<td><p>From its first day, with no end date</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">year:2026:5</span></code></p></td>
+<td><p>The five years 2026 to 2030</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ETERNITY</span></code></p></td>
+<td><p>All time: <code class="docutils literal notranslate"><span class="pre">0000-01-01</span></code>, with no end date</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A key whose last day is on or after 2100-12-31 has no end date. Months and
+days have two digits.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>key</strong> – The key. Any key that isn’t text is read as its text, except
+<code class="docutils literal notranslate"><span class="pre">None</span></code>: it stands for a value given with no key, which applies from
+2000-01-01 to 2099-12-31.</p></li>
+<li><p><strong>path</strong> – The path of the parameter it is a key of, for the error.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#policyengine_core.reforms.ReformDictionaryError" title="policyengine_core.reforms.ReformDictionaryError"><strong>ReformDictionaryError</strong></a> – Core reads no such key.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="policyengine_core.reforms.separate_overlapping_changes">
+<span class="sig-prename descclassname"><span class="pre">policyengine_core.reforms.</span></span><span class="sig-name descname"><span class="pre">separate_overlapping_changes</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">changes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_change.ParameterChange" title="policyengine_core.parameters.parameter_change.ParameterChange"><span class="pre">ParameterChange</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_change.ParameterChange" title="policyengine_core.parameters.parameter_change.ParameterChange"><span class="pre">ParameterChange</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.reforms.separate_overlapping_changes" title="Permalink to this definition">#</a></dt>
+<dd><p>Return one parameter’s changes as ranges that don’t overlap, by first day.</p>
+<p>They give the parameter the same values as <code class="docutils literal notranslate"><span class="pre">changes</span></code> do in their order,
+in which a later change replaces an earlier one on the days they share. So
+100 from 2026 and then 200 for 2028 become 100 for 2026 to 2027, 200 for
+2028 and 100 from 2029.</p>
+<p>A part of an indexed value that starts later than the whole one goes on
+growing as if nothing had come before it. Its <code class="docutils literal notranslate"><span class="pre">indexing</span></code> states the amount and
+the years it grows from, and its <code class="docutils literal notranslate"><span class="pre">value</span></code> is that amount, not the value on its
+first day.</p>
+<p>No date key states a range that starts on <code class="docutils literal notranslate"><span class="pre">0000-01-01</span></code>, as the first part of a
+value for all time does. To write one, give <code class="docutils literal notranslate"><span class="pre">0001-01-01</span></code> as its first day: the
+values are the same.</p>
+<p>The values can differ in two cases:</p>
+<ul class="simple">
+<li><p>A function calculates the parameter from the changes to it, and goes by the days
+on which they start. One that goes by the value in force on a day gives the same.</p></li>
+<li><p>The parameter has only a reform’s values. Core copies the value of the first
+change to earlier days, back to the system’s <code class="docutils literal notranslate"><span class="pre">first_parameter_instant</span></code>. Of
+changes that start together, that is the first one given, which may not be among
+the ranges.</p></li>
+</ul>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – The changes name more than one path, or a value that grows from
+    its own rounded values would resume.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="policyengine_core.reforms.ReformDictionaryError">
+<em class="property"><span class="pre">exception</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.reforms.</span></span><span class="sig-name descname"><span class="pre">ReformDictionaryError</span></span><a class="headerlink" href="#policyengine_core.reforms.ReformDictionaryError" title="Permalink to this definition">#</a></dt>
+<dd><p>A reform dictionary that can’t be read, or one of its date keys.</p>
 </dd></dl>
 
 </section>
@@ -708,6 +813,7 @@ same value.</p>
             <ul>
 <li><a class="reference internal" href="#">Reforms</a><ul>
 <li><a class="reference internal" href="#reform">Reform</a></li>
+<li><a class="reference internal" href="#reform-dictionaries">Reform dictionaries</a></li>
 <li><a class="reference internal" href="#structural-reforms-a-country-package-applies">Structural reforms a country package applies</a></li>
 <li><a class="reference internal" href="#matching-a-reform-s-changes-to-recorded-values">Matching a reform’s changes to recorded values</a></li>
 </ul>

@@ -20,6 +20,7 @@ argument wins in both cases.
 import sys
 from contextlib import contextmanager
 from contextvars import Context
+from threading import Event, Thread
 from unittest import mock
 
 import numpy as np
@@ -234,6 +235,22 @@ def test_call_in_a_copied_context_stays_inside_after_the_first_call_ends():
             RECEIVED["worker"].join(timeout=30)
 
     assert not RECEIVED["worker"].is_alive()
+    assert_array(RECEIVED["worker calculate"], GRANT)
+    assert_codes(RECEIVED["worker calculate enum"])
+
+
+def test_call_on_the_same_simulation_in_a_copied_context_stays_inside():
+    # As above, with a worker that calculates in the simulation whose formula
+    # started it.
+    microsimulation().calculate("probe_starts_a_worker_on_its_simulation", DATASET_YEAR)
+    release, worker = RECEIVED["release worker"], RECEIVED["worker"]
+    assert isinstance(release, Event)
+    assert isinstance(worker, Thread)
+
+    release.set()
+    worker.join(timeout=30)
+
+    assert not worker.is_alive()
     assert_array(RECEIVED["worker calculate"], GRANT)
     assert_codes(RECEIVED["worker calculate enum"])
 

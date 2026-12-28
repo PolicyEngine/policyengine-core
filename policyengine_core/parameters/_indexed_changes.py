@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from policyengine_core.parameters._dated_values import values_after_reform
 from policyengine_core.parameters._reform_record import (
     copy_with_values,
+    law_values,
     record_of,
     values_on_the_laws_dates,
     values_without_reform,
@@ -194,5 +195,5 @@ def _current_law(parameter: Parameter, root: ParameterNode, path: str) -> Parame
     law = None if law_tree is None else find_in_tree(law_tree, path)
     if isinstance(law, Parameter):
         return copy_with_values(parameter, values_on_the_laws_dates(law))
-    without_reform = copy_with_values(parameter, values_without_reform(parameter))
+    without_reform = copy_with_values(parameter, law_values(parameter))
     return with_the_laws_dates(without_reform)

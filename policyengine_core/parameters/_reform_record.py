@@ -50,6 +50,10 @@ _WORKED_OUT_FROM = "_worked_out_from"
 """The attribute, on a parameter, that holds the reform's changes that core last
 worked out other values from."""
 
+_LAW_VALUES = "_values_before_later_reforms"
+"""The attribute, on a parameter, that holds a :class:`.RecordedValues`: what it held
+before its growth first followed a reform given to a system that was built already."""
+
 
 # ----- Whose writes a tree records ----- #
 
@@ -129,12 +133,36 @@ def write_reform(
     _keep_record(parameter, without_reform, changes, changed_by_steps=changed_by_steps)
 
 
-def drop_reform_values(parameter: Parameter) -> None:
-    """Go back to the dated values from before a reform's changes."""
+def go_back_to_the_law(parameter: Parameter) -> None:
+    """Go back to the dated values from before a reform's changes, and their effects."""
+    kept = vars(parameter).pop(_LAW_VALUES, None)
+    if kept is not None:
+        put_back(parameter, kept)
+        give_own_values(parameter)
     record = record_of(parameter)
     if record is not None and record.changes:
         parameter.values_list = record.without_reform
         vars(parameter).pop(_RECORD)
+
+
+def keep_law_values(parameter: Parameter, held_before: RecordedValues) -> None:
+    """Keep what the parameter held before its growth first followed a later reform.
+
+    A system built without a reform has no other copy of its law's values. The first
+    ones that are kept stay.
+    """
+    vars(parameter).setdefault(_LAW_VALUES, held_before)
+
+
+def law_values(parameter: Parameter) -> DatedValues:
+    """Return the law's dated values, from before growth followed a later reform.
+
+    They are those from before the steps that run again.
+    """
+    kept = vars(parameter).get(_LAW_VALUES)
+    if kept is None:
+        return values_without_reform(parameter)
+    return kept.without_reform.as_they_were()
 
 
 def take_values_of(parameter: Parameter, original: Parameter) -> None:
@@ -161,6 +189,14 @@ def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
             vars(parameter)[_WORKED_OUT_FROM] = changes
         else:
             vars(parameter).pop(_WORKED_OUT_FROM, None)
+
+
+def has_new_changes(parameter: Parameter) -> bool:
+    """Whether a reform changed ``parameter`` since others were worked out from it."""
+    attributes = vars(parameter)
+    if _RECORD not in attributes and _WORKED_OUT_FROM not in attributes:
+        return False
+    return parameter.reform_values != worked_out_from(parameter)
 
 
 def worked_out_from(parameter: Parameter) -> tuple[ParameterChange, ...]:

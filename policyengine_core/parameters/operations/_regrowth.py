@@ -28,6 +28,8 @@ from policyengine_core.parameters.operations.uprate_parameters import grow_param
 from policyengine_core.parameters.parameter import Parameter
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from policyengine_core.parameters._uprating_rule import HasIndexReadingDay
     from policyengine_core.parameters.parameter_node import ParameterNode
 
@@ -61,7 +63,8 @@ def grow_again(
         whose first value has to be copied to the first instant again.
     """
     paths = get_parameter_paths(root)
-    growing = growing_parameters_reached(root, law_edited, value_changed, paths)
+    members = [m for m in root.get_descendants() if isinstance(m, Parameter)]
+    growing = growing_parameters_reached(members, law_edited, value_changed, paths)
     if not growing:
         return set(), set()
     value_changed = set(value_changed)
@@ -94,21 +97,19 @@ def grow_again(
 
 
 def growing_parameters_reached(
-    root: ParameterNode,
+    parameters: Iterable[Parameter],
     law_edited: set[str],
     value_changed: set[str],
     paths: dict[int, str],
 ) -> list[Parameter]:
     """Return every growing, calculated or indexed parameter, if a change reaches any.
 
-    The list is empty if none of them has to get its values again. The first three
-    arguments are :func:`grow_again`'s, and ``paths`` gives each parameter's path by
-    its ``id``.
+    The list is empty if none of them has to get its values again. ``parameters``
+    are all of the tree's, ``paths`` gives each one's path by its ``id``, and the
+    other arguments are :func:`grow_again`'s.
     """
     growing = [
-        parameter
-        for parameter in root.get_descendants()
-        if isinstance(parameter, Parameter) and has_calculated_values(parameter)
+        parameter for parameter in parameters if has_calculated_values(parameter)
     ]
     is_reached = any(
         paths.get(id(parameter)) in law_edited

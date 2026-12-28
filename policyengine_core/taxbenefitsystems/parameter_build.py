@@ -32,6 +32,7 @@ from policyengine_core.parameters._dated_values import (
     without_copied_values,
 )
 from policyengine_core.parameters._tree_state import raise_tree_version, tree_state
+from policyengine_core.parameters.operations._parameter_paths import list_parameters
 from policyengine_core.parameters.operations._regrowth import (
     grow_again,
     growing_parameters_reached,
@@ -40,7 +41,7 @@ from policyengine_core.parameters.operations.uprate_parameters import (
     get_parameter_paths,
 )
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
-from policyengine_core.parameters.parameter_node import LAW_TREE, copy_without_reform
+from policyengine_core.parameters.parameter_node import LAW_TREE
 from policyengine_core.parameters.parameter_paths import (
     check_parameter_paths,
     declare_parameter_paths,
@@ -638,36 +639,37 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
     worked out from are returned. After an error, every parameter holds the values
     that it had before the work, so ``tree`` has what the reform wrote.
     """
-    parameters = _parameters_by_path(tree)
+    parameters = dict(list_parameters(tree))
     changed = {
         path
         for path, parameter in parameters.items()
-        if parameter.reform_values != _reform_record.worked_out_from(parameter)
+        if _reform_record.has_new_changes(parameter)
     }
     if not changed:
         return set()
     steps = {step.name: step for step in parameter_steps_of(system)}
     paths = {id(parameter): path for path, parameter in parameters.items()}
-    if not (
-        any(step.runs_again_after_changes for step in steps.values())
-        or growing_parameters_reached(tree, set(), changed, paths)
+    growing = growing_parameters_reached(parameters.values(), set(), changed, paths)
+    if not growing and not any(
+        step.runs_again_after_changes for step in steps.values()
     ):
         return set()
+    held_before = {
+        path: _reform_record.recorded_values(parameter)
+        for path, parameter in parameters.items()
+    }
     if LAW_TREE not in vars(tree):
-        # The build was given no reform, so nothing has moved the law's values yet.
-        vars(tree)[LAW_TREE] = copy_without_reform(tree)
-    held_before = [
-        (parameter, _reform_record.recorded_values(parameter))
-        for parameter in parameters.values()
-    ]
+        # The build was given no reform, so it kept no copy of the law's tree.
+        for parameter in growing:
+            _reform_record.keep_law_values(parameter, held_before[paths[id(parameter)]])
     try:
         # Nothing says which parameters the reform added.
         came_from = _LawParameters({}, {})
         _work_out_from(system, parameters, (set(), changed), came_from, steps)
     except BaseException:
         system.parameters = tree
-        for parameter, recorded in held_before:
-            _reform_record.put_back(parameter, recorded)
+        for path, recorded in held_before.items():
+            _reform_record.put_back(parameters[path], recorded)
         raise_tree_version(tree)
         raise
     raise_tree_version(_tree(system))

@@ -88,13 +88,14 @@ In a formula, with `simulation = person.simulation`:
 | What you need | Use | Example |
 | --- | --- | --- |
 | A variable's value | `<entity>.current_law(variable, period)` | `person.current_law("income_tax", period)` |
-| A parameter's value | `parameters.current_law(period)`, once core has it; until then, `simulation.current_law_system.parameters(period)`, as a temporary exception | `simulation.current_law_system.parameters(period).taxes.income_tax_rate` |
+| A parameter's value | `parameters.current_law(period)` | `parameters.current_law(period).taxes.income_tax_rate` |
 | Whether there is a reform to compare with | `simulation.compares_with_current_law` | `if not simulation.compares_with_current_law:` |
 
 - The variable must declare `current_law_read = True`; otherwise the call
   raises `UndeclaredCurrentLawReadError`.
-- Add an exception row for each parameter read through
-  `simulation.current_law_system`, with `until` naming what ends it.
+- A formula written before core had `parameters.current_law(period)` may still read
+  `simulation.current_law_system.parameters(period)`. Its exception row ends when it
+  moves to the call above.
 - Without a reform to compare with, the first two return the simulation's own
   values.
 - A test reads current law with the same calls, for example
@@ -113,7 +114,7 @@ A formula uses none of these:
 | `simulation.supplied_current_law_value(...)` | `simulation.supplied_current_law_value("income_tax", period)` | the variable call above |
 | `base_tax_benefit_system` and `default_tax_benefit_system_instance` | `simulation.default_tax_benefit_system_instance` | the parameter call above |
 | an import of the package's own system | `from policyengine_us.system import system` | the variable or parameter call above |
-| `simulation.current_law_simulation()`, or `simulation.current_law_system` for anything but the temporary exception above | `simulation.current_law_simulation().calculate("income_tax", period)` | the variable call above, or a shared helper |
+| `simulation.current_law_simulation()` or `simulation.current_law_system` | `simulation.current_law_simulation().calculate("income_tax", period)` | the variable or parameter call above, or a shared helper |
 
 Only a shared helper function may use the last two calls, and only to recalculate
 current law with some inputs held fixed or to compare the two systems' variable

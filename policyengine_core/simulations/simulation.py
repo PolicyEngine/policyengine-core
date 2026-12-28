@@ -493,7 +493,7 @@ class Simulation(_Construction):
         state; an override must not read current-law values or ``baseline`` itself.
 
         The copy is a branch of this simulation named ``baseline``, traced in this
-        simulation, under the class's ``default_tax_benefit_system_instance``. It keeps
+        simulation, under current law's system (``current_law_system``). It keeps
         the inputs this simulation holds now and none of the values it has calculated,
         which were calculated under the reform: so an input set on this simulation
         before the copy is built reaches the copy, and one set afterwards does not.
@@ -501,7 +501,7 @@ class Simulation(_Construction):
         # A branch registered under the name, by code that ran before the copy
         # was needed, may hold the reform's values; the copy replaces it.
         self.branches.pop("baseline", None)
-        copy = self._make_current_law_branch(self.default_tax_benefit_system_instance)
+        copy = self._make_current_law_branch(self._current_law_source().system())
         # The branch started from everything this simulation holds, including
         # what it calculated under the reform. Keep only the inputs, and read
         # macro-cache files as this simulation does.
@@ -660,12 +660,13 @@ class Simulation(_Construction):
         """
         if name == self.branch_name:
             return self
-        if name == "baseline" and name not in self.branches:
+        if name == "baseline":
             current_law = self._current_law_source()
             if (
                 current_law.owner is self
                 and current_law.compares
-                and current_law.simulation is None
+                and current_law.simulation_now() is None
+                and name not in self.branches
                 and not current_law.building
             ):
                 # Construction used to register the current-law copy under

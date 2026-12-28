@@ -8,12 +8,14 @@ from typing import TYPE_CHECKING, cast
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.periods.config import ETERNITY
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.simulations._frames import _calculation_frames
 from policyengine_core.simulations._simulation_current_law import (
     _CurrentLawReads,
+)
+from policyengine_core.taxbenefitsystems._applied_reforms import (
+    mark_tree_reforms_write_to,
 )
 
 if TYPE_CHECKING:
@@ -46,8 +48,12 @@ class _ReformApplication(_CurrentLawReads):
         tuple of reforms, applied in order. The populations and holders are
         then bound to the changed system, and every calculated value is
         dropped, here and in every branch below, keeping the inputs; a
-        read-only branch keeps its values. Raises ``ReadOnlySimulationError``
-        on a read-only simulation.
+        read-only branch keeps its values. Values that grow or are calculated
+        from a changed parameter stay as they were. A reform that changes a
+        parameter marked ``index_parameter: true`` changes it in current law
+        too: the current-law simulation core built is replaced by a new one,
+        from this simulation's inputs, when current law is next read. Raises
+        ``ReadOnlySimulationError`` on a read-only simulation.
         """
         refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):
@@ -58,9 +64,9 @@ class _ReformApplication(_CurrentLawReads):
                 reform = Reform.from_dict(reform)
             system = self.tax_benefit_system
             # As ``TaxBenefitSystem.apply_reform_set`` does.
-            record_writes_as_reform(system.__dict__.get("parameters"))
+            mark_tree_reforms_write_to(system)
             reform.apply(system)
-            record_writes_as_reform(system.__dict__.get("parameters"))
+            mark_tree_reforms_write_to(system)
         # Refresh holders before input replay looks them up in the new system.
         self._bind_to_tax_benefit_system()
         # Invalidate every cached value so the simulation recomputes under

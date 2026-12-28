@@ -13,9 +13,8 @@ from numpy import maximum as max_
 
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Household, Person
-from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import MONTH, YEAR, Period
-from policyengine_core.tracers import TracingParameterNode
+from policyengine_core.simulations import FormulaParameters
 from policyengine_core.variables import Variable
 
 
@@ -30,9 +29,7 @@ class income_tax(Variable):
         "https://law.gov.example/income_tax"  # Always use the most official source
     )
 
-    def formula(
-        person, period: Period, parameters: ParameterNode | TracingParameterNode
-    ) -> np.ndarray:
+    def formula(person, period: Period, parameters: FormulaParameters) -> np.ndarray:
         """Income tax.
 
         The formula to compute the income tax for a given person at a given period
@@ -53,9 +50,7 @@ class social_security_contribution(Variable):
     # Always use the most official source
     reference = "https://law.gov.example/social_security_contribution"
 
-    def formula(
-        person, period: Period, parameters: ParameterNode | TracingParameterNode
-    ) -> np.ndarray:
+    def formula(person, period: Period, parameters: FormulaParameters) -> np.ndarray:
         """Social security contribution.
 
         The social_security_contribution is computed according to a marginal scale.
@@ -82,9 +77,7 @@ class housing_tax(Variable):
         "https://law.gov.example/housing_tax"  # Always use the most official source
     )
 
-    def formula(
-        household, period: Period, parameters: ParameterNode | TracingParameterNode
-    ) -> np.ndarray:
+    def formula(household, period: Period, parameters: FormulaParameters) -> np.ndarray:
         """Housing tax.
 
         The housing tax is defined for a year, but depends on the `accommodation_size`

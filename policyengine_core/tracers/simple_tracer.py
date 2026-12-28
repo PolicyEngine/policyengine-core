@@ -9,6 +9,7 @@ if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
     from policyengine_core.periods import Period
+    from policyengine_core.tracers.trace_node import TraceNode
 
     Stack = list[dict[str, str | Period]]
 
@@ -45,6 +46,9 @@ class SimpleTracer:
     def record_parameter_access(
         self, parameter: str, period: str, branch_name: str, value: object
     ) -> None:
+        """Do nothing: this tracer does not record parameter reads."""
+
+    def record_current_law_parameter_access(self, read: TraceNode) -> None:
         """Do nothing: this tracer does not record parameter reads."""
 
     def record_formula_run(self) -> None:

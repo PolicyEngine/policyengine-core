@@ -19,9 +19,12 @@ import itertools
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from policyengine_core.parameters._reform_record import record_writes_as_reform
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from policyengine_core.parameters import ParameterNode
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
@@ -217,3 +220,42 @@ def apply_once(system: TaxBenefitSystem, reform: object) -> None:
     reform_to_apply = _take_reform_to_apply(system, reform)
     if reform_to_apply is not None:
         system.apply_reform_set(reform_to_apply)
+
+
+class _ReformWrites:
+    """The part of ``TaxBenefitSystem`` that says which tree a reform writes to."""
+
+    def record_reform_writes(self, tree: ParameterNode | None = None) -> None:
+        """Count what is written in ``tree`` from now on as a reform's.
+
+        ``Parameter.update`` then records each value it writes there as a
+        reform's (``Parameter.reform_values``), not as the law's. ``tree`` is
+        the top node of a parameter tree. Without it, the system's own tree is
+        marked, found without reading ``parameters``. Copies made of a marked
+        tree are marked too.
+
+        ``apply_reform_set`` and ``Simulation.apply_reform`` call this before
+        a reform applies, and again afterwards, because a reform can put
+        another tree in place. Override it in a country package's system that
+        keeps its tree elsewhere than in its ``parameters`` attribute, or
+        shares it with other systems, and pass the tree that the reform writes
+        to. An override must not copy the tree, as many reforms change none.
+        """
+        if tree is None:
+            # Not ``self.parameters``: a country package's property can copy
+            # the whole tree when it is read while a reform applies.
+            tree = self.__dict__.get("parameters")
+        record_writes_as_reform(tree)
+
+
+def mark_tree_reforms_write_to(system: TaxBenefitSystem) -> None:
+    """Call the system's ``record_reform_writes``, before and after a reform.
+
+    A test can use a system of a class of its own that hasn't the method. The
+    tree in its ``parameters`` attribute is marked, if it has one.
+    """
+    record_reform_writes = getattr(system, "record_reform_writes", None)
+    if record_reform_writes is None:
+        record_writes_as_reform(system.__dict__.get("parameters"))
+    else:
+        record_reform_writes()

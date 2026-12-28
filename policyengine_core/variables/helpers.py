@@ -17,10 +17,9 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
     from policyengine_core import variables
-    from policyengine_core.parameters import ParameterNode
     from policyengine_core.periods import Period
     from policyengine_core.populations import Population
-    from policyengine_core.tracers import TracingParameterNode
+    from policyengine_core.simulations import FormulaParameters
 
 _Key = TypeVar("_Key")
 _Value = TypeVar("_Value")
@@ -50,7 +49,7 @@ def get_annualized_variable(
         def annual_formula(
             population: Population,
             period: Period,
-            parameters: ParameterNode | TracingParameterNode,
+            parameters: FormulaParameters,
         ) -> ArrayLike:
             if period.start.month != 1 and (
                 annualization_period is None or annualization_period.contains(period)

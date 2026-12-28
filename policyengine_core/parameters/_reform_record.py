@@ -33,7 +33,7 @@ from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.value_sources import ValueSource
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
     from policyengine_core.parameters._dated_values import DatedValues
     from policyengine_core.parameters.at_instant_like import AtInstantLike
@@ -45,6 +45,10 @@ RECORDS_REFORM = "_records_reform_changes"
 
 _RECORD = "_value_record"
 """The attribute, on a parameter, that holds its :class:`.ValueRecord`."""
+
+_WORKED_OUT_FROM = "_worked_out_from"
+"""The attribute, on a parameter, that holds the reform's changes that core last
+worked out other values from."""
 
 
 # ----- Whose writes a tree records ----- #
@@ -131,6 +135,38 @@ def drop_reform_values(parameter: Parameter) -> None:
     if record is not None and record.changes:
         parameter.values_list = record.without_reform
         vars(parameter).pop(_RECORD)
+
+
+def take_values_of(parameter: Parameter, original: Parameter) -> None:
+    """Give ``parameter`` a copy of ``original``'s dated values, as the law's.
+
+    It then has no reform's change, but keeps what was worked out from it
+    (:func:`worked_out_from`).
+    """
+    parameter.values_list = _clones(original.values_list)
+    vars(parameter).pop(_RECORD, None)
+
+
+def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
+    """Note that other values now follow from these parameters' changes.
+
+    Values that grow or are calculated from a parameter don't follow what a
+    reform changes in it afterwards, on a system that is already built.
+    """
+    for parameter in parameters:
+        changes = parameter.reform_values
+        if changes:
+            vars(parameter)[_WORKED_OUT_FROM] = changes
+        else:
+            vars(parameter).pop(_WORKED_OUT_FROM, None)
+
+
+def worked_out_from(parameter: Parameter) -> tuple[ParameterChange, ...]:
+    """Return the changes to ``parameter`` that other values follow from.
+
+    They stay when a reform later replaces the parameter's values.
+    """
+    return vars(parameter).get(_WORKED_OUT_FROM, ())
 
 
 @contextlib.contextmanager

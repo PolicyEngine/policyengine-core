@@ -10,8 +10,7 @@ import numpy as np
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.country_api import ParameterNode, Period, Reform, Variable
-from policyengine_core.tracers import TracingParameterNode
+from policyengine_core.country_api import FormulaParameters, Period, Reform, Variable
 
 
 class social_security_contribution(Variable):
@@ -24,9 +23,7 @@ class social_security_contribution(Variable):
     # Variable metadata don't need to be redefined. By default, the reference variable
     # metadatas will be used.
 
-    def formula(
-        person, period: Period, _parameters: ParameterNode | TracingParameterNode
-    ) -> np.ndarray:
+    def formula(person, period: Period, _parameters: FormulaParameters) -> np.ndarray:
         """Social security contribution reform.
 
         Our reform replaces `social_security_contribution` (the "reference" variable) by

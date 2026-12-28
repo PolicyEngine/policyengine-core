@@ -7,7 +7,7 @@ See https://openfisca.org/doc/key-concepts/variables.html
 
 import numpy as np
 
-from policyengine_core.country_api import MONTH, ParameterNode, Period, Variable
+from policyengine_core.country_api import MONTH, FormulaParameters, Period, Variable
 
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
@@ -15,7 +15,6 @@ from policyengine_core.country_template.entities import Person
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
 from policyengine_core.model_api import set_input_divide_by_period
-from policyengine_core.tracers import TracingParameterNode
 
 
 # This variable is a pure input: it doesn't have a formula
@@ -50,9 +49,7 @@ class disposable_income(Variable):
     # law. Always give the source of your definitions.
     reference = "https://stats.gov.example/disposable_income"
 
-    def formula(
-        person, period: Period, _parameters: ParameterNode | TracingParameterNode
-    ) -> np.ndarray:
+    def formula(person, period: Period, _parameters: FormulaParameters) -> np.ndarray:
         """Disposable income."""
         return (
             +person("salary", period)

@@ -66,6 +66,13 @@ class Argument:
     function: Place | Member
 
 
+def instead_of_entry(entry: DeprecatedName) -> str:
+    """Say what the record has instead of a name, or that nothing replaces it."""
+    if entry.replacement == deprecated_names.NO_REPLACEMENT:
+        return "no replacement"
+    return f"use {entry.replacement}"
+
+
 def split(name: str, kind: str, sources: Sources) -> tuple[str, list[str]] | None:
     """Return the module of a name in the record, and the names after it.
 
@@ -326,7 +333,7 @@ class DeprecatedNames:
         """Say what to do without a public path."""
         entry = self.entry(path)
         if entry is not None:
-            return f"use {entry.replacement}"
+            return instead_of_entry(entry)
         places = self._places(path)
         if not places:
             return "this core doesn't have it"

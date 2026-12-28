@@ -5,9 +5,21 @@ import pandas as pd
 import plotly.express as px
 from microdf import MicroSeries
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
+
 from .formatting import *
+from .formatting import _format_fig
 
 
+@deprecated(
+    "policyengine_core.charts.bar_chart is deprecated and will be removed in a later "
+    "release: use plotly.express.bar with policyengine.utils.plotting.format_fig "
+    "instead.",
+    category=CoreDeprecationWarning,
+)
 def bar_chart(
     data: pd.Series,
     showlegend: bool = False,
@@ -63,9 +75,15 @@ def bar_chart(
             ),
         )
     )
-    return format_fig(fig)
+    return _format_fig(fig)
 
 
+@deprecated(
+    "policyengine_core.charts.cross_section_bar_chart is deprecated and will be "
+    "removed in a later release: use plotly.express.bar with "
+    "policyengine.utils.plotting.format_fig instead.",
+    category=CoreDeprecationWarning,
+)
 def cross_section_bar_chart(
     data: MicroSeries,
     cross_section: MicroSeries,
@@ -131,4 +149,4 @@ def cross_section_bar_chart(
             hovertemplate="%{customdata[0]}<extra></extra>",
         )
     )
-    return format_fig(fig)
+    return _format_fig(fig)

@@ -30,10 +30,10 @@ replacement = "policyengine_core.Simulation.new_method"
 
 | Key | Meaning |
 | --- | --- |
-| `name` | The name's full path. For a name of a public module, its path in that module (`policyengine_core.model_api.where`); for a member of a public class, the class's path in a public module and the member (`policyengine_core.Simulation.derivative`). The removal check matches these paths with the snapshot of public names as text, and `test_recorded_public_names_use_their_public_path` fails on an entry that names a public object by another path. |
-| `kind` | `function`, `class`, `method`, `property`, `attribute`, `constant`, `module`, `call` (a way of calling a method, such as an argument) or `parameter key` (a key in a parameter file). A `parameter key` entry is named by the key, or by its path, such as `metadata.uprating`. One that is about a form of the key's value has a name in words, and needs a function in `ENTRIES_BY_FORM` (`policyengine_core/tools/_usage_check/parameter_files.py`), or `check-usage` can't find it. So does a `call` entry about what a call passes, other than an argument by its name: its name starts with the method's path, and its function goes in `CALLS_BY_FORM` (`policyengine_core/tools/_usage_check/call_forms.py`). |
+| `name` | The name's full path. For a name of a public module, its path in that module (`policyengine_core.model_api.where`); for a member of a public class, the class's path in a public module and the member (`policyengine_core.Simulation.derivative`). For a key in a parameter file, a phrase that starts the warning's sentence (``The key `average_rate` in a parameter file``). The removal check matches these paths with the snapshot of public names as text, and `test_recorded_public_names_use_their_public_path` fails on an entry that names a public object by another path. |
+| `kind` | `function`, `class`, `method`, `property`, `attribute`, `constant`, `module`, `call` (a way of calling a method, such as an argument) or `parameter key` (a key in a parameter file). A `parameter key` entry with a name in words needs its keys in `ENTRIES_BY_FORM` (`policyengine_core/tools/_usage_check/parameter_files.py`), or `check-usage` can't find it; it finds one that is named by the key, or by its path, such as `metadata.uprating`, without that. A `call` entry about what a call passes, other than an argument by its name, starts its name with the method's path and needs a function in `CALLS_BY_FORM` (`policyengine_core/tools/_usage_check/call_forms.py`), for the same reason. |
 | `first_release` | The first release that warns. Write `first_release = "next"` on a text line of its own: the release's version script (`.github/bump_version.py`) writes its version in, and `test_the_release_can_fill_every_unreleased_entry_of_the_record` fails on a `"next"` written in a form it can't rewrite. Leave the key out for a name whose use core can't detect, such as one that only a star import hands over: nothing warns about it, the tests ask for no decorator or `warn_deprecated` call, and the removal check refuses its removal. A pull request that adds an entry, or changes an entry's `first_release`, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. Renaming an entry, for example to follow a name's new public path, counts as adding one, so its `first_release` goes back to `"next"` and its 90 days start again. |
-| `replacement` | What to use instead, as it reads after "use": a full path, or a short phrase. |
+| `replacement` | What to use instead, as it reads after "use": a full path, or a short phrase. Write `replacement = "none"` for a name that nothing replaces. |
 | `covered_by` | Optional: for a name without a warning of its own, of any kind, the name of the entry whose warning reaches its users, such as its deprecated class for a method. That entry can't have a `covered_by` itself: the record refuses entries that name each other or form a chain. Both entries need a `first_release`, since the removal check refuses the removal of a name whose entry has none. |
 
 The wheel ships the record (`.github/check_distributions.py` refuses a wheel
@@ -41,6 +41,12 @@ without it): `warn_deprecated` reads each message from it. Each warning says:
 
 ```text
 <name> is deprecated and will be removed in a later release: use <replacement> instead.
+```
+
+or, for a name with `replacement = "none"`:
+
+```text
+<name> is deprecated and will be removed in a later release. It has no replacement.
 ```
 
 `deprecation_message` builds that text from the record. Print it for a new
@@ -84,7 +90,14 @@ warning names, and for each other path an entry whose `covered_by` names
 that one, all with `first_release = "next"`. A class's member needs one
 entry, `<module>.<Class>.<member>` under any public module that exports the
 class, since the snapshot lists a class's members once, under the class's
-name.
+name. A member that public subclasses inherit is listed under each of them, so
+it needs an entry for each: `Simulation.macro_cache_read` and
+`Microsimulation.macro_cache_read`, the second with a `covered_by`.
+
+A module whose names are all retired gets an entry of kind `module` with
+`first_release = "next"`, so that its file can go with them. Its `covered_by`
+names the entry of one of its names that warns, unless importing the module
+warns.
 
 Import the helper from `policyengine_core._public_names.deprecation`. It isn't
 public: country packages deprecate their own names with their own tools.
@@ -131,6 +144,14 @@ filter in `pytest.ini` doesn't match. So core may not subclass a deprecated
 class: `test_core_declares_no_subclass_of_a_deprecated_class` reads core's
 source for one.
 
+Mark the constructor instead of the class when a country package only declares
+a subclass: `IndividualSim.__init__` warns where the subclass is built, while a
+mark on the class would warn at every import of the package. The class's own
+entry then has a `covered_by` that names the constructor's.
+
+A decorator adds a call between a function and its caller, so a `warnings.warn`
+in the function needs a `stacklevel` one higher to point at the same caller.
+
 ### Anything else
 
 A decorator can't mark a constant, a module attribute, a class attribute, a way
@@ -158,17 +179,28 @@ fails on a name the record doesn't have, or whose entry has no
 `first_release`, on a name that isn't a literal, and on an entry of these
 kinds, with a `first_release` and without `covered_by`, that no call names.
 
-Core reads a key in a parameter file while a country package or a test builds a
-system, several calls into core. A fixed `stacklevel` would attribute the warning
-to a module of core, and `pytest.ini` would turn it into an error wherever a
-country package's parameters still use the key, including core's tests of pinned
-country package releases. So the warning for the older forms of `uprating`
-metadata passes `stacklevel=_stacklevel_outside_core()`
-(`policyengine_core/parameters/operations/uprate_parameters.py`), which counts the
-calls up to the first one outside `policyengine_core`. It warns once for each
-build, and logs which files use the key, since the warning's text holds only what
-the record says. `test_todays_uprating_forms_warn` in
-`tests/core/test_parameter_growth.py` tests all three.
+Pass `outside_core=True` for a name that core itself reads on its users' behalf:
+a key in a parameter file (`average_rate`, the older forms of `uprating`), an
+attribute of a variable (`exhaustive_parameter_dependencies`) or a setting of a
+simulation (`macro_cache_read`). Core's own functions lie between the user and
+the call, so a fixed `stacklevel` would attribute the warning to a module of
+core, and `pytest.ini` would turn it into an error. With `outside_core=True` the
+warning is attributed to the nearest caller outside core. `pytest.ini` then
+can't catch core's own use of the name, so don't pass it where core could stop
+using the name.
+
+For a setting of a simulation, pass `methods_of=self` too. Country packages
+override `calculate`, and the nearest caller outside core would be their
+function. With `methods_of`, a function whose `self` is the simulation doesn't
+count, so the warning points at the code that called the simulation's method. A
+country package's function that takes the simulation by another name still
+counts.
+
+The warning for the older forms of `uprating` metadata
+(`policyengine_core/parameters/operations/uprate_parameters.py`) is given once
+for each build, and the log says which files use them, since the warning's text
+holds only what the record says. `test_todays_uprating_forms_warn` in
+`tests/core/test_parameter_growth.py` tests both.
 
 ### A module
 
@@ -221,7 +253,10 @@ entry; a package that goes needs one entry, for the package.
 Test the warning with `pytest.warns(CoreDeprecationWarning)`. `pytest.ini`
 turns a `CoreDeprecationWarning` that core's own code causes into an error, so
 core itself stops using a name as soon as it is deprecated; a test that uses
-the name only warns.
+the name only warns. Where core keeps using one until its removal, as it builds
+a `LinearAverageRateTaxScale` for a parameter file's `average_rate`, the tests
+that reach that code allow the one warning with a filter from
+`tests/fixtures/retired_names.py`.
 
 ## Removing a name
 

@@ -82,6 +82,7 @@ as a lower bound on the model's dependencies.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import hashlib
 import importlib
 import json
@@ -131,6 +132,11 @@ class _QuietFullTracer(FullTracer):
     ) -> None:
         super().record_parameter_access(parameter, period, branch_name, None)
 
+    def record_current_law_parameter_access(self, read: TraceNode) -> None:
+        super().record_current_law_parameter_access(
+            dataclasses.replace(read, value=None)
+        )
+
 
 def _enable_tracing(simulation: Simulation) -> None:
     simulation.trace = True
@@ -158,7 +164,7 @@ def collect_edges(
     readers = {} if readers is None else readers
     consumers = {} if consumers is None else consumers
     for node in _trace_nodes(simulation):
-        for parameter in node.parameters:
+        for parameter in (*node.parameters, *node.current_law_parameters):
             readers.setdefault(parameter.name, set()).add(node.name)
         for child in node.children:
             if child.name != node.name:

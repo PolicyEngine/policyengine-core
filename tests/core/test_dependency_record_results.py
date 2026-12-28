@@ -60,6 +60,7 @@ EVERY_FIELD = KeyRecord(
     created_simulation=True,
     order_only_reads=(AGE, SALARY_TWO_MONTHS),
     order_only_known_periods=(KnownPeriodsRead(ORDER_ONLY, "age"),),
+    current_law_parameter_paths=("zones.amount", "taxes.rate"),
 )
 
 RECORD = DependencyRecord(
@@ -76,6 +77,8 @@ RECORD = DependencyRecord(
             changed_by=(CHANGER,),
             reads=(SYSTEM_READ, SALARY_2022),
             parameter_paths=("system.switch",),
+            current_law_parameter_paths=("zones.amount",),
+            current_law_calls=(CurrentLawCallRecord("baseline"),),
         ),
         SYSTEM_ONLY: SystemChange(),
     },
@@ -91,6 +94,7 @@ EVERY_FIELD_JSON = {
     "key": 9,
     "reads": [7, 11, 4],
     "parameter_paths": [2, 0],
+    "current_law_parameter_paths": [3, 2],
     "known_periods_reads": [[3, "salary"]],
     "branch_inputs": [10],
     "current_law_calls": [
@@ -126,7 +130,12 @@ EXPECTED_JSON = {
         ["default", "order_only"],
         ["default", "system_only"],
     ],
-    "parameter_paths": ["benefits.amount", "system.switch", "taxes.rate"],
+    "parameter_paths": [
+        "benefits.amount",
+        "system.switch",
+        "taxes.rate",
+        "zones.amount",
+    ],
     "keys": [
         [0, "age", YEAR_2022],
         [0, "changer_only", YEAR_2022],
@@ -150,7 +159,16 @@ EXPECTED_JSON = {
     ],
     "branch_creations": [[1, 2], [2, 1]],
     "system_changes": [
-        {"branch_path": 1, "changed_by": [1], "reads": [8, 7], "parameter_paths": [1]},
+        {
+            "branch_path": 1,
+            "changed_by": [1],
+            "reads": [8, 7],
+            "parameter_paths": [1],
+            "current_law_parameter_paths": [3],
+            "current_law_calls": [
+                {"call": "baseline", "variable": None, "period": None}
+            ],
+        },
         {"branch_path": 5, "changed_by": [], "reads": [], "parameter_paths": []},
     ],
 }

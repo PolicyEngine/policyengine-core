@@ -63,6 +63,8 @@ UNRELEASED_FIRST_RELEASE = re.compile(
     re.MULTILINE,
 )
 RELEASE = re.compile(r"\d+\.\d+\.\d+")
+# The replacement of a name that nothing replaces.
+NO_REPLACEMENT = "none"
 REQUIRED_KEYS = ("name", "kind", "replacement")
 OPTIONAL_KEYS = ("first_release", "covered_by")
 
@@ -88,6 +90,7 @@ class DeprecatedName(NamedTuple):
 
     name: str
     kind: str
+    # What to use instead: NO_REPLACEMENT if nothing replaces the name.
     replacement: str
     # The first release that warns: UNRELEASED until it is released, or None
     # for a name whose use core can't detect, which nothing warns about.

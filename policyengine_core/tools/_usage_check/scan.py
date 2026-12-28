@@ -12,6 +12,7 @@ from policyengine_core.tools._usage_check.core_names import (
     in_core,
     is_core_class,
 )
+from policyengine_core.tools._usage_check.deprecated import instead_of_entry
 from policyengine_core.tools._usage_check.extension_points import is_extension_point
 from policyengine_core.tools._usage_check.files import SourceError
 from policyengine_core.tools._usage_check.follow import (
@@ -259,11 +260,11 @@ def deprecated_names(package: Package) -> Iterator[Finding]:
         for place, statement in _imported(scope):
             entry = names.entry(place)
             if entry is not None:
-                yield _finding(scope, statement, _replacement(entry))
+                yield _finding(scope, statement, instead_of_entry(entry))
         for use in scope.uses:
             entry = _entry_of_use(package, use, scope)
             if entry is not None:
-                yield _finding(scope, _shown(use), _replacement(entry))
+                yield _finding(scope, _shown(use), instead_of_entry(entry))
 
 
 def deprecated_calls(package: Package) -> Iterator[Finding]:
@@ -275,12 +276,12 @@ def deprecated_calls(package: Package) -> Iterator[Finding]:
                 if passes_argument(package, call, argument, scope):
                     value = ast.keyword(argument.parameter.name, ast.Constant(...))
                     shown = ast.Call(call.func, [], [value])
-                    yield _finding(scope, shown, _replacement(argument.entry))
+                    yield _finding(scope, shown, instead_of_entry(argument.entry))
             for method, entry in names.calls_by_form:
                 if calls(package, method, call, scope) and CALLS_BY_FORM[entry.name](
                     package.sources, call, scope
                 ):
-                    yield _finding(scope, call, _replacement(entry))
+                    yield _finding(scope, call, instead_of_entry(entry))
 
 
 def deprecated_parameter_keys(package: Package) -> Iterator[Finding]:
@@ -289,11 +290,7 @@ def deprecated_parameter_keys(package: Package) -> Iterator[Finding]:
     for file, printed_path in package.parameter_files if keys else ():
         for (*above, key), entry in deprecated_keys(file, printed_path, keys):
             holder = ".".join(above) or MODULE_LEVEL
-            yield Finding(printed_path, holder, key, _replacement(entry))
-
-
-def _replacement(entry: DeprecatedName) -> str:
-    return f"use {entry.replacement}"
+            yield Finding(printed_path, holder, key, instead_of_entry(entry))
 
 
 def class_body_names(package: Package) -> Iterator[Finding]:
@@ -310,7 +307,7 @@ def class_body_names(package: Package) -> Iterator[Finding]:
             for member, entry in recorded[name]:
                 if member.owner in replaced:
                     path, holder = class_scope.module.path, class_scope.name
-                    yield Finding(path, holder, name, _replacement(entry))
+                    yield Finding(path, holder, name, instead_of_entry(entry))
 
 
 def star_import_names(package: Package) -> Iterator[Finding]:
@@ -321,7 +318,7 @@ def star_import_names(package: Package) -> Iterator[Finding]:
     names = package.core.deprecated
     for module in package.checked:
         found = {
-            _finding(scope, ast.Name(name), _replacement(entry))
+            _finding(scope, ast.Name(name), instead_of_entry(entry))
             for name, scope in module.reads
             if name in module.watched.names
             and (entry := names.entry(Place(module.name, name))) is not None

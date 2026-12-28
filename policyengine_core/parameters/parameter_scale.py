@@ -11,6 +11,7 @@ from itertools import combinations
 from math import inf
 
 from policyengine_core import _text_helpers, commons, parameters
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters import AtInstantLike, config, helpers
 from policyengine_core.parameters._tree_state import (
@@ -214,6 +215,11 @@ class ParameterScale(AtInstantLike):
                 )
             bracket.parent = self
             brackets.append(bracket)
+        if any("average_rate" in bracket.children for bracket in brackets):
+            # Core reads the package's file, so point at the package.
+            warn_deprecated(
+                "The key `average_rate` in a parameter file", outside_core=True
+            )
         vars(self)["brackets"] = brackets
         for holder in (self, *brackets):
             overrides = (

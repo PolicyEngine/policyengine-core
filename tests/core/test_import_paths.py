@@ -135,6 +135,12 @@ def imported_from(module: str, name: str) -> object:
     return importlib.import_module(f"{module}.{name}")
 
 
+def has_an_entry(statement: str, record: dict) -> bool:
+    """Whether the record has an entry for an import's path, or a module above it."""
+    path = statement.removeprefix("from ").replace(" import ", ".")
+    return any(f"{path}.".startswith(f"{name}.") for name in record)
+
+
 def is_deprecated(value: object, record: dict) -> bool:
     """Whether an object is one that the record deprecates by a path of its own."""
     paths = [name.rpartition(".") for name, entry in record.items()]
@@ -152,11 +158,15 @@ def test_every_path_in_use_has_an_answer(answers):
         if not statement.startswith("#")
     ]
 
+    record = deprecated_names.read_record(installed_record())
+
     assert sorted(answers) == sorted(in_use)
     assert {
         statement: answer
         for statement, answer in answers.items()
-        if not answer.startswith(("use policyengine_core.", "no public path: "))
+        # The replacement in an entry can be in another package.
+        if not has_an_entry(statement, record)
+        and not answer.startswith(("use policyengine_core.", "no public path: "))
     } == {}
 
 
@@ -166,7 +176,9 @@ def test_each_replacement_is_the_same_object(answers):
         statement: answer.removeprefix("use ")
         for statement, answer in answers.items()
         # The replacement of a deprecated name is another one.
-        if answer.startswith("use ") and not is_deprecated(imported(statement), record)
+        if answer.startswith("use ")
+        and not has_an_entry(statement, record)
+        and not is_deprecated(imported(statement), record)
     }
 
     assert public_paths

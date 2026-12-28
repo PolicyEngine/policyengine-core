@@ -457,6 +457,8 @@ def _work_out_changed_values(
     for path, values in values_after_steps.items():
         if path not in value_changed:
             _reform_record.go_forward_after_steps(parameters[path], values)
+    # Before the steps that run again, which can put a copy of the tree in place.
+    _reform_record.note_worked_out_from(parameters[path] for path in value_changed)
     if value_changed:
         for step in steps.values():
             if step.runs_again_after_changes:

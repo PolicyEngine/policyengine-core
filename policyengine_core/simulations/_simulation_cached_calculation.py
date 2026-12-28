@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, ClassVar, cast
 import numpy as np
 
 from policyengine_core._calculation_counts import RETRY_RESULTS, STORED_VALUES
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import next_sequence_number
@@ -84,6 +85,12 @@ class _CachedCalculation(_FormulaRuns):
     Results built on it can reach any simulation here, so none writes the
     macro cache again. Copies sent to another process don't carry this.
     """
+
+    _macro_cache_read_warned: bool = False
+    """Whether this simulation has warned that macro_cache_read is deprecated."""
+
+    _macro_cache_write_warned: bool = False
+    """Whether this simulation has warned that macro_cache_write is deprecated."""
 
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
         """Calculate ``variable_name`` for ``period``, with its formula if it has one.
@@ -693,7 +700,27 @@ class _CachedCalculation(_FormulaRuns):
         over a dataset that isn't a flat file, and the variable lists its
         parameter dependencies (``exhaustive_parameter_dependencies``), none
         of them modified.
+
+        Warn that the macro cache is deprecated the first time this is called
+        with ``macro_cache_read`` on, and the first time with
+        ``macro_cache_write`` on. Country packages override ``calculate`` and
+        ``_calculate``, so the warning points past every method of this
+        simulation, at the code that asked it for a value.
         """
+        if self.macro_cache_read and not self._macro_cache_read_warned:
+            warn_deprecated(
+                "policyengine_core.Simulation.macro_cache_read",
+                outside_core=True,
+                methods_of=self,
+            )
+            self._macro_cache_read_warned = True
+        if self.macro_cache_write and not self._macro_cache_write_warned:
+            warn_deprecated(
+                "policyengine_core.Simulation.macro_cache_write",
+                outside_core=True,
+                methods_of=self,
+            )
+            self._macro_cache_write_warned = True
         return _dataset_allows_macro_cache(self) and _parameters_unmodified(
             self, variable_name
         )

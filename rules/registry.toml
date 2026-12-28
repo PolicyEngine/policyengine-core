@@ -506,7 +506,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 340
+count = 338
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1220,7 +1220,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 5420
+count = 5418
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1853,55 +1853,6 @@ finding = "from policyengine_core.reforms.structural_reform_report import Struct
 reason = "The class of what structural_reform_report returns. Core has no public name for it."
 until = "Core replaces the method with a declaration, as docs/usage/check_usage.md says it plans to"
 
-[[include.exception]]
-rule = "core.usage.deprecated-names"
-path = "policyengine_core/country_template/reforms/add_new_tax.py"
-finding = "from policyengine_core.tracers import TracingParameterNode"
-reason = "Only annotates a formula's parameters argument. Core has no public name for the class."
-until = "Core has a public name for the type of the argument"
-
-[[include.exception]]
-rule = "core.usage.deprecated-names"
-path = "policyengine_core/country_template/reforms/flat_social_security_contribution.py"
-finding = "from policyengine_core.tracers import TracingParameterNode"
-reason = "Only annotates a formula's parameters argument. Core has no public name for the class."
-until = "Core has a public name for the type of the argument"
-
-[[include.exception]]
-rule = "core.usage.deprecated-names"
-path = "policyengine_core/country_template/variables/benefits.py"
-finding = "from policyengine_core.tracers import TracingParameterNode"
-reason = "Only annotates a formula's parameters argument. Core has no public name for the class."
-until = "Core has a public name for the type of the argument"
-
-[[include.exception]]
-rule = "core.usage.deprecated-names"
-path = "policyengine_core/country_template/variables/demographics.py"
-finding = "from policyengine_core.tracers import TracingParameterNode"
-reason = "Only annotates a formula's parameters argument. Core has no public name for the class."
-until = "Core has a public name for the type of the argument"
-
-[[include.exception]]
-rule = "core.usage.deprecated-names"
-path = "policyengine_core/country_template/variables/income.py"
-finding = "from policyengine_core.tracers import TracingParameterNode"
-reason = "Only annotates a formula's parameters argument. Core has no public name for the class."
-until = "Core has a public name for the type of the argument"
-
-[[include.exception]]
-rule = "core.usage.deprecated-names"
-path = "policyengine_core/country_template/variables/stats.py"
-finding = "from policyengine_core.tracers import TracingParameterNode"
-reason = "Only annotates a formula's parameters argument. Core has no public name for the class."
-until = "Core has a public name for the type of the argument"
-
-[[include.exception]]
-rule = "core.usage.deprecated-names"
-path = "policyengine_core/country_template/variables/taxes.py"
-finding = "from policyengine_core.tracers import TracingParameterNode"
-reason = "Only annotates a formula's parameters argument. Core has no public name for the class."
-until = "Core has a public name for the type of the argument"
-
 # --- Distributions and releases --------------------------------------------------
 
 [[rule]]
@@ -2109,7 +2060,7 @@ invocation = "pytest -m smoke"
 [[rule]]
 id = "core.compatibility.deprecated-names-recorded"
 category = "compatibility"
-statement = "Every deprecated name of policyengine-core has an entry in policyengine_core/_public_names/deprecated_names.toml, which the wheel holds, giving its path (a public name's path in a public module), its kind, its replacement and first_release, the first release that warns (next until the release writes it in; left out for a name whose use core can't detect, which nothing warns about). A name whose entry has a first_release warns with CoreDeprecationWarning and the message deprecation_message builds from that entry: a function, method, property or class through typing_extensions.deprecated, imported from policyengine_core._public_names.deprecation, with that message as a literal string and category=CoreDeprecationWarning, unless its entry names in covered_by an entry with a first_release and without a covered_by of its own, whose warning reaches its users; anything else through warn_deprecated, called with the entry's name as a literal string. pytest.ini turns a CoreDeprecationWarning that core's own code causes into an error, so core uses no deprecated name when its tests run, and core declares no subclass of a deprecated class, whose warning the error filter can miss."
+statement = "Every deprecated name of policyengine-core has an entry in policyengine_core/_public_names/deprecated_names.toml, which the wheel holds, giving its path (a public name's path in a public module; a phrase for a key in a parameter file), its kind, its replacement (none if nothing replaces it) and first_release, the first release that warns (next until the release writes it in; left out for a name whose use core can't detect, which nothing warns about). A name whose entry has a first_release warns with CoreDeprecationWarning and the message deprecation_message builds from that entry: a function, method, property or class through typing_extensions.deprecated, imported from policyengine_core._public_names.deprecation, with that message as a literal string and category=CoreDeprecationWarning, unless its entry names in covered_by an entry with a first_release and without a covered_by of its own, whose warning reaches its users; anything else through warn_deprecated, called with the entry's name as a literal string, and with outside_core for what core reads on its users' behalf, so that the warning points outside core. pytest.ini turns a CoreDeprecationWarning that core's own code causes into an error, so core uses no deprecated name when its tests run, apart from one that a test allows by name with a filter from tests/fixtures/retired_names.py, and core declares no subclass of a deprecated class, whose warning the error filter can miss."
 rationale = "docs/engineering/skills/deprecations.md#the-record"
 scope = [
   "policyengine_core/_public_names/deprecation.py",
@@ -2129,6 +2080,8 @@ nodes = [
   "tests/core/test_deprecation.py::test_recorded_public_names_use_their_public_path",
   "tests/core/test_deprecation.py::test_core_declares_no_subclass_of_a_deprecated_class",
   "tests/core/test_deprecation.py::test_record_and_warn_deprecated_calls_agree",
+  "tests/core/test_deprecation.py::test_outside_core_points_at_a_caller_outside_core",
+  "tests/core/test_deprecation.py::test_the_methods_of_an_object_are_no_callers_outside_core",
   "tests/core/test_deprecation.py::test_the_release_can_fill_every_unreleased_entry_of_the_record",
   "tests/core/test_check_distributions.py::test_a_wheel_without_a_file_core_reads_once_installed_is_refused",
 ]

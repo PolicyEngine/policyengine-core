@@ -125,6 +125,7 @@
     "modify_parameters": "function",
     "neutralize_variable": "function",
     "preprocess_situation": "function",
+    "record_reform_writes": "function",
     "replace_variable": "function",
     "simulation": "property",
     "structural_reform_report": "function",

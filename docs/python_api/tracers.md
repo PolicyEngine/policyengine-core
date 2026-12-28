@@ -80,6 +80,13 @@ The `policyengine_core.tracers` module contains classes used to represent tracer
     :show-inheritance:
 ```
 
+## CurrentLawParameterReads
+
+```{eval-rst}
+.. autoclass:: policyengine_core.tracers.tracing_parameter_node_at_instant.CurrentLawParameterReads
+    :members:
+```
+
 ## TracingParameterNodeAtInstant
 
 ```{eval-rst}

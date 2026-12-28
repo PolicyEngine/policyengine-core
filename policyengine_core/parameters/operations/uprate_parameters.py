@@ -7,7 +7,6 @@ metadata and calculates the values. The module also re-exports the helpers of th
 private modules beside it.
 """
 
-import inspect
 import logging
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, Any
@@ -207,25 +206,8 @@ def _report_todays_forms(parameters: list[Parameter]) -> None:
         )
         warn_deprecated(
             "An older form of `uprating` metadata in a parameter file",
-            stacklevel=_stacklevel_outside_core(),
+            outside_core=True,
         )
-
-
-def _stacklevel_outside_core() -> int:
-    """Return ``warn_deprecated``'s stacklevel for the first caller outside core.
-
-    That is the country package or the code that builds the system, which has the
-    parameter files.
-    """
-    frame = inspect.currentframe()
-    stacklevel = 0
-    while (
-        frame is not None
-        and frame.f_globals.get("__name__", "").partition(".")[0] == "policyengine_core"
-    ):
-        frame = frame.f_back
-        stacklevel += 1
-    return stacklevel
 
 
 def normalize_uprating_metadata(meta: dict | str) -> dict:

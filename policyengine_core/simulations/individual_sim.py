@@ -5,6 +5,10 @@ from typing import Dict, List
 
 import numpy as np
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.entities.entity import Entity
 from policyengine_core.periods import period
 from policyengine_core.reforms import Reform, set_parameter
@@ -17,10 +21,21 @@ from policyengine_core.taxbenefitsystems.tax_benefit_system import (
 class IndividualSim:
     """The IndividualSim class creates a simulation of tax-benefit policy
     on individually-specified entities.
+
+    Deprecated: use ``Simulation(situation=...)``. Building one warns. The
+    constructor is marked, not the class, because a mark on the class would
+    warn where a country package declares a subclass, at every import of the
+    package, and not where the subclass is built.
     """
 
     tax_benefit_system: TaxBenefitSystem
 
+    @deprecated(
+        "policyengine_core.simulations.IndividualSim.__init__ is deprecated and will "
+        "be removed in a later release: use "
+        "policyengine_core.Simulation(situation=...) instead.",
+        category=CoreDeprecationWarning,
+    )
     def __init__(
         self,
         reform: Reform = (),

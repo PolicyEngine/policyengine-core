@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from policyengine_core import periods
+from policyengine_core import CoreDeprecationWarning, periods
 from policyengine_core.enums import EnumArray
 from policyengine_core.tools.simulation_dumper import (
     dump_simulation,
@@ -179,6 +179,22 @@ def test_an_input_set_on_a_branch_is_not_recorded_for_the_default_value(
     )
 
 
+def _restore_without_another_warning(directory, system):
+    """Restore the dump, refusing every warning but restore_simulation's own.
+
+    That one says that ``restore_simulation`` is deprecated.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        warnings.filterwarnings(
+            "ignore",
+            message=r"policyengine_core\.tools\.simulation_dumper\.restore_simulation "
+            "is deprecated",
+            category=CoreDeprecationWarning,
+        )
+        return restore_simulation(str(directory), system)
+
+
 def _dump_as_written_before_3_32_16(simulation, directory):
     """Dump ``simulation`` to ``directory`` as policyengine-core did before 3.32.16.
 
@@ -216,8 +232,12 @@ def test_restore_of_a_dump_written_before_3_32_16_keeps_every_value(system, tmp_
     simulation.calculate("uprated_count", "2013")
     _dump_as_written_before_3_32_16(simulation, tmp_path)
 
-    with pytest.warns(UserWarning, match="does not say which of its values"):
+    with pytest.warns(UserWarning, match="does not say which of its values") as caught:
         restored = restore_simulation(str(tmp_path), system)
+
+    # The warning points at the caller, past the decorator that marks
+    # restore_simulation deprecated.
+    assert {warning.filename for warning in caught} == {__file__}
 
     assert _inputs(restored, "uprated_count") == ["2012", "2013"]
     restored.apply_reform(NoOp)
@@ -237,9 +257,7 @@ def test_restore_of_a_dump_with_derived_marks_without_a_marker_records_its_input
     simulation.calculate("uprated_count", "2013")
     _dump_with_derived_marks_without_a_format_marker(simulation, tmp_path)
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        restored = restore_simulation(str(tmp_path), system)
+    restored = _restore_without_another_warning(tmp_path, system)
 
     assert _inputs(restored, "uprated_count") == ["2012"]
     holder = restored.get_holder("uprated_count")
@@ -254,9 +272,7 @@ def test_restore_of_a_dump_with_a_format_marker_does_not_warn(system, tmp_path):
     simulation.calculate("uprated_count", "2013")
     dump_simulation(simulation, str(tmp_path))
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        restored = restore_simulation(str(tmp_path), system)
+    restored = _restore_without_another_warning(tmp_path, system)
 
     assert _inputs(restored, "uprated_count") == ["2012"]
     calculated_year = periods.period("2013")
@@ -269,9 +285,7 @@ def test_restore_of_a_dump_of_inputs_alone_does_not_warn(system, tmp_path):
     simulation = build_simulation(system, [("uprated_count", "2012", [1001, 77])])
     dump_simulation(simulation, str(tmp_path))
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        restored = restore_simulation(str(tmp_path), system)
+    restored = _restore_without_another_warning(tmp_path, system)
 
     assert _inputs(restored, "uprated_count") == ["2012"]
 

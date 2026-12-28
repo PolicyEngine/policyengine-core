@@ -16,6 +16,7 @@ import numpy as np
 from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import _text_helpers, periods
+from policyengine_core._public_names.deprecation import warn_deprecated
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.holders import (
@@ -352,6 +353,12 @@ class Variable(_VariableAttributes):
             attr, "requires_computation_after", allowed_type=str
         )
 
+        if "exhaustive_parameter_dependencies" in self._explicit_attribute_names:
+            # Core builds the variable, so point at the package that adds it.
+            warn_deprecated(
+                "policyengine_core.Variable.exhaustive_parameter_dependencies",
+                outside_core=True,
+            )
         self.exhaustive_parameter_dependencies = self.set(
             attr, "exhaustive_parameter_dependencies"
         )

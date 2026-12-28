@@ -51,6 +51,7 @@ COUNTRY_MODULE_NAMES = (
     "Simulation",
     "Microsimulation",
     "SimulationBuilder",
+    "FormulaParameters",
     "Dataset",
     # Declarations.
     "Variable",
@@ -240,6 +241,7 @@ NAME_SOURCES = {
         "Simulation",
         "Microsimulation",
         "SimulationBuilder",
+        "FormulaParameters",
     ),
     "policyengine_core.taxbenefitsystems": ("TaxBenefitSystem", "ParameterStep"),
     "policyengine_core.tools.google_cloud": ("download_gcs_file",),
@@ -331,7 +333,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
         if inspect.isclass(value) and issubclass(value, BaseException)
     }
 
-    assert len(COUNTRY_MODULE_NAMES) == 57
+    assert len(COUNTRY_MODULE_NAMES) == 58
     assert error_classes_core_defines == set(ERROR_CLASS_NAMES)
     assert_module_exports(country_api, COUNTRY_MODULE_NAMES, tmp_path)
 

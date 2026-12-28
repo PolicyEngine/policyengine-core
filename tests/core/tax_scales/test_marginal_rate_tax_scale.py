@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from policyengine_core import taxscales, tools
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 
 
 def test_bracket_indices():
@@ -203,6 +204,7 @@ def test_inverse_scaled_marginal_tax_scales():
     tools.assert_near(result.calc(scaled_net_tax_base), scaled_gross_tax_base, 1e-13)
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 def test_to_average():
     tax_base = np.array([1, 1.5, 2, 2.5])
     tax_scale = taxscales.MarginalRateTaxScale()
@@ -222,6 +224,7 @@ def test_to_average():
     )
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize("rate", [0, 0.37])
 def test_to_average_of_a_single_bracket(rate):
     # One bracket used to raise UnboundLocalError: the top rate was read from
@@ -244,6 +247,7 @@ def test_to_average_of_a_single_bracket(rate):
     assert result.to_marginal().rates == [rate]
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize("rates_type", [list, np.array])
 def test_to_average_uses_last_paired_rate(rates_type):
     tax_scale = taxscales.MarginalRateTaxScale()
@@ -258,6 +262,7 @@ def test_to_average_uses_last_paired_rate(rates_type):
     assert result.rates == [0, 0.1, 0.2]
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize("rates_type", [list, np.array])
 def test_to_average_of_a_single_bracket_uses_its_paired_rate(rates_type):
     # The surplus rate 0.8 used to send one bracket down the path for longer
@@ -277,6 +282,7 @@ def test_to_average_of_a_single_bracket_uses_its_paired_rate(rates_type):
     )
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize("threshold", [50, -50])
 def test_to_average_rejects_a_single_bracket_away_from_0(threshold):
     # One bracket from 50 taxes 0.37 * (base - 50), so its average rate is
@@ -292,6 +298,7 @@ def test_to_average_rejects_a_single_bracket_away_from_0(threshold):
         tax_scale.to_average()
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize("threshold", [50, -50])
 def test_to_average_of_a_single_zero_rate_bracket_away_from_0(threshold):
     tax_scale = taxscales.MarginalRateTaxScale()
@@ -311,6 +318,7 @@ def test_to_average_of_a_single_zero_rate_bracket_away_from_0(threshold):
     assert round_trip.rates == [0]
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize(
     ("thresholds", "average_rates"),
     [
@@ -342,6 +350,7 @@ def test_to_average_keeps_a_first_threshold_away_from_0(thresholds, average_rate
     tools.assert_near(round_trip.rates, [0.1, 0.2], absolute_error_margin=1e-12)
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 def test_to_average_with_no_tax_at_a_threshold_of_0():
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(-50, 0)
@@ -358,6 +367,7 @@ def test_to_average_with_no_tax_at_a_threshold_of_0():
     tools.assert_near(round_trip.rates, [0, 0.2, 0.3], absolute_error_margin=1e-12)
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 def test_to_average_rejects_tax_at_a_threshold_of_0():
     # Tax at 0 is 0.1 * 50 = 5, but an average rate scale taxes 0 at 0. This
     # used to raise ZeroDivisionError.

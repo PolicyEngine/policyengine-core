@@ -11,6 +11,9 @@ if TYPE_CHECKING:
     from policyengine_core.data_storage.store_history import StoreHistory
     from policyengine_core.periods import Instant, Period
     from policyengine_core.populations import Population
+    from policyengine_core.simulations._simulation_current_law import (
+        _CurrentLawSource,
+    )
     from policyengine_core.simulations.current_law_values import (
         SuppliedCurrentLawValues,
     )
@@ -52,6 +55,7 @@ class _SimulationState:
     invalidated_caches: set[Any] | set[tuple[str, Period]]
     is_over_dataset: bool
     macro_cache_read: bool
+    macro_cache_write: bool
     max_spiral_loops: int
     persons: Population
     populations: dict[str, Population]
@@ -66,6 +70,8 @@ class _SimulationState:
 
         @property
         def tax_benefit_system(self) -> TaxBenefitSystem: ...
+
+        def _current_law_source(self) -> _CurrentLawSource: ...
 
         def _get_visible_branch_names(self) -> list[str]: ...
 

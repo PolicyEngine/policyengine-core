@@ -34,7 +34,6 @@ from policyengine_core.parameters import (
     ParameterNode,
     ParameterNodeAtInstant,
 )
-from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.parameters._tree_state import raise_every_version
 from policyengine_core.parameters.parameter_node import holds_instant
 from policyengine_core.parameters.parameter_paths import declare_parameter_paths
@@ -42,6 +41,8 @@ from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     WHILE_APPLYING,
+    _ReformWrites,
+    mark_tree_reforms_write_to,
     note_simulation_read,
     recorded_application,
 )
@@ -67,7 +68,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-class TaxBenefitSystem(_VariableLoading):
+class TaxBenefitSystem(_VariableLoading, _ReformWrites):
     """Represents the legislation.
 
     It stores parameters (values defined for everyone) and variables (values defined for
@@ -265,13 +266,11 @@ class TaxBenefitSystem(_VariableLoading):
                 )
 
                 reform = Reform.from_dict(reform)
-            # Read from ``__dict__``: a country package's ``parameters`` property
-            # can copy the whole tree when it is read while a reform applies.
-            record_writes_as_reform(self.__dict__.get("parameters"))
+            mark_tree_reforms_write_to(self)
             with recorded_application(self, given_reform):
                 reform.apply(self)
             # A modifier can have replaced the tree.
-            record_writes_as_reform(self.__dict__.get("parameters"))
+            mark_tree_reforms_write_to(self)
             declare_parameter_paths(self, self.__dict__.get("parameters"))
 
     @property

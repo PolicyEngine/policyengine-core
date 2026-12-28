@@ -26,6 +26,7 @@ from policyengine_core.parameters import (
 )
 from policyengine_core.periods import Instant, Period
 from policyengine_core.reforms import Reform
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 from tests.fixtures.simulation_copy import load_pickle
 
 START = "2015-01-01"
@@ -156,6 +157,7 @@ def test_brackets_retired_at_infinity_add_up():
     assert rows_of(move(scale, (1, math.inf))) == [(0, 3), (math.inf, 16)]
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 def test_average_rates_cannot_share_a_threshold():
     scale = move(table((0, 0.2), (50, 0.4), component="average_rate"), (1, 0))
     with pytest.raises(ValueError, match=REPEATED.format(0, 1)):

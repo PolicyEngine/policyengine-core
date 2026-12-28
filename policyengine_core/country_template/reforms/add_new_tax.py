@@ -10,11 +10,16 @@ import numpy as np
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.country_api import MONTH, ParameterNode, Period, Reform, Variable
+from policyengine_core.country_api import (
+    MONTH,
+    FormulaParameters,
+    Period,
+    Reform,
+    Variable,
+)
 
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
-from policyengine_core.tracers import TracingParameterNode
 
 
 class has_car(Variable):
@@ -37,9 +42,7 @@ class new_tax(Variable):
     label = "New tax"
     reference = "https://law.gov.example/new_tax"  # Always use the most official source
 
-    def formula(
-        person, period: Period, _parameters: ParameterNode | TracingParameterNode
-    ) -> np.ndarray:
+    def formula(person, period: Period, _parameters: FormulaParameters) -> np.ndarray:
         """Return ``income_tax`` plus 100 for a person with a car, and 0 otherwise.
 
         Our reform adds a new variable `new_tax` that is calculated based on

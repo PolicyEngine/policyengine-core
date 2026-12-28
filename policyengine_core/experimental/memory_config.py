@@ -1,9 +1,18 @@
 import warnings
 from typing import List
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.warnings import MemoryConfigWarning
 
 
+@deprecated(
+    "policyengine_core.experimental.MemoryConfig is deprecated and will be removed "
+    "in a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)
 class MemoryConfig:
     def __init__(
         self,

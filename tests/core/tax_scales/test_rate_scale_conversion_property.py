@@ -45,6 +45,9 @@ from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
 from policyengine_core import taxscales
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
+
+pytestmark = pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 
 NONNEGATIVE_RATES = st.integers(min_value=0, max_value=1_000).map(lambda r: r / 1_000)
 RATES = st.integers(min_value=-1_000, max_value=1_000).map(lambda r: r / 1_000)

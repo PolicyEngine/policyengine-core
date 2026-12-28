@@ -12,11 +12,13 @@ from hypothesis import strategies as st
 
 from policyengine_core.parameters import ParameterScale
 from policyengine_core.periods import Instant
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 
 JAN = Instant((2024, 1, 1))
 JUL = Instant((2024, 7, 1))
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize(
     ("scale_type", "component"),
     [
@@ -48,6 +50,7 @@ def test_duplicate_threshold_names_scale_date_value_and_brackets(scale_type, com
         scale(JUL)
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @pytest.mark.parametrize("component", ["amount", "rate", "average_rate"])
 def test_a_bracket_counts_once_its_value_starts(component: str) -> None:
     scale = ParameterScale(

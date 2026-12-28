@@ -1,6 +1,11 @@
 import plotly.graph_objects as go
 from IPython.display import HTML
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
+
 GREEN = "#29d40f"
 LIGHT_GREEN = "#C5E1A5"
 DARK_GREEN = "#558B2F"
@@ -27,15 +32,10 @@ BLUE_COLOUR_SCALE = [
 ]
 
 
-def format_fig(fig: go.Figure) -> go.Figure:
+def _format_fig(fig: go.Figure) -> go.Figure:
     """Format a plotly figure to match the PolicyEngine style guide.
 
-    Args:
-        fig (go.Figure): A plotly figure.
-
-    Returns:
-        go.Figure: A plotly figure with the PolicyEngine style guide applied.
-
+    Core's own chart functions call this, and not the deprecated ``format_fig``.
     """
     fig.update_layout(
         font=dict(
@@ -73,10 +73,38 @@ def format_fig(fig: go.Figure) -> go.Figure:
     return fig
 
 
+@deprecated(
+    "policyengine_core.charts.format_fig is deprecated and will be removed in a later "
+    "release: use policyengine.utils.plotting.format_fig instead.",
+    category=CoreDeprecationWarning,
+)
+def format_fig(fig: go.Figure) -> go.Figure:
+    """Format a plotly figure to match the PolicyEngine style guide.
+
+    Args:
+        fig (go.Figure): A plotly figure.
+
+    Returns:
+        go.Figure: A plotly figure with the PolicyEngine style guide applied.
+
+    """
+    return _format_fig(fig)
+
+
+@deprecated(
+    "policyengine_core.charts.display_fig is deprecated and will be removed in a "
+    "later release: use policyengine.utils.plotting.format_fig instead.",
+    category=CoreDeprecationWarning,
+)
 def display_fig(fig: go.Figure) -> HTML:
-    return HTML(format_fig(fig).to_html(full_html=False, include_plotlyjs="cdn"))
+    return HTML(_format_fig(fig).to_html(full_html=False, include_plotlyjs="cdn"))
 
 
+@deprecated(
+    "policyengine_core.charts.cardinal is deprecated and will be removed "
+    "in a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)
 def cardinal(n: int) -> int:
     """Convert an integer to a cardinal string."""
     ending_number = n % 10

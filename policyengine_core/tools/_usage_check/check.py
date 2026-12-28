@@ -81,8 +81,8 @@ def check_against_base(
     """
     package = normalized_package(include.package)
 
-    def scan_package(repository: Path) -> list[Finding]:
-        return check_package(repository / package, Path(package))
+    def scan_package(repository: Path, folder: str) -> list[Finding]:
+        return check_package(repository / folder, Path(folder))
 
     return scan_against_base(
         root, include, base_ref, scan_package, reads=_package_around(root, package)

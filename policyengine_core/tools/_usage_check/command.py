@@ -21,6 +21,7 @@ from policyengine_core.tools._rules.check_command import (
     add_root_argument,
     compare_includes,
 )
+from policyengine_core.tools._rules.command import print_escaped
 from policyengine_core.tools._rules.include import PackageError
 from policyengine_core.tools._usage_check.check import (
     CHECK,
@@ -91,11 +92,5 @@ def _print_findings(folder: Path, *, tests: bool) -> int:
     for kind, found in findings.items():
         heading = f"{kind}: {len(found)} finding{'' if len(found) == 1 else 's'}"
         sections.append("\n".join([heading, *map(str, found)]))
-    _write("\n\n".join(sections) + "\n")
+    print_escaped("\n\n".join(sections))
     return FINDINGS if any(findings.values()) else NO_FINDING
-
-
-def _write(text: str) -> None:
-    """Print text, with an escape for a character that the output's encoding lacks."""
-    encoding = sys.stdout.encoding or "utf-8"
-    sys.stdout.write(text.encode(encoding, "backslashreplace").decode(encoding))

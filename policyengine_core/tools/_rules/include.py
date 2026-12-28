@@ -24,7 +24,7 @@ from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from policyengine_core.tools._rules import shared
 from policyengine_core.tools._rules.baseline import BaseUnavailableError
@@ -48,6 +48,10 @@ REASON_TO_WRITE = "<why this finding may stay>"
 
 class PackageError(Exception):
     """A package's folder is missing, or a check can't read one of its files."""
+
+
+class NoFilesError(PackageError):
+    """A package's folder holds no file that a check reads."""
 
 
 @dataclass(frozen=True)
@@ -296,18 +300,19 @@ def scan_against_base(
     root: Path,
     include: Include,
     base_ref: str,
-    scan: Callable[[Path], Iterable[Finding]],
+    scan: Callable[[Path, str], Iterable[Finding]],
     *,
     reads: str | None = None,
 ) -> tuple[list[Violation], list[str]]:
     """Return the violations that a change adds to a package, and notes for its reader.
 
-    ``scan`` returns the check's findings in the package, given the folder of a
-    repository: ``root``, or a copy of the package as it was where the change left
-    ``base_ref``. ``reads`` is the folder around the package that ``scan`` reads, if it
-    reads more than the package. Nothing is scanned when the change touches neither the
-    Python files that ``scan`` reads nor the registry. Nothing is compared when a file
-    doesn't parse in the base branch, so that a change can repair it.
+    ``scan`` returns the check's findings in a package, given the folder of a
+    repository, which is ``root`` or a copy of the package as it was where the change
+    left ``base_ref``, and the package's path in it. ``reads`` is the folder around the
+    package that ``scan`` reads, if it reads more than the package. Nothing is scanned
+    when the change touches neither the Python files that ``scan`` reads nor the
+    registry. Nothing is compared when a file doesn't parse in the base branch, so that
+    a change can repair it.
     """
     package = normalized_package(include.package)
     if not (root / package).is_dir():
@@ -318,27 +323,59 @@ def scan_against_base(
     if not changed_files(root, base_ref, python_files, str(REGISTRY_PATH)):
         note = f"no Python file of {folder} and no exception has changed"
         return [], [f"{note} since {base_ref}, so nothing was scanned"]
-    findings = _included(include, scan(root))
+    findings = _included(include, scan(root, package))
     # The first scan's syntax trees refer to each other: free them before the second.
     gc.collect()
-    with base_files(root, base_ref, folder) as base_folder:
-        base_registry, _ = load_registry(base_folder)
-        base_include = next(
-            (
-                each
-                for each in (base_registry.includes if base_registry else ())
-                if each.check == include.check
-                and normalized_package(each.package) == package
-            ),
-            None,
-        )
-        base_findings: list[Finding] = []
+    base_findings: list[Finding] = []
+    with _package_before(root, include, base_ref, folder) as before:
         try:
-            if (base_folder / package).is_dir():
-                base_findings = _included(include, scan(base_folder))
+            if before.package is not None:
+                base_findings = _included(include, scan(before.root, before.package))
+        except NoFilesError:
+            # Without a file to check, the base branch has no finding.
+            base_findings = []
         except PackageError as error:
             return [], [f"{error} in the base branch, so nothing was compared"]
-    return compare_with_base(include, findings, base_include, base_findings)
+    return compare_with_base(include, findings, before.include, base_findings)
+
+
+class _PackageBefore(NamedTuple):
+    """What the base branch has of a package that a registry includes."""
+
+    # A copy of the base branch's files.
+    root: Path
+    # The package's path in it, or None when it isn't there.
+    package: str | None
+    # The base branch's own include of the package, if it has one.
+    include: Include | None
+
+
+@contextmanager
+def _package_before(
+    root: Path, include: Include, base_ref: str, folder: str
+) -> Iterator[_PackageBefore]:
+    """Find a package in the base branch, also when the change moves it.
+
+    A package that isn't there has moved when exactly one of the packages that the base
+    branch includes for the same check is gone.
+    """
+    package = normalized_package(include.package)
+    with base_files(root, base_ref, folder) as base_folder:
+        registry, _ = load_registry(base_folder)
+        includes = {
+            normalized_package(each.package): each
+            for each in (registry.includes if registry else ())
+            if each.check == include.check
+        }
+        is_there = (base_folder / package).is_dir()
+        gone = [each for each in includes if not (root / each).is_dir()]
+        if is_there or len(gone) != 1:
+            here = package if is_there else None
+            yield _PackageBefore(base_folder, here, includes.get(package))
+            return
+    # What was around the package may have moved too, so read all of its top folder.
+    with base_files(root, base_ref, PurePosixPath(gone[0]).parts[0]) as base_folder:
+        yield _PackageBefore(base_folder, gone[0], includes[gone[0]])
 
 
 def _included(include: Include, findings: Iterable[Finding]) -> list[Finding]:

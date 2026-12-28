@@ -62,7 +62,8 @@ class CoreNames:
         modules = []
         for file in python_files(folder):
             name = module_name(file, folder.parent)
-            sources.add(name, file, file.relative_to(folder.parent).as_posix())
+            printed_path = file.relative_to(folder.parent).as_posix()
+            sources.add(name, file, printed_path, is_example=not in_core(name))
             if in_core(name) and not name.startswith(COMMANDS):
                 modules.append(name)
         defined, set_on_objects = _private_members(sources, modules)

@@ -1137,11 +1137,17 @@ exceptions, and prints the row that would accept each new one. So:
 - an exception that no longer accepts a finding fails, so it is removed with
   the finding, unless the base branch already has the same unused row.
 
-A shared rule with `only_shrinks = true` fails on a new finding even with a row.
-For it, the check also compares the counts before any exception, prints both, and
-names each added finding with a link to the guide instead of a row. A row accepts
-only what the base branch already has, so the list of rows can only get shorter.
+A shared rule with `only_shrinks = true` fails when a pull request leaves more
+findings than the base branch has, even with a row for each. For it, the check also
+compares the counts before any exception, prints both, and names each added finding
+with a link to the guide instead of a row. A new row can only accept a finding that
+the base branch already has, or one that takes the place of another.
 `core.usage.replaced-methods` and `core.usage.swapped-functions` are such rules.
+
+A package that isn't in the base branch is compared with the one package that the
+base branch's registry includes for the same check and whose folder is gone, so a
+package can be renamed or moved, with its rows. When there are none or several of
+those, everything in the package counts as added.
 
 A repository without a registry in its base branch has no exceptions there, so
 the pull request that adds the registry passes.

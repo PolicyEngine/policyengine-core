@@ -8,6 +8,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from policyengine_core.tools._rules.include import NoFilesError
 from policyengine_core.tools._usage_check.core_names import (
     CORE_PACKAGE,
     CoreNames,
@@ -97,7 +98,7 @@ class Package:
         if not checked:
             outside = "" if include_tests else " outside the tests"
             message = f"{path} holds no Python file to check{outside}"
-            raise SourceError(message)
+            raise NoFilesError(message)
         if any(in_core(name) for name, *_ in checked):
             message = f"{path} is {CORE_PACKAGE}'s own code"
             raise SourceError(message)

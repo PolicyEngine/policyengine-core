@@ -21,9 +21,9 @@
 #   statement = "A formula reads current law in one way."
 #   rationale = "docs/engineering/skills/formula-rules.md#current-law"
 #
-# A rule with "only_shrinks = true" refuses every finding that a pull request
-# adds, also one that an [[include.exception]] row names. Without the key, or with
-# false, a new row accepts a new finding.
+# A rule with "only_shrinks = true" refuses a pull request after which the package
+# has more findings than before, also when [[include.exception]] rows name them.
+# Without the key, or with false, a new row accepts a new finding.
 
 [[check]]
 id = "check-formulas"
@@ -151,7 +151,7 @@ check = "check-usage"
 category = "usage"
 tier = "mechanical"
 only_shrinks = true
-statement = "A package's class doesn't define a method or a private name that core's class has, except a variable's `formula` methods, `TaxBenefitSystem.preprocess_situation`, `Reform.apply` and `Dataset.generate`. It declares what it needs in class attributes instead."
+statement = "A package's class doesn't define a method or a property in place of a method or a private name of core's class, except a variable's `formula` methods, `TaxBenefitSystem.preprocess_situation`, `Reform.apply` and `Dataset.generate`. It declares what it needs in class attributes instead."
 rationale = "docs/engineering/skills/usage-rules.md#replaced-methods"
 
 [[rule]]

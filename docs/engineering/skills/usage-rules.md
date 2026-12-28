@@ -36,14 +36,19 @@ core adds no finding to a pull request. Tests are left out.
 ## Two lists that only shrink
 
 `core.usage.replaced-methods` and `core.usage.swapped-functions` have
-`only_shrinks = true` in core's shared rules. The check compares what the package has
-with the base branch before any exception accepts it, and fails when there is more. So
-an exception row accepts what the base branch already has, and never a new one. The
-message names what was added, and links to this guide instead of printing a row.
+`only_shrinks = true` in core's shared rules. The check counts what the package has
+before any exception accepts it, and fails when a pull request leaves more than the base
+branch has. No exception row changes that. The message names what was added, and links
+to this guide instead of printing a row.
 
-A replacement that only moves to another file, in a class of the same name, isn't a new
-one. Removing one and adding another in the same pull request passes, since there aren't
-more than before.
+- A replacement that only moves to another file, in a class of the same name, isn't
+  added. Give its row the new path.
+- Removing one and adding another in the same pull request leaves as many as before. If
+  the removed one had a row, the check fails until the new one has a row in its place,
+  and prints that row.
+- A package that moves to another folder, or gets another name, is compared with what it
+  was, when it is the only one that the registry no longer includes. A class that moves
+  to another package in the registry counts as added there.
 
 ## Accepting a finding
 
@@ -53,25 +58,26 @@ that you can't avoid, add the row that the command prints, and say why:
 
 ```toml
 [[include.exception]]
-rule = "core.usage.replaced-methods"
-path = "policyengine_us/system.py"
-function = "Microsimulation.subsample"
-finding = "Simulation.subsample"
-reason = "Core has no declaration for how a sample of households is drawn."
+rule = "core.usage.private-names"
+path = "policyengine_us/saved_values.py"
+function = "is_saved"
+finding = "simulation._fast_cache"
+reason = "Core has no public way to ask whether a value is already calculated."
 until = "Core has one (link to the issue)"
 ```
 
 A row accepts one expression in one function or class, however often it is there. A
 finding at the top of a file, outside any function or class, has a row without
-`function`, which covers the whole file. When you remove a replacement, remove its row
-too: the check fails on a row that accepts nothing.
+`function`, which covers the whole file. When you remove a use of core, remove its row
+too: the check fails on a row that accepts nothing, unless the base branch already has
+that row and it accepts nothing there either.
 
 ## replaced-methods
 
-`core.usage.replaced-methods`: a package's class doesn't define a method or a private
-name that core's class has, except a variable's `formula` methods,
-`TaxBenefitSystem.preprocess_situation`, `Reform.apply` and `Dataset.generate`. A
-replacement works only until core changes the method, or what calls it.
+`core.usage.replaced-methods`: a package's class doesn't define a method or a property in
+place of a method or a private name of core's class, except a variable's `formula`
+methods, `TaxBenefitSystem.preprocess_situation`, `Reform.apply` and `Dataset.generate`.
+A replacement works only until core changes the method, or what calls it.
 
 Declare what the package needs instead:
 

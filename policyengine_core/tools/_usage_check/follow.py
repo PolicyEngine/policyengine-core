@@ -133,6 +133,9 @@ class Sources:
     def __init__(self) -> None:
         """Start with no file."""
         self._files: dict[str, tuple[Path, str]] = {}
+        # The installed files of core's example countries. A package that is checked can
+        # be another copy of one, whose own files come first.
+        self._example_files: dict[str, tuple[Path, str]] = {}
         self._modules: dict[Path, Module] = {}
         self._packages: set[str] = set()
         self._members: dict[Scope, ClassMembers] = {}
@@ -141,16 +144,19 @@ class Sources:
         # that leads back to itself finds nothing here, so following it ends.
         self._followed: dict[tuple[Scope | str, str], Meanings] = {}
 
-    def add(self, name: str, file: Path, printed_path: str) -> None:
+    def add(
+        self, name: str, file: Path, printed_path: str, *, is_example: bool = False
+    ) -> None:
         """Make a file's names available under its module's full name."""
-        self._files.setdefault(name, (file, printed_path))
+        files = self._example_files if is_example else self._files
+        files.setdefault(name, (file, printed_path))
         while name:
             self._packages.add(name)
             name = name.rpartition(".")[0]
 
     def module(self, name: str) -> Module | None:
         """Return the module with this full name, or None when no file has it."""
-        entry = self._files.get(name)
+        entry = self._files.get(name) or self._example_files.get(name)
         return None if entry is None else self.read(name, *entry)
 
     def read(self, name: str, file: Path, printed_path: str) -> Module:

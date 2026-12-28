@@ -92,8 +92,8 @@ The package, and the findings that it accepts, are in the repository's
 
 | Rule | Kind | A new finding |
 | --- | --- | --- |
-| `core.usage.replaced-methods` | `overrides` | always fails |
-| `core.usage.swapped-functions` | `assignments` | always fails |
+| `core.usage.replaced-methods` | `overrides` | fails when there are more than before, whatever the registry accepts |
+| `core.usage.swapped-functions` | `assignments` | fails when there are more than before, whatever the registry accepts |
 | `core.usage.private-names` | `private-names` | fails, unless the registry accepts it with a reason |
 
 It exits with 1 when the branch adds a finding, or leaves an exception behind that
@@ -125,5 +125,7 @@ These aren't found:
   attribute or a dictionary;
 - a method that replaces core's in a class based on another package's class, or
   that is assigned onto the package's own class after its body;
+- a value or an import that a class body gives the name of one of core's methods,
+  such as `clone = None`;
 - a private name used on an object that the package imports from another package
   built on core, such as `policyengine_us.system.system`.

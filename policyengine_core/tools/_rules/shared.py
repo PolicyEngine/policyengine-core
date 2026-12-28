@@ -39,8 +39,8 @@ class SharedCheck:
 class SharedRule:
     """A ``[[rule]]`` that ``check`` enforces in a repository that includes it.
 
-    With ``only_shrinks``, the check fails on every finding that a change adds,
-    also on one that a registry's ``[[include.exception]]`` names.
+    With ``only_shrinks``, the check fails when a change leaves more findings than
+    the base branch has, also when a registry's ``[[include.exception]]`` names them.
     """
 
     id: str

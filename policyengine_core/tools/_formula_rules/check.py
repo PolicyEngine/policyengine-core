@@ -92,7 +92,10 @@ def check_against_base(
     package = normalized_package(include.package)
     import_name = package_import_name(root / package)
 
-    def scan(repository: Path) -> list[Finding]:
-        return check_package(repository / package, package, import_name)
+    def scan(repository: Path, folder: str) -> list[Finding]:
+        # The copy of a package that stayed in place lacks what is around it.
+        is_in_place = folder == package
+        name = import_name if is_in_place else package_import_name(repository / folder)
+        return check_package(repository / folder, folder, name)
 
     return scan_against_base(root, include, base_ref, scan)

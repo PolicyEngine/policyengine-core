@@ -30,6 +30,7 @@ TEMPLATE = "policyengine_core/country_template"
 REPLACED_METHODS = "core.usage.replaced-methods"
 SWAPPED_FUNCTIONS = "core.usage.swapped-functions"
 PRIVATE_NAMES = "core.usage.private-names"
+DEPRECATED_NAMES = "core.usage.deprecated-names"
 
 REGISTRY = f"""
 schema_version = 1
@@ -49,7 +50,12 @@ guard_test_globs = []
 [[include]]
 package = "pkg"
 check = "check-usage"
-rules = ["{REPLACED_METHODS}", "{SWAPPED_FUNCTIONS}", "{PRIVATE_NAMES}"]
+rules = [
+    "{REPLACED_METHODS}",
+    "{SWAPPED_FUNCTIONS}",
+    "{PRIVATE_NAMES}",
+    "{DEPRECATED_NAMES}",
+]
 [[include.ci]]
 workflow = ".github/workflows/pr.yml"
 job = "lint"
@@ -229,6 +235,44 @@ def test_more_private_names_fail(repository):
     assert compare(repository).exit_code == NO_FINDING
 
 
+def test_a_new_deprecated_name_needs_a_row_and_is_given_its_replacement(repository):
+    files = {"periods.py": "from policyengine_core.periods import YEAR\n"}
+    change(repository, files)
+
+    without_a_row = compare(repository)
+
+    assert without_a_row.exit_code == FINDINGS
+    statement = "from policyengine_core.periods import YEAR"
+    assert f"pkg/periods.py: {statement} is new" in without_a_row.out
+    assert "Fix: use policyengine_core.YEAR, or accept it" in without_a_row.out
+
+    accepted = row(DEPRECATED_NAMES, "periods.py", "", statement)
+    change(repository, files, (*ROWS, accepted.replace('function = ""\n', "")))
+
+    assert compare(repository).exit_code == NO_FINDING
+
+
+def test_a_new_deprecated_parameter_key_needs_a_row(repository):
+    parameter = "metadata: {uprating: {parameter: index}}\nvalues: {}\n"
+    files = {"parameters/rate.yaml": parameter}
+    change(repository, files)
+
+    without_a_row = compare(repository)
+
+    assert without_a_row.exit_code == FINDINGS
+    assert "pkg/parameters/rate.yaml, in metadata: uprating is new" in without_a_row.out
+
+    accepted = row(DEPRECATED_NAMES, "parameters/rate.yaml", "metadata", "uprating")
+    change(repository, files, (*ROWS, accepted))
+    include = importlib.import_module("policyengine_core.tools._rules.include")
+    load = importlib.import_module("policyengine_core.tools._rules.load")
+    registry, _ = load.load_registry(repository)
+    violations, _ = include.validate_includes(registry, repository)
+
+    assert compare(repository).exit_code == NO_FINDING
+    assert [str(each) for each in violations if "exception" in str(each)] == []
+
+
 def test_a_replacement_that_moves_to_another_file_passes(repository):
     (repository / "pkg" / "simulation.py").unlink()
     moved = ROWS[0].replace("simulation.py", "moved.py")
@@ -266,7 +310,7 @@ def test_a_finding_outside_functions_has_a_row_without_one(repository):
     assert "function = " not in printed_row
 
 
-def test_a_change_to_no_python_file_is_not_scanned(repository):
+def test_a_change_to_no_file_that_is_read_is_not_scanned(repository):
     (repository / "pkg" / "rate.txt").write_text("1\n")
     git(repository, "add", "-A")
     git(repository, "commit", "-q", "-m", "Add a rate")
@@ -274,7 +318,7 @@ def test_a_change_to_no_python_file_is_not_scanned(repository):
     result = compare(repository)
 
     assert result.exit_code == NO_FINDING
-    assert "no Python file of pkg" in result.out
+    assert "no Python or parameter file of pkg" in result.out
     assert "in the base branch" not in result.out
 
 

@@ -7,3 +7,7 @@ other periods, nested at least ``max_spiral_loops`` times.
 
 class SpiralError(Exception):
     """Simulation error."""
+
+
+class SpiralLimitWarning(UserWarning):
+    """A calculation used the default before reaching an earlier input."""

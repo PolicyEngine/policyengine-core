@@ -260,7 +260,7 @@ def test_a_new_core_internal_name_needs_a_row(repository):
     assert (
         "pkg/stored.py, in is_empty: population.has_stored_values is new" in refused.out
     )
-    assert "docs/engineering/skills/usage-rules.md#core-internal-names" in refused.out
+    assert f'rule = "{INTERNAL_NAMES}"' in refused.out
     assert compare(repository).exit_code == NO_FINDING
 
 

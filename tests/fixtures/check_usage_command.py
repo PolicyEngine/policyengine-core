@@ -9,6 +9,7 @@ from unittest import mock
 
 import pytest
 
+from policyengine_core._public_names import deprecated_names
 from policyengine_core.scripts import policyengine_command
 
 EXAMPLES = Path(__file__).parent / "usage_check"
@@ -67,3 +68,18 @@ def entries(tmp_path, kind, files):
     result = check_usage(write_package(tmp_path / "country", files))
     assert result.err == ""
     return result.entries[kind]
+
+
+def deprecated(tmp_path, files):
+    """Return the ``deprecated`` rows of a package, without the package's folder."""
+    rows = entries(tmp_path, "deprecated", files)
+    return [row.removeprefix("country/") for row in rows]
+
+
+def write_record(tmp_path, monkeypatch, name, kind, **keys):
+    """Give core a record with one entry."""
+    settings = {"name": name, "kind": kind, "replacement": "the new form", **keys}
+    file = tmp_path / "deprecated_names.toml"
+    rows = [f'{key} = "{value}"' for key, value in settings.items()]
+    file.write_text("\n".join(["[[deprecated_name]]", *rows]), encoding="utf-8")
+    monkeypatch.setattr(deprecated_names, "RECORD_FILE", file)

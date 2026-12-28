@@ -16,7 +16,9 @@ from tests.fixtures.check_usage_command import (
     NO_FINDING,
     SIMULATION_IMPORT,
     check_usage,
+    deprecated,
     entries,
+    write_record,
 )
 
 # --- the two example packages -----------------------------------------------
@@ -56,13 +58,36 @@ def test_overrides_are_reported():
     ]
 
 
+def test_deprecated_imports_are_reported():
+    result = check_usage(EXAMPLES / "with_findings")
+
+    assert result.exit_code == FINDINGS
+    assert result.entries["deprecated"] == [
+        (
+            "with_findings/saved_values.py :: <module> :: "
+            "from policyengine_core.simulations.simulation import _latest_input_key"
+            " :: no public path: it is private to core"
+        ),
+        (
+            "with_findings/simulation.py :: <module> :: "
+            "from policyengine_core.simulations import Simulation as CoreSimulation"
+            " :: use policyengine_core.Simulation"
+        ),
+        (
+            "with_findings/start_up.py :: <module> :: "
+            "from policyengine_core.simulations import Simulation"
+            " :: use policyengine_core.Simulation"
+        ),
+    ]
+
+
 def test_supported_use_is_not_reported():
     result = check_usage(EXAMPLES / "without_findings")
 
     assert result.exit_code == NO_FINDING
     assert result.out == (
         "private-names: 0 findings\n\nassignments: 0 findings\n\n"
-        "overrides: 0 findings\n"
+        "overrides: 0 findings\n\ndeprecated: 0 findings\n"
     )
 
 
@@ -91,6 +116,120 @@ def test_entries_do_not_change_when_lines_move(tmp_path):
 
     assert before.out.startswith("private-names: 2 findings\n")
     assert after.out == before.out
+
+
+# --- deprecated names -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("entry", "files", "expected"),
+    [
+        pytest.param(
+            ("function", "policyengine_core.model_api.switch"),
+            {"module.py": ("from policyengine_core.model_api import switch\n")},
+            "<module> :: from policyengine_core.model_api import switch",
+            id="function",
+        ),
+        pytest.param(
+            ("class", "policyengine_core.Microsimulation"),
+            {
+                "module.py": (
+                    "import policyengine_core as core\n"
+                    "def run():\n"
+                    "    return core.Microsimulation()\n"
+                )
+            },
+            "run :: core.Microsimulation",
+            id="class",
+        ),
+        pytest.param(
+            ("method", "policyengine_core.Simulation.get_holder"),
+            {
+                "module.py": (
+                    "def read(simulation):\n    return simulation.get_holder('age')\n"
+                )
+            },
+            "read :: simulation.get_holder",
+            id="method",
+        ),
+        pytest.param(
+            ("property", "policyengine_core.Simulation.trace"),
+            {
+                "module.py": (
+                    "from policyengine_core import Microsimulation\n"
+                    "def run():\n"
+                    "    simulation = Microsimulation()\n"
+                    "    simulation.trace = True\n"
+                )
+            },
+            "run :: simulation.trace",
+            id="property",
+        ),
+        pytest.param(
+            ("attribute", "policyengine_core.ParameterNode.baseline"),
+            {
+                "module.py": (
+                    "def formula(person, period, parameters):\n"
+                    "    return parameters(period).baseline.tax\n"
+                )
+            },
+            "formula :: parameters(period).baseline",
+            id="attribute",
+        ),
+        pytest.param(
+            ("constant", "policyengine_core.model_api.YEAR"),
+            {
+                "module.py": (
+                    "from policyengine_core import model_api\nperiod = model_api.YEAR\n"
+                )
+            },
+            "<module> :: model_api.YEAR",
+            id="constant",
+        ),
+        pytest.param(
+            ("module", "policyengine_core.charts"),
+            {
+                "module.py": (
+                    "from policyengine_core.charts.formatting import format_fig\n"
+                )
+            },
+            "<module> :: from policyengine_core.charts.formatting import format_fig",
+            id="module",
+        ),
+        pytest.param(
+            ("call", "policyengine_core.Simulation.calculate.map_to"),
+            {
+                "module.py": (
+                    "def total(simulation):\n"
+                    "    simulation.calculate('tax', 2026)\n"
+                    "    return simulation.calculate('tax', 2026, map_to='household')\n"
+                )
+            },
+            "total :: simulation.calculate(map_to=...)",
+            id="call",
+        ),
+        pytest.param(
+            ("parameter key", "uprating.start_instant"),
+            {
+                "parameters/rate.yaml": (
+                    "values: {2026-01-01: 1}\n"
+                    "metadata:\n"
+                    "  start_instant: 2020-01-01\n"
+                    "  uprating: {parameter: index, start_instant: 2020-01-01}\n"
+                )
+            },
+            "metadata.uprating :: start_instant",
+            id="parameter-key",
+        ),
+    ],
+)
+def test_deprecated_names_are_reported(tmp_path, monkeypatch, entry, files, expected):
+    kind, name = entry
+    write_record(tmp_path, monkeypatch, name, kind)
+
+    assert deprecated(tmp_path, files) == [
+        f"{file} :: {expected} :: use the new form" for file in files
+    ]
 
 
 # --- assignments ------------------------------------------------------------

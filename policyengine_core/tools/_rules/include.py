@@ -22,10 +22,10 @@ import tarfile
 import tempfile
 from collections import Counter
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypeVar
 
 from policyengine_core.tools._rules import shared
 from policyengine_core.tools._rules.baseline import BaseUnavailableError
@@ -300,6 +300,10 @@ def _definitions(
 # --- comparing findings with the base branch ---------------------------------
 
 
+# A finding, or a row that accepts one: both have the path of a file.
+_Located = TypeVar("_Located", Finding, IncludeException)
+
+
 @dataclass(frozen=True)
 class PackageScan:
     """How a check finds what breaks its rules in a package."""
@@ -347,7 +351,24 @@ def scan_against_base(
             base_findings = []
         except PackageError as error:
             return [], [f"{error} in the base branch, so nothing was compared"]
-    return compare_with_base(include, findings, before.include, base_findings)
+    base_include = before.include
+    if base_include is not None and before.package not in {None, package}:
+        former = normalized_package(base_include.package)
+        base_findings = _moved(base_findings, former, package)
+        exceptions = tuple(_moved(base_include.exceptions, former, package))
+        base_include = replace(base_include, exceptions=exceptions)
+    return compare_with_base(include, findings, base_include, base_findings)
+
+
+def _moved(located: Iterable[_Located], former: str, package: str) -> list[_Located]:
+    """Return findings, or rows, with the paths that they have after a package moves."""
+    moved = []
+    for each in located:
+        path = PurePosixPath(normalized_package(each.path))
+        if path.is_relative_to(former):
+            path = package / path.relative_to(former)
+        moved.append(replace(each, path=path.as_posix()))
+    return moved
 
 
 class _PackageBefore(NamedTuple):
@@ -384,7 +405,8 @@ def _package_before(
             return
     # What was around the package may have moved too, so read all of its top folder.
     former = taken_out[0]
-    with base_files(root, base_ref, PurePosixPath(former).parts[0]) as base_folder:
+    top_folder = next(iter(PurePosixPath(former).parts), former)
+    with base_files(root, base_ref, top_folder) as base_folder:
         yield _PackageBefore(base_folder, former, includes[former])
 
 

@@ -113,7 +113,8 @@ reported by `policyengine-core check-formulas`, and one fix clears both.
 ## Checking a pull request
 
 With `--base-ref`, the command compares the package with what it was where the
-branch left a git ref, and prints only what the branch adds:
+branch left a git ref. It prints each rule's count on both sides, and names what the
+branch adds when there is more than before:
 
 ```bash
 policyengine-core check-usage --base-ref origin/main
@@ -126,11 +127,12 @@ The package, and the findings that it accepts, are in the repository's
 | --- | --- | --- |
 | `core.usage.replaced-methods` | `overrides` | fails when there are more than before, whatever the registry accepts |
 | `core.usage.swapped-functions` | `assignments` | fails when there are more than before, whatever the registry accepts |
-| `core.usage.private-names` | `private-names` | fails, unless the registry accepts it with a reason |
-| `core.usage.deprecated-names` | `deprecated` | fails, unless the registry accepts it with a reason |
+| `core.usage.private-names` | `private-names` | fails when there are more than before that the registry doesn't accept with a reason |
+| `core.usage.deprecated-names` | `deprecated` | fails when there are more than before that the registry doesn't accept with a reason |
 
-It exits with 1 when the branch adds a finding, or leaves an exception behind that
-accepts nothing, and with 2 when the command can't run. The
+Findings are counted for each rule, so replacing one with another passes. The command
+exits with 1 when a rule fails, or when the branch leaves an exception behind that
+accepts nothing, and with 2 when it can't run. The
 [usage rules guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md)
 explains each rule, and says what to declare instead of replacing one of core's
 methods.

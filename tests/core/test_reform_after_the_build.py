@@ -26,7 +26,10 @@ from tests.fixtures.small_parameter_system import (
     parameters_of,
     small_system_class,
 )
-from tests.fixtures.tree_kept_elsewhere import keep_tree_elsewhere
+from tests.fixtures.tree_kept_elsewhere import (
+    NamesItsTreeAtEachRead,
+    keep_tree_elsewhere,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -306,51 +309,64 @@ def test_an_index_adds_the_same_dates_however_it_is_given(
     assert dated_values(system) == dated_values(built)
 
 
-class CopiesASharedTree:
-    """Shares its tree, and copies it when a reform first reads it.
+class UpdatesAfterEachRead(Reform):
+    """Reads the parameters again after it changed the index."""
 
-    policyengine-us does so. The system that the tree belongs to never changes.
-    """
-
-    is_applying = False
-
-    @property
-    def parameters(self) -> Any:
-        attributes = vars(self)
-        if self.is_applying and attributes["own_tree"] is None:
-            attributes["own_tree"] = attributes["shared_tree"].clone()
-            self.record_reform_writes(attributes["own_tree"])
-        return attributes["own_tree"] or attributes["shared_tree"]
-
-    @parameters.setter
-    def parameters(self, tree: Any) -> None:
-        vars(self)["own_tree"] = tree
-
-    def record_reform_writes(self, tree: Any = None) -> None:
-        written_tree = vars(self)["own_tree"] if tree is None else tree
-        if written_tree is not None:
-            core_system: Any = super()
-            core_system.record_reform_writes(written_tree)
-
-    def apply_reform_set(self, reform: Any) -> None:
-        self.is_applying = True
-        core_system: Any = super()
-        core_system.apply_reform_set(reform)
+    def apply(self) -> None:
+        parameters_of(self).price_index.update(start="2021-01-01", value=240)
+        parameters_of(self).flat.update(start="2021-01-01", value=7)
 
 
-def test_a_system_that_copies_a_shared_tree_recalculates_in_its_copy(tmp_path: Path):
-    system_class = recalculating_class(tmp_path)
-    owner = system_class()
-    system: Any = system_class()
-    system.__class__ = type("SharingSystem", (CopiesASharedTree, system_class), {})
-    vars(system).update(shared_tree=owner.parameters, own_tree=None)
-    del vars(system)["parameters"]
+CHANGES_TO_A_TREE_NAMED_WHEN_READ = {
+    **KINDS_OF_CHANGE,
+    "an update after each read": KindOfChange((UpdatesAfterEachRead,), 2400),
+}
 
-    system.apply_reform_set(WHAT_NOTHING_FOLLOWS)
-    system.apply_reform_set(THE_INDEX)
 
-    assert amount_in(system) == pytest.approx(2400)
-    assert amount_in(owner) == pytest.approx(1200)
+@pytest.mark.parametrize("settings", SYSTEM_SETTINGS.values(), ids=SYSTEM_SETTINGS)
+@pytest.mark.parametrize(
+    "change",
+    CHANGES_TO_A_TREE_NAMED_WHEN_READ.values(),
+    ids=CHANGES_TO_A_TREE_NAMED_WHEN_READ,
+)
+@pytest.mark.parametrize("give", WAYS)
+def test_a_tree_that_core_is_told_of_at_each_read_gives_the_same_parameters(
+    tmp_path: Path,
+    give: Callable[[Any, Any], Any],
+    change: KindOfChange,
+    settings: dict[str, Any],
+):
+    """policyengine-us keeps its tree under another name, and names it when read."""
+    system_class = recalculating_class(tmp_path, **settings)
+    built = system_class(reform=(*change.given_at_the_build, *change.given_later))
+    system = keep_tree_elsewhere(
+        system_class(reform=change.given_at_the_build or None), NamesItsTreeAtEachRead
+    )
+
+    for reform in change.given_later:
+        system = give(system, reform)
+
+    assert amount_in(system) == pytest.approx(change.amount)
+    assert dated_values(system) == dated_values(built)
+
+
+def test_a_reform_that_reads_no_parameter_names_no_tree(
+    tmp_path: Path, paths_worked_out_from: list[set[str]]
+):
+    class AddsAVariable(Reform):
+        def apply(self) -> None:
+            self.add_variable(person_variable("added", lambda *_arguments: 1.0))
+
+    system = keep_tree_elsewhere(
+        recalculating_class(tmp_path)(), NamesItsTreeAtEachRead
+    )
+    tree = vars(system)["kept_tree"]
+    tree.price_index.update(start="2021-01-01", value=240)
+
+    system.apply_reform_set(AddsAVariable)
+
+    assert not tree.price_index.reform_values
+    assert paths_worked_out_from == []
 
 
 @pytest.mark.parametrize("give", [apply_in_a_simulation, apply_to_the_system])

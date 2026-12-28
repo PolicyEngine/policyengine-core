@@ -890,6 +890,27 @@ def test_star_imports_in_a_circle_are_followed_once(tmp_path, monkeypatch):
     assert len(deprecated(tmp_path, circle)) == 1
 
 
+def test_a_name_that_nothing_replaces_has_no_replacement(tmp_path):
+    source = (
+        "from policyengine_core import taxscales\n"
+        "from policyengine_core.tools import get_trace_tool_link\n"
+        "def combined(node):\n"
+        "    return taxscales.combine_tax_scales(node)\n"
+    )
+
+    assert deprecated(tmp_path, {"module.py": source}) == [
+        (
+            "module.py :: <module> :: from policyengine_core import taxscales :: "
+            "no public path for combine_tax_scales: no replacement"
+        ),
+        (
+            "module.py :: <module> :: from policyengine_core.tools import "
+            "get_trace_tool_link :: no replacement"
+        ),
+        "module.py :: combined :: taxscales.combine_tax_scales :: no replacement",
+    ]
+
+
 def test_each_entry_of_the_record_can_be_found():
     """An entry whose name isn't a path in core gives no row, and no error."""
     names = CoreNames.installed().deprecated
@@ -974,6 +995,18 @@ def test_a_key_inside_a_bracket_is_reported(tmp_path, monkeypatch):
 
     assert deprecated(tmp_path, files) == [
         "rates.yaml :: brackets.0 :: average_rate :: use the new form"
+    ]
+
+
+def test_the_average_rate_of_a_bracket_is_reported(tmp_path):
+    files = {
+        "brackets.yaml": "brackets:\n  - average_rate: {2026-01-01: 0.1}\n",
+        "folder.yaml": "average_rate: {values: {2026-01-01: 0.1}}\n",
+        "module.py": "",
+    }
+
+    assert deprecated(tmp_path, files) == [
+        "brackets.yaml :: brackets.0 :: average_rate :: no replacement"
     ]
 
 
@@ -1137,13 +1170,14 @@ def test_a_folder_of_parameter_files_is_checked(tmp_path):
             id="name-that-every-module-has",
         ),
         pytest.param(
-            "import policyengine_core.charts.formatting\n"
-            "policyengine_core.charts.formatting.format_fig()\n"
-            "policyengine_core.charts.format_fig()\n",
+            "import policyengine_core.tracers.full_tracer\n"
+            "policyengine_core.tracers.full_tracer.FullTracer()\n"
+            "policyengine_core.tracers.FullTracer()\n",
             [
                 (
-                    "import policyengine_core.charts.formatting :: "
-                    "no public path for format_fig: style the figure with Plotly itself"
+                    "import policyengine_core.tracers.full_tracer :: "
+                    "no public path for FullTracer: "
+                    "set simulation.trace = True, which gives the simulation one"
                 )
             ],
             id="name-read-from-two-modules",

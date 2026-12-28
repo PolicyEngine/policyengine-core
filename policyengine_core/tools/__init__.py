@@ -7,6 +7,10 @@ from urllib.parse import urlencode
 import numpy as np
 from numpy.typing import ArrayLike
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core._text_helpers import eval_expression as eval_expression
 from policyengine_core._text_helpers import indent as indent
 from policyengine_core.enums import EnumArray
@@ -121,6 +125,11 @@ class _JsonScenario(Protocol):
         ...
 
 
+@deprecated(
+    "policyengine_core.tools.get_trace_tool_link is deprecated and will be removed in "
+    "a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)
 def get_trace_tool_link(
     scenario: _JsonScenario,
     variables: list[str],
@@ -130,9 +139,8 @@ def get_trace_tool_link(
     """Build a link to a trace tool for ``scenario`` and ``variables``.
 
     The link is ``trace_tool_url`` with a query string holding the scenario
-    and variables as JSON (``simulation``) and ``api_url``. The function calls
-    ``urllib.urlencode``, which Python 3 does not have, so a call raises
-    ``AttributeError``.
+    and variables as JSON (``simulation``) and ``api_url``. Deprecated, with no
+    replacement.
     """
     scenario_json = scenario.to_json()
     simulation_json = {

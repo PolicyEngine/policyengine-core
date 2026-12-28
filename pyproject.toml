@@ -242,6 +242,8 @@ ignored_imports = [
     "policyengine_core._calculation_counts -> policyengine_core.simulations.**",
     "policyengine_core._calculation_counts -> policyengine_core.variables",
     "policyengine_core._step_timings -> policyengine_core.parameters",
+    # The chart functions are deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.charts.** -> policyengine_core._public_names.**",
     "policyengine_core.commons.** -> policyengine_core._public_names.**",
     "policyengine_core.commons.** -> policyengine_core.parameters.**",
     "policyengine_core.commons.** -> policyengine_core.periods.**",
@@ -289,7 +291,11 @@ ignored_imports = [
     "policyengine_core.entities.** -> policyengine_core.taxbenefitsystems",
     "policyengine_core.entities.** -> policyengine_core.variables",
     "policyengine_core.errors.** -> policyengine_core.periods",
+    # MemoryConfig is deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.experimental.** -> policyengine_core._public_names.**",
     "policyengine_core.experimental.** -> policyengine_core.warnings",
+    # Importing the template warns, and core's one way to warn is in _public_names.
+    "policyengine_core.extension_template -> policyengine_core._public_names.**",
     "policyengine_core.extension_template.** -> policyengine_core.country_template.**",
     "policyengine_core.extension_template.** -> policyengine_core.parameters",
     "policyengine_core.extension_template.** -> policyengine_core.periods",
@@ -357,6 +363,8 @@ ignored_imports = [
     # that package's record of applied reforms. With the record in reforms, each of the two
     # packages would import the other at the top of a module.
     "policyengine_core.reforms.** -> policyengine_core.taxbenefitsystems.**",
+    # make_simulation is deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.scripts.** -> policyengine_core._public_names.**",
     "policyengine_core.scripts -> policyengine_core.country_template",
     "policyengine_core.scripts.** -> policyengine_core.data.**",
     "policyengine_core.scripts.** -> policyengine_core.simulations",
@@ -419,6 +427,10 @@ ignored_imports = [
     "policyengine_core.taxscales -> policyengine_core.errors",
     "policyengine_core.taxscales.** -> policyengine_core.errors",
     "policyengine_core.taxscales.** -> policyengine_core.parameters",
+    # get_trace_tool_link is deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.tools -> policyengine_core._public_names.**",
+    # The dump functions are deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.tools.** -> policyengine_core._public_names.**",
     # check-usage tells core's public classes apart by the record of public names.
     "policyengine_core.tools.** -> policyengine_core._public_names",
     # It reports the uses of the names in the record of deprecated names.
@@ -452,6 +464,8 @@ ignored_imports = [
     "policyengine_core.tracers.** -> policyengine_core.simulations",
     "policyengine_core.tracers.** -> policyengine_core.simulations.**",
     "policyengine_core.tracers.** -> policyengine_core.taxscales",
+    # exhaustive_parameter_dependencies is deprecated, and core's one way to warn is in _public_names.
+    "policyengine_core.variables.** -> policyengine_core._public_names.**",
     "policyengine_core.variables.** -> policyengine_core._text_helpers",
     "policyengine_core.variables.** -> policyengine_core.commons.**",
     "policyengine_core.variables.** -> policyengine_core.entities",

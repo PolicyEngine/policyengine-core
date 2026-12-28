@@ -16,6 +16,7 @@ from policyengine_core.taxscales import (
     SingleAmountTaxScale,
     combine_tax_scales,
 )
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 
 BASES = [-5.0, 0.0, 1.0, 40.0, 50.0, 50.5, 80.0, 1_000.0]
 
@@ -83,6 +84,7 @@ def test_inverse(rows, applying):
     assert inverse.rates == rates(*applying).inverse().rates
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 @SCALES
 def test_to_average_and_back(rows, applying):
     average = rates(*rows).to_average()

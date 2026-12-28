@@ -41,6 +41,7 @@ from policyengine_core.tracers import (
     TracingParameterNode,
     TracingParameterNodeAtInstant,
 )
+from tests.fixtures.retired_names import ALLOW_LINEAR_AVERAGE_SCALE
 
 # Read when a test runs, so that each test fails on its own without the change.
 core_parameters: Any = parameters
@@ -1252,6 +1253,7 @@ def test_scale_at_instant_keeps_declared_brackets(system):
     assert at_instant.thresholds == [0, np.inf]
 
 
+@pytest.mark.filterwarnings(ALLOW_LINEAR_AVERAGE_SCALE)
 def test_a_bracket_with_no_value_keeps_its_place():
     tree: Any = ParameterNode(
         "",

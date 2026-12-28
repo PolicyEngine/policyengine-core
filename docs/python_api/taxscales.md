@@ -2,6 +2,20 @@
 
 The `policyengine_core.taxscales` module contains classes used to represent tax scales (parameters that are numeric functions of a variable).
 
+## Deprecated names
+
+Each of these gives a `CoreDeprecationWarning` when it is used, and core 4.0.0 removes it. [Core's record of deprecated names](https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml) gives the first release that warned.
+
+| Name | Use instead |
+|---|---|
+| `AbstractTaxScale` | `TaxScaleLike` |
+| `AbstractRateTaxScale` | `RateTaxScaleLike` |
+| `LinearAverageRateTaxScale` | No replacement |
+| `combine_tax_scales` | No replacement |
+| `MarginalRateTaxScale.inverse`, `marginal_rates`, `rate_from_tax_base`, `scale_tax_scales` and `to_average` | No replacement |
+| `RateTaxScaleLike.multiply_rates` and `threshold_from_tax_base` | No replacement |
+| The key `average_rate` of a bracket in a parameter file | No replacement |
+
 ## TaxScaleLike
 
 ```{eval-rst}

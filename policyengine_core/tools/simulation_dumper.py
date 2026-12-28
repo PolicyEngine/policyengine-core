@@ -4,6 +4,10 @@ import warnings
 
 import numpy as np
 
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+)
 from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.data_storage.on_disk_storage import encode_array, load_array
 from policyengine_core.data_storage.store_history import next_sequence_number
@@ -131,6 +135,8 @@ def restore_simulation(directory, tax_benefit_system, **kwargs):
         simulation._get_store_history().record_unknown_sources(calculated_number)
         lists_calculated_values = True
     if variables_to_restore and not lists_calculated_values:
+        # 3, not 2: the decorator this function has (see the end of the file)
+        # adds a call between it and its caller.
         warnings.warn(
             f"The simulation dump in {directory} does not say which of its "
             f"values were calculated: it has no {DUMP_FORMAT_FILE} and lists "
@@ -139,7 +145,7 @@ def restore_simulation(directory, tax_benefit_system, **kwargs):
             "input, so apply_reform keeps any calculated value in it as "
             "dumped instead of recalculating it. Dump the simulation again "
             "to record which values were calculated.",
-            stacklevel=2,
+            stacklevel=3,
         )
 
     return simulation
@@ -309,3 +315,19 @@ def _restore_input(simulation, holder, period, value):
         holder._set(period, value, simulation.branch_name)
     finally:
         simulation._user_input_contexts.pop()
+
+
+# The decorators are applied here, not above the two functions, because
+# policyengine-us's tests/core/_social_security_state_backend.py compiles the
+# functions' source text, decorators included, with a fixed list of names, in
+# which ``deprecated`` isn't.
+dump_simulation = deprecated(
+    "policyengine_core.tools.simulation_dumper.dump_simulation is deprecated and will "
+    "be removed in a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)(dump_simulation)
+restore_simulation = deprecated(
+    "policyengine_core.tools.simulation_dumper.restore_simulation is deprecated and "
+    "will be removed in a later release. It has no replacement.",
+    category=CoreDeprecationWarning,
+)(restore_simulation)

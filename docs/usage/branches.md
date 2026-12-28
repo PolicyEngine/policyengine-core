@@ -313,7 +313,7 @@ depend on the input is calculated again) but not less, within these limits:
   pays those reruns again; the result is also absent from dumps and the macro
   cache.
 
-With disk storage (`MemoryConfig`), dropping a value removes it from the
+With disk storage (`MemoryConfig`, deprecated), dropping a value removes it from the
 storage's index and leaves its file on disk, since a clone may still read it.
 Cloned and copied storages in the same process keep the storage that owns
 cleanup, and the containing temporary directory, alive. Unpreserved storage
@@ -326,7 +326,7 @@ Storing a dropped key again reuses a file only if that storage wrote it and has
 not shared it since; cloning, copying or forking can require a new file instead
 (see `OnDiskStorage._path_to_write`).
 
-A simulation dump (`dump_simulation`) holds the values the simulation reads
+A simulation dump (`dump_simulation`, deprecated) holds the values the simulation reads
 (on a branch, its own and those it inherited) and records which were
 calculated (`derived_periods.txt`). `restore_simulation` restores the others
 as inputs and every calculated value under one later number. The dump does not
@@ -338,7 +338,7 @@ value as an input, as before, so such values never drop. Disk storage splits
 keys at the last underscore, so branch names containing `_` also round-trip
 through dumps and restoration.
 
-Two related behaviours: a branch stops reading macro-cache files once an input
+Two related behaviours: a branch stops reading files of the macro cache (deprecated) once an input
 is set on it, even one it already reads, since they are keyed by branch name and
 period but not by inputs (a file for its name may have been written by this
 branch before the input, or by another simulation's branch of the same name),

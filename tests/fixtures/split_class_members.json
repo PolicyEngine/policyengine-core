@@ -257,6 +257,7 @@
   },
   "policyengine_core.variables.variable.Variable": {
     "__init__": "function",
+    "_declared_dtype": "function",
     "_read_declared_attributes": "function",
     "_set_computation_attributes": "function",
     "_set_description_attributes": "function",

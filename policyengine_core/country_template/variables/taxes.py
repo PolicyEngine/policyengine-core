@@ -11,11 +11,16 @@ See https://openfisca.org/doc/key-concepts/variables.html
 import numpy as np
 from numpy import maximum as max_
 
+from policyengine_core.country_api import (
+    MONTH,
+    YEAR,
+    FormulaParameters,
+    Period,
+    Variable,
+)
+
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Household, Person
-from policyengine_core.periods import MONTH, YEAR, Period
-from policyengine_core.simulations import FormulaParameters
-from policyengine_core.variables import Variable
 
 
 class income_tax(Variable):

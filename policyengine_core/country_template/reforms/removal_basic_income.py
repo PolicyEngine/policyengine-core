@@ -8,7 +8,7 @@ See https://openfisca.org/doc/key-concepts/reforms.html
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.reforms import Reform
+from policyengine_core.country_api import Reform
 
 
 class removal_basic_income(Reform):

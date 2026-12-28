@@ -43,7 +43,9 @@ class ParameterChange:
             is before every other date.
         end: The last day it applies, or ``None`` for no end date. With no end
             date, the value stays as it is on every later day.
-        value: The value.
+        value: The value, or for an indexed one the amount it grows from. That is also
+            its value on ``start``, unless its base states a first year of growth
+            that has started by then.
         indexing: How the value grows after its first year, until ``end``, or
             ``None`` for a value that stays as it is. Core calculates the later
             values when it applies the change. See "Indexed reform values" in the

@@ -104,11 +104,38 @@ the same when the code around it moves.
 
   A private name that is imported from such a module is under `private-names` too.
 
-It exits with 0 when it finds nothing, 1 when it finds something and 2 when the
-folder can't be checked.
+With a folder, it exits with 0 when it finds nothing, 1 when it finds something and
+2 when the folder can't be checked.
 
 A use of `_uprating_index_value` or `_latest_input_key` in a formula is also
 reported by `policyengine-core check-formulas`, and one fix clears both.
+
+## Checking a pull request
+
+With `--base-ref`, the command compares the package with what it was where the
+branch left a git ref. It prints each rule's count on both sides, and names what the
+branch adds when there is more than before:
+
+```bash
+policyengine-core check-usage --base-ref origin/main
+```
+
+The package, and the findings that it accepts, are in the repository's
+`rules/registry.toml`, which includes core's shared usage rules by name:
+
+| Rule | Kind | A new finding |
+| --- | --- | --- |
+| `core.usage.replaced-methods` | `overrides` | fails when there are more than before, whatever the registry accepts |
+| `core.usage.swapped-functions` | `assignments` | fails when there are more than before, whatever the registry accepts |
+| `core.usage.private-names` | `private-names` | fails when there are more than before that the registry doesn't accept with a reason |
+| `core.usage.deprecated-names` | `deprecated` | fails when there are more than before that the registry doesn't accept with a reason |
+
+Findings are counted for each rule, so replacing one with another passes. The command
+exits with 1 when a rule fails, or when the branch leaves an exception behind that
+accepts nothing, and with 2 when it can't run. The
+[usage rules guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md)
+explains each rule, and says what to declare instead of replacing one of core's
+methods.
 
 ## What it can't tell
 
@@ -141,6 +168,8 @@ These aren't found:
   attribute or a dictionary;
 - a method that replaces core's in a class based on another package's class, or
   that is assigned onto the package's own class after its body;
+- a value or an import that a class body gives the name of one of core's methods,
+  such as `clone = None`;
 - a private name used on an object that the package imports from another package
   built on core, such as `policyengine_us.system.system`;
 - a deprecated argument that is passed in a dictionary or a list, as

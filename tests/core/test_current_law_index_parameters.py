@@ -18,7 +18,11 @@ import pytest
 from policyengine_core.country_template import CountryTaxBenefitSystem, Simulation
 from policyengine_core.data import Dataset
 from policyengine_core.parameters import Parameter, ParameterNode
-from policyengine_core.reforms import Reform
+from policyengine_core.reforms import (
+    Reform,
+    parameter_changes_from_dict,
+    separate_overlapping_changes,
+)
 from policyengine_core.simulations import _simulation_current_law
 from policyengine_core.simulations.current_law_values import export_current_law_values
 from policyengine_core.taxbenefitsystems import ParameterStep
@@ -336,6 +340,23 @@ def test_current_law_grows_from_the_index_the_run_grew_from():
     simulation.apply_reform(index_reform(300))
 
     expected = (300, *values_with_index(220)[1:])
+    assert own_values_of(simulation) == expected
+    assert current_law_of(simulation) == expected
+
+
+def test_current_law_takes_an_index_whose_own_growth_was_interrupted():
+    """The part that resumes states 200, the amount it grows from, not its value."""
+    grows = {"value": 200, "indexing": {"index": {"parameter": EARNINGS_INDEX}}}
+    changes = parameter_changes_from_dict(
+        {PRICE_INDEX: {"2020-01-01": grows, "2021-01-01.2021-12-31": 150}}
+    )
+    ranges = separate_overlapping_changes(changes)
+    assert (ranges[-1].start, ranges[-1].value) == ("2022-01-01", 200)
+
+    simulation = index_run(Reform.from_changes(ranges))
+
+    # Earnings grew by 4% in 2021, and so does the amount: from 200 to 208.
+    expected = (208, *map(pytest.approx, (416, 1040)), CURRENT_LAW_RATE)
     assert own_values_of(simulation) == expected
     assert current_law_of(simulation) == expected
 

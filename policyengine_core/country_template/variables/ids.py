@@ -3,9 +3,9 @@
 
 import numpy as np
 
+from policyengine_core.country_api import Period
 from policyengine_core.country_template.entities import *
 from policyengine_core.model_api import *
-from policyengine_core.periods import Period
 
 
 class person_id(Variable):

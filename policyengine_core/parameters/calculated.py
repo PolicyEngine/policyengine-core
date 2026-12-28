@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Self, cast
 from policyengine_core.parameters._reform_record import values_on_the_laws_dates
 from policyengine_core.parameters._uprating_rule import refuse
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+from policyengine_core.parameters.parameter_change import ALL_TIME_START
 from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant as get_instant
 
@@ -80,7 +81,7 @@ class CalculationInputs:
         That is ``None`` before the input's first value, even where core copied that
         value to an earlier date: core does so after it calls the function.
         """
-        date = str(get_instant(instant))
+        date = _date_text(instant)
         return next(
             (entry.value for entry in self.input_values(path) if entry.date <= date),
             None,
@@ -107,6 +108,14 @@ class CalculationInputs:
             message = f"{path} isn't one of the inputs that {self.path} declares."
             raise KeyError(message)
         return self.parameters[path]
+
+
+def _date_text(date: Instant | str) -> str:
+    """Return a date as text.
+
+    The date of an all-time value is text already, with a year that no calendar has.
+    """
+    return ALL_TIME_START if date == ALL_TIME_START else str(get_instant(date))
 
 
 def _dated_values(entries: Iterable[ParameterAtInstant]) -> tuple[DatedValue, ...]:
@@ -224,7 +233,7 @@ class CalculatedParameter:
         for given_date, value in values.items():
             if given_date is None:
                 refuse(f"{self.function} returned a value for None, which isn't a date")
-            date = str(get_instant(given_date))
+            date = _date_text(given_date)
             if date in dated:
                 refuse(f"{self.function} returned two values for {date}")
             ParameterAtInstant.validate_value(f"{parameter.name}[{date}]", value)

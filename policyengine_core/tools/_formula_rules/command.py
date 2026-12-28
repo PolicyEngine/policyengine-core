@@ -23,11 +23,10 @@ from policyengine_core.tools._formula_rules.check import (
 from policyengine_core.tools._formula_rules.modules import PackageError
 from policyengine_core.tools._formula_rules.rules import RULES
 from policyengine_core.tools._rules.baseline import BaseUnavailableError
-from policyengine_core.tools._rules.command import print_result
-from policyengine_core.tools._rules.load import (
-    REGISTRY_PATH,
-    find_root,
-    load_registry,
+from policyengine_core.tools._rules.check_command import (
+    UsageError,
+    add_root_argument,
+    compare_includes,
 )
 
 if TYPE_CHECKING:
@@ -37,19 +36,9 @@ NO_VIOLATION = 0
 USAGE_ERROR = 2
 
 
-class UsageError(Exception):
-    """The command can't run on what it was given."""
-
-
 def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     """Add the command's options."""
-    parser.add_argument(
-        "--root",
-        type=Path,
-        metavar="FOLDER",
-        help=f"the repository's folder, with --base-ref (default: the one that holds "
-        f"{REGISTRY_PATH}, looked for from the current folder upwards)",
-    )
+    add_root_argument(parser)
     what = parser.add_mutually_exclusive_group(required=True)
     what.add_argument(
         "--base-ref",
@@ -70,18 +59,12 @@ def main(arguments: argparse.Namespace) -> int:
     try:
         if arguments.package is not None:
             return _print_findings(arguments.package)
-        return _compare(_root(arguments.root), arguments.base_ref)
+        return compare_includes(
+            arguments.root, arguments.base_ref, CHECK, check_against_base
+        )
     except (UsageError, PackageError, BaseUnavailableError) as error:
         sys.stderr.write(f"policyengine-core {CHECK}: {error}\n")
         return USAGE_ERROR
-
-
-def _root(named: Path | None) -> Path:
-    root = find_root(Path.cwd()) if named is None else named.resolve()
-    if root is None or not (root / REGISTRY_PATH).is_file():
-        message = f"no {REGISTRY_PATH} in {root or Path.cwd()}"
-        raise UsageError(message)
-    return root
 
 
 def _print_findings(folder: Path) -> int:
@@ -95,19 +78,3 @@ def _print_findings(folder: Path) -> int:
     ]
     sys.stdout.write("\n".join(lines) + "\n")
     return NO_VIOLATION
-
-
-def _compare(root: Path, base_ref: str) -> int:
-    registry, violations = load_registry(root)
-    if registry is None or violations:
-        return print_result(violations)
-    includes = [each for each in registry.includes if each.check == CHECK]
-    if not includes:
-        message = f"{root / REGISTRY_PATH} includes no rule of {CHECK}"
-        raise UsageError(message)
-    notes: list[str] = []
-    for include in includes:
-        added, counts = check_against_base(root, include, base_ref)
-        violations += added
-        notes += counts
-    return print_result(violations, notes)

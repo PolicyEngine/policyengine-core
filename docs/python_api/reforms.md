@@ -9,6 +9,20 @@ The `policyengine_core.reforms` module contains the definition for `Reform`, a c
     :members:
 ```
 
+## Reform dictionaries
+
+`parameter_changes_from_dict` turns the dictionary that `Reform.from_dict` takes into `ParameterChange` records, and `Reform.from_dict` applies what it returns. [Reform dictionaries](../usage/parameters.md#reform-dictionaries) in the parameters guide lists every date key and what it means in core, in policyengine-uk and in .py.
+
+```{eval-rst}
+.. autofunction:: policyengine_core.reforms.parameter_changes_from_dict
+
+.. autofunction:: policyengine_core.reforms.read_period_key
+
+.. autofunction:: policyengine_core.reforms.separate_overlapping_changes
+
+.. autoexception:: policyengine_core.reforms.ReformDictionaryError
+```
+
 ## Structural reforms a country package applies
 
 A country package may turn parameter values into structural reforms while it builds a system: variables added or replaced because a parameter, read before any formula runs, switches them on. No recorded parameter read shows that choice, so the package reports it through `TaxBenefitSystem.structural_reform_report()`, which returns a `StructuralReformReport`:

@@ -125,9 +125,14 @@ def _registry_command(root: Path, *, render: bool) -> int:
 
 def print_result(violations: Sequence[Violation], notes: Sequence[str] = ()) -> int:
     """Print the notes, then each violation, and return the exit code."""
-    for note in notes:
-        print(f"note: {note}")
-    for violation in violations:
-        print(f"  - {violation}")
-    print("rules: failed" if violations else "rules: passed")
+    printed = [f"note: {note}" for note in notes]
+    printed += [f"  - {violation}" for violation in violations]
+    printed.append("rules: failed" if violations else "rules: passed")
+    print_escaped("\n".join(printed))
     return 1 if violations else 0
+
+
+def print_escaped(text: str) -> None:
+    """Print text, with an escape for a character that the output's encoding lacks."""
+    encoding = sys.stdout.encoding or "utf-8"
+    print(text.encode(encoding, "backslashreplace").decode(encoding))

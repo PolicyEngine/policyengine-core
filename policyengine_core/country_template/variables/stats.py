@@ -7,14 +7,12 @@ See https://openfisca.org/doc/key-concepts/variables.html
 
 import numpy as np
 
-# Import the Entities specifically defined for this tax and benefit system
-from policyengine_core.country_template.entities import Household
-
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.periods import MONTH, Period
-from policyengine_core.simulations import FormulaParameters
-from policyengine_core.variables import Variable
+from policyengine_core.country_api import MONTH, FormulaParameters, Period, Variable
+
+# Import the Entities specifically defined for this tax and benefit system
+from policyengine_core.country_template.entities import Household
 
 
 class total_benefits(Variable):

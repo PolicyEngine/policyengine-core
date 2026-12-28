@@ -10,10 +10,7 @@ import numpy as np
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.periods import Period
-from policyengine_core.reforms import Reform
-from policyengine_core.simulations import FormulaParameters
-from policyengine_core.variables import Variable
+from policyengine_core.country_api import FormulaParameters, Period, Reform, Variable
 
 
 class social_security_contribution(Variable):

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
+from policyengine_core.tools._rules.include import NoFilesError
 from policyengine_core.tools._usage_check.core_names import (
     CORE_PACKAGE,
     CoreNames,
@@ -71,12 +72,21 @@ class Package:
     parameter_files: list[tuple[Path, str]]
 
     @classmethod
-    def read(cls, folder: Path, core: CoreNames, *, include_tests: bool) -> Package:
+    def read(
+        cls,
+        folder: Path,
+        core: CoreNames,
+        *,
+        include_tests: bool,
+        printed_as: Path | None = None,
+    ) -> Package:
         """Read a folder's files, and those of the package that the folder is in.
 
         A test is read only if asked, or to follow a name that is imported from it.
+        ``printed_as`` starts the path of each file in the folder. When left out, it is
+        the folder as given, or an absolute folder's name.
         """
-        path = Path(folder.name if folder.is_absolute() else folder)
+        path = printed_as or Path(folder.name if folder.is_absolute() else folder)
         folder = folder.resolve()
         if not folder.is_dir():
             message = f"{path} isn't a folder"
@@ -107,7 +117,7 @@ class Package:
         if not (checked or parameter_files):
             outside = "" if include_tests else " outside the tests"
             message = f"{path} holds no Python or parameter file to check{outside}"
-            raise SourceError(message)
+            raise NoFilesError(message)
         if any(in_core(name) for name, *_ in checked):
             message = f"{path} is {CORE_PACKAGE}'s own code"
             raise SourceError(message)

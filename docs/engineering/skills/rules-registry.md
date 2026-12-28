@@ -963,9 +963,9 @@ make quality-check  # every check, changing no tracked file: what CI runs
 see `type-checking.md`), Import Linter
 (`lint-imports --no-cache pyproject.toml`; see
 [Imports between packages](#imports-between-packages)), every guard in
-`scripts/run_quality_guards.py` and `policyengine-core check-formulas` on the
-country template (see `formula-rules.md`), all but the first through
-`uv run --frozen --all-extras`. Pyright's `--sync` first makes `.venv` match
+`scripts/run_quality_guards.py`, and `policyengine-core check-formulas` and
+`check-usage` on the country template (see `formula-rules.md` and
+`usage-rules.md`), all but the first through `uv run --frozen --all-extras`. Pyright's `--sync` first makes `.venv` match
 `uv.lock` exactly: it removes any package the lock doesn't list, such as a
 country package installed by hand, whose imports would change which listed
 errors occur. `make pyright` leaves it in place. Install such a package again
@@ -978,9 +978,9 @@ A commit the hook passed can still fail the Quality checks job:
 
 - locally there is no `GITHUB_BASE_REF`, so the registry check skips the
   comparison with the base branch, which refuses a weakened rule or a
-  baseline count that grew, and `check-formulas` compares the template with
-  the last commit instead of the base branch. Run
-  `GITHUB_BASE_REF=master make quality-check` to compare both with it;
+  baseline count that grew, and `check-formulas` and `check-usage` compare the
+  template with the last commit instead of the base branch. Run
+  `GITHUB_BASE_REF=master make quality-check` to compare all three with it;
 - without `GITHUB_ACTIONS`, a missing shellcheck is a note, not a failure,
   and `make quality-check` runs the guards with `GH_TOKEN` and
   `GITHUB_TOKEN` empty, so the registry guard only notes each downgraded
@@ -1079,7 +1079,7 @@ Core declares rules for the packages that depend on it, in
 `policyengine_core/tools/_rules/shared_rules.toml`, each with the check that
 enforces it. A repository that installs core includes them by name in its own
 registry, so it doesn't copy their text. `formula-rules.md` explains the rules
-of `check-formulas`. For example:
+of `check-formulas`, and `usage-rules.md` those of `check-usage`. For example:
 
 ```toml
 [[include]]
@@ -1136,6 +1136,19 @@ exceptions, and prints the row that would accept each new one. So:
   counts, so it makes no room for a new finding;
 - an exception that no longer accepts a finding fails, so it is removed with
   the finding, unless the base branch already has the same unused row.
+
+A shared rule with `only_shrinks = true` fails when a pull request leaves more
+findings than the base branch has, even with a row for each. For it, the check also
+compares the counts before any exception, prints both, and names each added finding
+with a link to the guide instead of a row. A new row can only accept a finding that
+the base branch already has, or one that takes the place of another.
+`core.usage.replaced-methods` and `core.usage.swapped-functions` are such rules.
+
+A package can be renamed or moved, with its rows. When a pull request takes one
+package out of those that the registry includes for a check, and puts in one that the
+base branch doesn't have, the new one is compared with the old one. When it takes out
+or puts in several, everything in a new package counts as added, so move one package
+in each pull request.
 
 A repository without a registry in its base branch has no exceptions there, so
 the pull request that adds the registry passes.

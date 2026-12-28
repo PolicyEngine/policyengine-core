@@ -17,18 +17,16 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, Type
 
-from policyengine_core import simulations as _core_simulations
+from policyengine_core import country_api as _country_api
+from policyengine_core.country_api import Dataset, Population, TaxBenefitSystem
 from policyengine_core.country_template import entities
 from policyengine_core.country_template.data.datasets.country_template_dataset import (
     CountryTemplateDataset as CountryTemplateDataset,
 )
 from policyengine_core.country_template.situation_examples import couple
-from policyengine_core.data.dataset import Dataset
-from policyengine_core.populations.population import Population
 from policyengine_core.reforms.structural_reform_report import (
     StructuralReformReport,
 )
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 from .constants import COUNTRY_DIR
 
@@ -44,8 +42,8 @@ if TYPE_CHECKING:
 
 #: Core's two simulation classes, which the template held before its own
 #: classes moved to ``_first_use.py``.
-CoreSimulation = _core_simulations.Simulation
-CoreMicrosimulation = _core_simulations.Microsimulation
+CoreSimulation = _country_api.Simulation
+CoreMicrosimulation = _country_api.Microsimulation
 
 #: The names ``_first_use.py`` defines, which ``__getattr__`` reads from it.
 _BUILT_ON_FIRST_USE = ("DATASETS", "Microsimulation", "Simulation", "system")

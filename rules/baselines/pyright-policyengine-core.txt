@@ -671,7 +671,6 @@ policyengine_core/variables/defined_for.py :: reportAttributeAccessIssue :: Cann
 policyengine_core/variables/defined_for.py :: reportCallIssue :: No overloads for "__setitem__" match the provided arguments
 policyengine_core/variables/variable.py :: reportAttributeAccessIssue :: Cannot access attribute "index" for class "object"
 policyengine_core/variables/variable.py :: reportAttributeAccessIssue :: Cannot assign to attribute "baseline_variable" for class "Variable*"
-policyengine_core/variables/variable.py :: reportAttributeAccessIssue :: Cannot assign to attribute "dtype" for class "Variable*"
 policyengine_core/variables/variable.py :: reportOptionalMemberAccess :: "replace" is not a known attribute of "None"
 tests/core/commons/test_between_function.py :: reportArgumentType :: Argument of type "Literal[5]" cannot be assigned to parameter "values" of type "ArrayLike[Unknown]" in function "between"
 tests/core/commons/test_between_function.py :: reportArgumentType :: Argument of type "Literal[5]" cannot be assigned to parameter "values" of type "ArrayLike[Unknown]" in function "between"
@@ -5231,7 +5230,6 @@ tests/core/tools/test_hugging_face.py :: reportCallIssue :: No overloads for "__
 tests/core/tools/test_hugging_face.py :: reportCallIssue :: No overloads for "__call__" match the provided arguments
 tests/core/tools/test_runner/test_yaml_runner.py :: reportArgumentType :: Argument of type "None" cannot be assigned to parameter "label" of type "str" in function "__init__"
 tests/core/tools/test_runner/test_yaml_runner.py :: reportArgumentType :: Argument of type "None" cannot be assigned to parameter "label" of type "str" in function "__init__"
-tests/core/tools/test_runner/test_yaml_runner.py :: reportAttributeAccessIssue :: Cannot assign to attribute "dtype" for class "TestVariable*"
 tests/core/tools/test_runner/test_yaml_runner.py :: reportAttributeAccessIssue :: Cannot assign to attribute "end" for class "TestVariable*"
 tests/core/tools/test_runner/test_yaml_runner.py :: reportAttributeAccessIssue :: Cannot assign to attribute "simulation" for class "YamlItem"
 tests/core/tools/test_runner/test_yaml_runner.py :: reportOptionalMemberAccess :: "trace" is not a known attribute of "None"

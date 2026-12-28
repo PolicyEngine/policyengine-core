@@ -1,3 +1,21 @@
+## [3.63.0] - 2026-12-28
+
+### Added
+
+- Added shared rules for `policyengine-core check-usage`, whose lists of replaced core methods and swapped core functions only shrink, its `--base-ref` option, and `dtype = np.float64` as a variable's own declaration.
+
+
+## [3.62.0] - 2026-12-28
+
+### Added
+
+- Add `parameter_changes_from_dict`, the conversion of a reform dictionary into `ParameterChange` records that `Reform.from_dict` now uses, with `read_period_key`, `separate_overlapping_changes`, `ReformDictionaryError` and `Reform.parameter_changes`; `Reform.from_dict(None)` now raises an error, and one for an unreadable date key names the parameter and the two forms to use.
+
+### Fixed
+
+- A calculated parameter's function can read an input, and return a value, on `0000-01-01`, the date of a value for all time, such as one that a reform dictionary's `ETERNITY` key gives.
+
+
 ## [3.61.0] - 2026-12-28
 
 ### Added

@@ -104,9 +104,9 @@ true_input_variables = { decision = "deprecate", used_by = "Only a test, in poli
 # For `_uprating_index_value` and `_latest_input_key`, a later change adds
 # public functions to `policyengine_core.country_api` instead: `uprating_factor`
 # and `input_period_priority`. For `_period_key_update_kwargs`, which reads a
-# reform's date keys, a later change adds `parameter_changes_from_dict`. For
-# `_subsample_weight_period`, `_BranchClone` and `_branch_clone`, which they use
-# to sample households, `subsample` will do. For `_at_instant_cache`,
+# reform's date keys, `parameter_changes_from_dict` and `read_period_key` will do.
+# For `_subsample_weight_period`, `_BranchClone` and `_branch_clone`, which they
+# use to sample households, `subsample` will do. For `_at_instant_cache`,
 # `_get_at_instant` and `_name`, which policyengine-uk uses for the old and
 # removed paths of parameters, a system's `parameter_aliases` and
 # `removed_parameters` will do. It also overrides `_get_at_instant` to read each
@@ -268,6 +268,7 @@ default_value = { decision = "keep" }
 defined_for = { decision = "keep" }
 definition_period = { decision = "keep" }
 documentation = { decision = "keep" }
+dtype = { decision = "keep" }
 end = { decision = "keep" }
 entity = { decision = "keep" }
 exhaustive_parameter_dependencies = { decision = "retired", reason = "Part of the macro cache, which core will remove. policyengine.py reads it in `us/flat_file.py`, and scripts in microcosm-dynamics, uk-autumn-budget-dashboard-2026 and uk-milburn-review-dashboard read it" }
@@ -291,11 +292,7 @@ value_type = { decision = "keep" }
 "a written form of the growth rule in `uprating`" = { decision = "add", reason = "Says how an input grows to a later period, or that it isn't carried there" }
 
 # Facts that core works out or copies, which code outside core should only read.
-# Four of them are set outside core today:
-# - `dtype`, in 29 places in policyengine-us and seven in policyengine-uk.
-#   Variables' constructors set it to `np.float64`, and core then stores their
-#   values at double precision. They need another way to ask for that before core
-#   stops them from setting it.
+# Three of them are set outside core today:
 # - `is_period_size_independent`, by five variables in policyengine-uk. Core
 #   never reads it, and has to go on accepting their value.
 # - `metadata`, by two variables in policyengine.py
@@ -305,7 +302,6 @@ value_type = { decision = "keep" }
 #   leaves None for a variable that isn't loaded from a file, so it has to give
 #   an empty text itself before it stops them from setting it.
 baseline_variable = { decision = "keep", read_only = true }
-dtype = { decision = "keep", read_only = true }
 formulas = { decision = "keep", read_only = true }
 index_in_module = { decision = "keep", read_only = true }
 is_neutralized = { decision = "keep", read_only = true }

@@ -8,14 +8,12 @@ dataset, which creates the dataset's storage folder. The package's
 nothing. Python imports a module once, so every read shares one system.
 """
 
+from policyengine_core.country_api import Microsimulation as CoreMicrosimulation
+from policyengine_core.country_api import Simulation as CoreSimulation
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template.data.datasets.country_template_dataset import (
     CountryTemplateDataset,
 )
-from policyengine_core.simulations import (
-    Microsimulation as CoreMicrosimulation,
-)
-from policyengine_core.simulations import Simulation as CoreSimulation
 
 system = CountryTaxBenefitSystem()
 

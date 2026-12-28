@@ -40,12 +40,12 @@ class Result(NamedTuple):
         return found
 
 
-def check_usage(folder, *options):
+def check_usage(*arguments):
     """Run the command as a shell does."""
-    arguments = ["policyengine-core", "check-usage", str(folder), *options]
+    command = ["policyengine-core", "check-usage", *map(str, arguments)]
     out, err = io.StringIO(), io.StringIO()
     with (
-        mock.patch.object(sys, "argv", arguments),
+        mock.patch.object(sys, "argv", command),
         redirect_stdout(out),
         redirect_stderr(err),
         pytest.raises(SystemExit) as stopped,

@@ -1,3 +1,10 @@
+## [3.60.1] - 2026-12-28
+
+### Changed
+
+- Give a `CoreDeprecationWarning` when a subsystem that core 4.0.0 removes is used: `MemoryConfig`, the macro cache, `IndividualSim`, `dump_simulation` and `restore_simulation`, `get_trace_tool_link`, the charts, `extension_template`, `make_simulation`, and the linear average rate and other unused tax-scale functions. Each still works, and each warning names what to use instead or says that nothing replaces it.
+
+
 ## [3.60.0] - 2026-12-28
 
 ### Added

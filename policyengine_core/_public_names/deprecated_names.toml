@@ -311,90 +311,90 @@ replacement = "the four parts `index`, `grow_from`, `rounding` and `limits`, whi
 [[deprecated_name]]
 name = "policyengine_core.experimental.MemoryConfig"
 kind = "class"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.warnings.MemoryConfigWarning"
 kind = "class"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.Simulation.memory_config"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.Microsimulation.memory_config"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.Simulation.data_storage_dir"
 kind = "property"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.Microsimulation.data_storage_dir"
 kind = "property"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.country_api.Holder.create_disk_storage"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.data_storage.OnDiskStorage"
 kind = "class"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.data_storage.on_disk_storage"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.data_storage.storage_directory"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.experimental"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.experimental.memory_config"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
 [[deprecated_name]]
 name = "policyengine_core.warnings.memory_config_warning"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.experimental.MemoryConfig"
 
@@ -403,46 +403,46 @@ covered_by = "policyengine_core.experimental.MemoryConfig"
 [[deprecated_name]]
 name = "policyengine_core.Simulation.macro_cache_read"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.Simulation.macro_cache_write"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.Variable.exhaustive_parameter_dependencies"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.Microsimulation.macro_cache_read"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
 [[deprecated_name]]
 name = "policyengine_core.Microsimulation.macro_cache_write"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_write"
 
 [[deprecated_name]]
 name = "policyengine_core.Simulation.check_macro_cache"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
 [[deprecated_name]]
 name = "policyengine_core.Microsimulation.check_macro_cache"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
@@ -451,28 +451,28 @@ covered_by = "policyengine_core.Simulation.macro_cache_read"
 [[deprecated_name]]
 name = "policyengine_core.TaxBenefitSystem.data_modified"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
 [[deprecated_name]]
 name = "policyengine_core.Reform.data_modified"
 kind = "attribute"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
 [[deprecated_name]]
 name = "policyengine_core.simulations.simulation_macro_cache.SimulationMacroCache"
 kind = "class"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
 [[deprecated_name]]
 name = "policyengine_core.simulations.simulation_macro_cache"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.Simulation.macro_cache_read"
 
@@ -481,20 +481,20 @@ covered_by = "policyengine_core.Simulation.macro_cache_read"
 [[deprecated_name]]
 name = "policyengine_core.simulations.IndividualSim.__init__"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine_core.Simulation(situation=...)"
 
 [[deprecated_name]]
 name = "policyengine_core.simulations.IndividualSim"
 kind = "class"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine_core.Simulation(situation=...)"
 covered_by = "policyengine_core.simulations.IndividualSim.__init__"
 
 [[deprecated_name]]
 name = "policyengine_core.simulations.individual_sim"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine_core.Simulation(situation=...)"
 covered_by = "policyengine_core.simulations.IndividualSim.__init__"
 
@@ -502,19 +502,19 @@ covered_by = "policyengine_core.simulations.IndividualSim.__init__"
 [[deprecated_name]]
 name = "policyengine_core.tools.simulation_dumper.dump_simulation"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.tools.simulation_dumper.restore_simulation"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.tools.simulation_dumper"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.tools.simulation_dumper.dump_simulation"
 
@@ -522,7 +522,7 @@ covered_by = "policyengine_core.tools.simulation_dumper.dump_simulation"
 [[deprecated_name]]
 name = "policyengine_core.tools.get_trace_tool_link"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 # The retired tax scales. A parameter file's average_rate key makes core build a
@@ -530,88 +530,88 @@ replacement = "none"
 [[deprecated_name]]
 name = "policyengine_core.taxscales.LinearAverageRateTaxScale"
 kind = "class"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "The key `average_rate` in a parameter file"
 kind = "parameter key"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.combine_tax_scales"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.MarginalRateTaxScale.inverse"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.MarginalRateTaxScale.marginal_rates"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.MarginalRateTaxScale.rate_from_tax_base"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.MarginalRateTaxScale.scale_tax_scales"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.MarginalRateTaxScale.to_average"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.RateTaxScaleLike.multiply_rates"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.RateTaxScaleLike.threshold_from_tax_base"
 kind = "method"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.abstract_rate_tax_scale"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine_core.taxscales.RateTaxScaleLike"
 covered_by = "policyengine_core.taxscales.AbstractRateTaxScale"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.abstract_tax_scale"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine_core.taxscales.TaxScaleLike"
 covered_by = "policyengine_core.taxscales.AbstractTaxScale"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.helpers"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.taxscales.combine_tax_scales"
 
 [[deprecated_name]]
 name = "policyengine_core.taxscales.linear_average_rate_tax_scale"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.taxscales.LinearAverageRateTaxScale"
 
@@ -619,51 +619,51 @@ covered_by = "policyengine_core.taxscales.LinearAverageRateTaxScale"
 [[deprecated_name]]
 name = "policyengine_core.charts.bar_chart"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "plotly.express.bar with policyengine.utils.plotting.format_fig"
 
 [[deprecated_name]]
 name = "policyengine_core.charts.cardinal"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.charts.cross_section_bar_chart"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "plotly.express.bar with policyengine.utils.plotting.format_fig"
 
 [[deprecated_name]]
 name = "policyengine_core.charts.display_fig"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine.utils.plotting.format_fig"
 
 [[deprecated_name]]
 name = "policyengine_core.charts.format_fig"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine.utils.plotting.format_fig"
 
 [[deprecated_name]]
 name = "policyengine_core.charts"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine.utils.plotting and policyengine.utils.design"
 covered_by = "policyengine_core.charts.format_fig"
 
 [[deprecated_name]]
 name = "policyengine_core.charts.bar"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine.utils.plotting and policyengine.utils.design"
 covered_by = "policyengine_core.charts.format_fig"
 
 [[deprecated_name]]
 name = "policyengine_core.charts.formatting"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "policyengine.utils.plotting and policyengine.utils.design"
 covered_by = "policyengine_core.charts.format_fig"
 
@@ -772,25 +772,25 @@ replacement = "a colour of policyengine.utils.design.COLORS"
 [[deprecated_name]]
 name = "policyengine_core.extension_template"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.extension_template.local_benefit"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.extension_template"
 
 [[deprecated_name]]
 name = "policyengine_core.scripts.simulation_generator.make_simulation"
 kind = "function"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 
 [[deprecated_name]]
 name = "policyengine_core.scripts.simulation_generator"
 kind = "module"
-first_release = "next"
+first_release = "3.60.1"
 replacement = "none"
 covered_by = "policyengine_core.scripts.simulation_generator.make_simulation"

@@ -167,8 +167,8 @@ def continue_record(system: object, baseline: object) -> None:
 def forgotten_after_an_error(system: object) -> Iterator[None]:
     """After an error, take what the block added out of the system's record.
 
-    The system then applies those reforms when it is given them again. What it
-    applied before the block, it doesn't apply twice.
+    The system then applies those reforms when it is given them again. The record
+    of what it applied before the block stays.
     """
     entries_before = _record_of(system).entries
     try:

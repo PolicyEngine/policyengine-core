@@ -254,7 +254,12 @@ def _run_repeated_step(
         path: _reform_record.recorded_values(parameter)
         for path, parameter in _parameters_by_path(_tree(system)).items()
     }
-    step.function(system, changed_paths)
+    # Only ``Reform`` has it.
+    as_country_system = getattr(type(system), "_as_country_system", None)
+    country_system = system if as_country_system is None else as_country_system(system)
+    step.function(country_system, changed_paths)
+    if country_system is not system:
+        system.parameters = country_system.parameters
     for path, parameter in _parameters_by_path(_tree(system)).items():
         if path in before:
             _reform_record.record_step_values(parameter, before[path])
@@ -613,7 +618,12 @@ def working_out_changes(system: TaxBenefitSystem) -> Iterator[set[str]]:
         if len(trees) > 1 or any(
             tree_state(tree).version != version_before for tree, version_before in trees
         ):
-            worked_out_from |= _work_out_later_changes(system, _tree(system))
+            current_tree = _tree(system)
+            for tree, _ in trees:
+                # A modifier can have put a new top node in place, as at a build.
+                if LAW_TREE in vars(tree):
+                    vars(current_tree).setdefault(LAW_TREE, vars(tree)[LAW_TREE])
+            worked_out_from |= _work_out_later_changes(system, current_tree)
 
 
 @contextlib.contextmanager

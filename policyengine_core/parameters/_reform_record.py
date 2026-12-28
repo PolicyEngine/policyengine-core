@@ -192,11 +192,25 @@ def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
 
 
 def has_new_changes(parameter: Parameter) -> bool:
-    """Whether a reform changed ``parameter`` since others were worked out from it."""
+    """Whether a reform changed ``parameter`` since others were worked out from it.
+
+    A first change that sets the values that the parameter has already isn't one, as
+    when a system is built. After a step that runs again it counts as one, since the
+    record doesn't have the law's values from after that step.
+    """
     attributes = vars(parameter)
     if _RECORD not in attributes and _WORKED_OUT_FROM not in attributes:
         return False
-    return parameter.reform_values != worked_out_from(parameter)
+    earlier_changes = worked_out_from(parameter)
+    if parameter.reform_values == earlier_changes:
+        return False
+    record = record_of(parameter)
+    return (
+        bool(earlier_changes)
+        or record is None
+        or record.changed_by_steps
+        or not same_values(parameter.values_list, record.without_reform)
+    )
 
 
 def worked_out_from(parameter: Parameter) -> tuple[ParameterChange, ...]:

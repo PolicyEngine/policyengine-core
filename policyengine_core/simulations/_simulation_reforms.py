@@ -94,9 +94,16 @@ class _ReformApplication(_CurrentLawReads):
         system = self.tax_benefit_system
         with working_out_changes(system) as worked_out_from:
             apply_once(system, reform)
-        if worked_out_from:
+        if worked_out_from and hasattr(self, "populations"):
             # The reform can have calculated variables before the amounts moved.
-            self._invalidate_all_caches()
+            # Inputs stay, also those that ``populations`` came with.
+            self._drop_computed()
+            branches = list(self.branches.values())
+            while branches:
+                branch = branches.pop()
+                branches.extend(branch.branches.values())
+                if not branch.read_only:
+                    branch.drop_computed_arrays()
 
     def _apply_to_the_system(self, reform: tuple | Reform) -> None:
         """Apply ``reform``, or each member of a tuple, to the system."""

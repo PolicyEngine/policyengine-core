@@ -161,6 +161,8 @@ ParameterStep("annualise", annualise, after="backdate", runs_again_after_changes
 
 The function can write in any way: assign `values_list`, change a dated value in place, or call `Parameter.update`. What it writes counts as calculated. A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives, so the function always gets values it hasn't changed yet.
 
+After a reform applied with `Reform(system)`, the function is called with another system of the country's class, which has the parameters and variables of the `Reform`. Core takes `system.parameters` back from it, and nothing else that the function sets on it.
+
 A reform can also change parameters without `Parameter.update`. Its edits are read date by date, whether it makes them before or after a call of `update`:
 
 - Setting a law value in place, adding a dated value to `values_list`, and changing the `uprating` or `interpolation` metadata change the law's values. What follows from them is worked out again.
@@ -485,15 +487,16 @@ Take an amount of \$1,000 in 2026 that grows with an index, which goes from 100 
 
 In a system that doesn't declare it, such a reform sets only its own values, and the years after them that it indexes. Core 4.0.0 recalculates in every system, and doesn't read the attribute.
 
-Core does this work once, after the whole reform or tuple of reforms has applied. So a reform in a tuple reads an amount as it was before the changes of the others. Apply them one after the other if it needs the amount that follows from those. A reform that writes no parameter costs nothing more.
+Core does this work once, after the whole reform or tuple of reforms has applied. So a reform in a tuple reads an amount as it was before the changes of the others. Apply them one after the other if it needs the amount that follows from those. A simulation, or a branch with a system of its own, that a reform makes while it applies keeps such earlier amounts. A reform that writes no parameter costs nothing more.
 
-Core finds the changes that `Parameter.update` and reform dictionaries record. Give a reform when the system is built if it makes one of these edits instead, because what follows from them can be missing:
+Core finds only the changes that `Parameter.update` and reform dictionaries record in the system's own parameters. What follows from any other edit can be missing, so give a reform when the system is built if it does something else, such as:
 
-- it replaces a parameter's `values_list` or a scale's `brackets`, or puts another parameter in a parameter's place;
+- it replaces a parameter's `values_list` or a scale's `brackets`, or adds to them, or puts another parameter in a parameter's place;
 - it calls `update` with `remove_after=True`;
 - it changes a dated value in place, as in `values_list[0].value = 240`, or a parameter's `metadata`;
-- it adds a parameter or a folder. What it adds can lack its own growth, the settings that its folder passes on, a value from `first_parameter_instant`, and what the country's steps write;
-- it adds a variable with a formula. The variable then has no switch under `gov.abolitions`.
+- it adds a parameter or a folder, or loads or makes a new parameter tree. What it adds can lack its own growth and interpolation, the settings that its folder passes on, a value from `first_parameter_instant`, and what the country's steps write;
+- it adds a variable with a formula, or gives an input variable one. The variable then has no switch under `gov.abolitions`;
+- it changes the possible values of a variable that a folder of parameters is broken down by.
 
 The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Cannot uprate a nonzero amount from a zero index`. The parameters then have the values that the reform set, and all others as they were before it. Anything else that a country's step changed before the error, such as `metadata`, stays changed. Build a new system and a new simulation after an error.
 

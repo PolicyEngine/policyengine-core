@@ -7,11 +7,12 @@ amounts that follow from what a reform changes move however the reform is given.
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
 from policyengine_core import CoreDeprecationWarning
+from policyengine_core.errors import ReadOnlySimulationError
 from policyengine_core.parameters import Parameter, ParameterAtInstant
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation
@@ -462,20 +463,45 @@ def test_a_new_simulation_drops_what_its_reform_calculated(tmp_path: Path):
     assert simulation.calculate("allowance", "2021-08") == [600]
 
 
+def test_branches_drop_what_the_reform_calculated_on_them(tmp_path: Path):
+    branches = []
+
+    class CalculatesOnBranches(Reform):
+        def apply(self) -> None:
+            branch = cast("Any", self).simulation.get_branch("outer")
+            for branch_name in ("inner", "read_only"):
+                branches.append(branch.get_branch(branch_name))
+                branches[-1].calculate("allowance", MONTH_OF_2021)
+            branches[-1].make_read_only()
+
+    reform: Any = (THE_INDEX, CalculatesOnBranches)
+    Simulation(
+        tax_benefit_system=recalculating_class(tmp_path)(),
+        reform=reform,
+        situation=ONE_PERSON,
+    )
+
+    inner_branch, read_only_branch = branches
+    assert inner_branch.calculate("allowance", MONTH_OF_2021) == [2400]
+    with pytest.raises(ReadOnlySimulationError):
+        read_only_branch.calculate("allowance", "2021-08")
+
+
 def test_a_new_simulation_keeps_the_inputs_of_its_populations(tmp_path: Path):
     system = recalculating_class(tmp_path)()
+    system.add_variable(person_variable("rent", lambda *_arguments: 0.0))
     reform: Any = THE_INDEX
     populations: Any = system.instantiate_entities()
     for population in populations.values():
         population.count = 1
         population.ids = ["only"]
-    populations["person"].get_holder("allowance").set_input("2021-08", [50])
+    populations["person"].get_holder("rent").set_input(MONTH_OF_2021, [700])
 
     simulation: Any = Simulation(
         tax_benefit_system=system, populations=populations, reform=reform
     )
 
-    assert simulation.calculate("allowance", "2021-08") == [50]
+    assert simulation.calculate("rent", MONTH_OF_2021) == [700]
     assert simulation.calculate("allowance", MONTH_OF_2021) == [2400]
 
 

@@ -8,8 +8,8 @@ object in each.
 | Module | Who imports it | What it holds |
 |---|---|---|
 | `policyengine_core.model_api` | Formula files of a country package, with `from policyengine_core.model_api import *` | What a variable's formula uses: `Variable`, the period constants, the formula helpers such as `where`, `select` and `max_`, and the libraries formulas read, such as `np` |
-| `policyengine_core.country_api` | The rest of a country package: its tax-benefit system, entities, parameters, reforms, datasets and its own simulation classes | The classes a country package builds its model from, the period and parameter types, the run information and download functions, core's error classes, three of its warning classes and `CoreDeprecationWarning`, the category of its deprecation warnings. See [Country-package module](../python_api/country_api.md) |
-| `policyengine_core` | Applications that run a country package's model, such as an API or an analysis script | The simulation and system classes, the period and parameter types, the step timings, the run information and download functions, core's error classes and `CoreDeprecationWarning` |
+| `policyengine_core.country_api` | The rest of a country package: its tax-benefit system, entities, parameters, reforms, datasets and its own simulation classes | The classes a country package builds its model from, the period and parameter types, the run information and download functions, core's error classes, five of its warning classes and `CoreDeprecationWarning`, the category of its deprecation warnings. See [Country-package module](../python_api/country_api.md) |
+| `policyengine_core` | Applications that run a country package's model, such as an API or an analysis script | The simulation and system classes, the period and parameter types, the step timings, the run information and download functions, core's error classes, two of its warning classes and `CoreDeprecationWarning` |
 
 ```python
 # In a variable's file:

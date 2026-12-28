@@ -275,6 +275,24 @@ class _BuilderState:
         """
         return self.variable_entities[variable_name]
 
+    def _record_supplied(
+        self,
+        entity: Entity,
+        variable: Variable,
+        instance_index: int,
+        period_str: str | int | Period,
+        *,
+        given: bool,
+    ) -> None:
+        # See ``_supplied_records``. One year can be written two ways ("2024"
+        # and "year:2024"): a value under either stands over a ``null``.
+        records = getattr(self, "_supplied_records", None)
+        if records is None or not getattr(entity, "takes_partial_inputs", False):
+            return
+        key = str(periods.period(period_str))
+        by_index = records.setdefault(variable.name, {}).setdefault(key, {})
+        by_index[instance_index] = given or by_index.get(instance_index, False)
+
 
 class _EntityDeclaration(_BuilderState):
     """Declare persons and groups, their memberships and roles, and their inputs."""
@@ -634,10 +652,12 @@ class _EntityDeclaration(_BuilderState):
     ) -> None:
         """Write one instance's ``value`` of ``variable`` into the input buffer.
 
-        A ``None`` value is skipped. The value is parsed as a boolean if the
-        variable is one, checked with the variable's ``check_set_value``, and
-        written at ``instance_index`` of the buffered array for
-        ``period_str``, which starts from the variable's default values.
+        A ``None`` value is skipped; for a root entity, ``_supplied_records``
+        notes that the instance gave none. Any other value is parsed as a
+        boolean if the variable is one, checked with the variable's
+        ``check_set_value``, and written at ``instance_index`` of the buffered
+        array for ``period_str``, which starts from the variable's default
+        values.
         Raise ``SituationParsingError`` if the period is invalid, or if the value
         fails the boolean parsing or the check. A value that passes them but
         that NumPy can't write into one element of the array, such as a list,
@@ -646,6 +666,9 @@ class _EntityDeclaration(_BuilderState):
         path_in_json = [entity.plural, instance_id, variable.name, period_str]
 
         if value is None:
+            self._record_supplied(
+                entity, variable, instance_index, period_str, given=False
+            )
             return
 
         try:
@@ -668,6 +691,7 @@ class _EntityDeclaration(_BuilderState):
         array[instance_index] = value
 
         _buffer_input(self, variable.name, key, instance_index, array)
+        self._record_supplied(entity, variable, instance_index, period_str, given=True)
 
     def place_people_in_no_group(
         self,

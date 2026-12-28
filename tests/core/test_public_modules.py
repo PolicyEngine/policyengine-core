@@ -25,11 +25,14 @@ ERROR_CLASS_NAMES = (
     "NonDeterministicFormulaError",
     "ParameterNotFoundError",
     "ParameterParsingError",
+    "PartialInputError",
+    "PartialInputNotCarriedWarning",
     "PeriodMismatchError",
     "ReadOnlySimulationError",
     "SituationParsingError",
     "SpiralError",
     "UndeclaredCurrentLawReadError",
+    "UnknownColumnWarning",
     "VariableNameConflictError",
     "VariableNotFoundError",
 )
@@ -331,7 +334,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
         if inspect.isclass(value) and issubclass(value, BaseException)
     }
 
-    assert len(COUNTRY_MODULE_NAMES) == 57
+    assert len(COUNTRY_MODULE_NAMES) == 60
     assert error_classes_core_defines == set(ERROR_CLASS_NAMES)
     assert_module_exports(country_api, COUNTRY_MODULE_NAMES, tmp_path)
 
@@ -339,7 +342,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
 def test_top_level_package_exports_the_listed_names(tmp_path):
     policyengine_core = importlib.import_module("policyengine_core")
 
-    assert len(TOP_LEVEL_NAMES) == 45
+    assert len(TOP_LEVEL_NAMES) == 48
     assert_module_exports(policyengine_core, TOP_LEVEL_NAMES, tmp_path)
 
 

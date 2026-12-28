@@ -47,6 +47,24 @@ other.
     :show-inheritance:
 ```
 
+## PartialInputError
+    
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.partial_input_error.PartialInputError
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
+## PartialInputNotCarriedWarning
+    
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.partial_input_error.PartialInputNotCarriedWarning
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
 ## PeriodMismatchError
     
 ```{eval-rst}
@@ -112,6 +130,15 @@ Raised by `Population.current_law` for a variable that does not declare
     
 ```{eval-rst}
 .. autoclass:: policyengine_core.errors.variable_not_found_error.VariableNotFoundError
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
+## UnknownColumnWarning
+    
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.unknown_column_warning.UnknownColumnWarning
     :members:
     :undoc-members:
     :show-inheritance:

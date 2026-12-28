@@ -14,8 +14,9 @@ from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.store_history import StoreHistory
 from policyengine_core.enums import Enum
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.periods import Period
+from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
+from policyengine_core.simulations._root_entities import _root_entity_keys
 from policyengine_core.simulations._simulation_branches import _Branches
 from policyengine_core.simulations._simulation_current_law import _CurrentLawSource
 from policyengine_core.simulations._simulation_dataset_inputs import (
@@ -26,6 +27,15 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
     from policyengine_core.simulations.simulation import Simulation
+
+
+def _checked_period(value: Period | Instant | str | int) -> Period:
+    """Give the period ``value`` names, or raise an error if it names none."""
+    when = periods.period(value)
+    if when is None:
+        message = f"{value!r} is not a period."
+        raise ValueError(message)
+    return when
 
 
 def _is_whole_derivative_step(delta: float) -> bool:
@@ -136,7 +146,11 @@ class _Samples(_Branches):
 
         for population in self.populations.values():
             entity = population.entity
-            if not population.entity.is_person and entity.key not in exclude_entities:
+            if (
+                not population.entity.is_person
+                and not getattr(entity, "is_root", False)
+                and entity.key not in exclude_entities
+            ):
                 situation[entity.plural] = {
                     entity.key: {
                         "members": [],
@@ -234,7 +248,7 @@ class _Samples(_Branches):
             or can_carry
         ):
             return requested
-        dataset_period = periods.period(self.dataset.time_period).start.period(
+        dataset_period = _checked_period(self.dataset.time_period).start.period(
             variable.definition_period
         )
         if dataset_period in inputs:
@@ -421,7 +435,7 @@ class _Samples(_Branches):
         structural_period = (
             ETERNITY
             if variable is None or variable.definition_period == ETERNITY
-            else periods.period(self.dataset.time_period).start.period(
+            else _checked_period(self.dataset.time_period).start.period(
                 variable.definition_period
             )
         )
@@ -514,6 +528,20 @@ class _Samples(_Branches):
 
     def _rebuild_from_subsample(self, df: pd.DataFrame) -> None:
         """Rebuild the simulation, and its baseline, from the sampled rows."""
+        # A root population (see ``RootPopulation``) has no members, so the
+        # households drawn take none of its records with them: it is kept
+        # whole, with its inputs and weights as they were.
+        kept_roots = {
+            key: self.populations[key]
+            for key in sorted(_root_entity_keys(self.tax_benefit_system))
+            if key in self.populations
+        }
+        kept_root_inputs = {
+            entry
+            for entry in getattr(self, "_user_input_keys", set())
+            if self.tax_benefit_system.variables.get(entry[0]) is not None
+            and self.tax_benefit_system.variables[entry[0]].entity.key in kept_roots
+        }
         # Supplied current-law values were saved for the whole population and
         # no longer match its IDs.
         self._drop_supplied_current_law("the simulation was subsampled")
@@ -523,6 +551,11 @@ class _Samples(_Branches):
         self._store_history = StoreHistory()
         self._user_input_keys = set()
         self.build_from_dataset()
+        for key, population in kept_roots.items():
+            kept = population.clone(cast("Simulation", self))
+            self.populations[key] = kept
+            setattr(self, key, kept)
+        self._user_input_keys.update(kept_root_inputs)
 
         # Purge ``_fast_cache`` entries populated by ``to_input_dataframe``
         # above. Those arrays were computed against the pre-subsample

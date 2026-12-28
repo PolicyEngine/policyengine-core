@@ -1,0 +1,1 @@
+Full support for root entities: a situation of root entities alone, `SimulationBuilder.declare_root_entity`, companion root tables in flat-file datasets (`Dataset.root_tables`), `Simulation.set_inputs_from_table` and `Simulation.to_entity_dataframe` for one entity's table, and `subsample` that keeps every root record.

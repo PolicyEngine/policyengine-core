@@ -32,7 +32,28 @@ def get_projector_from_shortcut(
     and the projector gives each group the containing entity's value of its
     first member. ``parent`` is the projector the new one is reached from, if
     any. Any other name returns ``None``.
+
+    A root population has no members, so nothing projects from or to it: the
+    key of another population raises ``AttributeError``, and any other name
+    returns ``None``.
     """
+    # A root population has no members, so nothing projects from it, and
+    # people (or groups) cannot reach it either.
+    populations = getattr(population.simulation, "populations", None) or {}
+    target = populations.get(shortcut)
+    source_is_root = getattr(population.entity, "is_root", False)
+    if target is not None and (
+        source_is_root or getattr(target.entity, "is_root", False)
+    ):
+        source, other = population.entity.key, target.entity.key
+        root = source if source_is_root else other
+        message = (
+            f"A {root} has no members, so values do not project between "
+            f"{source} and {other}: {source}.{shortcut} is not available."
+        )
+        raise AttributeError(message)
+    if source_is_root:
+        return None
     if population.entity.is_person:
         if shortcut in population.simulation.populations:
             entity_2 = population.simulation.populations[shortcut]

@@ -27,8 +27,8 @@ object as at its other import paths.
 | Periods | `Period`, `Instant`, `period`, `instant`, `DAY`, `MONTH`, `YEAR`, `ETERNITY` |
 | Parameters | `Parameter`, `ParameterNode`, `ParameterScale`, `ParameterScaleBracket`, `ParameterAtInstant`, `ParameterChange`, `ParameterStep`, `ValueSource`, `get_parameter`, `load_parameter_file`, `resolve_parameter_path` |
 | Run information and downloads | `get_runtime_metadata`, `download_huggingface_dataset`, `download_gcs_file` |
-| Errors | `CurrentLawValuesMismatchError`, `CycleError`, `EmptyArgumentError`, `NaNCreationError`, `NonDeterministicFormulaError`, `ParameterNotFoundError`, `ParameterParsingError`, `PeriodMismatchError`, `ReadOnlySimulationError`, `RemovedParameterError`, `SituationParsingError`, `SpiralError`, `UndeclaredCurrentLawReadError`, `VariableNameConflictError`, `VariableNotFoundError` |
-| Warnings | `CoreDeprecationWarning`, `LibYAMLWarning`, `ParameterKeyWarning`, `TempfileWarning` |
+| Errors | `CurrentLawValuesMismatchError`, `CycleError`, `EmptyArgumentError`, `NaNCreationError`, `NonDeterministicFormulaError`, `ParameterNotFoundError`, `ParameterParsingError`, `PartialInputError`, `PeriodMismatchError`, `ReadOnlySimulationError`, `RemovedParameterError`, `SituationParsingError`, `SpiralError`, `UndeclaredCurrentLawReadError`, `VariableNameConflictError`, `VariableNotFoundError` |
+| Warnings | `CoreDeprecationWarning`, `LibYAMLWarning`, `ParameterKeyWarning`, `PartialInputNotCarriedWarning`, `TempfileWarning`, `UnknownColumnWarning` |
 
 ```{eval-rst}
 .. automodule:: policyengine_core.country_api

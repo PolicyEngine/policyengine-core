@@ -428,6 +428,9 @@ ignored_imports = [
     "policyengine_core.tools -> policyengine_core.enums",
     "policyengine_core.tools.** -> policyengine_core.enums",
     "policyengine_core.tools.** -> policyengine_core.errors",
+    # The type of the holder whose partial inputs simulation_dumper restores
+    # (_restore_spread), imported for type checking only.
+    "policyengine_core.tools.** -> policyengine_core.holders",
     "policyengine_core.tools.** -> policyengine_core.parameters",
     "policyengine_core.tools.** -> policyengine_core.periods",
     "policyengine_core.tools.** -> policyengine_core.populations",

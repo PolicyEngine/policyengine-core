@@ -20,7 +20,6 @@ from typing import (
     Optional,
     Type,
     Union,
-    cast,
 )
 
 import yaml
@@ -39,11 +38,16 @@ from policyengine_core.parameters._tree_state import raise_every_version
 from policyengine_core.parameters.parameter_node import holds_instant
 from policyengine_core.parameters.parameter_paths import declare_parameter_paths
 from policyengine_core.periods import Instant, Period
-from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     WHILE_APPLYING,
     note_simulation_read,
     recorded_application,
+)
+from policyengine_core.taxbenefitsystems._entity_kinds import (
+    _group_entities,
+    _new_populations,
+    _only_person_entity,
+    _root_entities,
 )
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
 from policyengine_core.taxbenefitsystems.parameter_build import (
@@ -57,7 +61,8 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from policyengine_core.entities import Entity, GroupEntity
+    from policyengine_core.entities import Entity
+    from policyengine_core.populations import Population
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
@@ -212,11 +217,10 @@ class TaxBenefitSystem(_VariableLoading):
             msg = "A tax and benefit sytem must have at least an entity."
             raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         self.entities = [copy.copy(entity) for entity in entities]
-        person_entities = [entity for entity in self.entities if entity.is_person]
-        self.person_entity = person_entities[0]
-        self.group_entities = [
-            entity for entity in self.entities if not entity.is_person
-        ]
+        self.person_entity = _only_person_entity(self.entities)
+        self.root_entities = _root_entities(self.entities)
+        self.root_entity_keys = [entity.key for entity in self.root_entities]
+        self.group_entities = _group_entities(self.entities)
         self.group_entity_keys = [entity.key for entity in self.group_entities]
         for entity in self.entities:
             entity.set_tax_benefit_system(self)
@@ -344,18 +348,10 @@ class TaxBenefitSystem(_VariableLoading):
     def instantiate_entities(self) -> dict[str, Population]:
         """Return new populations of the system's entities, by entity key.
 
-        The persons population, and a ``GroupPopulation`` of each group
-        entity over it.
+        The persons population, a ``GroupPopulation`` of each group entity
+        over it, and a ``RootPopulation`` of each root entity.
         """
-        person = self.person_entity
-        members = Population(person)
-        entities: dict[Entity.key, Entity] = {person.key: members}
-
-        for entity in self.group_entities:
-            # Every entity that isn't the person entity is a GroupEntity.
-            entities[entity.key] = GroupPopulation(cast("GroupEntity", entity), members)
-
-        return entities
+        return _new_populations(self)
 
     @_timed_step()
     def _check_defined_for_variables(self) -> None:
@@ -689,6 +685,8 @@ class TaxBenefitSystem(_VariableLoading):
                 "entities",
                 "person_entity",
                 "group_entities",
+                "root_entities",
+                "root_entity_keys",
                 *WHILE_APPLYING,
             ):
                 new_dict[key] = value
@@ -714,6 +712,11 @@ class TaxBenefitSystem(_VariableLoading):
         for entity in new_dict["group_entities"]:
             entity.set_tax_benefit_system(new)
         new_dict["person_entity"].set_tax_benefit_system(new)
+
+        # A system pickled by an earlier core has no root entities.
+        if "root_entities" in self.__dict__:
+            new.root_entities = _root_entities(new.entities)
+            new.root_entity_keys = [entity.key for entity in new.root_entities]
 
         return new
 

@@ -88,6 +88,7 @@ record_dependencies = { decision = "keep" }
 reform = { decision = "keep" }
 sample_person = { decision = "deprecate", used_by = "Only a test, in policyengine-us", replacement = "None: a test picks a person itself", reason = "No application uses it" }
 set_input = { decision = "keep" }
+set_inputs_from_table = { decision = "keep" }
 situation_input = { decision = "keep" }
 start_instant = { decision = "keep" }
 subsample = { decision = "keep" }
@@ -95,6 +96,7 @@ supplied_current_law_value = { decision = "keep" }
 supply_current_law_values = { decision = "keep" }
 tax_benefit_system = { decision = "keep" }
 temporary_branch = { decision = "keep" }
+to_entity_dataframe = { decision = "keep" }
 to_input_dataframe = { decision = "keep" }
 to_input_dict = { decision = "deprecate", used_by = "Only tests, in policyengine-us and policyengine-uk", replacement = "`to_input_dataframe`, which leaves out a value stored for another length of period than the variable's own", reason = "The same inputs in a second form" }
 trace = { decision = "keep" }
@@ -176,6 +178,8 @@ record_reform_writes = { decision = "add", reason = "Counts what is written in t
 removed_inputs = { decision = "add", reason = "A system class's setting: the names of removed inputs, each with a message" }
 removed_parameters = { decision = "keep" }
 replace_variable = { decision = "keep" }
+root_entities = { decision = "keep" }
+root_entity_keys = { decision = "keep" }
 share = { decision = "add", reason = "Gives another system that shares the parameters until one of the two changes them. policyengine-us uses core's private `_at_instant_cache`, `_bind_to_tax_benefit_system`, `_change_count` and `_parameters_at_instant_cache` for this" }
 simulation = { decision = "keep" }
 skipped_parameter_steps = { decision = "keep" }
@@ -191,23 +195,37 @@ variables_dir = { decision = "keep" }
 "one method that builds a reform system" = { decision = "add", reason = "It applies a reform to a copy of a system, in place of several ways to do so" }
 
 [Holder]
+check_partial_input = { decision = "core-internal", reason = "Only `Simulation.set_input` and core's entity tables call it, before they store a partial input" }
 clone = { decision = "keep" }
 create_disk_storage = { decision = "retired", reason = "Part of storage on disk, which core will remove. policyengine-uk calls it in `utils/supplied_inputs.py`" }
 default_array = { decision = "keep" }
 delete_arrays = { decision = "keep" }
+fallback_input_period = { decision = "core-internal", reason = "Only core's calculation and `Holder` call it" }
 fits_definition = { decision = "core-internal", reason = "Only `Holder` and `Population` call it" }
 get_array = { decision = "keep" }
+get_input_mask = { decision = "core-internal", reason = "Only `Holder`, core's entity tables and the simulation dump call it. Other code asks `Population.supplied`" }
 get_input_periods = { decision = "keep" }
 get_known_branch_periods = { decision = "keep" }
 get_known_periods = { decision = "keep" }
 get_memory_usage = { decision = "deprecate", used_by = "Nobody", replacement = "`Simulation.get_memory_usage`", reason = "No use found" }
+get_partial_input = { decision = "keep" }
+get_partial_input_periods = { decision = "keep" }
+input_subperiods = { decision = "core-internal", reason = "Only core's partial inputs call it" }
 is_derived = { decision = "keep" }
+mark_supplied = { decision = "keep" }
+note_spread = { decision = "core-internal", reason = "Only core's partial inputs and the simulation dump call it" }
 population = { decision = "keep" }
 put_in_cache = { decision = "deprecate", used_by = "policyengine-us (`system.py` and `tools/ltss_inputs.py`, which replace the method, and `medicaid_ltss_csra.py`), policyengine-uk (`makes_marriage_allowance_election.py` and `utils/compared_choices.py`), crfb-tob-impacts, and tests", replacement = "The operations on calculated values, once `Simulation` has them", reason = "It stores a calculated value from outside the calculation. Core goes on calling it by name, so it can warn only once policyengine-us no longer replaces it" }
 set_input = { decision = "keep" }
+set_input_mask = { decision = "core-internal", reason = "Only `Holder` and the simulation dump call it. Other code gives `Simulation.set_input` its `supplied` argument" }
 simulation = { decision = "keep" }
+spread_from = { decision = "core-internal", reason = "Only `Holder` and core's partial inputs call it" }
+spread_source = { decision = "core-internal", reason = "Only the simulation dump calls it" }
 stored_after = { decision = "core-internal", reason = "Only `Population` calls it" }
+supplied = { decision = "keep" }
+value_source = { decision = "core-internal", reason = "Only `Holder` and core's entity tables call it" }
 variable = { decision = "keep" }
+warn_if_partial_input_not_carried = { decision = "core-internal", reason = "Only core's calculation calls it" }
 
 [Population]
 check_array_compatible_with_entity = { decision = "core-internal", reason = "Only `Population` and `GroupPopulation` call it" }
@@ -223,12 +241,14 @@ get_index = { decision = "keep" }
 get_memory_usage = { decision = "deprecate", used_by = "Nobody", replacement = "`Simulation.get_memory_usage`", reason = "No use found" }
 get_rank = { decision = "keep" }
 has_any_input = { decision = "deprecate", used_by = "Nobody", replacement = "`get_holder(name).get_known_periods()`, or `get_holder(name).get_input_periods()` for supplied values alone", reason = "No use found" }
+has_holder = { decision = "keep" }
 has_role = { decision = "keep" }
 has_stored_values = { decision = "core-internal", reason = "Only core's simulation builder calls it" }
 ids = { decision = "keep" }
 simulation = { decision = "keep" }
 stored_after = { decision = "core-internal", reason = "Only core's simulation builder calls it" }
 stored_definition = { decision = "core-internal", reason = "Only core's simulation builder calls it" }
+supplied = { decision = "keep" }
 value_from_partner = { decision = "keep" }
 "a function that tells, for each person, whether a value was supplied" = { decision = "add", reason = "The one way for a formula to ask, in place of core's private names" }
 

@@ -1127,6 +1127,41 @@ OTHER_FORMS = {
         ["return person.simulation.df(['wages'], period)"],
         ("population-calls", "person.simulation.df(['wages'], period)"),
     ),
+    "records-that-supplied-a-value": (
+        ["return firm.supplied('paybill', period)"],
+        ("supplied-inputs", "firm.supplied('paybill', period)"),
+    ),
+    "partial-input-of-a-holder": (
+        ["return firm.get_holder('paybill').get_partial_input(period)"],
+        ("supplied-inputs", "firm.get_holder('paybill').get_partial_input(period)"),
+    ),
+    "periods-with-a-partial-input": (
+        ["return firm.get_holder('paybill').get_partial_input_periods()"],
+        ("supplied-inputs", "firm.get_holder('paybill').get_partial_input_periods()"),
+    ),
+    "mask-of-an-input": (
+        ["return firm.get_holder('paybill').get_input_mask(period)"],
+        ("supplied-inputs", "firm.get_holder('paybill').get_input_mask(period)"),
+    ),
+    "source-of-a-value": (
+        ["return firm.get_holder('paybill').value_source(period)"],
+        ("supplied-inputs", "firm.get_holder('paybill').value_source(period)"),
+    ),
+    "records-marked-as-supplied": (
+        ["firm.get_holder('paybill').mark_supplied(period, mask)", "return 0"],
+        ("stores-values", "firm.get_holder('paybill').mark_supplied(period, mask)"),
+    ),
+    "mask-stored-for-an-input": (
+        ["firm.get_holder('paybill').set_input_mask(period, mask)", "return 0"],
+        ("stores-values", "firm.get_holder('paybill').set_input_mask(period, mask)"),
+    ),
+    "table-stored-by-a-formula": (
+        ["simulation.set_inputs_from_table('firm', table, period)", "return 0"],
+        (
+            "stores-values",
+            "simulation.set_inputs_from_table('firm', table, period)",
+        ),
+    ),
 }
 
 

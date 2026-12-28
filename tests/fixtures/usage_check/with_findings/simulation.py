@@ -10,6 +10,7 @@ class CountrySimulation(CoreSimulation):
 
     default_input_period = "2026"
 
-    def set_input(self, variable_name, period, value):
+    def set_input(self, variable_name, period, value, supplied=None):
         """Store an input's values, rounded."""
-        super().set_input(variable_name, period, np.asarray(value).round(2))
+        rounded = np.asarray(value).round(2)
+        super().set_input(variable_name, period, rounded, supplied)

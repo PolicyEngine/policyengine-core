@@ -12,6 +12,7 @@ from policyengine_core.parameters._reform_record import record_writes_as_reform
 from policyengine_core.periods.config import ETERNITY
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.simulations._frames import _calculation_frames
+from policyengine_core.simulations._root_entities import _own_entities
 from policyengine_core.simulations._simulation_current_law import (
     _CurrentLawReads,
 )
@@ -327,10 +328,7 @@ class _ReformApplication(_CurrentLawReads):
         population, or with storage for (or not for) an ``ETERNITY`` variable.
         Return the names of the dropped holders.
         """
-        entities = {
-            entity.key: entity
-            for entity in [system.person_entity, *system.group_entities]
-        }
+        entities = _own_entities(system)
         variables = system.variables
         dropped = set()
         for population in self.populations.values():

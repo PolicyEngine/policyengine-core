@@ -52,7 +52,10 @@ from policyengine_core.simulations._input_periods import (
     _latest_input_key,
     _uprating_index_value,
 )
-from policyengine_core.simulations._simulation_cached_calculation import _untraced
+from policyengine_core.simulations._simulation_cached_calculation import (
+    UpratingIndexWarning,
+    _untraced,
+)
 from policyengine_core.simulations._simulation_construction import _Construction
 from policyengine_core.simulations._simulation_current_law import _CurrentLawSource
 from policyengine_core.simulations._simulation_dataset_inputs import _prepare_inputs
@@ -89,6 +92,7 @@ __all__ = [
     "NpEncoder",
     "PreservedUserInput",
     "Simulation",
+    "UpratingIndexWarning",
     "_BranchClone",
     "_CurrentLawSource",
     "_Frame",

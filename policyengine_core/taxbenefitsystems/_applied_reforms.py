@@ -246,3 +246,16 @@ class _ReformWrites:
             # the whole tree when it is read while a reform applies.
             tree = self.__dict__.get("parameters")
         record_writes_as_reform(tree)
+
+
+def mark_tree_reforms_write_to(system: TaxBenefitSystem) -> None:
+    """Call the system's ``record_reform_writes``, before and after a reform.
+
+    A test can use a system of a class of its own that hasn't the method. The
+    tree in its ``parameters`` attribute is marked, if it has one.
+    """
+    record_reform_writes = getattr(system, "record_reform_writes", None)
+    if record_reform_writes is None:
+        record_writes_as_reform(system.__dict__.get("parameters"))
+    else:
+        record_reform_writes()

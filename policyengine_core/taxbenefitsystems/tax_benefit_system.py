@@ -42,6 +42,7 @@ from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     WHILE_APPLYING,
     _ReformWrites,
+    mark_tree_reforms_write_to,
     note_simulation_read,
     recorded_application,
 )
@@ -265,11 +266,11 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
                 )
 
                 reform = Reform.from_dict(reform)
-            self.record_reform_writes()
+            mark_tree_reforms_write_to(self)
             with recorded_application(self, given_reform):
                 reform.apply(self)
             # A modifier can have replaced the tree.
-            self.record_reform_writes()
+            mark_tree_reforms_write_to(self)
             declare_parameter_paths(self, self.__dict__.get("parameters"))
 
     @property

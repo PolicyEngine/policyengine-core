@@ -14,6 +14,9 @@ from policyengine_core.simulations._frames import _calculation_frames
 from policyengine_core.simulations._simulation_current_law import (
     _CurrentLawReads,
 )
+from policyengine_core.taxbenefitsystems._applied_reforms import (
+    mark_tree_reforms_write_to,
+)
 
 if TYPE_CHECKING:
     from policyengine_core.periods import Period
@@ -61,9 +64,9 @@ class _ReformApplication(_CurrentLawReads):
                 reform = Reform.from_dict(reform)
             system = self.tax_benefit_system
             # As ``TaxBenefitSystem.apply_reform_set`` does.
-            system.record_reform_writes()
+            mark_tree_reforms_write_to(system)
             reform.apply(system)
-            system.record_reform_writes()
+            mark_tree_reforms_write_to(system)
         # Refresh holders before input replay looks them up in the new system.
         self._bind_to_tax_benefit_system()
         # Invalidate every cached value so the simulation recomputes under

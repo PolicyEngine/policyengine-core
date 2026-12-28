@@ -223,6 +223,35 @@ def test_context_copied_in_a_nested_call_stays_inside_while_an_outer_call_runs()
     assert_array(RECEIVED["nested context calculate"], GRANT)
 
 
+@pytest.mark.parametrize(
+    ("probe", "label"),
+    [
+        ("probe_reads_in_a_worker_threads_context", "worker thread's context"),
+        ("probe_reads_in_another_simulations_context", "another simulation's context"),
+    ],
+    ids=["worker thread", "another simulation"],
+)
+def test_context_copied_in_an_ended_calculation_stays_inside_an_outer_one(probe, label):
+    # As above, where the nested calculation has a record of its own, which
+    # says that it has ended. The outer one is still running.
+    microsimulation().calculate(probe, DATASET_YEAR)
+
+    assert_array(RECEIVED[label], GRANT)
+
+
+def test_formula_run_in_an_ended_calculations_context_gets_arrays():
+    # A formula of the same simulation starts a calculation in that context,
+    # in the same thread. The formula it runs is inside that calculation.
+    simulation_under_test = microsimulation()
+    simulation_under_test.calculate("probe_keeps_its_context", DATASET_YEAR)
+    simulation_under_test.calculate(
+        "probe_calculates_in_the_kept_context", DATASET_YEAR
+    )
+
+    assert_array(RECEIVED["calculate"], GRANT)
+    assert_codes(RECEIVED["calculate enum"])
+
+
 def test_call_in_a_copied_context_stays_inside_after_the_first_call_ends():
     # The worker's own calculate call is still running when it reads, so its
     # reads are inside a calculation, though the call whose context it copied

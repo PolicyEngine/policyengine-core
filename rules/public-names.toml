@@ -172,7 +172,7 @@ person_entity = { decision = "keep" }
 person_key_plural = { decision = "deprecate", used_by = "Nobody", replacement = "None", reason = "No package declares it" }
 preprocess_parameters = { decision = "deprecate", used_by = "Nobody", replacement = "None", reason = "No package declares it" }
 preprocess_situation = { decision = "keep" }
-record_reform_writes = { decision = "add", reason = "Counts what is written in the parameters from then on as a reform's. A country package's system class can override it" }
+record_reform_writes = { decision = "keep" }
 removed_inputs = { decision = "add", reason = "A system class's setting: the names of removed inputs, each with a message" }
 removed_parameters = { decision = "keep" }
 replace_variable = { decision = "keep" }
@@ -342,13 +342,12 @@ set_possible_values = { decision = "private", reason = "Only `Variable` calls it
 set_reference = { decision = "private", reason = "Only `Variable` calls it, while it is built" }
 set_set_input = { decision = "private", reason = "Only `Variable` calls it, while it is built" }
 
-# The `parameters` argument of a formula. Core gives a formula the parameters
-# themselves today, and will give it an object of this class, so the snapshot
-# has no such class yet. It will list neither `__call__`, which is
-# `parameters(period)`, because it lists no special method, nor `baseline`, which
-# belongs to the parameters that the object passes other names on to.
+# The `parameters` argument of a formula. The snapshot lists neither `__call__`,
+# which is `parameters(period)`, because it lists no special method, nor
+# `baseline`, which belongs to the parameters that the object passes other names
+# on to.
 [FormulaParameters]
 __call__ = { decision = "keep" }
 baseline = { decision = "deprecate", used_by = "policyengine-uk (formulas in `_deduction_amounts.py`, `baseline_vat.py`, `baseline_private_school_vat.py` and `utils/trading_allowance.py`)", replacement = "`current_law(period)`", reason = "A formula reads current law in one way. This row isn't about code that reads `baseline` on a system's own `parameters`, as policyengine-uk's `tax_benefit_system.py`, `adjust_budgets.py`, `marriage_tax_reforms.py`, `domestic_energy_vat.py` and `fuel_duty_vat_change.py` do" }
-current_law = { decision = "add", reason = "`parameters.current_law(period)` gives current law's parameters for a period" }
-get_child = { decision = "add", reason = "Gives the parameter at a path, as the parameters themselves do today" }
+current_law = { decision = "keep" }
+get_child = { decision = "keep" }

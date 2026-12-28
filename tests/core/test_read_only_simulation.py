@@ -52,6 +52,7 @@ from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
 from policyengine_core.variables import Variable
+from tests.fixtures.simulation_copy import COPIERS, DoubleIncomeTaxRate
 
 PERIOD = "2022-01"
 INSTANT = periods.instant("2022-01-01")
@@ -986,6 +987,26 @@ def test_a_pickled_read_only_simulation_stays_read_only(shared_system):
     with pytest.raises(errors.ReadOnlySimulationError):
         restored.set_input("salary", PERIOD, OTHER_SALARY)
     assert np.array_equal(restored.calculate("disposable_income", PERIOD), expected)
+
+
+@pytest.mark.parametrize("make_copy", COPIERS.values(), ids=COPIERS)
+def test_a_copy_of_a_read_only_simulation_with_a_reform_still_calculates(make_copy):
+    """Its reform changed the parameters before the copy was made."""
+    simulation = build_simulation(DoubleIncomeTaxRate(CountryTaxBenefitSystem()))
+    simulation.make_read_only()
+
+    copied = make_copy(simulation)
+
+    np.testing.assert_allclose(
+        copied.calculate("income_tax", PERIOD),
+        np.array(SALARY) * BASELINE_INCOME_TAX_RATE * 2,
+    )
+    copied.tax_benefit_system.parameters.taxes.income_tax_rate.update(
+        start=INSTANT, value=0.5
+    )
+    with pytest.raises(errors.ReadOnlySimulationError, match="changed after"):
+        copied.calculate("income_tax", PERIOD)
+    simulation.calculate("income_tax", PERIOD)
 
 
 class spiral_this_month(Variable):

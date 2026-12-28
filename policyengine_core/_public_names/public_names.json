@@ -45,6 +45,10 @@
       "decode_to_str",
       "possible_values"
     ],
+    "FormulaParameters": [
+      "current_law",
+      "get_child"
+    ],
     "GroupPopulation": [
       "all",
       "any",
@@ -426,6 +430,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "record_reform_writes",
       "removed_parameters",
       "replace_variable",
       "simulation",
@@ -641,6 +646,7 @@
       "person_key_plural",
       "preprocess_parameters",
       "preprocess_situation",
+      "record_reform_writes",
       "removed_parameters",
       "replace_variable",
       "simulation",
@@ -851,6 +857,7 @@
       "EmptyArgumentError",
       "Enum",
       "EnumArray",
+      "FormulaParameters",
       "GroupPopulation",
       "Holder",
       "Instant",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 
@@ -11,13 +11,16 @@ from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, SpiralError
 from policyengine_core.parameters import get_parameter
 from policyengine_core.simulations._simulation_reforms import _ReformApplication
-from policyengine_core.tracers import TracingParameterNode
+from policyengine_core.simulations.formula_parameters import FormulaParameters
+from policyengine_core.tracers import CurrentLawParameterReads, TracingParameterNode
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from policyengine_core.parameters import ParameterNode
     from policyengine_core.periods import Instant, Period
     from policyengine_core.populations import Population
+    from policyengine_core.tracers import FullTracer
     from policyengine_core.variables import Variable
 
 # A formula with this many arguments takes no parameters: (population, period).
@@ -158,7 +161,14 @@ class _FormulaRuns(_ReformApplication):
                             raise ValueError(msg) from error
             return values
 
-        parameters_at = self.tax_benefit_system.parameters
+        # A rules-engine formula must be a pure, deterministic function of its
+        # inputs. Randomness is forbidden statically at variable registration
+        # (check_formula_determinism), so no runtime guard is needed here.
+        if formula.__code__.co_argcount == _FORMULA_ARGUMENTS_WITHOUT_PARAMETERS:
+            return formula(population, period)
+
+        # ``None`` in a system that loads no parameters, whose formulas read none.
+        parameters_at = cast("ParameterNode", self.tax_benefit_system.parameters)
         if self.trace:
             # Trace through a view of the parameter tree that belongs to this
             # call. Switching tracing on in the tree itself would leave the
@@ -169,15 +179,20 @@ class _FormulaRuns(_ReformApplication):
                 parameters_at, self.tracer, self.branch_name
             )
 
-        # A rules-engine formula must be a pure, deterministic function of its
-        # inputs. Randomness is forbidden statically at variable registration
-        # (check_formula_determinism), so no runtime guard is needed here.
-        if formula.__code__.co_argcount == _FORMULA_ARGUMENTS_WITHOUT_PARAMETERS:
-            array = formula(population, period)
-        else:
-            array = formula(population, period, parameters_at)
+        # Defined here, not as a method: a country package's tests can run
+        # this on a stand-in simulation that has only some of core's methods.
+        def current_law_parameters() -> ParameterNode | TracingParameterNode | None:
+            # There is no system if the simulation's class has no default one.
+            system = self._current_law_system()
+            current_law_tree = getattr(system, "parameters", None)
+            if current_law_tree is None or not self.trace:
+                return current_law_tree
+            # A tracing view only calls its tracer's record_parameter_access.
+            reads = cast("FullTracer", CurrentLawParameterReads(self.tracer))
+            return TracingParameterNode(current_law_tree, reads, self.branch_name)
 
-        return array
+        parameters = FormulaParameters(parameters_at, current_law_parameters)
+        return formula(population, period, parameters)
 
     def _check_period_consistency(self, period: Period, variable: Variable) -> None:
         """Check that a period matches the variable definition_period.

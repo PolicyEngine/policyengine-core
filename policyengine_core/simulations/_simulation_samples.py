@@ -17,7 +17,10 @@ from policyengine_core.errors.read_only_simulation_error import refuse_on_read_o
 from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.simulations._simulation_branches import _Branches
-from policyengine_core.simulations._simulation_current_law import _CurrentLawSource
+from policyengine_core.simulations._simulation_current_law import (
+    BUILT_FOR_INDEX_CHANGES,
+    _CurrentLawSource,
+)
 from policyengine_core.simulations._simulation_dataset_inputs import (
     _PRESERVE_GROUP_IDS,
 )
@@ -560,7 +563,11 @@ class _Samples(_Branches):
             # sample, with ``_build_current_law_simulation`` (which a country
             # package may override), in a new record, as the other path makes.
             del self.branches["baseline"]
-            current_law = _CurrentLawSource(cast("Simulation", self), compares=True)
+            current_law = _CurrentLawSource(
+                cast("Simulation", self),
+                compares=True,
+                indexed_system=current_law.indexed_system,
+            )
             self.__dict__["_current_law"] = current_law
             current_law.get(make_read_only=False)
         elif replaced is not None:
@@ -575,6 +582,7 @@ class _Samples(_Branches):
             del self.branches["baseline"]
             baseline = self._make_current_law_branch(baseline_tax_benefit_system)
             if current_law.compares:
+                vars(baseline)[BUILT_FOR_INDEX_CHANGES] = current_law.index_changes()
                 self.__dict__["_current_law"] = _CurrentLawSource(
                     cast("Simulation", self),
                     compares=True,

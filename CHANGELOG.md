@@ -1,3 +1,16 @@
+## [3.61.0] - 2026-12-28
+
+### Added
+
+- Add `parameters.current_law(period)`, with which a formula reads current law's parameter values through its `parameters` argument, now a `FormulaParameters` (exported from `policyengine_core.country_api`).
+- Read `index_parameter: true` in a parameter's metadata: the current-law side of a run whose reform sets such a parameter, such as a price index, has the run's values of it, and grows amounts from them where the run did.
+- `TaxBenefitSystem.record_reform_writes(tree=None)` says which parameter tree a reform writes to, for a country package whose system keeps its tree elsewhere than in `parameters`, or shares it.
+
+### Fixed
+
+- Let a deep copy or pickle of a read-only simulation with a reform calculate, instead of raising `ReadOnlySimulationError`.
+
+
 ## [3.60.1] - 2026-12-28
 
 ### Changed

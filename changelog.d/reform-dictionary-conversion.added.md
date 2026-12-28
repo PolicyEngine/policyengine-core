@@ -1,1 +1,0 @@
-Add `parameter_changes_from_dict`, the conversion of a reform dictionary into `ParameterChange` records that `Reform.from_dict` now uses, with `read_period_key`, `separate_overlapping_changes`, `ReformDictionaryError` and `Reform.parameter_changes`; `Reform.from_dict(None)` now raises an error, and one for an unreadable date key names the parameter and the two forms to use.

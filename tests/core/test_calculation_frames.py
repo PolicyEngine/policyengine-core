@@ -1,4 +1,4 @@
-"""What a calculation's frame records when it runs in a worker thread or a division.
+"""What a calculation's frame records when it runs in a copied context or a division.
 
 A formula runs again when something it read has changed since, and its result
 isn't kept until a run reads nothing old. Its calculation's frame holds what
@@ -12,7 +12,9 @@ year as when it reads it with ``calculate``.
 from __future__ import annotations
 
 import contextvars
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -164,6 +166,63 @@ def test_formula_hears_what_a_calculation_it_waits_for_read(call):
     simulation.calculate("result", YEAR_2020)
 
     assert len(runs) == 2
+
+
+def test_ended_formula_gets_no_notes_while_its_worker_calculates():
+    """The worker's calculation is still running when the formula has ended.
+
+    The simulation then lists no open frame, so a read or a change that code
+    elsewhere makes isn't noted for the formula. Such a note could hide an
+    older one, and with it that what the worker calculates is out of date.
+    """
+    started, release = Event(), Event()
+    pool = ThreadPoolExecutor(max_workers=1)
+    workers = []
+
+    def waits(person, period):
+        started.set()
+        release.wait(timeout=30)
+        return person("source", period)
+
+    def result(person, period):
+        run = contextvars.copy_context().run
+        workers.append(pool.submit(run, person.simulation.calculate, "waits", period))
+        assert started.wait(timeout=30)
+        return person("source", period)
+
+    simulation = _with_a_branch(waits=waits, result=result)
+    with pool:
+        try:
+            simulation.calculate("result", YEAR_2020)
+            open_frames = set(simulation._open_frames or ())
+        finally:
+            release.set()
+
+    assert not open_frames
+    assert workers[0].result().tolist() == [1.0]
+
+
+def test_contexts_can_be_copied_one_inside_the_other_many_times():
+    """A worker's calculations each run in a context copied in the one before."""
+    kept = []
+
+    def step(person, period):
+        kept.append(contextvars.copy_context())
+        return person("source", YEAR_2020)
+
+    def result(person, period):
+        def calculate_steps():
+            kept.append(contextvars.copy_context())
+            for year in range(2021, 2021 + sys.getrecursionlimit()):
+                step_period = periods.period(str(year))
+                kept.pop().run(person.simulation.calculate, "step", step_period)
+
+        _in_a_thread(calculate_steps)
+        return person("source", period)
+
+    simulation = _with_a_branch(step=step, result=result)
+
+    assert _result(simulation) == ([1.0], [1.0])
 
 
 @pytest.mark.parametrize("method", ["calculate", "calculate_divide"])

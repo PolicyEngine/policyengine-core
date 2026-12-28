@@ -1310,9 +1310,9 @@ make<span class="w"> </span>quality-check<span class="w">  </span><span class="c
 see <code class="docutils literal notranslate"><span class="pre">type-checking.md</span></code>), Import Linter
 (<code class="docutils literal notranslate"><span class="pre">lint-imports</span> <span class="pre">--no-cache</span> <span class="pre">pyproject.toml</span></code>; see
 <a class="reference internal" href="#imports-between-packages"><span class="std std-doc">Imports between packages</span></a>), every guard in
-<code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> and <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-formulas</span></code> on the
-country template (see <code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code>), all but the first through
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>. Pyright’s <code class="docutils literal notranslate"><span class="pre">--sync</span></code> first makes <code class="docutils literal notranslate"><span class="pre">.venv</span></code> match
+<code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code>, and <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">check-formulas</span></code> and
+<code class="docutils literal notranslate"><span class="pre">check-usage</span></code> on the country template (see <code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code> and
+<code class="docutils literal notranslate"><span class="pre">usage-rules.md</span></code>), all but the first through <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>. Pyright’s <code class="docutils literal notranslate"><span class="pre">--sync</span></code> first makes <code class="docutils literal notranslate"><span class="pre">.venv</span></code> match
 <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> exactly: it removes any package the lock doesn’t list, such as a
 country package installed by hand, whose imports would change which listed
 errors occur. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">pyright</span></code> leaves it in place. Install such a package again
@@ -1324,9 +1324,9 @@ these checks.</p>
 <ul class="simple">
 <li><p>locally there is no <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code>, so the registry check skips the
 comparison with the base branch, which refuses a weakened rule or a
-baseline count that grew, and <code class="docutils literal notranslate"><span class="pre">check-formulas</span></code> compares the template with
-the last commit instead of the base branch. Run
-<code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF=master</span> <span class="pre">make</span> <span class="pre">quality-check</span></code> to compare both with it;</p></li>
+baseline count that grew, and <code class="docutils literal notranslate"><span class="pre">check-formulas</span></code> and <code class="docutils literal notranslate"><span class="pre">check-usage</span></code> compare the
+template with the last commit instead of the base branch. Run
+<code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF=master</span> <span class="pre">make</span> <span class="pre">quality-check</span></code> to compare all three with it;</p></li>
 <li><p>without <code class="docutils literal notranslate"><span class="pre">GITHUB_ACTIONS</span></code>, a missing shellcheck is a note, not a failure,
 and <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> runs the guards with <code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code> and
 <code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> empty, so the registry guard only notes each downgraded
@@ -1425,7 +1425,7 @@ runs when a description is edited, which <code class="docutils literal notransla
 <code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_rules/shared_rules.toml</span></code>, each with the check that
 enforces it. A repository that installs core includes them by name in its own
 registry, so it doesn’t copy their text. <code class="docutils literal notranslate"><span class="pre">formula-rules.md</span></code> explains the rules
-of <code class="docutils literal notranslate"><span class="pre">check-formulas</span></code>. For example:</p>
+of <code class="docutils literal notranslate"><span class="pre">check-formulas</span></code>, and <code class="docutils literal notranslate"><span class="pre">usage-rules.md</span></code> those of <code class="docutils literal notranslate"><span class="pre">check-usage</span></code>. For example:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[[include]]</span>
 <span class="n">package</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;policyengine_uk&quot;</span>
 <span class="n">check</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;check-formulas&quot;</span>
@@ -1498,6 +1498,17 @@ counts, so it makes no room for a new finding;</p></li>
 <li><p>an exception that no longer accepts a finding fails, so it is removed with
 the finding, unless the base branch already has the same unused row.</p></li>
 </ul>
+<p>A shared rule with <code class="docutils literal notranslate"><span class="pre">only_shrinks</span> <span class="pre">=</span> <span class="pre">true</span></code> fails when a pull request leaves more
+findings than the base branch has, even with a row for each. For it, the check also
+compares the counts before any exception, prints both, and names each added finding
+with a link to the guide instead of a row. A new row can only accept a finding that
+the base branch already has, or one that takes the place of another.
+<code class="docutils literal notranslate"><span class="pre">core.usage.replaced-methods</span></code> and <code class="docutils literal notranslate"><span class="pre">core.usage.swapped-functions</span></code> are such rules.</p>
+<p>A package can be renamed or moved, with its rows. When a pull request takes one
+package out of those that the registry includes for a check, and puts in one that the
+base branch doesn’t have, the new one is compared with the old one. When it takes out
+or puts in several, everything in a new package counts as added, so move one package
+in each pull request.</p>
 <p>A repository without a registry in its base branch has no exceptions there, so
 the pull request that adds the registry passes.</p>
 <p>To add a shared rule, add its <code class="docutils literal notranslate"><span class="pre">[[rule]]</span></code> to <code class="docutils literal notranslate"><span class="pre">shared_rules.toml</span></code>, and a

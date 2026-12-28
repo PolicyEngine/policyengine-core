@@ -431,6 +431,26 @@ value other than <code class="docutils literal notranslate"><span class="pre">No
 
 </dd></dl>
 
+<section id="how-many-digits-a-value-keeps">
+<h3>How many digits a value keeps<a class="headerlink" href="#how-many-digits-a-value-keeps" title="Permalink to this heading">#</a></h3>
+<p>Core stores the values of a <code class="docutils literal notranslate"><span class="pre">float</span></code> variable as <code class="docutils literal notranslate"><span class="pre">np.float32</span></code>, which keeps about seven
+digits. A variable that needs more, such as one that adds large amounts up to the cent,
+declares <code class="docutils literal notranslate"><span class="pre">np.float64</span></code>, which keeps about fifteen and takes twice the memory:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">net_worth</span><span class="p">(</span><span class="n">Variable</span><span class="p">):</span>
+    <span class="n">value_type</span> <span class="o">=</span> <span class="nb">float</span>
+    <span class="n">entity</span> <span class="o">=</span> <span class="n">Household</span>
+    <span class="n">definition_period</span> <span class="o">=</span> <span class="n">YEAR</span>
+    <span class="n">label</span> <span class="o">=</span> <span class="s2">&quot;net worth&quot;</span>
+    <span class="n">dtype</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span>
+</pre></div>
+</div>
+<p>Only a variable with <code class="docutils literal notranslate"><span class="pre">value_type</span> <span class="pre">=</span> <span class="pre">float</span></code> can declare <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, as <code class="docutils literal notranslate"><span class="pre">np.float32</span></code> or
+<code class="docutils literal notranslate"><span class="pre">np.float64</span></code>. Any other value raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the tax-benefit system loads the
+variable. A class based on another variable’s class has its <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, unless it declares
+its own. When a reform changes a variable with <code class="docutils literal notranslate"><span class="pre">update_variable</span></code> and declares no
+<code class="docutils literal notranslate"><span class="pre">dtype</span></code>, the variable keeps the one that it had, if it was and still is <code class="docutils literal notranslate"><span class="pre">float</span></code>. With
+<code class="docutils literal notranslate"><span class="pre">replace_variable</span></code>, the reform’s class has to declare it again.</p>
+</section>
 </section>
 </section>
 
@@ -509,7 +529,10 @@ value other than <code class="docutils literal notranslate"><span class="pre">No
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Variables</a><ul>
-<li><a class="reference internal" href="#variable">Variable</a></li>
+<li><a class="reference internal" href="#variable">Variable</a><ul>
+<li><a class="reference internal" href="#how-many-digits-a-value-keeps">How many digits a value keeps</a></li>
+</ul>
+</li>
 </ul>
 </li>
 </ul>

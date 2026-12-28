@@ -356,7 +356,7 @@
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code>: 273 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/noqa-comments.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.no-class-name-tests</span></code>: 2 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/core-class-name-tests.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: 5420 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: 5418 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code>: 132 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ANN.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code>: 3 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/S.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-boolean-trap</span></code>: 160 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/FBT.txt</span></code></p></li>
@@ -1762,6 +1762,30 @@
 <td><p>A formula, or a function it calls, doesn’t ask whether the simulation was built from survey data, and doesn’t call another function that asks, itself or through its own module’s functions.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
 <td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#survey-data">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.usage.replaced-methods</span></code></p></td>
+<td><p>A package’s class doesn’t define a method or a property in place of a method or a private name of core’s class, except a variable’s <code class="docutils literal notranslate"><span class="pre">formula</span></code> methods, <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.preprocess_situation</span></code>, <code class="docutils literal notranslate"><span class="pre">Reform.apply</span></code> and <code class="docutils literal notranslate"><span class="pre">Dataset.generate</span></code>. It declares what it needs in class attributes instead.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#replaced-methods">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.usage.swapped-functions</span></code></p></td>
+<td><p>A package doesn’t assign onto core’s classes, modules or functions, which changes core for every package in the process.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#swapped-functions">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.usage.private-names</span></code></p></td>
+<td><p>A package doesn’t import, read, set or call a name of core’s that starts with an underscore.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#private-names">guide</a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.usage.deprecated-names</span></code></p></td>
+<td><p>A package doesn’t use what core has deprecated, such as a name, an argument or a parameter key, and imports core’s names from its public modules.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template</span></code></p></td>
+<td><p><a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#deprecated-names">guide</a></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 </tr>
 </tbody>

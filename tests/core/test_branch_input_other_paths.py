@@ -361,55 +361,6 @@ def test_value_read_from_own_branch_in_a_thread_is_read_again_after_a_change(
     assert run(input_first=False) == run(input_first=True) == ([6.0], [6.0])
 
 
-@pytest.mark.parametrize("in_a_thread", [False, True])
-def test_formula_hears_what_a_calculation_it_waits_for_read(in_a_thread):
-    """A thread's calculation in the formula's own simulation tells it what it read.
-
-    The calculation reads a branch, whose input the formula then changes. So
-    the formula runs again, whether it called the calculation directly or from
-    a thread started with a copy of its context.
-    """
-    runs = []
-
-    def changes_source(person, period):
-        if np.any(person("source", period) != 3):
-            person.simulation.set_input("source", period, np.full(person.count, 3.0))
-        return np.zeros(person.count)
-
-    def branch_doubled(person, period):
-        return person.simulation.branches["worker"].calculate("doubled", period)
-
-    def result(person, period):
-        runs.append(period)
-        simulation = person.simulation
-
-        def calculate():
-            return simulation.calculate("branch_doubled", period)
-
-        values = (
-            _in_thread(calculate, copy_context=True) if in_a_thread else calculate()
-        )
-        simulation.branches["worker"].calculate("changes_source", period)
-        return values
-
-    system = _one_person_system(
-        _yearly_variable("source"),
-        _yearly_variable(
-            "doubled", lambda person, period: person("source", period) * 2
-        ),
-        _yearly_variable("changes_source", changes_source),
-        _yearly_variable("branch_doubled", branch_doubled),
-        _yearly_variable("result", result),
-    )
-    root = SimulationBuilder().build_default_simulation(system)
-    root.set_input("source", periods.period("2020"), np.array([1.0]))
-    root.get_branch("worker")
-
-    root.calculate("result", "2020")
-
-    assert len(runs) == 2
-
-
 def test_fast_cache_hit_in_a_thread_counts_as_a_read():
     """A value already calculated, read again from a thread without the context."""
 

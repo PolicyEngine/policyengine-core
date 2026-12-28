@@ -239,18 +239,27 @@ def test_call_in_a_copied_context_stays_inside_after_the_first_call_ends():
     assert_codes(RECEIVED["worker calculate enum"])
 
 
-def test_call_on_the_same_simulation_in_a_copied_context_stays_inside():
-    # As above, with a worker that calculates in the simulation whose formula
-    # started it.
-    microsimulation().calculate("probe_starts_a_worker_on_its_simulation", DATASET_YEAR)
+def release_worker():
+    """Let the worker that a probe formula started go on, and wait for its end."""
     release, worker = RECEIVED["release worker"], RECEIVED["worker"]
     assert isinstance(release, Event)
     assert isinstance(worker, Thread)
-
     release.set()
     worker.join(timeout=30)
-
     assert not worker.is_alive()
+
+
+def test_call_on_the_same_simulation_in_a_copied_context_stays_inside():
+    # As above, with a worker that calculates in the simulation whose formula
+    # started it.
+    try:
+        microsimulation().calculate(
+            "probe_starts_a_worker_on_its_simulation", DATASET_YEAR
+        )
+    finally:
+        if "worker" in RECEIVED:
+            release_worker()
+
     assert_array(RECEIVED["worker calculate"], GRANT)
     assert_codes(RECEIVED["worker calculate enum"])
 

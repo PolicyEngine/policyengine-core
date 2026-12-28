@@ -18,6 +18,7 @@ from tests.fixtures.check_usage_command import (
     check_usage,
     deprecated,
     entries,
+    write_package,
     write_record,
 )
 
@@ -86,8 +87,9 @@ def test_supported_use_is_not_reported():
 
     assert result.exit_code == NO_FINDING
     assert result.out == (
-        "private-names: 0 findings\n\nassignments: 0 findings\n\n"
-        "overrides: 0 findings\n\ndeprecated: 0 findings\n"
+        "private-names: 0 findings\n\ncore-internal: 0 findings\n\n"
+        "assignments: 0 findings\n\noverrides: 0 findings\n\n"
+        "deprecated: 0 findings\n"
     )
 
 
@@ -116,6 +118,77 @@ def test_entries_do_not_change_when_lines_move(tmp_path):
 
     assert before.out.startswith("private-names: 2 findings\n")
     assert after.out == before.out
+
+
+# --- names that are for core's own use --------------------------------------
+
+USES_OF_INTERNAL_NAMES = {
+    "system.py": """
+from policyengine_core.country_api import TaxBenefitSystem
+
+
+class CountrySystem(TaxBenefitSystem):
+    def get_package_metadata(self):
+        return {**super().get_package_metadata(), "country": "Utopia"}
+
+
+def package_name():
+    return CountrySystem().get_package_metadata()["name"]
+""",
+    "formulas.py": """
+from policyengine_core.country_api import Holder, ParameterScaleBracket, Variable
+
+
+class income(Variable):
+    def formula(person, period, parameters):
+        person.check_period_validity("income", period)
+        return person("salary", period)
+
+
+def units():
+    return ParameterScaleBracket.allowed_unit_keys()
+
+
+def fits(holder: Holder):
+    return getattr(holder, "fits_definition")(None)
+
+
+def has_values(simulation):
+    return simulation.household.has_stored_values()
+""",
+    "own.py": """
+from country.system import CountrySystem
+
+
+class Table:
+    def has_stored_values(self):
+        return True
+
+
+def stored(system: CountrySystem):
+    return Table().has_stored_values() and system.get_package_version()
+""",
+}
+
+
+def test_internal_names_are_reported(tmp_path):
+    folder = write_package(tmp_path / "country", USES_OF_INTERNAL_NAMES)
+
+    result = check_usage(folder)
+
+    assert result.exit_code == FINDINGS
+    # The last function of system.py calls the package's own method, and own.py
+    # only has a method with the name of one of core's.
+    assert result.entries.get("core-internal") == [
+        "country/formulas.py :: fits :: getattr(holder, 'fits_definition')",
+        "country/formulas.py :: has_values :: simulation.household.has_stored_values",
+        "country/formulas.py :: income.formula :: person.check_period_validity",
+        "country/formulas.py :: units :: ParameterScaleBracket.allowed_unit_keys",
+        (
+            "country/system.py :: CountrySystem.get_package_metadata :: "
+            "super().get_package_metadata"
+        ),
+    ]
 
 
 # --- deprecated names -------------------------------------------------------

@@ -724,6 +724,7 @@ rules = [
     "core.usage.replaced-methods",
     "core.usage.swapped-functions",
     "core.usage.private-names",
+    "core.usage.core-internal-names",
     "core.usage.deprecated-names",
 ]
 [[include.ci]]

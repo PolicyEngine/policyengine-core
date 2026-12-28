@@ -92,6 +92,7 @@ COUNTRY_MODULE_NAMES = (
     "RemovedParameterError",
     # Warnings.
     "CoreDeprecationWarning",
+    "CoreInternalUseWarning",
     "LibYAMLWarning",
     "ParameterKeyWarning",
     "TempfileWarning",
@@ -127,6 +128,7 @@ TOP_LEVEL_NAMES = (
     "download_gcs_file",
     "download_huggingface_dataset",
     "CoreDeprecationWarning",
+    "CoreInternalUseWarning",
 )
 
 # The names `from policyengine_core.model_api import *` handed over before
@@ -218,6 +220,7 @@ MODEL_API_STAR_NAMES = (
 # package exports is taken from.
 NAME_SOURCES = {
     "policyengine_core._public_names.deprecation": ("CoreDeprecationWarning",),
+    "policyengine_core._public_names.internal": ("CoreInternalUseWarning",),
     "policyengine_core._step_timings": (
         "StepTiming",
         "StepTimings",
@@ -348,7 +351,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
         if inspect.isclass(value) and issubclass(value, BaseException)
     }
 
-    assert len(COUNTRY_MODULE_NAMES) == 62
+    assert len(COUNTRY_MODULE_NAMES) == 63
     assert error_classes_core_defines == set(ERROR_CLASS_NAMES)
     assert_module_exports(country_api, COUNTRY_MODULE_NAMES, tmp_path)
 
@@ -356,7 +359,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
 def test_top_level_package_exports_the_listed_names(tmp_path):
     policyengine_core = importlib.import_module("policyengine_core")
 
-    assert len(TOP_LEVEL_NAMES) == 49
+    assert len(TOP_LEVEL_NAMES) == 50
     assert_module_exports(policyengine_core, TOP_LEVEL_NAMES, tmp_path)
 
 

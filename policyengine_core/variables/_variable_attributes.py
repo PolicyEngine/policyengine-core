@@ -6,9 +6,8 @@ import textwrap
 from collections.abc import Callable, Container
 from typing import Any, Never
 
-import numpy as np
 import sortedcontainers
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, DTypeLike
 
 from policyengine_core.entities import Entity
 from policyengine_core.enums import Enum
@@ -57,10 +56,12 @@ class _VariableAttributes:
     baseline_variable is the replaced variable.
     """
 
-    dtype: np.dtype
-    """Numpy `dtype
-    <https://docs.scipy.org/doc/numpy-1.13.0/reference/generated/numpy.dtype.html>`_
-    used under the hood for the variable.
+    dtype: DTypeLike
+    """The `NumPy number type <https://numpy.org/doc/stable/reference/arrays.dtypes.html>`_
+    of the variable's values. A class whose value type is ``float`` can declare
+    ``dtype = np.float64``, which stores about fifteen digits and takes twice the
+    memory of ``np.float32``, the default, which stores about seven. Every other value
+    type sets its own.
     """
 
     end: datetime.date

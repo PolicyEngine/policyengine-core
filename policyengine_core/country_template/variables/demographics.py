@@ -14,11 +14,16 @@ import numpy as np
 # OpenFisca
 from numpy import where
 
+from policyengine_core.country_api import (
+    ETERNITY,
+    MONTH,
+    FormulaParameters,
+    Period,
+    Variable,
+)
+
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
-from policyengine_core.periods import ETERNITY, MONTH, Period
-from policyengine_core.simulations import FormulaParameters
-from policyengine_core.variables import Variable
 
 
 # This variable is a pure input: it doesn't have a formula

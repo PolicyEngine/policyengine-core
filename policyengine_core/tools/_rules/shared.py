@@ -8,7 +8,7 @@ registry includes them by name (``[[include]]``) instead of copying their text.
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, fields
 from functools import cache
 from importlib import resources
 from typing import Any, TypeVar
@@ -37,7 +37,11 @@ class SharedCheck:
 
 @dataclass(frozen=True)
 class SharedRule:
-    """A ``[[rule]]`` that ``check`` enforces in a repository that includes it."""
+    """A ``[[rule]]`` that ``check`` enforces in a repository that includes it.
+
+    With ``only_shrinks``, the check fails when a change leaves more findings than
+    the base branch has, also when a registry's ``[[include.exception]]`` names them.
+    """
 
     id: str
     check: str
@@ -45,6 +49,7 @@ class SharedRule:
     tier: Tier
     statement: str
     rationale: str
+    only_shrinks: bool = False
 
     @property
     def guide(self) -> str:
@@ -101,16 +106,25 @@ def parse_shared_rules(text: str) -> SharedRules:
 def _entries(
     raw: dict[str, Any], table: str, entry_type: type[_Entry]
 ) -> tuple[_Entry, ...]:
-    """Read each ``[[table]]``, whose keys are exactly the fields of ``entry_type``."""
-    names = [field.name for field in fields(entry_type)]
+    """Read each ``[[table]]``, whose keys are the fields of ``entry_type``.
+
+    A field without a default is a text that each entry has. Any other field is true
+    or false, and can be left out.
+    """
+    texts = [each.name for each in fields(entry_type) if each.default is MISSING]
+    switches = [each.name for each in fields(entry_type) if each.name not in texts]
     entries: dict[str, _Entry] = {}
     for number, values in enumerate(raw.get(table, []), 1):
         label = f"{table} {values.get('id', f'#{number}')}"
-        for name in names:
+        for name in texts:
             if not isinstance(values.get(name), str) or not values[name].strip():
                 message = f"{label} has no {name}"
                 raise SharedRulesError(message)
-        unknown = sorted(set(values) - set(names))
+        for name in switches:
+            if not isinstance(values.get(name, False), bool):
+                message = f"{label}'s {name} isn't true or false"
+                raise SharedRulesError(message)
+        unknown = sorted(set(values) - {*texts, *switches})
         if unknown:
             message = f"{label} has unknown keys {unknown}"
             raise SharedRulesError(message)

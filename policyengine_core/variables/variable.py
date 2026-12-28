@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, List, Self, Type
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import _text_helpers, periods
 from policyengine_core._public_names.deprecation import warn_deprecated
@@ -111,9 +111,9 @@ class Variable(_VariableAttributes):
         The variable's ``name`` is its class's name. ``baseline_variable`` is
         the variable that a reform's ``update_variable`` replaces, or ``None``:
         an attribute the class doesn't set takes the baseline variable's value.
-        ``label``, ``value_type``, ``entity`` and ``definition_period`` can also
-        come from a parent class. Methods whose names start with ``formula``
-        become the formulas, keyed by start date.
+        ``label``, ``value_type``, ``entity``, ``definition_period`` and
+        ``dtype`` can also come from a parent class. Methods whose names start
+        with ``formula`` become the formulas, keyed by start date.
 
         Raises ``ValueError`` when a required attribute is missing
         (``value_type``, ``entity``, ``definition_period``, the label, and for
@@ -184,7 +184,7 @@ class Variable(_VariableAttributes):
             required=True,
             allowed_values=config.VALUE_TYPES.keys(),
         )
-        self.dtype = config.VALUE_TYPES[self.value_type]["dtype"]
+        self.dtype = self._declared_dtype(attr)
         self.json_type = config.VALUE_TYPES[self.value_type]["json_type"]
         if self.value_type == Enum:
             self.possible_values: type[Enum] = self.set(
@@ -211,6 +211,37 @@ class Variable(_VariableAttributes):
                 allowed_type=self.value_type,
                 default=config.VALUE_TYPES[self.value_type].get("default"),
             )
+
+    def _declared_dtype(self, attr: dict) -> DTypeLike:
+        """Return the number type that the class declares, or its value type's own.
+
+        A ``float`` variable can declare one, also through a parent class. Without a
+        declaration it takes that of the variable that it replaces.
+        """
+        declared = attr.pop("dtype", None)
+        if self.value_type is float:
+            declared = getattr(type(self), "dtype", None)
+            allowed = declared is np.float32 or declared is np.float64
+            needed = "Must be np.float32 or np.float64"
+        else:
+            allowed = False
+            needed = "Only a variable with value_type = float can declare one"
+        if declared is not None and not allowed:
+            msg = (
+                f"Invalid value {declared!r} for attribute 'dtype' in variable "
+                f"'{self.name}'. {needed}."
+            )
+            raise ValueError(msg)
+        if declared is not None:
+            return declared
+        replaced = self.baseline_variable
+        if (
+            isinstance(replaced, Variable)
+            and self.value_type is float
+            and replaced.value_type is float
+        ):
+            return replaced.dtype
+        return config.VALUE_TYPES[self.value_type]["dtype"]
 
     def _set_description_attributes(self, attr: dict) -> None:
         """Set the entity, the period, the label and the other descriptions."""

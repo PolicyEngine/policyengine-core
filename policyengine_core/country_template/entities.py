@@ -8,7 +8,7 @@ See https://openfisca.org/doc/key-concepts/person,_entities,_role.html
 
 from typing import Any
 
-from policyengine_core.entities import build_entity
+from policyengine_core.country_api import build_entity
 
 # A group entity sets each of its roles as an attribute with setattr (for
 # example Household.PARENT), which type checkers cannot follow, so these

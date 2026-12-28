@@ -16,6 +16,10 @@ When adding, moving, or reviewing tests, read
 When writing or reviewing a formula, read
 `docs/engineering/skills/formula-rules.md`.
 
+Before a package built on core replaces one of core's methods, assigns onto one of
+its classes or uses one of its private names, read
+`docs/engineering/skills/usage-rules.md`.
+
 When reviewing changes to public APIs, architecture, documentation, or generated
 artifacts, read `docs/engineering/skills/documentation_review.md`.
 
@@ -122,5 +126,9 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 - `core.formulas.growth`: A formula, or a function it calls, doesn't grow a value by dividing one parameter's values at two dates, or by core's private growth functions. (blocking: check-formulas on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#growth))
 - `core.formulas.supplied-inputs`: A formula, or a function it calls, doesn't ask whether a value was supplied, and doesn't call another function that asks, itself or through its own module's functions. (blocking: check-formulas on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#supplied-inputs))
 - `core.formulas.survey-data`: A formula, or a function it calls, doesn't ask whether the simulation was built from survey data, and doesn't call another function that asks, itself or through its own module's functions. (blocking: check-formulas on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/formula-rules.md#survey-data))
+- `core.usage.replaced-methods`: A package's class doesn't define a method or a property in place of a method or a private name of core's class, except a variable's `formula` methods, `TaxBenefitSystem.preprocess_situation`, `Reform.apply` and `Dataset.generate`. It declares what it needs in class attributes instead. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#replaced-methods))
+- `core.usage.swapped-functions`: A package doesn't assign onto core's classes, modules or functions, which changes core for every package in the process. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#swapped-functions))
+- `core.usage.private-names`: A package doesn't import, read, set or call a name of core's that starts with an underscore. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#private-names))
+- `core.usage.deprecated-names`: A package doesn't use what core has deprecated, such as a name, an argument or a parameter key, and imports core's names from its public modules. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#deprecated-names))
 
 <!-- END GENERATED: rules -->

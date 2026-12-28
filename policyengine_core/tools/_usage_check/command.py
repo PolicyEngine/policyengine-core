@@ -2,9 +2,10 @@
 
 It reads a package's files, without importing the package, and finds where they use
 the installed core in a way that core doesn't support: its private names, assignments
-onto its classes, modules and functions, and replacements of its classes' methods.
-Given a folder, it prints every finding. With ``--base-ref`` it fails on the findings
-that a change adds, for each package that the repository's registry includes.
+onto its classes, modules and functions, replacements of its classes' methods, and the
+names and import paths that it has deprecated. Given a folder, it prints every finding.
+With ``--base-ref`` it fails on the findings that a change adds, for each package that
+the repository's registry includes.
 
 Exit codes: 0 no finding, or none added; 1 at least one; 2 a usage error.
 """

@@ -13,6 +13,7 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from policyengine_core.tools._usage_check.kept import keep_what_is_watched
 from policyengine_core.tools._usage_check.source import (
     Annotated,
     Binding,
@@ -29,10 +30,12 @@ from policyengine_core.tools._usage_check.source import (
     alternatives,
     elements,
     is_literal,
+    is_private,
     owner_of_pairs,
     pairs,
     read_module,
 )
+from policyengine_core.tools._usage_check.watched import Watched
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -127,11 +130,25 @@ class ClassMembers:
         return self.methods | self.attributes
 
 
+@dataclass(frozen=True, slots=True)
+class Place:
+    """A name in a module, or a module where there is no name."""
+
+    module: str
+    name: str | None = None
+
+    def __str__(self) -> str:
+        """Format it as an import path."""
+        return self.module if self.name is None else f"{self.module}.{self.name}"
+
+
 class Sources:
     """The files whose names can be followed, by their modules' full names."""
 
     def __init__(self) -> None:
         """Start with no file."""
+        # The names whose reads are kept in the files that are read from now on.
+        self.watched = Watched()
         self._files: dict[str, tuple[Path, str]] = {}
         # The installed files of core's example countries. A package that is checked can
         # be another copy of one, whose own files come first.
@@ -162,8 +179,108 @@ class Sources:
     def read(self, name: str, file: Path, printed_path: str) -> Module:
         """Read a file, once."""
         if file not in self._modules:
-            self._modules[file] = read_module(name, file, printed_path)
+            module = read_module(name, file, printed_path, self.watched)
+            keep_what_is_watched(module)
+            self._modules[file] = module
         return self._modules[file]
+
+    # Where a module's name comes from.
+
+    def is_module(self, name: str) -> bool:
+        """Whether one of the files, or a folder of them, is the module."""
+        return name in self._packages
+
+    def places(self, module_name: str, name: str) -> list[Place]:
+        """Return each place that a module's name passes through to its definition.
+
+        The first is the name in the module itself, and the last is where a file
+        defines it, a module, or a name of another library. There is none when the
+        module doesn't have the name.
+        """
+        return self._places(Place(module_name, name), set())
+
+    def _places(
+        self, place: Place, searched: set[tuple[Place, bool]], *, by_star: bool = False
+    ) -> list[Place]:
+        """Follow a name that an import asks a module for, or that a star import gives.
+
+        One that wasn't found by one way isn't searched for again by another.
+        """
+        if (place, by_star) in searched:
+            return []
+        searched.add((place, by_star))
+        module = self.module(place.module)
+        name = place.name
+        if not (module or self.is_module(place.module)):
+            # Another library's, or a module that a package doesn't have.
+            package = place.module.partition(".")[0]
+            return [] if self.is_module(package) else [place]
+        if name is None:
+            return [place]
+        bindings = module.scope.bindings.get(name, []) if module else []
+        sources = [
+            source
+            for binding in bindings
+            if module and (source := self._source(binding, module)) is not None
+        ]
+        if len(sources) < len(bindings):
+            return [place]
+        # ``from . import helpers`` in a package names the module of that name.
+        sources = [each for each in sources if each != place]
+        if not sources and self.is_module(str(place)):
+            sources = [Place(str(place))]
+        found = (self._places(source, searched) for source in sources)
+        rest = next(filter(None, found), None)
+        if not sources and module and not is_private(name):
+            rest = self._places_by_star(module, name, searched)
+            # A module's ``__getattr__`` gives names that the module doesn't bind. A
+            # star import asks it only for those in ``__all__``.
+            is_asked = not by_star or self._is_listed(place.module, name)
+            if rest is None and is_asked and "__getattr__" in module.scope.bindings:
+                rest = []
+        return [] if rest is None else [place, *rest]
+
+    def _places_by_star(
+        self, module: Module, name: str, searched: set[tuple[Place, bool]]
+    ) -> list[Place] | None:
+        """Follow a name to the last star import that has it.
+
+        What another library's gives isn't known.
+        """
+        found = (
+            self._places(Place(each, name), searched, by_star=True)
+            for each in reversed(module.star_imports)
+            if self.is_module(each) and self._is_listed(each, name) is not False
+        )
+        return next(filter(None, found), None)
+
+    def _source(self, binding: Binding, module: Module) -> Place | None:
+        """Return the place that a module's import, or another name for it, names."""
+        match binding:
+            case ImportedName(module=source, name=name):
+                return Place(source, name)
+            case ast.Attribute(value=ast.Name(id=holder), attr=name):
+                # ``select = np.select``
+                given = module.scope.bindings.get(holder, [])
+                if len(given) == 1 and isinstance(given[0], ImportedName):
+                    source = str(Place(given[0].module, given[0].name))
+                    is_library = not self.is_module(source.partition(".")[0])
+                    if is_library or self.is_module(source):
+                        return Place(source, name)
+        return None
+
+    def _is_listed(self, module_name: str, name: str) -> bool | None:
+        """Whether a module's ``__all__`` lists a name, or None when that isn't told."""
+        module = self.module(module_name)
+        listed = module.listed_names if module else []
+        texts = [each.value for each in listed if isinstance(each, ast.Constant)]
+        if name in texts:
+            return True
+        # The list can also grow afterwards: ``__all__ += others``.
+        bindings = module.scope.bindings.get("__all__", []) if module else []
+        given = [each for each in bindings if not isinstance(each, Annotated)]
+        is_whole = len(given) == 1 and 0 < len(listed) == len(texts)
+        return False if is_whole else None
 
     # What an expression stands for.
 
@@ -329,7 +446,7 @@ class Sources:
         """Return the objects that an annotation allows, where it names their class."""
         match node:
             case ast.Constant(value=str() as text):
-                quoted = _parsed(text)
+                quoted = parsed(text)
                 return () if quoted is None else self._annotation(quoted, scope)
             case ast.BinOp(left=first, op=ast.BitOr(), right=second):
                 return _united(
@@ -510,6 +627,14 @@ class Sources:
             return self._expression(base, outside.outer)
         return before or self._from_star_imports(name, class_scope.module)
 
+    def definer(self, class_scope: Scope, name: str) -> Scope | None:
+        """Return the class whose own member an object of a class has."""
+        return self.first_with(name, self.lookup_order(class_scope))
+
+    def first_with(self, name: str, order: Iterable[Scope]) -> Scope | None:
+        """Return the first of a few classes that defines a member itself."""
+        return next((each for each in order if name in self.members(each).names), None)
+
     def members(self, class_scope: Scope) -> ClassMembers:
         """Return the methods, properties and attributes that a class defines itself.
 
@@ -570,7 +695,7 @@ def _last_name(node: ast.expr) -> str:
     return ""
 
 
-def _parsed(text: str) -> ast.expr | None:
+def parsed(text: str) -> ast.expr | None:
     """Return the expression in a quoted annotation, if it is one."""
     try:
         return ast.parse(text, mode="eval").body

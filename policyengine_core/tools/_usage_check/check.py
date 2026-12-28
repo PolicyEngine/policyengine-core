@@ -13,9 +13,16 @@ from policyengine_core.tools._usage_check.package import Package
 from policyengine_core.tools._usage_check.scan import (
     MODULE_LEVEL,
     assignments,
+    class_body_names,
+    deprecated_calls,
+    deprecated_names,
+    deprecated_parameter_keys,
+    import_paths,
     imports,
+    modules_of_core,
     overrides,
     private_names,
+    star_import_names,
 )
 
 if TYPE_CHECKING:
@@ -29,6 +36,15 @@ KINDS = {
     "private-names": (imports, private_names),
     "assignments": (assignments,),
     "overrides": (overrides,),
+    "deprecated": (
+        deprecated_names,
+        class_body_names,
+        star_import_names,
+        deprecated_calls,
+        deprecated_parameter_keys,
+        import_paths,
+        modules_of_core,
+    ),
 }
 # The shared rule that each kind of finding breaks.
 RULES = {
@@ -61,13 +77,13 @@ def check_package(folder: Path, path: Path | None = None) -> list[Finding]:
         raise SourceError(message) from error
     return [
         Finding(
-            RULES[kind],
+            rule,
             each.path,
             "" if each.function == MODULE_LEVEL else each.function,
             each.expression,
         )
-        for kind, findings in found.items()
-        for each in findings
+        for kind, rule in RULES.items()
+        for each in found[kind]
     ]
 
 

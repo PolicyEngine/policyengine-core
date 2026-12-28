@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+import ast
+from collections import defaultdict
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
-from policyengine_core._public_names import read_public_names
+from policyengine_core._public_names import deprecated_names, read_public_names
+from policyengine_core.tools._usage_check.deprecated import DeprecatedNames, watched
 from policyengine_core.tools._usage_check.files import module_name, python_files
-from policyengine_core.tools._usage_check.follow import ClassObject, Sources
+from policyengine_core.tools._usage_check.follow import (
+    ClassObject,
+    Instance,
+    Sources,
+)
 from policyengine_core.tools._usage_check.source import (
     CORE_PACKAGE,
     Kind,
+    Parameter,
     Scope,
     is_private,
 )
@@ -53,10 +62,14 @@ class CoreNames:
     # Those of them that none of its classes defines: functions set them on an object
     # that they are given.
     set_from_outside: frozenset[str]
+    # What it has deprecated.
+    deprecated: DeprecatedNames
+    # The full names of its modules.
+    modules: tuple[str, ...]
 
     @classmethod
     def installed(cls) -> CoreNames:
-        """Read the public names and the files of the core that is installed."""
+        """Read the public and deprecated names and the files of the installed core."""
         sources = Sources()
         folder = Path(__file__).resolve().parents[2]
         modules = []
@@ -66,13 +79,50 @@ class CoreNames:
             sources.add(name, file, printed_path, is_example=not in_core(name))
             if in_core(name) and not name.startswith(COMMANDS):
                 modules.append(name)
+        text = deprecated_names.RECORD_FILE.read_text(encoding="utf-8")
+        record = deprecated_names.read_record(text)
+        sources.watched = watched(record.values(), sources)
+        import_paths = deprecated_names.read_import_paths(text)
         defined, set_on_objects = _private_members(sources, modules)
         return cls(
             sources,
             tuple(_public_classes(sources)),
             private_members=frozenset(defined | set_on_objects),
             set_from_outside=frozenset(set_on_objects - defined),
+            deprecated=DeprecatedNames(sources, record, import_paths),
+            modules=tuple(modules),
         )
+
+    @cached_property
+    def names_of_objects(self) -> dict[str, set[Scope]]:
+        """The classes of the objects that core's own functions take under each name.
+
+        Core annotates its parameters, so ``parameters`` is a ``ParameterNode``. A
+        package calls its objects by the names that core's public functions use. A
+        private class counts only where no public one has the name: it can be a part
+        that a public class is made of.
+        """
+        found: dict[str, set[Scope]] = defaultdict(set)
+        for name in self.modules:
+            module = self.sources.module(name)
+            for scope in module.scope.walk() if module else ():
+                if any(map(is_private, scope.name.split("."))):
+                    continue
+                for parameter, bindings in scope.bindings.items():
+                    if any(
+                        isinstance(each, Parameter) and each.annotation is not None
+                        for each in bindings
+                    ):
+                        meanings = self.sources.meanings(
+                            ast.Name(parameter, ast.Load()), scope
+                        )
+                        found[parameter] |= {
+                            each.scope
+                            for each in meanings
+                            if isinstance(each, Instance)
+                        }
+        public = set(self.public_classes)
+        return {name: each & public or each for name, each in found.items()}
 
 
 def _public_classes(sources: Sources) -> list[Scope]:

@@ -343,6 +343,16 @@ class _Frame:
         return False
 
 
+def calculation_is_running() -> bool:
+    """Whether a calculation is running in this context, in any simulation.
+
+    A frame counts while it is listed in its simulation's ``_open_frames``. A
+    context copied while a calculation ran (for a worker thread, say) still
+    holds that calculation's frame after it has ended; then it doesn't count.
+    """
+    return any(frame in frame.registry for frame in reversed(_calculation_frames.get()))
+
+
 def _dependency_recordings_open() -> bool:
     """Whether a ``record_dependencies`` block is open, in any simulation."""
     return frame_activity_state.open_dependency_recordings > 0

@@ -1,0 +1,1 @@
+Let a country's system declare `recalculates_after_reforms = True`, so that a reform applied to a system or simulation that is already built also moves the amounts that grow, are calculated or are indexed from what it changes, as a reform given at the build does. A `Reform` made from a system now takes all of its settings for building parameters, not only `index_reading_day`.

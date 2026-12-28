@@ -262,7 +262,7 @@ class ValueRecord:
 
 @dataclass(frozen=True)
 class RecordedValues:
-    """What a parameter held before a country's step ran, with or without a reform.
+    """What a parameter held before a country's step ran, or before a recalculation.
 
     Attributes:
         values: Its dated values.
@@ -270,6 +270,8 @@ class RecordedValues:
             again after changes.
         changes: The changes a reform had made.
         changed_by_steps: Whether one of those steps had changed it already.
+        worked_out_from: The changes that other values followed from.
+        interpolated: Whether it had been interpolated.
 
     """
 
@@ -277,3 +279,5 @@ class RecordedValues:
     without_reform: KeptValues
     changes: tuple[ParameterChange, ...]
     changed_by_steps: bool
+    worked_out_from: tuple[ParameterChange, ...]
+    interpolated: bool

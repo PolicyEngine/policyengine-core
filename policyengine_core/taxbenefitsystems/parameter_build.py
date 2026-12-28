@@ -1,7 +1,9 @@
 """The steps that build a system's parameters, and the ones a reform repeats.
 
 ``TaxBenefitSystem.__init__`` calls :func:`build_parameters` for the law's
-parameters, then :func:`apply_parameter_changes` when it was given a reform.
+parameters, then :func:`apply_parameter_changes` when it was given a reform. A
+reform given to a system that is already built applies inside
+:func:`working_out_changes`.
 
 A country package adds its own steps with ``TaxBenefitSystem.parameter_steps``,
 and leaves out steps of core's with ``TaxBenefitSystem.skipped_parameter_steps``.
@@ -9,6 +11,7 @@ and leaves out steps of core's with ``TaxBenefitSystem.skipped_parameter_steps``
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
@@ -28,8 +31,11 @@ from policyengine_core.parameters._dated_values import (
     same_values,
     without_copied_values,
 )
-from policyengine_core.parameters._tree_state import raise_tree_version
-from policyengine_core.parameters.operations._regrowth import grow_again
+from policyengine_core.parameters._tree_state import raise_tree_version, tree_state
+from policyengine_core.parameters.operations._regrowth import (
+    grow_again,
+    growing_parameters_reached,
+)
 from policyengine_core.parameters.operations.uprate_parameters import (
     get_parameter_paths,
 )
@@ -42,15 +48,31 @@ from policyengine_core.parameters.parameter_paths import (
 )
 from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
+from policyengine_core.taxbenefitsystems._applied_reforms import (
+    TREES_WRITTEN_TO,
+    forget_applied_reforms,
+    mark_tree_reforms_write_to,
+    recorded_application,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
     from policyengine_core.reforms import Reform
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
     from policyengine_core.variables import Variable
+
+PARAMETER_BUILD_SETTINGS = (
+    "index_reading_day",
+    "first_parameter_instant",
+    "parameter_steps",
+    "skipped_parameter_steps",
+    "recalculates_after_reforms",
+)
+"""The class attributes of a system that these functions read. A ``Reform`` made from
+a system takes them from it."""
 
 
 @dataclass(frozen=True)
@@ -352,7 +374,9 @@ def apply_parameter_changes(
     vars(tree)[LAW_TREE] = law.__dict__.get(LAW_TREE, law)
     parameters_before = _parameters_by_path(tree)
     system.parameters = tree
-    system.apply_reform_set(reform)
+    # The work is done below, where the law's parameters are there to compare with.
+    with without_working_out(system):
+        system.apply_reform_set(reform)
     reformed_tree = _tree(system)
     if reformed_tree is not tree:
         # A modifier can return another tree than the one it was given.
@@ -426,13 +450,26 @@ def _work_out_changed_values(
     came_from: _LawParameters,
     steps: dict[str, ParameterStep],
 ) -> None:
+    """Find what a reform changed in the law's parameters, and work out the rest."""
+    parameters = _parameters_by_path(_tree(system))
+    changed_paths = _changed_paths(parameters, came_from)
+    _work_out_from(system, parameters, changed_paths, came_from, steps)
+
+
+def _work_out_from(
+    system: TaxBenefitSystem,
+    parameters: dict[str, Parameter],
+    changed_paths: tuple[set[str], set[str]],
+    came_from: _LawParameters,
+    steps: dict[str, ParameterStep],
+) -> None:
     """Work out the values that follow from a reform's changes.
 
     Those are the interpolated and grown values, the copies of first values, and
-    what the country's steps that run again write.
+    what the country's steps that run again write. ``parameters`` are the system's,
+    by path, and ``changed_paths`` is what :func:`_changed_paths` returns.
     """
-    parameters = _parameters_by_path(_tree(system))
-    law_edited, value_changed = _changed_paths(parameters, came_from)
+    law_edited, value_changed = changed_paths
     values_after_steps = {
         path: values
         for path, parameter in parameters.items()
@@ -447,7 +484,11 @@ def _work_out_changed_values(
             _tree(system), law_edited, value_changed, system
         )
         value_changed |= grown
-        to_copy_back |= copies_dropped
+        # One that isn't the law's has no copy yet, when a reform added it to a
+        # system that was already built.
+        to_copy_back |= copies_dropped | {
+            path for path in grown if came_from.of(path, parameters[path]) is None
+        }
     if "propagate_metadata_again" in steps:
         steps["propagate_metadata_again"].function(system)
     if "backdate" in steps:
@@ -513,6 +554,108 @@ def _changed_paths(
         ) or _direct_edits.settings_differ(parameter, earlier):
             law_edited.add(path)
     return law_edited, value_changed
+
+
+# ----- A reform applied to a system that is already built ----- #
+
+
+@contextlib.contextmanager
+def without_working_out(
+    system: TaxBenefitSystem,
+) -> Iterator[list[tuple[ParameterNode, int]]]:
+    """Work out nothing from the reforms that the block applies to ``system``.
+
+    The block is given the list of the trees that they can write to, which
+    ``record_reform_writes`` fills: each with its version from before they do.
+    """
+    attributes = vars(system)
+    if TREES_WRITTEN_TO in attributes:
+        yield attributes[TREES_WRITTEN_TO]
+        return
+    trees = attributes[TREES_WRITTEN_TO] = []
+    try:
+        yield trees
+    finally:
+        del attributes[TREES_WRITTEN_TO]
+
+
+@contextlib.contextmanager
+def working_out_changes(system: TaxBenefitSystem) -> Iterator[None]:
+    """Work out what follows from the reforms that the block applies to ``system``.
+
+    Only a system that declares ``recalculates_after_reforms`` does. The work is
+    done once, after the outermost such block, if a reform wrote a parameter.
+    """
+    # A test can use a system of a class of its own that hasn't the attribute.
+    recalculates = getattr(system, "recalculates_after_reforms", False)
+    if not recalculates or TREES_WRITTEN_TO in vars(system):
+        yield
+        return
+    with without_working_out(system) as trees:
+        yield
+    if not trees:
+        return
+    tree, version_before = trees[-1]
+    if len(trees) > 1 or tree_state(tree).version != version_before:
+        _work_out_later_changes(system, tree)
+
+
+@contextlib.contextmanager
+def applying_reform(system: TaxBenefitSystem, reform: object) -> Iterator[None]:
+    """Do what goes before and after the block that applies ``reform`` to ``system``.
+
+    What the block writes counts as a reform's, the system records that it applied
+    ``reform``, and :func:`working_out_changes` works out what follows.
+    """
+    with working_out_changes(system):
+        mark_tree_reforms_write_to(system)
+        with recorded_application(system, reform):
+            yield
+        # A modifier can have replaced the tree.
+        mark_tree_reforms_write_to(system)
+        declare_parameter_paths(system, vars(system).get("parameters"))
+
+
+def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> None:
+    """Work out what follows from the changes that nothing was worked out from yet.
+
+    ``tree`` is the system's. After an error, it holds what the reform wrote, and
+    everything else as it was before. The system then forgets which reforms it has
+    applied, so that giving it the same one again raises the error again.
+    """
+    parameters = _parameters_by_path(tree)
+    changed = {
+        path
+        for path, parameter in parameters.items()
+        if parameter.reform_values != _reform_record.worked_out_from(parameter)
+    }
+    if not changed:
+        return
+    steps = {step.name: step for step in parameter_steps_of(system)}
+    if not (
+        any(step.runs_again_after_changes for step in steps.values())
+        or growing_parameters_reached(tree, set(), changed, get_parameter_paths(tree))
+    ):
+        return
+    held_before = [
+        (parameter, _reform_record.recorded_values(parameter))
+        for parameter in parameters.values()
+    ]
+    try:
+        # There is no copy of the parameters from before the reform.
+        came_from = _LawParameters({}, {})
+        _work_out_from(system, parameters, (set(), changed), came_from, steps)
+    except BaseException:
+        system.parameters = tree
+        for parameter, recorded in held_before:
+            _reform_record.put_back(parameter, recorded)
+        raise_tree_version(tree)
+        forget_applied_reforms(system)
+        raise
+    raise_tree_version(_tree(system))
+
+
+# ----- Abolition switches ----- #
 
 
 def abolition_switches(variables: Iterable[Variable]) -> dict[str, dict]:

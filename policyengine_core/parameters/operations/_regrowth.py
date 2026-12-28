@@ -55,19 +55,8 @@ def grow_again(
         whose first value has to be copied to the first instant again.
     """
     paths = get_parameter_paths(root)
-    growing = [
-        parameter
-        for parameter in root.get_descendants()
-        if isinstance(parameter, Parameter) and has_calculated_values(parameter)
-    ]
-    if not any(
-        paths.get(id(parameter)) in law_edited
-        or value_changed.intersection(_names_used(parameter, paths))
-        or (
-            paths.get(id(parameter)) in value_changed and follows_own_changes(parameter)
-        )
-        for parameter in growing
-    ):
+    growing = growing_parameters_reached(root, law_edited, value_changed, paths)
+    if not growing:
         return set(), set()
     value_changed = set(value_changed)
     grown: set[str] = set()
@@ -87,11 +76,45 @@ def grow_again(
                 parameter.values_list = without_copied_values(parameter.values_list)
             to_copy_back.add(path)
         earlier_values = list(parameter.values_list)
+        earlier_law = list(values_without_reform(parameter))
         grow_parameter(parameter, root, paths, system, again=True)
-        if not same_values(parameter.values_list, earlier_values):
+        # A reform's change can cover growth on a new date. What grows from the
+        # parameter still gets that date (see ``values_on_the_laws_dates``).
+        if not (
+            same_values(parameter.values_list, earlier_values)
+            and same_values(values_without_reform(parameter), earlier_law)
+        ):
             value_changed.add(path)
             grown.add(path)
     return grown, to_copy_back
+
+
+def growing_parameters_reached(
+    root: ParameterNode,
+    law_edited: set[str],
+    value_changed: set[str],
+    paths: dict[int, str],
+) -> list[Parameter]:
+    """Return every growing, calculated or indexed parameter, if a change reaches any.
+
+    The list is empty if none of them has to get its values again. The first three
+    arguments are :func:`grow_again`'s, and ``paths`` gives each parameter's path by
+    its ``id``.
+    """
+    growing = [
+        parameter
+        for parameter in root.get_descendants()
+        if isinstance(parameter, Parameter) and has_calculated_values(parameter)
+    ]
+    is_reached = any(
+        paths.get(id(parameter)) in law_edited
+        or value_changed.intersection(_names_used(parameter, paths))
+        or (
+            paths.get(id(parameter)) in value_changed and follows_own_changes(parameter)
+        )
+        for parameter in growing
+    )
+    return growing if is_reached else []
 
 
 def _names_used(parameter: Parameter, paths: dict[int, str]) -> list[str]:

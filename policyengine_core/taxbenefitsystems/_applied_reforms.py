@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from policyengine_core.parameters._reform_record import record_writes_as_reform
+from policyengine_core.parameters._tree_state import tree_state
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -39,7 +40,12 @@ _SIMULATION_READS = "_simulation_reads"
 """The attribute, on a system, that counts the reads of its simulation while a
 reform applies."""
 
-WHILE_APPLYING = (_APPLYING, _SIMULATION_READS)
+TREES_WRITTEN_TO = "_trees_reforms_write_to"
+"""The attribute, on a system, that lists the trees a reform can write to while it
+applies, each with its version from before. A system has it only inside
+``working_out_changes`` or ``without_working_out``."""
+
+WHILE_APPLYING = (_APPLYING, _SIMULATION_READS, TREES_WRITTEN_TO)
 """The attributes that a copy of a system doesn't take, as no reform applies to
 the copy when it is made."""
 
@@ -157,6 +163,11 @@ def continue_record(system: object, baseline: object) -> None:
     vars(system)[_RECORD] = _record_of(baseline)
 
 
+def forget_applied_reforms(system: object) -> None:
+    """Empty the system's record, so that it applies a reform it is given again."""
+    vars(system)[_RECORD] = AppliedReforms()
+
+
 def _members(reform: object) -> tuple[object, ...]:
     """Return the reforms in a tuple of reforms and of such tuples, in order."""
     if not isinstance(reform, tuple):
@@ -236,16 +247,24 @@ class _ReformWrites:
 
         ``apply_reform_set`` and ``Simulation.apply_reform`` call this before
         a reform applies, and again afterwards, because a reform can put
-        another tree in place. Override it in a country package's system that
-        keeps its tree elsewhere than in its ``parameters`` attribute, or
-        shares it with other systems, and pass the tree that the reform writes
-        to. An override must not copy the tree, as many reforms change none.
+        another tree in place. In a system that declares
+        ``recalculates_after_reforms``, this also notes the tree's version, so
+        that core can tell whether the reform wrote to it.
+
+        Override it in a country package's system that keeps its tree elsewhere
+        than in its ``parameters`` attribute, or shares it with other systems,
+        and pass the tree that the reform writes to. An override must not copy
+        the tree, as many reforms change none.
         """
         if tree is None:
             # Not ``self.parameters``: a country package's property can copy
             # the whole tree when it is read while a reform applies.
             tree = self.__dict__.get("parameters")
         record_writes_as_reform(tree)
+        trees = self.__dict__.get(TREES_WRITTEN_TO)
+        if trees is None or tree is None or (trees and trees[-1][0] is tree):
+            return
+        trees.append((tree, tree_state(tree).version))
 
 
 def mark_tree_reforms_write_to(system: TaxBenefitSystem) -> None:

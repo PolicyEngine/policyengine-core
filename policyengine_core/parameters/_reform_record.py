@@ -150,8 +150,10 @@ def take_values_of(parameter: Parameter, original: Parameter) -> None:
 def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
     """Note that other values now follow from these parameters' changes.
 
-    Values that grow or are calculated from a parameter don't follow what a
-    reform changes in it afterwards, on a system that is already built.
+    Values that grow or are calculated from a parameter follow what a reform
+    changes in it afterwards, on a system that is already built, only if the
+    system declares ``recalculates_after_reforms``. The changes are noted again
+    then.
     """
     for parameter in parameters:
         changes = parameter.reform_values
@@ -279,17 +281,30 @@ def go_forward_after_steps(parameter: Parameter, after_steps: DatedValues) -> No
 
 
 def recorded_values(parameter: Parameter) -> RecordedValues:
-    """Return what the parameter holds, for ``record_step_values``."""
+    """Return what the parameter holds, for ``record_step_values`` and ``put_back``."""
     record = record_of(parameter)
     values = KeptValues(parameter.values_list)
-    if record is None:
-        return RecordedValues(values, values, changes=(), changed_by_steps=False)
     return RecordedValues(
         values,
-        KeptValues(record.without_reform),
-        changes=record.changes,
-        changed_by_steps=record.changed_by_steps,
+        values if record is None else KeptValues(record.without_reform),
+        changes=() if record is None else record.changes,
+        changed_by_steps=record is not None and record.changed_by_steps,
+        worked_out_from=worked_out_from(parameter),
+        interpolated=parameter.interpolated,
     )
+
+
+def put_back(parameter: Parameter, recorded: RecordedValues) -> None:
+    """Give the parameter what it held when ``recorded_values`` was called."""
+    write_reform(
+        parameter,
+        recorded.values.as_they_were(),
+        recorded.without_reform.as_they_were(),
+        recorded.changes,
+        changed_by_steps=recorded.changed_by_steps,
+    )
+    vars(parameter)[_WORKED_OUT_FROM] = recorded.worked_out_from
+    vars(parameter)["interpolated"] = recorded.interpolated
 
 
 def record_step_values(parameter: Parameter, before: RecordedValues) -> None:

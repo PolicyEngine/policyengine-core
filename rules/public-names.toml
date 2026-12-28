@@ -172,6 +172,7 @@ person_entity = { decision = "keep" }
 person_key_plural = { decision = "deprecate", used_by = "Nobody", replacement = "None", reason = "No package declares it" }
 preprocess_parameters = { decision = "deprecate", used_by = "Nobody", replacement = "None", reason = "No package declares it" }
 preprocess_situation = { decision = "keep" }
+recalculates_after_reforms = { decision = "keep" }
 record_reform_writes = { decision = "keep" }
 removed_inputs = { decision = "add", reason = "A system class's setting: the names of removed inputs, each with a message" }
 removed_parameters = { decision = "keep" }

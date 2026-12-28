@@ -72,7 +72,7 @@ A run that changes a marked parameter compares its policy with current law grown
 
 - the values that the run's reform sets on marked parameters, on the dates it sets them, with the later values of a change that states its `indexing`;
 - current law's values of every other parameter;
-- the amounts that grow or are calculated from the marked parameters, calculated again from those. A reform applied to a system that is already built calculates none of them again (see "Growth and reforms" below), so they stay as they were on both sides.
+- the amounts that grow or are calculated from the marked parameters, calculated again from those. A reform applied to a system that is already built calculates them again only if the system declares `recalculates_after_reforms` (see "Reforms applied to a system that is already built" below). In another system they stay as they were on both sides.
 
 A reform's value is one set with `Parameter.update` or a reform dictionary. The current-law side doesn't take a change of another kind, such as an edit of the law's own values, the removal of its later ones, a value set together with `remove_after=True`, or another parameter put in the place of a marked one.
 
@@ -148,7 +148,7 @@ A step's function is called with the system. It changes `system.parameters` or r
 
 A reform given to the constructor is applied once, to a clone of the built parameters. Then only what follows from its changes is worked out again: parameters grow again where the values they grow from changed, or where the index did.
 
-A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `backdate` or a later step. A step that runs once can't change the same parameters after it: the build raises `ValueError`, since a reform would take that change back. The function takes the system and the paths of the parameters whose values changed, or `None` when the system is built:
+A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `backdate` or a later step. A step that runs once can't change the same parameters after it: the build raises `ValueError`, since a reform would take that change back. The function takes the system and the paths of the parameters whose values changed, or `None` when the system is built. In a system that declares `recalculates_after_reforms`, it also runs after a reform applied to the built system:
 
 ```python
 def annualise(system, changed_paths):
@@ -187,6 +187,8 @@ class CountrySystem(TaxBenefitSystem):
     def record_reform_writes(self, tree=None):
         super().record_reform_writes(self.kept_tree if tree is None else tree)
 ```
+
+If the system declares `recalculates_after_reforms`, core also notes the tree's version when it is named, and compares it once the reform has applied. So a system that copies its tree when a reform first reads it calls `super().record_reform_writes(copied_tree)` as it makes the copy, before the reform writes to it.
 
 `parameters.baseline` is deprecated, and warns with `CoreDeprecationWarning`. Without a child of that name, core makes a copy of the law's parameters when it is read. Read `system.parameters` of the system without the reform instead.
 
@@ -460,9 +462,39 @@ A reform changes the days its own dates cover. Growth starts from the law's valu
 - From 2026 with no end date (`2026-01-01.onward`), every later year is \$30,000, unless the reform states how the value is indexed (see below).
 - For 2025 only (`2025-01-01.2025-12-31`), the base period's year, 2026 and 2027 still follow from the law's base of \$23,625.
 
-A reform that changes an index also changes the grown values, calculated parameters and indexed values that use it, and a reform that changes an input runs the functions that read it again. That holds for a reform given when the system is built, as in `CountryTaxBenefitSystem(reform=...)`, or by a simulation that builds its own system. A reform applied to a system that is already built sets only its own values, and the years after them that it indexes; grown and calculated values stay as they were. That is the case for `Simulation(tax_benefit_system=..., reform=...)`, `Simulation.apply_reform` and `Reform.from_dict(...)(system)`.
+A reform that changes an index also changes the grown values, calculated parameters and indexed values that use it, and a reform that changes an input runs the functions that read it again. That holds for a reform given when the system is built, as in `CountryTaxBenefitSystem(reform=...)`, or by a simulation that builds its own system. For any other, see the next section.
 
 Calling `uprate_parameters` on a tree of your own is different: a value written with `Parameter.update` counts as the law's there, so a base left out of the metadata follows it, and one that contradicts a stated `base.value` raises an error.
+
+### Reforms applied to a system that is already built
+
+Four things give a reform to a system that is already built: `Simulation.apply_reform`, `TaxBenefitSystem.apply_reform_set`, `Simulation(tax_benefit_system=..., reform=...)` and `Reform.from_dict(...)(system)`. What follows from the reform's changes then moves only if the system's class declares it:
+
+```python
+class CountrySystem(TaxBenefitSystem):
+    recalculates_after_reforms = True
+```
+
+Take an amount of \$1,000 in 2026 that grows with an index, which goes from 100 in 2026 to 120 in 2027. A reform sets the index to 240 in 2027:
+
+| The reform is given | The amount in 2027 |
+|---|---|
+| when the system is built | \$2,400 |
+| later, to a system that declares `recalculates_after_reforms` | \$2,400 |
+| later, to any other system | \$1,200, as without the reform |
+
+In a system that doesn't declare it, such a reform sets only its own values, and the years after them that it indexes. Core 4.0.0 recalculates in every system, and doesn't read the attribute.
+
+Core does this work once, after the whole reform or tuple of reforms has applied. So a reform in a tuple reads an amount as it was before the changes of the others. Apply them one after the other if it needs the amount that follows from those. A reform that writes no parameter costs nothing more.
+
+Core finds the changes that `Parameter.update` and reform dictionaries record. Give a reform when the system is built if it makes one of these edits instead, because the amounts that follow from them can stay as they were:
+
+- it replaces a parameter's `values_list`, or a scale's `brackets`;
+- it calls `update` with `remove_after=True`;
+- it changes a dated value in place, as in `values_list[0].value = 240`, or a parameter's `metadata`;
+- it adds a parameter that has to be worked out itself. Such a parameter grows only if the reform also changes the index it grows from.
+
+The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Cannot uprate a nonzero amount from a zero index`. The system then has the values that the reform set, and all others as they were before it. Build a new simulation after an error.
 
 ### Indexed reform values
 

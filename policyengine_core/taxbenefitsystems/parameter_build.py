@@ -52,6 +52,7 @@ from policyengine_core.taxbenefitsystems._applied_reforms import (
     TREES_WRITTEN_TO,
     forgotten_after_an_error,
     mark_tree_reforms_write_to,
+    note_tree_written_to,
     recorded_application,
 )
 
@@ -345,6 +346,8 @@ def take_returned_tree(system: TaxBenefitSystem, returned: object) -> None:
     """
     if isinstance(returned, ParameterNode):
         declare_parameter_paths(system, returned)
+        # A system that keeps its tree elsewhere can't tell core of this one.
+        note_tree_written_to(system, returned)
         system.parameters = returned
         return
     # Name the reform's own file: three functions of core's are between it and
@@ -605,11 +608,11 @@ def working_out_changes(system: TaxBenefitSystem) -> Iterator[set[str]]:
     with forgotten_after_an_error(system):
         with without_working_out(system) as trees:
             yield worked_out_from
-        if not trees:
-            return
-        tree, version_before = trees[-1]
-        if len(trees) > 1 or tree_state(tree).version != version_before:
-            worked_out_from |= _work_out_later_changes(system, tree)
+        # ``parameters`` is read only now, as a variable reform mustn't read it.
+        if len(trees) > 1 or any(
+            tree_state(tree).version != version_before for tree, version_before in trees
+        ):
+            worked_out_from |= _work_out_later_changes(system, _tree(system))
 
 
 @contextlib.contextmanager

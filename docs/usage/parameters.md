@@ -188,7 +188,7 @@ class CountrySystem(TaxBenefitSystem):
         super().record_reform_writes(self.kept_tree if tree is None else tree)
 ```
 
-If the system declares `recalculates_after_reforms`, core also notes the tree's version when it is named, and compares it once the reform has applied. So a system that copies its tree when a reform first reads it calls `super().record_reform_writes(copied_tree)` as it makes the copy, before the reform writes to it.
+If the system declares `recalculates_after_reforms`, core also notes the tree's version the first time it is named while a reform applies, and compares it once the reform has applied. So a system that copies its tree when a reform first reads it can leave the method as it is, and call `self.record_reform_writes(copied_tree)` as it makes the copy, before the reform writes to it. It can call it again at each read.
 
 `parameters.baseline` is deprecated, and warns with `CoreDeprecationWarning`. Without a child of that name, core makes a copy of the law's parameters when it is read. Read `system.parameters` of the system without the reform instead.
 

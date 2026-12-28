@@ -42,8 +42,8 @@ reform applies."""
 
 TREES_WRITTEN_TO = "_trees_reforms_write_to"
 """The attribute, on a system, that lists the trees a reform can write to while it
-applies, each with its version from before. A system has it only inside
-``working_out_changes`` or ``without_working_out``."""
+applies, each once, with its version from when it was first noted. A system has it
+only inside ``working_out_changes`` or ``without_working_out``."""
 
 WHILE_APPLYING = (_APPLYING, _SIMULATION_READS, TREES_WRITTEN_TO)
 """The attributes that a copy of a system doesn't take, as no reform applies to
@@ -266,23 +266,33 @@ class _ReformWrites:
         ``apply_reform_set`` and ``Simulation.apply_reform`` call this before
         a reform applies, and again afterwards, because a reform can put
         another tree in place. In a system that declares
-        ``recalculates_after_reforms``, this also notes the tree's version, so
-        that core can tell whether the reform wrote to it.
+        ``recalculates_after_reforms``, the first call for a tree while a
+        reform applies also notes the tree's version, so that core can tell
+        whether the reform wrote to it.
 
-        Override it in a country package's system that keeps its tree elsewhere
-        than in its ``parameters`` attribute, or shares it with other systems,
-        and pass the tree that the reform writes to. An override must not copy
-        the tree, as many reforms change none.
+        A country package's system that keeps its tree elsewhere than in its
+        ``parameters`` attribute, or shares it with other systems, has to pass
+        the tree that the reform writes to. It can override this, or call it
+        each time a reform reads ``parameters``, before the reform writes
+        there. An override must not copy the tree, as many reforms change none.
         """
         if tree is None:
             # Not ``self.parameters``: a country package's property can copy
             # the whole tree when it is read while a reform applies.
             tree = self.__dict__.get("parameters")
         record_writes_as_reform(tree)
-        trees = self.__dict__.get(TREES_WRITTEN_TO)
-        if trees is None or tree is None or (trees and trees[-1][0] is tree):
-            return
-        trees.append((tree, tree_state(tree).version))
+        note_tree_written_to(self, tree)
+
+
+def note_tree_written_to(system: object, tree: ParameterNode | None) -> None:
+    """Note a tree and its version, the first time that a reform can write to it.
+
+    Nothing is noted for a system that no reform applies to now.
+    """
+    trees = vars(system).get(TREES_WRITTEN_TO)
+    if trees is None or tree is None or any(noted is tree for noted, _ in trees):
+        return
+    trees.append((tree, tree_state(tree).version))
 
 
 def mark_tree_reforms_write_to(system: TaxBenefitSystem) -> None:

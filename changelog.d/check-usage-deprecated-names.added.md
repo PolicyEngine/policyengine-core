@@ -1,1 +1,0 @@
-Added a `deprecated` heading to `policyengine-core check-usage`, which lists each use of a name that core has deprecated, with its replacement, and each import from a module of core's that isn't public, with the name's public path.

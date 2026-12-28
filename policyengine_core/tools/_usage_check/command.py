@@ -2,7 +2,8 @@
 
 It reads a package's files, without importing the package, and prints where they use
 the installed core in a way that core doesn't support: its private names, assignments
-onto its classes, modules and functions, and replacements of its classes' methods.
+onto its classes, modules and functions, replacements of its classes' methods, and the
+names and import paths that it has deprecated.
 
 Exit codes: 0 no finding; 1 at least one; 2 a usage error.
 """
@@ -18,9 +19,16 @@ from policyengine_core.tools._usage_check.files import SourceError
 from policyengine_core.tools._usage_check.package import Package
 from policyengine_core.tools._usage_check.scan import (
     assignments,
+    class_body_names,
+    deprecated_calls,
+    deprecated_names,
+    deprecated_parameter_keys,
+    import_paths,
     imports,
+    modules_of_core,
     overrides,
     private_names,
+    star_import_names,
 )
 
 if TYPE_CHECKING:
@@ -34,6 +42,15 @@ KINDS = {
     "private-names": (imports, private_names),
     "assignments": (assignments,),
     "overrides": (overrides,),
+    "deprecated": (
+        deprecated_names,
+        class_body_names,
+        star_import_names,
+        deprecated_calls,
+        deprecated_parameter_keys,
+        import_paths,
+        modules_of_core,
+    ),
 }
 
 

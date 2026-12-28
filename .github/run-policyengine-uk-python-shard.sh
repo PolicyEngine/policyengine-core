@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run shard SHARD of policyengine-uk's Python tests (1 to 9 of 10) with the
+# Run shard SHARD of policyengine-uk's Python tests (1 to 20 of 23) with the
 # command its test-suite.yaml runs them with, writing policyengine-uk's
 # outcome log to ../candidate/outcomes-$SHARD.jsonl. Run by pr.yaml's
 # PolicyEngineUKPython job from the policyengine-uk checkout, with SHARD and
@@ -19,10 +19,11 @@
 # unread and this Core in place of the locked one.
 set -euo pipefail
 
-: "${SHARD:?Set SHARD to the shard number, 1 to 9}"
+: "${SHARD:?Set SHARD to the shard number, 1 to 20}"
 uv run --frozen --no-sync pytest policyengine_uk/tests -c pyproject.toml \
   -p no:cacheprovider -p no_hypothesis_shrinking \
   -p pytest_outcome_log "--outcome-log=../candidate/outcomes-$SHARD.jsonl" \
-  -o xfail_strict=true --maxfail=0 -n 4 --dist worksteal --shard "$SHARD/10" \
+  -o xfail_strict=true --maxfail=0 -n 4 --dist worksteal --shard "$SHARD/23" \
+  --dataset-shards 3 \
   --continue-on-collection-errors \
   --deselect policyengine_uk/tests/code_health/test_core_version_gate.py::test_the_installed_core_is_qualified

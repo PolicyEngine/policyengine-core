@@ -746,7 +746,7 @@ def test_each_package_has_its_own_check_and_comment(tmp_path, candidate_outcome)
     )
     # Either way, the comment names the tests it didn't compare.
     assert (
-        "Not compared: shard 10's tests, which need a licensed dataset; "
+        "Not compared: the tests of shards 21 to 23, which need a licensed dataset; "
         f"`{LEFT_OUT}`, since it passes only with the Core versions "
         "policyengine-uk has qualified." in payload["body"]
     )
@@ -1146,8 +1146,8 @@ def test_the_policyengine_uk_plan_keeps_the_release_runs_outcomes():
 
 def test_the_policyengine_uk_shards_run_policyengine_uks_own_command():
     job = workflow()["jobs"]["PolicyEngineUKPython"]
-    # Shard 10 runs only the tests that need the licensed dataset.
-    assert job["strategy"]["matrix"]["shard"] == list(range(1, 10))
+    # Shards 21 to 23 run only the tests that need the licensed dataset.
+    assert job["strategy"]["matrix"]["shard"] == list(range(1, 21))
     assert job["strategy"]["fail-fast"] is False
     assert (job["runs-on"], job["timeout-minutes"]) == (UK_RUNNER, 90)
     step = steps_of("PolicyEngineUKPython")["Run the shard's Python tests"]

@@ -15,7 +15,7 @@ scripts they run name. A successful release run passed every test it ran.
 - policyengine-us: the Rest shards, Microsimulation, SPM and the contrib
   Python tests. Its release run kept a JUnit report of each group except the
   contrib tests.
-- policyengine-uk: the Python tests of shards 1 to 9 (shard 10 needs a
+- policyengine-uk: the Python tests of shards 1 to 20 (21 to 23 need a
   licensed dataset) and the YAML policy tests. Its release run kept an
   outcome log of each Python shard, written by policyengine-uk's
   pytest_outcome_log plugin, and none of the YAML tests. The YAML job writes

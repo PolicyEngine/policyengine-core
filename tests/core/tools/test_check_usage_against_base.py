@@ -19,7 +19,6 @@ from policyengine_core.scripts import policyengine_command
 from tests.fixtures.check_usage_command import (
     FINDINGS,
     NO_FINDING,
-    SIMULATION_IMPORT,
     USAGE_ERROR,
     check_usage,
     write_package,
@@ -31,6 +30,8 @@ REPLACED_METHODS = "core.usage.replaced-methods"
 SWAPPED_FUNCTIONS = "core.usage.swapped-functions"
 PRIVATE_NAMES = "core.usage.private-names"
 DEPRECATED_NAMES = "core.usage.deprecated-names"
+# A package imports core's names from its public modules.
+SIMULATION = "from policyengine_core import Simulation\n"
 
 REGISTRY = f"""
 schema_version = 1
@@ -69,19 +70,19 @@ def replacing(*methods: str, name: str = "CountrySimulation") -> str:
         f"    def {method}(self, *arguments):\n        pass\n" for method in methods
     )
     body = body or "    pass\n"
-    return f"{SIMULATION_IMPORT}class {name}(Simulation):\n{body}"
+    return f"{SIMULATION}class {name}(Simulation):\n{body}"
 
 
 def swapping(*functions: str) -> str:
     """Return a function that assigns onto these methods of core's simulation."""
     body = "".join(f"    Simulation.{name} = replacement\n" for name in functions)
-    return f"{SIMULATION_IMPORT}def install(replacement):\n{body}"
+    return f"{SIMULATION}def install(replacement):\n{body}"
 
 
 def reading(*names: str) -> str:
     """Return a function that reads these private names of core's simulation."""
     body = "".join(f"    simulation.{name}\n" for name in names)
-    return f"{SIMULATION_IMPORT}def read(simulation: Simulation):\n{body}"
+    return f"{SIMULATION}def read(simulation: Simulation):\n{body}"
 
 
 # The package's files in the base branch, with one finding of each rule.
@@ -455,7 +456,7 @@ def test_a_character_that_the_output_lacks_is_escaped(repository, monkeypatch):
 
 def test_a_copy_of_cores_example_country_is_read_from_its_own_files(tmp_path):
     folder = tmp_path / "policyengine_core" / "country_template"
-    base = f"{SIMULATION_IMPORT}class Base(Simulation):\n    pass\n"
+    base = f"{SIMULATION}class Base(Simulation):\n    pass\n"
     system = (
         "from policyengine_core.country_template.constants import Base\n"
         "class Country(Base):\n    def calculate(self):\n        pass\n"
@@ -470,7 +471,7 @@ def test_a_copy_of_cores_example_country_is_read_from_its_own_files(tmp_path):
 
 def test_a_folder_inside_a_package_is_read_with_the_package(repository):
     files = {
-        "parts.py": f"{SIMULATION_IMPORT}class Base(Simulation):\n    pass\n",
+        "parts.py": f"{SIMULATION}class Base(Simulation):\n    pass\n",
         "inner/__init__.py": "",
         "inner/simulation.py": "from pkg.parts import Base\n"
         "class InnerSimulation(Base):\n"

@@ -127,6 +127,7 @@ The package, and the findings that it accepts, are in the repository's
 | `core.usage.replaced-methods` | `overrides` | fails when there are more than before, whatever the registry accepts |
 | `core.usage.swapped-functions` | `assignments` | fails when there are more than before, whatever the registry accepts |
 | `core.usage.private-names` | `private-names` | fails, unless the registry accepts it with a reason |
+| `core.usage.deprecated-names` | `deprecated` | fails, unless the registry accepts it with a reason |
 
 It exits with 1 when the branch adds a finding, or leaves an exception behind that
 accepts nothing, and with 2 when the command can't run. The

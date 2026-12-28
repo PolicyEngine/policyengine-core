@@ -2,7 +2,8 @@
 
 Read this before a country package, or any other package built on core, replaces a
 method of core's, assigns onto one of core's classes, or uses a name of core's that
-starts with an underscore, and before you add an exception to one of these rules.
+starts with an underscore or is deprecated, and before you add an exception to one of
+these rules.
 
 Core keeps, or deprecates first, only the names in its public modules
 (`docs/usage/public_modules.md`). A package that changes how core itself works can
@@ -26,8 +27,8 @@ policyengine-core check-usage --base-ref origin/main       # what this branch ad
 - `--base-ref` reads each `[[include]]` of `check-usage` in the registry, and compares
   the package with what it was where the branch left the ref. It prints each rule's
   count on both sides, and exits 1 when a rule has more findings than there, or when
-  an exception accepts nothing any more. It scans nothing when neither a Python file of
-  the package nor the registry changed. `--root` names the repository's folder, if it
+  an exception accepts nothing any more. It scans nothing when neither a Python or
+  parameter file of the package nor the registry changed. `--root` names the repository's folder, if it
   isn't the current one or a folder above it.
 
 Both versions of the package are compared with the core that is installed, so a newer
@@ -136,3 +137,26 @@ renames and removes these names in any release, without a warning.
 Look for a public name first: `docs/usage/public_modules.md` lists the modules, and the
 page of each class in `docs/python_api/` its methods. When there is none, ask for one in
 core. A row can accept a new use in the meantime, with an `until` that names the issue.
+
+## deprecated-names
+
+`core.usage.deprecated-names`: a package doesn't use what core has deprecated, such as a
+name, an argument or a parameter key, and imports core's names from its public modules.
+Core removes a deprecated name at least 90 days after the first release that warns
+about it.
+
+The message says what to use instead, from core's record of deprecated names, and so does
+`policyengine-core check-usage <folder>` for each use that a package already has. Where it
+says "no public path", core has no public name for what the package reads: ask for one in
+core. This list doesn't only shrink, so a row can accept a new use until then.
+
+In a parameter file, a row's `function` is the key that holds the deprecated one:
+
+```toml
+[[include.exception]]
+rule = "core.usage.deprecated-names"
+path = "policyengine_us/parameters/gov/irs/credits/ctc/amount.yaml"
+function = "metadata"
+finding = "uprating"
+reason = "Its new form has four parts, which scripts/rewrite_uprating_metadata.py writes."
+```

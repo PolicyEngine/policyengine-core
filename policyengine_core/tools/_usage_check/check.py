@@ -5,11 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from policyengine_core.tools._rules.include import Finding, scan_against_base
+from policyengine_core.tools._rules.include import (
+    Finding,
+    PackageScan,
+    scan_against_base,
+)
 from policyengine_core.tools._rules.model import normalized_package
 from policyengine_core.tools._usage_check.core_names import CoreNames
 from policyengine_core.tools._usage_check.files import SourceError, outermost_package
-from policyengine_core.tools._usage_check.package import Package
+from policyengine_core.tools._usage_check.package import PARAMETER_FILES, Package
 from policyengine_core.tools._usage_check.scan import (
     MODULE_LEVEL,
     assignments,
@@ -51,6 +55,7 @@ RULES = {
     "private-names": "core.usage.private-names",
     "assignments": "core.usage.swapped-functions",
     "overrides": "core.usage.replaced-methods",
+    "deprecated": "core.usage.deprecated-names",
 }
 
 
@@ -81,6 +86,7 @@ def check_package(folder: Path, path: Path | None = None) -> list[Finding]:
             each.path,
             "" if each.function == MODULE_LEVEL else each.function,
             each.expression,
+            each.instead,
         )
         for kind, rule in RULES.items()
         for each in found[kind]
@@ -100,9 +106,12 @@ def check_against_base(
     def scan_package(repository: Path, folder: str) -> list[Finding]:
         return check_package(repository / folder, Path(folder))
 
-    return scan_against_base(
-        root, include, base_ref, scan_package, reads=_package_around(root, package)
+    package_scan = PackageScan(
+        scan_package,
+        _package_around(root, package),
+        {".py": "Python", **dict.fromkeys(PARAMETER_FILES, "parameter")},
     )
+    return scan_against_base(root, include, base_ref, package_scan)
 
 
 def _package_around(root: Path, folder: str) -> str:

@@ -14,7 +14,7 @@ from policyengine_core.tools._formula_rules.modules import (
     naming_the_function,
     package_import_name,
 )
-from policyengine_core.tools._rules.include import scan_against_base
+from policyengine_core.tools._rules.include import PackageScan, scan_against_base
 from policyengine_core.tools._rules.model import normalized_package
 
 if TYPE_CHECKING:
@@ -92,10 +92,10 @@ def check_against_base(
     package = normalized_package(include.package)
     import_name = package_import_name(root / package)
 
-    def scan(repository: Path, folder: str) -> list[Finding]:
+    def scan_package(repository: Path, folder: str) -> list[Finding]:
         # The copy of a package that stayed in place lacks what is around it.
         is_in_place = folder == package
         name = import_name if is_in_place else package_import_name(repository / folder)
         return check_package(repository / folder, folder, name)
 
-    return scan_against_base(root, include, base_ref, scan)
+    return scan_against_base(root, include, base_ref, PackageScan(scan_package))

@@ -22,8 +22,9 @@ import tarfile
 import tempfile
 from collections import Counter
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple
 
 from policyengine_core.tools._rules import shared
@@ -39,7 +40,7 @@ from policyengine_core.tools._rules.model import (
 from policyengine_core.tools._rules.resolve import job_for
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
 INCLUDE = "include"
 # The reason a suggested row holds until its author writes one.
@@ -67,6 +68,8 @@ class Finding:
     path: str
     function: str
     expression: str
+    # What to use instead, where the check can tell. It isn't part of what a row names.
+    instead: str = field(default="", compare=False)
 
     def __str__(self) -> str:
         """Format as ``path, in function: expression``."""
@@ -262,7 +265,8 @@ def _place_problem(exception: IncludeException, package: str, root: Path) -> str
     file = root / path
     if not file.is_file():
         return f"{exception.path} does not exist"
-    if not exception.function:
+    if not exception.function or file.suffix != ".py":
+        # In a parameter file, it is the key that holds the finding.
         return None
     try:
         names = set(_definitions(ast.parse(file.read_bytes())))
@@ -296,41 +300,48 @@ def _definitions(
 # --- comparing findings with the base branch ---------------------------------
 
 
+@dataclass(frozen=True)
+class PackageScan:
+    """How a check finds what breaks its rules in a package."""
+
+    # Returns the findings, given a repository's folder and the package's path in it.
+    find: Callable[[Path, str], Iterable[Finding]]
+    # The folder around the package that is read, if that is more than the package.
+    folder: str | None = None
+    # The ending of each kind of file that is read, with what to call such a file.
+    file_types: Mapping[str, str] = MappingProxyType({".py": "Python"})
+
+
 def scan_against_base(
-    root: Path,
-    include: Include,
-    base_ref: str,
-    scan: Callable[[Path, str], Iterable[Finding]],
-    *,
-    reads: str | None = None,
+    root: Path, include: Include, base_ref: str, scan: PackageScan
 ) -> tuple[list[Violation], list[str]]:
     """Return the violations that a change adds to a package, and notes for its reader.
 
-    ``scan`` returns the check's findings in a package, given the folder of a
-    repository, which is ``root`` or a copy of the package as it was where the change
-    left ``base_ref``, and the package's path in it. ``reads`` is the folder around the
-    package that ``scan`` reads, if it reads more than the package. Nothing is scanned
-    when the change touches neither the Python files that ``scan`` reads nor the
-    registry. Nothing is compared when a file doesn't parse in the base branch, so that
-    a change can repair it.
+    The package is scanned in ``root``, and in a copy of it as it was where the change
+    left ``base_ref``. Nothing is scanned when the change touches neither a file that
+    the check reads nor the registry. Nothing is compared when a file doesn't parse in
+    the base branch, so that a change can repair it.
     """
     package = normalized_package(include.package)
     if not (root / package).is_dir():
         message = f"{REGISTRY_PATH} includes {package}, but {package} isn't a folder"
         raise PackageError(message)
-    folder = reads or package
-    python_files = f":(glob){folder}/**/*.py"
-    if not changed_files(root, base_ref, python_files, str(REGISTRY_PATH)):
-        note = f"no Python file of {folder} and no exception has changed"
+    folder = scan.folder or package
+    patterns = [f":(glob){folder}/**/*{ending}" for ending in scan.file_types]
+    if not changed_files(root, base_ref, *patterns, str(REGISTRY_PATH)):
+        names = " or ".join(dict.fromkeys(scan.file_types.values()))
+        note = f"no {names} file of {folder} and no exception has changed"
         return [], [f"{note} since {base_ref}, so nothing was scanned"]
-    findings = _included(include, scan(root, package))
+    findings = _included(include, scan.find(root, package))
     # The first scan's syntax trees refer to each other: free them before the second.
     gc.collect()
     base_findings: list[Finding] = []
     with _package_before(root, include, base_ref, folder) as before:
         try:
             if before.package is not None:
-                base_findings = _included(include, scan(before.root, before.package))
+                base_findings = _included(
+                    include, scan.find(before.root, before.package)
+                )
         except NoFilesError:
             # Without a file to check, the base branch has no finding.
             base_findings = []
@@ -443,7 +454,8 @@ def compare_with_base(
                 include.check,
                 f"{finding} is {_change(finding, base_exceptions)}. "
                 f"{_growth(include, head, base)}",
-                "write it without breaking the rule, or accept it by adding this "
+                f"{finding.instead or 'write it without breaking the rule'}, or accept "
+                "it by adding this "
                 f"row to the [[include]] for {include.package} in {REGISTRY_PATH}",
                 example=exception_row(finding),
             )

@@ -13,6 +13,8 @@ The `policyengine_core.data_storage` module contains the classes that are used t
 
 ## OnDiskStorage
 
+Deprecated, with no replacement: core 4.0.0 removes storing values on disk. Making the [`MemoryConfig`](experimental.md) that turns it on gives a `CoreDeprecationWarning`; making an `OnDiskStorage` yourself gives none. [Core's record of deprecated names](https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml) gives the first release that warned.
+
 Each independently created temporary holder storage gets its own subdirectory,
 so replacing a holder leaves files read by existing clones intact. Cloned
 storages retain their source's directory and use new files for later writes.

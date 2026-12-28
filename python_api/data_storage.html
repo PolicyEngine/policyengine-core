@@ -180,6 +180,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../usage/compare_versions.html">Comparing two versions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/check_usage.html">Checking how a package uses core</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/benchmark_country_packages.html">Benchmarking a country package under two versions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/charts.html">Charts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul class="current">
@@ -407,6 +408,7 @@ the stored value either.</p>
 </section>
 <section id="ondiskstorage">
 <h2>OnDiskStorage<a class="headerlink" href="#ondiskstorage" title="Permalink to this heading">#</a></h2>
+<p>Deprecated, with no replacement: core 4.0.0 removes storing values on disk. Making the <a class="reference internal" href="experimental.html"><span class="doc std std-doc"><code class="docutils literal notranslate"><span class="pre">MemoryConfig</span></code></span></a> that turns it on gives a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>; making an <code class="docutils literal notranslate"><span class="pre">OnDiskStorage</span></code> yourself gives none. <a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml">Core’s record of deprecated names</a> gives the first release that warned.</p>
 <p>Each independently created temporary holder storage gets its own subdirectory,
 so replacing a holder leaves files read by existing clones intact. Cloned
 storages retain their source’s directory and use new files for later writes.

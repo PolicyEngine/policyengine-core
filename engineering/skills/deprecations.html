@@ -180,6 +180,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../usage/compare_versions.html">Comparing two versions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../usage/check_usage.html">Checking how a package uses core</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../usage/benchmark_country_packages.html">Benchmarking a country package under two versions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/charts.html">Charts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul>
@@ -279,16 +280,16 @@ names are examples):</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">name</span></code></p></td>
-<td><p>The name’s full path. For a name of a public module, its path in that module (<code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api.where</span></code>); for a member of a public class, the class’s path in a public module and the member (<code class="docutils literal notranslate"><span class="pre">policyengine_core.Simulation.derivative</span></code>). The removal check matches these paths with the snapshot of public names as text, and <code class="docutils literal notranslate"><span class="pre">test_recorded_public_names_use_their_public_path</span></code> fails on an entry that names a public object by another path.</p></td>
+<td><p>The name’s full path. For a name of a public module, its path in that module (<code class="docutils literal notranslate"><span class="pre">policyengine_core.model_api.where</span></code>); for a member of a public class, the class’s path in a public module and the member (<code class="docutils literal notranslate"><span class="pre">policyengine_core.Simulation.derivative</span></code>). For a key in a parameter file, a phrase that starts the warning’s sentence (<code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">key</span> <span class="pre">`average_rate`</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">parameter</span> <span class="pre">file</span></code>). The removal check matches these paths with the snapshot of public names as text, and <code class="docutils literal notranslate"><span class="pre">test_recorded_public_names_use_their_public_path</span></code> fails on an entry that names a public object by another path.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">kind</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">function</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code>, <code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">property</span></code>, <code class="docutils literal notranslate"><span class="pre">attribute</span></code>, <code class="docutils literal notranslate"><span class="pre">constant</span></code>, <code class="docutils literal notranslate"><span class="pre">module</span></code>, <code class="docutils literal notranslate"><span class="pre">call</span></code> (a way of calling a method, such as an argument) or <code class="docutils literal notranslate"><span class="pre">parameter</span> <span class="pre">key</span></code> (a key in a parameter file). A <code class="docutils literal notranslate"><span class="pre">parameter</span> <span class="pre">key</span></code> entry is named by the key, or by its path, such as <code class="docutils literal notranslate"><span class="pre">metadata.uprating</span></code>. One that is about a form of the key’s value has a name in words, and needs a function in <code class="docutils literal notranslate"><span class="pre">ENTRIES_BY_FORM</span></code> (<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_usage_check/parameter_files.py</span></code>), or <code class="docutils literal notranslate"><span class="pre">check-usage</span></code> can’t find it. So does a <code class="docutils literal notranslate"><span class="pre">call</span></code> entry about what a call passes, other than an argument by its name: its name starts with the method’s path, and its function goes in <code class="docutils literal notranslate"><span class="pre">CALLS_BY_FORM</span></code> (<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_usage_check/call_forms.py</span></code>).</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">function</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code>, <code class="docutils literal notranslate"><span class="pre">method</span></code>, <code class="docutils literal notranslate"><span class="pre">property</span></code>, <code class="docutils literal notranslate"><span class="pre">attribute</span></code>, <code class="docutils literal notranslate"><span class="pre">constant</span></code>, <code class="docutils literal notranslate"><span class="pre">module</span></code>, <code class="docutils literal notranslate"><span class="pre">call</span></code> (a way of calling a method, such as an argument) or <code class="docutils literal notranslate"><span class="pre">parameter</span> <span class="pre">key</span></code> (a key in a parameter file). A <code class="docutils literal notranslate"><span class="pre">parameter</span> <span class="pre">key</span></code> entry with a name in words needs its keys in <code class="docutils literal notranslate"><span class="pre">ENTRIES_BY_FORM</span></code> (<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_usage_check/parameter_files.py</span></code>), or <code class="docutils literal notranslate"><span class="pre">check-usage</span></code> can’t find it; it finds one that is named by the key, or by its path, such as <code class="docutils literal notranslate"><span class="pre">metadata.uprating</span></code>, without that. A <code class="docutils literal notranslate"><span class="pre">call</span></code> entry about what a call passes, other than an argument by its name, starts its name with the method’s path and needs a function in <code class="docutils literal notranslate"><span class="pre">CALLS_BY_FORM</span></code> (<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/_usage_check/call_forms.py</span></code>), for the same reason.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">first_release</span></code></p></td>
 <td><p>The first release that warns. Write <code class="docutils literal notranslate"><span class="pre">first_release</span> <span class="pre">=</span> <span class="pre">&quot;next&quot;</span></code> on a text line of its own: the release’s version script (<code class="docutils literal notranslate"><span class="pre">.github/bump_version.py</span></code>) writes its version in, and <code class="docutils literal notranslate"><span class="pre">test_the_release_can_fill_every_unreleased_entry_of_the_record</span></code> fails on a <code class="docutils literal notranslate"><span class="pre">&quot;next&quot;</span></code> written in a form it can’t rewrite. Leave the key out for a name whose use core can’t detect, such as one that only a star import hands over: nothing warns about it, the tests ask for no decorator or <code class="docutils literal notranslate"><span class="pre">warn_deprecated</span></code> call, and the removal check refuses its removal. A pull request that adds an entry, or changes an entry’s <code class="docutils literal notranslate"><span class="pre">first_release</span></code>, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. Renaming an entry, for example to follow a name’s new public path, counts as adding one, so its <code class="docutils literal notranslate"><span class="pre">first_release</span></code> goes back to <code class="docutils literal notranslate"><span class="pre">&quot;next&quot;</span></code> and its 90 days start again.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">replacement</span></code></p></td>
-<td><p>What to use instead, as it reads after “use”: a full path, or a short phrase.</p></td>
+<td><p>What to use instead, as it reads after “use”: a full path, or a short phrase. Write <code class="docutils literal notranslate"><span class="pre">replacement</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code> for a name that nothing replaces.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">covered_by</span></code></p></td>
 <td><p>Optional: for a name without a warning of its own, of any kind, the name of the entry whose warning reaches its users, such as its deprecated class for a method. That entry can’t have a <code class="docutils literal notranslate"><span class="pre">covered_by</span></code> itself: the record refuses entries that name each other or form a chain. Both entries need a <code class="docutils literal notranslate"><span class="pre">first_release</span></code>, since the removal check refuses the removal of a name whose entry has none.</p></td>
@@ -299,6 +300,10 @@ names are examples):</p>
 <p>The wheel ships the record (<code class="docutils literal notranslate"><span class="pre">.github/check_distributions.py</span></code> refuses a wheel
 without it): <code class="docutils literal notranslate"><span class="pre">warn_deprecated</span></code> reads each message from it. Each warning says:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>&lt;name&gt; is deprecated and will be removed in a later release: use &lt;replacement&gt; instead.
+</pre></div>
+</div>
+<p>or, for a name with <code class="docutils literal notranslate"><span class="pre">replacement</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>&lt;name&gt; is deprecated and will be removed in a later release. It has no replacement.
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">deprecation_message</span></code> builds that text from the record. Print it for a new
@@ -351,7 +356,13 @@ warning names, and for each other path an entry whose <code class="docutils lite
 that one, all with <code class="docutils literal notranslate"><span class="pre">first_release</span> <span class="pre">=</span> <span class="pre">&quot;next&quot;</span></code>. A class’s member needs one
 entry, <code class="docutils literal notranslate"><span class="pre">&lt;module&gt;.&lt;Class&gt;.&lt;member&gt;</span></code> under any public module that exports the
 class, since the snapshot lists a class’s members once, under the class’s
-name.</p>
+name. A member that public subclasses inherit is listed under each of them, so
+it needs an entry for each: <code class="docutils literal notranslate"><span class="pre">Simulation.macro_cache_read</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Microsimulation.macro_cache_read</span></code>, the second with a <code class="docutils literal notranslate"><span class="pre">covered_by</span></code>.</p>
+<p>A module whose names are all retired gets an entry of kind <code class="docutils literal notranslate"><span class="pre">module</span></code> with
+<code class="docutils literal notranslate"><span class="pre">first_release</span> <span class="pre">=</span> <span class="pre">&quot;next&quot;</span></code>, so that its file can go with them. Its <code class="docutils literal notranslate"><span class="pre">covered_by</span></code>
+names the entry of one of its names that warns, unless importing the module
+warns.</p>
 <p>Import the helper from <code class="docutils literal notranslate"><span class="pre">policyengine_core._public_names.deprecation</span></code>. It isn’t
 public: country packages deprecate their own names with their own tools.
 <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code> is public, from <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> and
@@ -392,6 +403,12 @@ warning about a subclass is attributed to the <code class="docutils literal notr
 filter in <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code> doesn’t match. So core may not subclass a deprecated
 class: <code class="docutils literal notranslate"><span class="pre">test_core_declares_no_subclass_of_a_deprecated_class</span></code> reads core’s
 source for one.</p>
+<p>Mark the constructor instead of the class when a country package only declares
+a subclass: <code class="docutils literal notranslate"><span class="pre">IndividualSim.__init__</span></code> warns where the subclass is built, while a
+mark on the class would warn at every import of the package. The class’s own
+entry then has a <code class="docutils literal notranslate"><span class="pre">covered_by</span></code> that names the constructor’s.</p>
+<p>A decorator adds a call between a function and its caller, so a <code class="docutils literal notranslate"><span class="pre">warnings.warn</span></code>
+in the function needs a <code class="docutils literal notranslate"><span class="pre">stacklevel</span></code> one higher to point at the same caller.</p>
 </section>
 <section id="anything-else">
 <h3>Anything else<a class="headerlink" href="#anything-else" title="Permalink to this heading">#</a></h3>
@@ -416,17 +433,26 @@ a name the record doesn’t have. Pass the name as a literal string:
 fails on a name the record doesn’t have, or whose entry has no
 <code class="docutils literal notranslate"><span class="pre">first_release</span></code>, on a name that isn’t a literal, and on an entry of these
 kinds, with a <code class="docutils literal notranslate"><span class="pre">first_release</span></code> and without <code class="docutils literal notranslate"><span class="pre">covered_by</span></code>, that no call names.</p>
-<p>Core reads a key in a parameter file while a country package or a test builds a
-system, several calls into core. A fixed <code class="docutils literal notranslate"><span class="pre">stacklevel</span></code> would attribute the warning
-to a module of core, and <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code> would turn it into an error wherever a
-country package’s parameters still use the key, including core’s tests of pinned
-country package releases. So the warning for the older forms of <code class="docutils literal notranslate"><span class="pre">uprating</span></code>
-metadata passes <code class="docutils literal notranslate"><span class="pre">stacklevel=_stacklevel_outside_core()</span></code>
-(<code class="docutils literal notranslate"><span class="pre">policyengine_core/parameters/operations/uprate_parameters.py</span></code>), which counts the
-calls up to the first one outside <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>. It warns once for each
-build, and logs which files use the key, since the warning’s text holds only what
-the record says. <code class="docutils literal notranslate"><span class="pre">test_todays_uprating_forms_warn</span></code> in
-<code class="docutils literal notranslate"><span class="pre">tests/core/test_parameter_growth.py</span></code> tests all three.</p>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">outside_core=True</span></code> for a name that core itself reads on its users’ behalf:
+a key in a parameter file (<code class="docutils literal notranslate"><span class="pre">average_rate</span></code>, the older forms of <code class="docutils literal notranslate"><span class="pre">uprating</span></code>), an
+attribute of a variable (<code class="docutils literal notranslate"><span class="pre">exhaustive_parameter_dependencies</span></code>) or a setting of a
+simulation (<code class="docutils literal notranslate"><span class="pre">macro_cache_read</span></code>). Core’s own functions lie between the user and
+the call, so a fixed <code class="docutils literal notranslate"><span class="pre">stacklevel</span></code> would attribute the warning to a module of
+core, and <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code> would turn it into an error. With <code class="docutils literal notranslate"><span class="pre">outside_core=True</span></code> the
+warning is attributed to the nearest caller outside core. <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code> then
+can’t catch core’s own use of the name, so don’t pass it where core could stop
+using the name.</p>
+<p>For a setting of a simulation, pass <code class="docutils literal notranslate"><span class="pre">methods_of=self</span></code> too. Country packages
+override <code class="docutils literal notranslate"><span class="pre">calculate</span></code>, and the nearest caller outside core would be their
+function. With <code class="docutils literal notranslate"><span class="pre">methods_of</span></code>, a function whose <code class="docutils literal notranslate"><span class="pre">self</span></code> is the simulation doesn’t
+count, so the warning points at the code that called the simulation’s method. A
+country package’s function that takes the simulation by another name still
+counts.</p>
+<p>The warning for the older forms of <code class="docutils literal notranslate"><span class="pre">uprating</span></code> metadata
+(<code class="docutils literal notranslate"><span class="pre">policyengine_core/parameters/operations/uprate_parameters.py</span></code>) is given once
+for each build, and the log says which files use them, since the warning’s text
+holds only what the record says. <code class="docutils literal notranslate"><span class="pre">test_todays_uprating_forms_warn</span></code> in
+<code class="docutils literal notranslate"><span class="pre">tests/core/test_parameter_growth.py</span></code> tests both.</p>
 </section>
 <section id="a-module">
 <h3>A module<a class="headerlink" href="#a-module" title="Permalink to this heading">#</a></h3>
@@ -474,7 +500,10 @@ entry; a package that goes needs one entry, for the package.</p>
 <p>Test the warning with <code class="docutils literal notranslate"><span class="pre">pytest.warns(CoreDeprecationWarning)</span></code>. <code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code>
 turns a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code> that core’s own code causes into an error, so
 core itself stops using a name as soon as it is deprecated; a test that uses
-the name only warns.</p>
+the name only warns. Where core keeps using one until its removal, as it builds
+a <code class="docutils literal notranslate"><span class="pre">LinearAverageRateTaxScale</span></code> for a parameter file’s <code class="docutils literal notranslate"><span class="pre">average_rate</span></code>, the tests
+that reach that code allow the one warning with a filter from
+<code class="docutils literal notranslate"><span class="pre">tests/fixtures/retired_names.py</span></code>.</p>
 </section>
 </section>
 <section id="removing-a-name">

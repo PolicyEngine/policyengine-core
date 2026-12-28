@@ -180,6 +180,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../usage/compare_versions.html">Comparing two versions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/check_usage.html">Checking how a package uses core</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/benchmark_country_packages.html">Benchmarking a country package under two versions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/charts.html">Charts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul class="current">
@@ -245,6 +246,7 @@
         <article role="main">
           <section class="tex2jax_ignore mathjax_ignore" id="extension-template">
 <h1>Extension template<a class="headerlink" href="#extension-template" title="Permalink to this heading">#</a></h1>
+<p>Deprecated, with no replacement: importing <code class="docutils literal notranslate"><span class="pre">policyengine_core.extension_template</span></code> gives a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>, and core 4.0.0 removes it. <a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml">Core’s record of deprecated names</a> gives the first release that warned. Loading an extension of your own with <code class="docutils literal notranslate"><span class="pre">load_extension</span></code> isn’t deprecated.</p>
 <p>The <code class="docutils literal notranslate"><span class="pre">policyengine_core.extension_template</span></code> module contains a template for an extension. An extension differs from a country model in that it is intended to be used as a plugin to an existing country model, rather than as a standalone model. To create a new extension, simply copy the contents into a new repo, renaming the <code class="docutils literal notranslate"><span class="pre">extension_template</span></code> folder to the name of your extension, then remove the starter code at will.</p>
 <p>Extensions don’t have any specific initialisation (unlike a country package, which must define <code class="docutils literal notranslate"><span class="pre">CountryTaxBenefitSystem</span></code>).</p>
 </section>

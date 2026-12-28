@@ -180,6 +180,7 @@
 <li class="toctree-l1"><a class="reference internal" href="compare_versions.html">Comparing two versions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="check_usage.html">Checking how a package uses core</a></li>
 <li class="toctree-l1"><a class="reference internal" href="benchmark_country_packages.html">Benchmarking a country package under two versions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="charts.html">Charts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul>
@@ -344,13 +345,12 @@
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">plotly.express</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">px</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.charts</span><span class="w"> </span><span class="kn">import</span> <span class="n">BLUE</span><span class="p">,</span> <span class="n">format_fig</span>
-
 <span class="n">fig</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">px</span><span class="o">.</span><span class="n">line</span><span class="p">(</span>
         <span class="n">x</span><span class="o">=</span><span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">),</span>
         <span class="n">y</span><span class="o">=</span><span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">),</span>
-        <span class="n">color_discrete_sequence</span><span class="o">=</span><span class="p">[</span><span class="n">BLUE</span><span class="p">],</span>
+        <span class="n">color_discrete_sequence</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;#2C6496&quot;</span><span class="p">],</span>
+        <span class="n">template</span><span class="o">=</span><span class="s2">&quot;plotly_white&quot;</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="o">.</span><span class="n">update_layout</span><span class="p">(</span>
         <span class="n">xaxis_title</span><span class="o">=</span><span class="s2">&quot;Salary&quot;</span><span class="p">,</span>
@@ -366,7 +366,7 @@
     <span class="p">)</span>
 <span class="p">)</span>
 
-<span class="n">format_fig</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+<span class="n">fig</span>
 </pre></div>
 </div>
 </div>

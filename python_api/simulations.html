@@ -180,6 +180,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../usage/compare_versions.html">Comparing two versions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/check_usage.html">Checking how a package uses core</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/benchmark_country_packages.html">Benchmarking a country package under two versions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/charts.html">Charts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul class="current">
@@ -421,6 +422,11 @@ For a one-year <code class="docutils literal notranslate"><span class="pre">peri
 over a dataset that isn’t a flat file, and the variable lists its
 parameter dependencies (<code class="docutils literal notranslate"><span class="pre">exhaustive_parameter_dependencies</span></code>), none
 of them modified.</p>
+<p>Warn that the macro cache is deprecated the first time this is called
+with <code class="docutils literal notranslate"><span class="pre">macro_cache_read</span></code> on, and the first time with
+<code class="docutils literal notranslate"><span class="pre">macro_cache_write</span></code> on. Country packages override <code class="docutils literal notranslate"><span class="pre">calculate</span></code> and
+<code class="docutils literal notranslate"><span class="pre">_calculate</span></code>, so the warning points past every method of this
+simulation, at the code that asked it for a value.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1907,6 +1913,11 @@ calculation and to <code class="docutils literal notranslate"><span class="pre">
 over a dataset that isn’t a flat file, and the variable lists its
 parameter dependencies (<code class="docutils literal notranslate"><span class="pre">exhaustive_parameter_dependencies</span></code>), none
 of them modified.</p>
+<p>Warn that the macro cache is deprecated the first time this is called
+with <code class="docutils literal notranslate"><span class="pre">macro_cache_read</span></code> on, and the first time with
+<code class="docutils literal notranslate"><span class="pre">macro_cache_write</span></code> on. Country packages override <code class="docutils literal notranslate"><span class="pre">calculate</span></code> and
+<code class="docutils literal notranslate"><span class="pre">_calculate</span></code>, so the warning points past every method of this
+simulation, at the code that asked it for a value.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2497,7 +2508,7 @@ than <code class="docutils literal notranslate"><span class="pre">max_spiral_loo
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_write">
-<span class="sig-name descname"><span class="pre">macro_cache_write</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_write" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">macro_cache_write</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_write" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -3398,6 +3409,38 @@ group is given.</p>
 </dd></dl>
 
 </section>
+<section id="deprecated-names">
+<h2>Deprecated names<a class="headerlink" href="#deprecated-names" title="Permalink to this heading">#</a></h2>
+<p>Core 4.0.0 removes these names. <a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml">Core’s record of deprecated names</a> gives the first release that warned.</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Name</p></th>
+<th class="head"><p>Use instead</p></th>
+<th class="head"><p>What gives a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">IndividualSim</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Simulation(situation=...)</span></code></p></td>
+<td><p>Making one, or one of a subclass; declaring a subclass gives none</p></td>
+</tr>
+<tr class="row-odd"><td><p>The macro cache, which stores calculated values in files beside a dataset: <code class="docutils literal notranslate"><span class="pre">macro_cache_read</span></code>, <code class="docutils literal notranslate"><span class="pre">macro_cache_write</span></code>, <code class="docutils literal notranslate"><span class="pre">check_macro_cache</span></code> and <code class="docutils literal notranslate"><span class="pre">SimulationMacroCache</span></code></p></td>
+<td><p>No replacement</p></td>
+<td><p>A simulation’s first calculation with a setting on, once for each setting; setting one to <code class="docutils literal notranslate"><span class="pre">False</span></code> gives none</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Variable.exhaustive_parameter_dependencies</span></code> and <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.data_modified</span></code>, which core reads only for the macro cache</p></td>
+<td><p>No replacement</p></td>
+<td><p>Adding a variable that declares the first; using the second gives none</p></td>
+</tr>
+<tr class="row-odd"><td><p>Storing values on disk: <code class="docutils literal notranslate"><span class="pre">memory_config</span></code> and <code class="docutils literal notranslate"><span class="pre">data_storage_dir</span></code></p></td>
+<td><p>No replacement</p></td>
+<td><p>Making a <a class="reference internal" href="experimental.html"><span class="doc std std-doc"><code class="docutils literal notranslate"><span class="pre">MemoryConfig</span></code></span></a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
 </section>
 
     <script type="text/x-thebe-config">
@@ -3485,6 +3528,7 @@ group is given.</p>
 </li>
 <li><a class="reference internal" href="#microsimulation">Microsimulation</a></li>
 <li><a class="reference internal" href="#simulationbuilder">SimulationBuilder</a></li>
+<li><a class="reference internal" href="#deprecated-names">Deprecated names</a></li>
 </ul>
 </li>
 </ul>

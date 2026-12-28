@@ -180,6 +180,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../usage/compare_versions.html">Comparing two versions</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/check_usage.html">Checking how a package uses core</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../usage/benchmark_country_packages.html">Benchmarking a country package under two versions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/charts.html">Charts</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Python API</span></p>
 <ul class="current">
@@ -275,6 +276,7 @@ passed. A test that does not pass is reported by pytest, not raised.</p>
 </section>
 <section id="dump-simulation">
 <h2>dump_simulation<a class="headerlink" href="#dump-simulation" title="Permalink to this heading">#</a></h2>
+<p>Deprecated, with no replacement: a call gives a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>, and core 4.0.0 removes <code class="docutils literal notranslate"><span class="pre">dump_simulation</span></code> and <code class="docutils literal notranslate"><span class="pre">restore_simulation</span></code>. <a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml">Core’s record of deprecated names</a> gives the first release that warned.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.tools.simulation_dumper.dump_simulation">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.tools.simulation_dumper.</span></span><span class="sig-name descname"><span class="pre">dump_simulation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">simulation</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">directory</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.tools.simulation_dumper.dump_simulation" title="Permalink to this definition">#</a></dt>
@@ -287,6 +289,7 @@ values; and the periods it calculated (see <code class="docutils literal notrans
 </section>
 <section id="restore-simulation">
 <h2>restore_simulation<a class="headerlink" href="#restore-simulation" title="Permalink to this heading">#</a></h2>
+<p>Deprecated, with no replacement, as <code class="docutils literal notranslate"><span class="pre">dump_simulation</span></code> is.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="policyengine_core.tools.simulation_dumper.restore_simulation">
 <span class="sig-prename descclassname"><span class="pre">policyengine_core.tools.simulation_dumper.</span></span><span class="sig-name descname"><span class="pre">restore_simulation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tax_benefit_system</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.tools.simulation_dumper.restore_simulation" title="Permalink to this definition">#</a></dt>
@@ -311,6 +314,19 @@ instead of recalculating it.</p>
 dump written before counts were recorded gives each count as the
 smallest its ids and memberships allow: that is the count when the ids
 are set, one per instance, as <code class="docutils literal notranslate"><span class="pre">SimulationBuilder</span></code> sets them.</p>
+</dd></dl>
+
+</section>
+<section id="get-trace-tool-link">
+<h2>get_trace_tool_link<a class="headerlink" href="#get-trace-tool-link" title="Permalink to this heading">#</a></h2>
+<p>Deprecated, with no replacement: a call gives a <code class="docutils literal notranslate"><span class="pre">CoreDeprecationWarning</span></code>, and core 4.0.0 removes it. <a class="reference external" href="https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/deprecated_names.toml">Core’s record of deprecated names</a> gives the first release that warned.</p>
+<dl class="py function">
+<dt class="sig sig-object py" id="policyengine_core.tools.get_trace_tool_link">
+<span class="sig-prename descclassname"><span class="pre">policyengine_core.tools.</span></span><span class="sig-name descname"><span class="pre">get_trace_tool_link</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">scenario</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">_JsonScenario</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">api_url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trace_tool_url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#policyengine_core.tools.get_trace_tool_link" title="Permalink to this definition">#</a></dt>
+<dd><p>Build a link to a trace tool for <code class="docutils literal notranslate"><span class="pre">scenario</span></code> and <code class="docutils literal notranslate"><span class="pre">variables</span></code>.</p>
+<p>The link is <code class="docutils literal notranslate"><span class="pre">trace_tool_url</span></code> with a query string holding the scenario
+and variables as JSON (<code class="docutils literal notranslate"><span class="pre">simulation</span></code>) and <code class="docutils literal notranslate"><span class="pre">api_url</span></code>. Deprecated, with no
+replacement.</p>
 </dd></dl>
 
 </section>
@@ -517,6 +533,7 @@ its outputs have run in an earlier test of the same file.</p>
 <li><a class="reference internal" href="#run-tests">run_tests</a></li>
 <li><a class="reference internal" href="#dump-simulation">dump_simulation</a></li>
 <li><a class="reference internal" href="#restore-simulation">restore_simulation</a></li>
+<li><a class="reference internal" href="#get-trace-tool-link">get_trace_tool_link</a></li>
 <li><a class="reference internal" href="#module-policyengine_core.tools.dependency_map">dependency_map</a><ul>
 <li><a class="reference internal" href="#populations">Populations</a></li>
 <li><a class="reference internal" href="#output">Output</a></li>

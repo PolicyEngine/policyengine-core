@@ -119,8 +119,9 @@ class SystemOfAnotherClass:
 
 
 def test_a_simulation_applies_a_reform_to_a_system_without_the_method():
-    simulation: Any = Simulation(situation=SITUATION)
-    system = SystemOfAnotherClass(simulation.tax_benefit_system)
+    own_system = CountryTaxBenefitSystem()
+    simulation: Any = Simulation(tax_benefit_system=own_system, situation=SITUATION)
+    system = SystemOfAnotherClass(own_system)
     simulation.tax_benefit_system = system
     rate = system.parameters.taxes.income_tax_rate
 

@@ -1,1 +1,0 @@
-Read `index_parameter: true` in a parameter's metadata: the current-law side of a run whose reform sets such a parameter, such as a price index, has the run's values of it, and grows amounts from them where the run did.

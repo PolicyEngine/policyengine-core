@@ -1,3 +1,14 @@
+## [3.60.0] - 2026-12-28
+
+### Added
+
+- Added a `deprecated` heading to `policyengine-core check-usage`, which lists each use of a name that core has deprecated, with its replacement, and each import from a module of core's that isn't public, with the name's public path.
+
+### Changed
+
+- Deprecated importing core's names from any module other than `policyengine_core`, `policyengine_core.country_api` and `policyengine_core.model_api`, except its example country, `policyengine_core.country_template`. These imports still work and don't warn yet; `docs/usage/public_modules.md` gives each name's public path. A module of core is now removed only 90 days after a release that warns about it.
+
+
 ## [3.59.0] - 2026-12-27
 
 ### Added

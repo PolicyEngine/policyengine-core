@@ -533,9 +533,9 @@ jobs:
   # jobs check out the commit policyengine-uk's latest successful release run
   # (its versioning.yaml) tested and run its tests with that run's commands
   # (its test-suite.yaml), plus options of core's own that the steps name:
-  # the Python tests of shards 1 to 9, with policyengine-uk's own shard
-  # command, and the YAML policy tests. Shard 10 holds the tests that need a
-  # licensed dataset, so it is left out, and no job is given a dataset token.
+  # the Python tests of shards 1 to 20, with policyengine-uk's own shard
+  # command, and the YAML policy tests. Shards 21 to 23 hold the tests that need
+  # a licensed dataset, so they are left out, and no job is given a dataset token.
   # Compare sets the results against the release run's outcome logs
   # (.github/country_main_tests.py).
   PolicyEngineUKPlan:
@@ -569,7 +569,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash core/.github/download-policyengine-uk-outcomes.sh
-      # Installs once before the ten test jobs do, so a Core that conflicts
+      # Installs once before the test jobs do, so a Core that conflicts
       # with policyengine-uk's other packages fails here.
       - name: Set up policyengine-uk with this Core
         uses: ./core/.github/actions/policyengine-uk-main
@@ -581,20 +581,20 @@ jobs:
           name: policyengine-uk-released
           path: released
   PolicyEngineUKPython:
-    name: "policyengine-uk main: Python (shard ${{ matrix.shard }}/10)"
+    name: "policyengine-uk main: Python (shard ${{ matrix.shard }}/23)"
     # The runner policyengine-uk's test-suite.yaml runs its tests on, so
     # floating-point results match its release run's.
     runs-on: ubuntu-24.04-arm
     needs: PolicyEngineUKPlan
-    # policyengine-uk's own limit for a shard. Shards 1 to 9 took 28 to 48
-    # minutes in its release run of 2026-12-21, and up to 73 with coverage.
+    # policyengine-uk's own limit for a shard. Shards 1 to 20 took 14 to 31
+    # minutes in its first full run with this split.
     timeout-minutes: 90
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     env:
       PYTHONUNBUFFERED: 1
     steps:

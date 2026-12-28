@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 from dataclasses import dataclass
-from threading import Lock
+from threading import Lock, get_ident
 from typing import TYPE_CHECKING, Self
 
 import numpy as np
@@ -135,6 +135,7 @@ class _Frame:
         "simulation",
         "stale_parent",
         "start",
+        "thread",
         "token",
         "uncached_fallbacks",
         "unobserved_activity",
@@ -328,6 +329,7 @@ class _Frame:
             registry = simulation.__dict__.setdefault("_open_frames", set())
         registry.add(self)
         self.registry = registry
+        self.thread = get_ident()
         if self.stale_parent:
             with _restricted_frames_lock:
                 _restricted_frames.add(self)
@@ -413,15 +415,25 @@ def _frame_for(simulation: Simulation, outermost: bool) -> _Frame | None:
     would have anyway. The outermost calculation has its own, to run again
     from (``Simulation.calculate``). Once a shared frame cannot cache,
     independent nested work gets a fresh frame so it can still cache. Reads
-    and mutations remain guarded (``_Frame.may_keep``).
+    and mutations remain guarded (``_Frame.may_keep``). A calculation in
+    another thread than the frame's, or after the frame has closed, has its
+    own too, so that it counts as running until it ends
+    (``calculation_is_running``).
     """
     if outermost:
         return _Frame(simulation)
     frames = _calculation_frames.get()
     if not frames or frames[-1].simulation is not simulation:
         return _Frame(simulation)
-    if not frames[-1].may_keep():
+    innermost = frames[-1]
+    if not innermost.may_keep():
         return _Frame(simulation, stale_parent=True)
+    if innermost.thread != get_ident() or innermost not in innermost.registry:
+        # This context was copied from the calculation that opened the frame,
+        # which has ended, or can end before this one does. A frame closes
+        # before its thread ends, so an open frame's thread number can't
+        # belong to a later thread that was given the same number.
+        return _Frame(simulation)
     return None
 
 

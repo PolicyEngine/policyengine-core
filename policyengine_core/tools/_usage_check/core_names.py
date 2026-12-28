@@ -94,7 +94,7 @@ class CoreNames:
         internal_members = _internal_members(sources)
         deprecated = watched(record.values(), sources)
         sources.watched = replace(
-            deprecated, members=deprecated.members | internal_members.keys()
+            deprecated, members=deprecated.members.union(internal_members)
         )
         import_paths = deprecated_names.read_import_paths(text)
         defined, set_on_objects = _private_members(sources, modules)

@@ -50,6 +50,8 @@ Then run `make public-names`, and commit the file.
   given, so a call costs nothing more.
 - A subclass inherits the mark with the method. A method that replaces a marked one
   needs a mark of its own.
+- The mark is the function's, so a second name for a marked function has it too, and so
+  does a function that `functools.wraps` makes from one.
 - Core refuses the mark, when it is imported, on anything but a method: on a function
   outside a class, or on a `property` or `staticmethod` object.
 - `make public-names` refuses the mark on a method whose name another public class has
@@ -79,7 +81,8 @@ users were promised 90 days of warnings.
 - With the environment variable `POLICYENGINE_CORE_WARN_INTERNAL_USE` set to `1` when
   core is imported, each call from a module outside `policyengine_core` gives a
   `CoreInternalUseWarning`, which points at the call. It finds the calls that
-  `check-usage` can't tell. Any other value, or none, leaves it off.
+  `check-usage` can't tell. Any other value, or none, leaves it off. When the standard
+  library makes the call, as `ThreadPoolExecutor.submit` does, the warning points there.
 
 The setting is for a test job, since it makes each call of a marked method slower. Core
 reads it once, so set it before Python starts, for example in the `env:` of the job, and

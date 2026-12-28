@@ -42,6 +42,9 @@ class Microsimulation(Simulation):
     calculation runs, in this simulation or any other (by core, or by a
     formula), returns a plain array, with enums left as codes, as a
     ``Simulation`` does: core and formulas use the values, not the weights.
+    A calculation starts in ``Simulation``'s method, so a read that a subclass's
+    own method makes before it calls that one doesn't count as made while its
+    calculation runs.
     Passing ``use_weights`` or ``decode_enums`` overrides either default.
     ``calculate_dataframe`` returns the same frame wherever it is called from.
     """

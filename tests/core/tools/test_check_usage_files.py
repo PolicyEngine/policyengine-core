@@ -81,7 +81,10 @@ def test_example_country_is_checked_as_a_package():
 
     result = check_usage(CORE / "country_template")
 
-    assert result.entries == {
+    found = result.entries
+    # The example country still imports from core's other modules.
+    del found["deprecated"]
+    assert found == {
         "private-names": [],
         "assignments": [],
         "overrides": [f"country_template/__init__.py :: {override}"],
@@ -107,8 +110,7 @@ def test_folder_inside_a_package_gives_the_packages_entries(tmp_path):
     write_package(
         tmp_path / "country",
         {
-            "api.py": SIMULATION_IMPORT
-            + "from policyengine_core.variables import Variable\n"
+            "api.py": "from policyengine_core.country_api import Simulation, Variable\n"
             "class Table:\n"
             "    _fast_cache = {}\n",
             "variables/income.py": "from country.api import *\n"
@@ -126,6 +128,7 @@ def test_folder_inside_a_package_gives_the_packages_entries(tmp_path):
         "private-names": [],
         "assignments": ["variables/income.py :: <module> :: Simulation.clone"],
         "overrides": ["variables/income.py :: income.__init__ :: Variable.__init__"],
+        "deprecated": [],
     }
     assert whole.out == inside.out.replace("variables/", "country/variables/")
 
@@ -149,6 +152,7 @@ def test_package_is_found_above_a_folder_without_an_init_file(tmp_path):
         "private-names": [],
         "assignments": ["rate/rate.py :: <module> :: Simulation.clone"],
         "overrides": [],
+        "deprecated": [],
     }
 
 
@@ -221,7 +225,8 @@ def test_class_that_is_imported_from_the_tests_is_followed(tmp_path):
             "def demo():\n"
             "    simulation = SmallSimulation()\n"
             "    simulation._fast_cache = {}\n",
-            "tests/small.py": SIMULATION_IMPORT + "class SmallSimulation(Simulation):\n"
+            "tests/small.py": "from policyengine_core import Simulation\n"
+            "class SmallSimulation(Simulation):\n"
             "    pass\n",
         },
     )

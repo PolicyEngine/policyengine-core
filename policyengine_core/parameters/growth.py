@@ -23,6 +23,7 @@ from policyengine_core.parameters._checked_values import (
     is_real_number,
 )
 from policyengine_core.parameters._dated_values import is_calculated
+from policyengine_core.parameters._index_levels import IndexLevels, index_levels
 from policyengine_core.parameters._reform_record import (
     copy_with_values,
     values_on_the_laws_dates,
@@ -233,7 +234,7 @@ def grow_values(
     last = next((entry for entry in law if entry.value is not None), None)
     if last is None:
         return {}
-    levels = _index_levels(rule.index, index)
+    levels = index_levels(rule.index, index)
     amount = last.value
     if isinstance(rule.grow_from, Base):
         # A calculated value between two law values is interpolated, and a later one
@@ -275,7 +276,8 @@ def grow_reform_value(
     """Return the values that a reform value takes after its start, by date.
 
     There are none, so the value stays as the reform sets it, when the index has no
-    value or 0 on the date growth is measured from.
+    value or 0 on the date growth is measured from. A value that has already grown by
+    its start has the grown value there too.
 
     Args:
         rule: The reform value's ``indexing``. What it leaves out takes its default:
@@ -300,13 +302,17 @@ def grow_reform_value(
             f"{change.value!r}."
         )
     rule = _rule_for_change(rule, parameter, change).with_reading_day(reading_day)
-    levels = _index_levels(rule.index, index)
+    levels = index_levels(rule.index, index)
     amount_date = _amount_date(rule, levels, change)
     amount_level = levels.level(amount_date)
     if not amount_level:
         return {}
     grown_from = _GrownFrom(change.value, amount_date, amount_level)
-    return _grow(rule, levels, change, grown_from)
+    start = DatedValue(amount_date, change.value)
+    grown = _grow(rule, levels, start, grown_from)
+    later = {date: value for date, value in grown.items() if date > change.date}
+    by_start = [value for date, value in grown.items() if date <= change.date]
+    return {change.date: by_start[-1], **later} if by_start else later
 
 
 def _rule_for_change(
@@ -332,7 +338,11 @@ def _rule_for_change(
 
 
 def _base_for_change(base: Base, name: str, change: DatedValue) -> Base:
-    """Return a reform value's base: its own amount, before the first year grown."""
+    """Return a reform value's base: its own amount, before the first year grown.
+
+    The first year can only be the change's own or an earlier one where the base
+    states its amount, as the later part of an interrupted value does.
+    """
     start_year = int(change.date[:4])
     first_year = base.first_year or start_year + 1
     period = start_year if base.period is None else base.period
@@ -340,13 +350,19 @@ def _base_for_change(base: Base, name: str, change: DatedValue) -> Base:
     if base.value is not None and not math.isclose(
         base.value, change.value, rel_tol=1e-9
     ):
+        advice = (
+            "leave it out"
+            if first_year > start_year
+            else "give the same amount for both"
+        )
         problem = (
             f"`value` {base.value!r} isn't the value the reform sets, "
-            f"{change.value!r}; leave it out"
+            f"{change.value!r}; {advice}"
         )
-    elif first_year <= start_year:
+    elif first_year <= start_year and base.value is None:
         problem = (
-            f"`first_year` {first_year} isn't after the change's year, {start_year}"
+            f"`first_year` {first_year} isn't after the change's year, {start_year}, "
+            "and no `value` says which amount had grown by then"
         )
     elif int(period_date(period)[:4]) >= first_year:
         problem = f"`period` {period} isn't before the first year grown, {first_year}"
@@ -377,68 +393,7 @@ def _declared_rounding(parameter: Parameter) -> Rounding:
     return rounding or Rounding()
 
 
-class _OwnDates:
-    """The index's levels when a value starts on each of the index's own dates."""
-
-    def __init__(self, index: Parameter) -> None:
-        self.index = index
-
-    def start_of(self, period: int | str | None) -> str:
-        return period_date(period)
-
-    def level(self, date: str) -> float | None:
-        return self.index(date)
-
-    def after(self, date: str) -> Iterator[tuple[str, float | None]]:
-        for entry in reversed(self.index.values_list):
-            if entry.instant_str > date:
-                yield entry.instant_str, entry.value
-
-
-class _YearlyDates:
-    """The index's levels when a value starts on one day of each year."""
-
-    def __init__(
-        self, reading: IndexReading, read: ReadingDay, index: Parameter
-    ) -> None:
-        self.index = index
-        self.years_before = read.years_before
-        self.reading_day = f"{read.month:02}-{read.day:02}"
-        month, day = reading.values_start or FIRST_OF_JANUARY
-        self.start_day = f"{month:02}-{day:02}"
-        last_date = index.values_list[0].instant_str if index.values_list else "0000"
-        self.last_year = int(last_date[:4])
-        if reading.values_start is not None:
-            self.last_year += read.years_before - (self.reading_day > last_date[5:])
-
-    def start_of(self, period: int | str | None) -> str:
-        if str(period).isdecimal():
-            return f"{int(str(period)):04}-{self.start_day}"
-        return period_date(period)
-
-    def level(self, date: str) -> float | None:
-        return self._level_for(self._year_in_force(date))
-
-    def after(self, date: str) -> Iterator[tuple[str, float | None]]:
-        for year in range(self._year_in_force(date) + 1, self.last_year + 1):
-            yield f"{year:04}-{self.start_day}", self._level_for(year)
-
-    def _year_in_force(self, date: str) -> int:
-        return int(date[:4]) - (date[5:] < self.start_day)
-
-    def _level_for(self, year: int) -> float | None:
-        return self.index(f"{year - self.years_before:04}-{self.reading_day}")
-
-
-def _index_levels(reading: IndexReading, index: Parameter) -> _OwnDates | _YearlyDates:
-    if reading.read is None:
-        return _OwnDates(index)
-    return _YearlyDates(reading, reading.read, index)
-
-
-def _amount_date(
-    rule: UpratingRule, levels: _OwnDates | _YearlyDates, start: DatedValue
-) -> str:
+def _amount_date(rule: UpratingRule, levels: IndexLevels, start: DatedValue) -> str:
     """Return the date of the index level that the first amount goes with."""
     if isinstance(rule.grow_from, Base):
         return levels.start_of(rule.grow_from.period)
@@ -455,7 +410,7 @@ class _GrownFrom(NamedTuple):
 
 def _grow(
     rule: UpratingRule,
-    levels: _OwnDates | _YearlyDates,
+    levels: IndexLevels,
     start: DatedValue,
     grown_from: _GrownFrom,
     end: str | None = None,

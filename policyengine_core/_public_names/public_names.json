@@ -422,6 +422,7 @@
       "name",
       "neutralize_variable",
       "parameter_aliases",
+      "parameter_changes",
       "parameter_steps",
       "parameter_values",
       "parameters",
@@ -442,6 +443,7 @@
       "variables",
       "variables_dir"
     ],
+    "ReformDictionaryError": [],
     "RemovedParameterError": [
       "instant_str",
       "message",
@@ -825,6 +827,7 @@
       "Population",
       "ReadOnlySimulationError",
       "Reform",
+      "ReformDictionaryError",
       "Simulation",
       "SimulationBuilder",
       "SituationParsingError",
@@ -843,8 +846,11 @@
       "get_runtime_metadata",
       "instant",
       "load_parameter_file",
+      "parameter_changes_from_dict",
       "period",
-      "record_step_timings"
+      "read_period_key",
+      "record_step_timings",
+      "separate_overlapping_changes"
     ],
     "policyengine_core.country_api": [
       "ArrayLike",
@@ -883,6 +889,7 @@
       "QuantityType",
       "ReadOnlySimulationError",
       "Reform",
+      "ReformDictionaryError",
       "RemovedParameterError",
       "Simulation",
       "SimulationBuilder",
@@ -903,8 +910,11 @@
       "get_runtime_metadata",
       "instant",
       "load_parameter_file",
+      "parameter_changes_from_dict",
       "period",
-      "resolve_parameter_path"
+      "read_period_key",
+      "resolve_parameter_path",
+      "separate_overlapping_changes"
     ],
     "policyengine_core.model_api": [
       "ADD",

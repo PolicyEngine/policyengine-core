@@ -104,9 +104,9 @@ true_input_variables = { decision = "deprecate", used_by = "Only a test, in poli
 # For `_uprating_index_value` and `_latest_input_key`, a later change adds
 # public functions to `policyengine_core.country_api` instead: `uprating_factor`
 # and `input_period_priority`. For `_period_key_update_kwargs`, which reads a
-# reform's date keys, a later change adds `parameter_changes_from_dict`. For
-# `_subsample_weight_period`, `_BranchClone` and `_branch_clone`, which they use
-# to sample households, `subsample` will do. For `_at_instant_cache`,
+# reform's date keys, `parameter_changes_from_dict` and `read_period_key` will do.
+# For `_subsample_weight_period`, `_BranchClone` and `_branch_clone`, which they
+# use to sample households, `subsample` will do. For `_at_instant_cache`,
 # `_get_at_instant` and `_name`, which policyengine-uk uses for the old and
 # removed paths of parameters, a system's `parameter_aliases` and
 # `removed_parameters` will do. It also overrides `_get_at_instant` to read each

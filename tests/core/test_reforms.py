@@ -505,7 +505,7 @@ def test_from_dict_bad_key_is_atomic(tax_benefit_system):
         ("policy.other", {"year:2020-1-1:1": 2}, ValueError, "not a valid instant"),
         ("policy.other", {"onward": 2}, ValueError, "not a valid instant"),
         ("policy.other", {"onward.2021": 2}, ValueError, "not a valid instant"),
-        ("policy.other", {"2020.onwards": 2}, ValueError, "2026-01-01.onward"),
+        ("policy.other", {"2020.onwards": 2}, ValueError, "YYYY-MM-DD.onward"),
         ("policy.other", "bad", ParameterParsingError, "allowed types"),
         ("policy.other", {"2020": {}}, ParameterParsingError, "allowed types"),
     ],

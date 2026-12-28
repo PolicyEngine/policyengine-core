@@ -367,26 +367,35 @@ def _package_before(
 ) -> Iterator[_PackageBefore]:
     """Find a package in the base branch, also when the change moves it.
 
-    A package that isn't there has moved when exactly one of the packages that the base
-    branch includes for the same check is gone.
+    A package that isn't there has moved when it is the only one that the change adds to
+    those that the registry includes for the check, and the change takes only one out.
     """
     package = normalized_package(include.package)
     with base_files(root, base_ref, folder) as base_folder:
-        registry, _ = load_registry(base_folder)
-        includes = {
-            normalized_package(each.package): each
-            for each in (registry.includes if registry else ())
-            if each.check == include.check
-        }
+        includes = _includes_by_package(base_folder, include.check)
         is_there = (base_folder / package).is_dir()
-        gone = [each for each in includes if not (root / each).is_dir()]
-        if is_there or len(gone) != 1:
+        now = _includes_by_package(root, include.check)
+        taken_out = [each for each in includes if each not in now]
+        added = [each for each in now if each not in includes]
+        has_moved = not is_there and added == [package] and len(taken_out) == 1
+        if not has_moved:
             here = package if is_there else None
             yield _PackageBefore(base_folder, here, includes.get(package))
             return
     # What was around the package may have moved too, so read all of its top folder.
-    with base_files(root, base_ref, PurePosixPath(gone[0]).parts[0]) as base_folder:
-        yield _PackageBefore(base_folder, gone[0], includes[gone[0]])
+    former = taken_out[0]
+    with base_files(root, base_ref, PurePosixPath(former).parts[0]) as base_folder:
+        yield _PackageBefore(base_folder, former, includes[former])
+
+
+def _includes_by_package(root: Path, check: str) -> dict[str, Include]:
+    """Return a registry's includes for a check, by the path of their package."""
+    registry, _ = load_registry(root)
+    return {
+        normalized_package(each.package): each
+        for each in (registry.includes if registry else ())
+        if each.check == check
+    }
 
 
 def _included(include: Include, findings: Iterable[Finding]) -> list[Finding]:
@@ -454,8 +463,7 @@ def compare_with_base(
                 include.check,
                 f"{finding} is {_change(finding, base_exceptions)}. "
                 f"{_growth(include, head, base)}",
-                f"{finding.instead or 'write it without breaking the rule'}, or accept "
-                "it by adding this "
+                f"{_correction(finding)}, or accept it by adding this "
                 f"row to the [[include]] for {include.package} in {REGISTRY_PATH}",
                 example=exception_row(finding),
             )
@@ -463,6 +471,12 @@ def compare_with_base(
             if finding not in refused
         )
     return violations, notes
+
+
+def _correction(finding: Finding) -> str:
+    """Say how to correct a finding, with what to use instead where that is known."""
+    instead = f" ({finding.instead})" if finding.instead else ""
+    return f"write it without breaking the rule{instead}"
 
 
 def _counts(include: Include, head: Sequence[Finding], base: Sequence[Finding]) -> str:

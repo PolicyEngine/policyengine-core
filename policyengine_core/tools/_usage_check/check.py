@@ -86,7 +86,8 @@ def check_package(folder: Path, path: Path | None = None) -> list[Finding]:
             each.path,
             "" if each.function == MODULE_LEVEL else each.function,
             each.expression,
-            each.instead,
+            # The record can write a replacement for the middle of a sentence.
+            each.instead.rstrip(","),
         )
         for kind, rule in RULES.items()
         for each in found[kind]

@@ -1144,10 +1144,11 @@ with a link to the guide instead of a row. A new row can only accept a finding t
 the base branch already has, or one that takes the place of another.
 `core.usage.replaced-methods` and `core.usage.swapped-functions` are such rules.
 
-A package that isn't in the base branch is compared with the one package that the
-base branch's registry includes for the same check and whose folder is gone, so a
-package can be renamed or moved, with its rows. When there are none or several of
-those, everything in the package counts as added.
+A package can be renamed or moved, with its rows. When a pull request takes one
+package out of those that the registry includes for a check, and puts in one that the
+base branch doesn't have, the new one is compared with the old one. When it takes out
+or puts in several, everything in a new package counts as added, so move one package
+in each pull request.
 
 A repository without a registry in its base branch has no exceptions there, so
 the pull request that adds the registry passes.

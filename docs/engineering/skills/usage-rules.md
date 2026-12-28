@@ -48,8 +48,8 @@ to this guide instead of printing a row.
   the removed one had a row, the check fails until the new one has a row in its place,
   and prints that row.
 - A package that moves to another folder, or gets another name, is compared with what it
-  was, when it is the only one that the registry no longer includes. A class that moves
-  to another package in the registry counts as added there.
+  was, when it is the only package that the pull request takes out of the registry or
+  puts in. A class that moves to another package in the registry counts as added there.
 
 ## Accepting a finding
 
@@ -155,7 +155,7 @@ In a parameter file, a row's `function` is the key that holds the deprecated one
 ```toml
 [[include.exception]]
 rule = "core.usage.deprecated-names"
-path = "policyengine_us/parameters/gov/irs/credits/ctc/amount.yaml"
+path = "policyengine_us/parameters/gov/census/spm/work_expense/weekly_amount.yaml"
 function = "metadata"
 finding = "uprating"
 reason = "Its new form has four parts, which scripts/rewrite_uprating_metadata.py writes."

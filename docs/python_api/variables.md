@@ -29,5 +29,6 @@ class net_worth(Variable):
 Only a variable with `value_type = float` can declare `dtype`, as `np.float32` or
 `np.float64`. Any other value raises `ValueError` when the tax-benefit system loads the
 variable. A class based on another variable's class has its `dtype`, unless it declares
-its own. A reform's version of a variable that declares none keeps the `dtype` of the
-variable that it replaces, if both are `float`.
+its own. When a reform changes a variable with `update_variable` and declares no
+`dtype`, the variable keeps the one that it had, if it was and still is `float`. With
+`replace_variable`, the reform's class has to declare it again.

@@ -107,3 +107,28 @@ def test_a_tree_that_a_reform_puts_in_place_is_marked(apply_reform):
 
     assert system.parameters is other_tree
     assert [change.value for change in rate.reform_values] == [0.42]
+
+
+class SystemOfAnotherClass:
+    """A system that isn't core's ``TaxBenefitSystem``, as tests of packages have."""
+
+    parameters: Any
+
+    def __init__(self, system: Any) -> None:
+        vars(self).update(vars(system))
+
+
+def test_a_simulation_applies_a_reform_to_a_system_without_the_method():
+    simulation: Any = Simulation(situation=SITUATION)
+    system = SystemOfAnotherClass(simulation.tax_benefit_system)
+    simulation.tax_benefit_system = system
+    rate = system.parameters.taxes.income_tax_rate
+
+    class ChangesTheRate(Reform):
+        def apply(self):
+            rate.update(start="2022-01-01", value=0.42)
+
+    simulation.apply_reform(ChangesTheRate)
+
+    assert not hasattr(system, "record_reform_writes")
+    assert [change.value for change in rate.reform_values] == [0.42]

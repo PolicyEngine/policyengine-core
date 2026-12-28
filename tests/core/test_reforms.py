@@ -1,5 +1,4 @@
 import warnings
-from functools import partial
 from unittest.mock import Mock, PropertyMock
 
 import pytest
@@ -549,18 +548,13 @@ def test_invalid_in_place_reform_preserves_history(
 def test_empty_in_place_reform_does_not_read_the_parameters(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A stand-in system with no attribute but parameters, whose reads are counted,
-    # and core's own method that names the tree a reform writes to.
-    system = Mock(spec=["parameters", "record_reform_writes"])
-    system.record_reform_writes.side_effect = partial(
-        TaxBenefitSystem.record_reform_writes, system
-    )
+    # A stand-in system with no attribute but parameters, whose reads are counted.
+    system = Mock(spec=["parameters"])
     parameters = PropertyMock()
     monkeypatch.setattr(type(system), "parameters", parameters, raising=False)
 
     TaxBenefitSystem.apply_reform_set(system, {})
 
-    assert system.record_reform_writes.called
     parameters.assert_not_called()
 
 

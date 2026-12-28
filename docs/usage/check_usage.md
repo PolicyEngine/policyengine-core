@@ -179,6 +179,10 @@ These aren't found:
   function of the same file; a tuple, list, set or dictionary that a loop goes
   over. The loop can name the collection if the same file defines it, or imports
   it by name from the file that does;
+- a deprecated or core-internal name that is given as text to a local name, or in a
+  collection that a loop goes over. It is found in the call that uses it, as in
+  `getattr(holder, "fits_definition")`, in a default value, and in a call, by name, of
+  a function of the same file;
 - an assignment onto a class, module or function of core's that comes from a
   function's result, a call of a method or of another file's function, an object's
   attribute or a dictionary;

@@ -67,7 +67,8 @@ name public.
 
 A marked name needs no entry in the record of deprecated names and no waiting period: it
 still works, and only stops being public. Once it is marked, a later pull request may
-rename or remove it at any time.
+rename or remove it at any time. So don't mark a name that the record already has: its
+users were promised 90 days of warnings.
 
 ## What another package sees
 
@@ -82,13 +83,21 @@ rename or remove it at any time.
 
 The setting is for a test job, since it makes each call of a marked method slower. Core
 reads it once, so set it before Python starts, for example in the `env:` of the job, and
-turn the package's own warnings into errors in its pytest configuration:
+turn the warnings into errors in the package's pytest configuration. An application names
+its own modules, so that another package's calls fail nothing:
 
 ```ini
 filterwarnings =
     error::policyengine_core.CoreInternalUseWarning:policyengine_household_.*
 ```
 
-Core's example country, `policyengine_core.country_template`, is inside
-`policyengine_core`, so its calls don't warn. `check-usage` reads it as any other
-package.
+A country package leaves out the last part, since core gives each variable's file a
+module name of its own, which doesn't start with the package's:
+
+```ini
+filterwarnings =
+    error::policyengine_core.CoreInternalUseWarning
+```
+
+For the same reason, a call in a formula of core's example country warns, although
+`policyengine_core.country_template` is inside `policyengine_core`.

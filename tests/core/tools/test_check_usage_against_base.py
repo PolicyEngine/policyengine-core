@@ -29,6 +29,7 @@ TEMPLATE = "policyengine_core/country_template"
 REPLACED_METHODS = "core.usage.replaced-methods"
 SWAPPED_FUNCTIONS = "core.usage.swapped-functions"
 PRIVATE_NAMES = "core.usage.private-names"
+INTERNAL_NAMES = "core.usage.core-internal-names"
 DEPRECATED_NAMES = "core.usage.deprecated-names"
 # A package imports core's names from its public modules.
 SIMULATION = "from policyengine_core import Simulation\n"
@@ -233,6 +234,33 @@ def test_more_private_names_fail(repository):
     )
     change(repository, files, (*ROWS, accepted))
 
+    assert compare(repository).exit_code == NO_FINDING
+
+
+def test_a_new_core_internal_name_needs_a_row(repository):
+    registry = REGISTRY.replace(PRIVATE_NAMES, INTERNAL_NAMES)
+    registry_file = repository / "rules" / "registry.toml"
+    source = (
+        "from policyengine_core.country_api import Population\n"
+        "def is_empty(population: Population):\n"
+        "    return not population.has_stored_values()\n"
+    )
+    write_package(repository / "pkg", {"stored.py": source})
+    registry_file.write_text(registry + "".join(ROWS))
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "Call a method that is for core's own use")
+
+    refused = compare(repository)
+    accepted = row(
+        INTERNAL_NAMES, "stored.py", "is_empty", "population.has_stored_values"
+    )
+    registry_file.write_text(registry + "".join((*ROWS, accepted)))
+
+    assert refused.exit_code == FINDINGS
+    assert (
+        "pkg/stored.py, in is_empty: population.has_stored_values is new" in refused.out
+    )
+    assert "docs/engineering/skills/usage-rules.md#core-internal-names" in refused.out
     assert compare(repository).exit_code == NO_FINDING
 
 

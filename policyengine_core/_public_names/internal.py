@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from traceback import FrameSummary
+    from types import FrameType
 
 __all__ = [
     "WARNING_SETTING",
@@ -100,13 +101,23 @@ def _warning_outside_core(
 
     @functools.wraps(function)
     def called(*args: _Arguments.args, **kwargs: _Arguments.kwargs) -> _Result:
-        frame = inspect.currentframe()
-        caller = frame.f_back if frame is not None else None
-        if caller is not None and not _is_core(caller.f_globals.get("__name__", "")):
-            warnings.warn(message, CoreInternalUseWarning, stacklevel=2)
+        # This call's own frame gets no name here. With one it would hold itself, and
+        # its callers' values with it, until Python's garbage collector runs.
+        caller = getattr(inspect.currentframe(), "f_back", None)
+        calls_back = 2
+        # functools.cached_property calls its function from Python code of its own.
+        while caller is not None and _module_of(caller) == functools.__name__:
+            caller = caller.f_back
+            calls_back += 1
+        if caller is not None and not _is_core(_module_of(caller)):
+            warnings.warn(message, CoreInternalUseWarning, stacklevel=calls_back)
         return function(*args, **kwargs)
 
     return called
+
+
+def _module_of(frame: FrameType) -> str:
+    return frame.f_globals.get("__name__", "")
 
 
 def _is_core(module: str) -> bool:

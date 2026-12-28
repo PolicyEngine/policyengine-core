@@ -17,7 +17,7 @@ When writing or reviewing a formula, read
 `docs/engineering/skills/formula-rules.md`.
 
 Before a package built on core replaces one of core's methods, assigns onto one of
-its classes or uses one of its private names, read
+its classes or uses one of its private or core-internal names, read
 `docs/engineering/skills/usage-rules.md`.
 
 When reviewing changes to public APIs, architecture, documentation, or generated

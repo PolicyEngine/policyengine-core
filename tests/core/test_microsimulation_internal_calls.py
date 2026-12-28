@@ -308,7 +308,7 @@ def test_top_level_call_builds_one_weighted_series(method, variable, period, exp
 
 def test_divide_over_a_year_is_weighted_once():
     # Over a year, Simulation.calculate_divide reads the variable with
-    # ``self.calculate``. That read is inside the division, so it builds no
+    # ``self.calculate``. That read is part of the division, so it builds no
     # weights and leaves enum codes; the division's result gets the weights.
     simulation_under_test = microsimulation()
     read = {}

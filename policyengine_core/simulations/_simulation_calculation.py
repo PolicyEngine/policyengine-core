@@ -631,11 +631,9 @@ class _Calculation(_CachedCalculation):
                         variable, period, result, input_state
                     )
             elif period.unit == periods.YEAR:
-                # The read is part of this division: in its frame, a
-                # Microsimulation doesn't take it for a call from outside.
-                frame = _frame_for(cast("Simulation", self), outermost=False)
-                with frame if frame is not None else nullcontext():
-                    return self.calculate(variable_name, period)
+                # The read is part of this division, whoever asked for it.
+                own_read_options = getattr(self, "_own_read_options", {})
+                return self.calculate(variable_name, period, **own_read_options)
 
             msg = (
                 f"Unable to divide the value of '{variable_name}' to match "

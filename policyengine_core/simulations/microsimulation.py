@@ -6,7 +6,7 @@ with entity weights (a weighted ``MicroSeries``) to a caller outside a calculati
 from, unless ``use_weights`` is false.
 """
 
-from typing import Dict, Tuple, Type
+from typing import ClassVar, Dict, Tuple, Type
 
 import numpy as np
 import pandas as pd
@@ -45,6 +45,14 @@ class Microsimulation(Simulation):
     Passing ``use_weights`` or ``decode_enums`` overrides either default.
     ``calculate_dataframe`` returns the same frame wherever it is called from.
     """
+
+    # For a read that core makes where no calculation is running yet: the
+    # one-year read of ``Simulation.calculate_divide``. It gets the values as
+    # a read made while a calculation runs does.
+    _own_read_options: ClassVar[dict[str, bool]] = {
+        "use_weights": False,
+        "decode_enums": False,
+    }
 
     def get_weights(
         self,
@@ -183,8 +191,8 @@ class Microsimulation(Simulation):
         if decode_enums is None:
             decode_enums = False
         # Over a year, ``Simulation.calculate_divide`` reads the variable with
-        # ``self.calculate``, inside this call, so it gets enum codes; the
-        # result is decoded once, here.
+        # ``self.calculate`` and ``_own_read_options``, so it gets enum codes;
+        # the result is decoded once, here.
         values = super().calculate_divide(
             variable_name, period, decode_enums=decode_enums
         )

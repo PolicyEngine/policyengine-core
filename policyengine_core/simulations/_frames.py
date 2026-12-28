@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Lock, get_ident
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, cast
 
 import numpy as np
 
@@ -345,6 +345,47 @@ class _Frame:
         return False
 
 
+class _SharedFrame:
+    """A calculation that shares ``frame``, but can still run when that has closed.
+
+    ``frame`` was opened in the context this one was copied from, in another
+    thread, say. Every note goes on ``frame`` itself, and every answer comes
+    from it, as for any calculation that shares a frame (``_frame_for``). Only
+    whether a calculation is running is its own (``calculation_is_running``).
+
+    Used as a context manager: entering takes the place of ``frame`` in this
+    context and is listed in the simulation's ``_open_frames``. Leaving hands
+    nothing to a caller, since all it noted is on ``frame`` already.
+    """
+
+    __slots__ = ("frame", "registry", "thread", "token")
+
+    def __init__(self, frame: _Frame) -> None:
+        self.frame = frame
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self.frame, name)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name in _SharedFrame.__slots__:
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self.frame, name, value)
+
+    def __enter__(self) -> Self:
+        self.registry = self.frame.registry
+        self.registry.add(self)
+        self.thread = get_ident()
+        outer = _calculation_frames.get()[:-1]
+        self.token = _calculation_frames.set((*outer, self))
+        return self
+
+    def __exit__(self, *exc_info: object) -> bool:
+        self.registry.discard(self)
+        _calculation_frames.reset(self.token)
+        return False
+
+
 def calculation_is_running() -> bool:
     """Whether a calculation is running in this context, in any simulation.
 
@@ -416,9 +457,8 @@ def _frame_for(simulation: Simulation, outermost: bool) -> _Frame | None:
     from (``Simulation.calculate``). Once a shared frame cannot cache,
     independent nested work gets a fresh frame so it can still cache. Reads
     and mutations remain guarded (``_Frame.may_keep``). A calculation in
-    another thread than the frame's, or after the frame has closed, has its
-    own too, so that it counts as running until it ends
-    (``calculation_is_running``).
+    another thread than the frame's, or after the frame has closed, shares it
+    through a ``_SharedFrame``, so that it counts as running until it ends.
     """
     if outermost:
         return _Frame(simulation)
@@ -433,7 +473,7 @@ def _frame_for(simulation: Simulation, outermost: bool) -> _Frame | None:
         # which has ended, or can end before this one does. A frame closes
         # before its thread ends, so an open frame's thread number can't
         # belong to a later thread that was given the same number.
-        return _Frame(simulation)
+        return cast("_Frame", _SharedFrame(innermost))
     return None
 
 

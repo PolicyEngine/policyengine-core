@@ -13,6 +13,7 @@ from policyengine_core.parameters._checked_values import (
     is_number,
     is_real_number,
 )
+from policyengine_core.parameters._reform_record import held_values
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.value_sources import ValueSource
@@ -334,9 +335,9 @@ def base_mode_entries(
     )
     base_value = get_base_value(parameter, base_instant, stated_value)
 
-    if not parameter.values_list:
+    if not held_values(parameter):
         raise base_mode_error(parameter, "it has no values to project after.")
-    latest = max(parameter.values_list, key=lambda value: value.instant_str)
+    latest = max(held_values(parameter), key=lambda value: value.instant_str)
     if latest.value is None:
         raise base_mode_error(
             parameter,
@@ -346,7 +347,7 @@ def base_mode_entries(
     last_instant = instant_of(latest.instant_str)
 
     projections: list[ParameterAtInstant] = []
-    for entry in uprating_parameter.values_list[::-1]:
+    for entry in held_values(uprating_parameter)[::-1]:
         entry_instant = instant_of(entry.instant_str)
         if entry_instant <= last_instant or entry_instant < base_instant:
             continue

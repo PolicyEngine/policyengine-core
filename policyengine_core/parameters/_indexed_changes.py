@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from policyengine_core.parameters._dated_values import values_after_reform
 from policyengine_core.parameters._reform_record import (
     copy_with_values,
+    held_values,
     record_of,
     values_on_the_laws_dates,
     values_without_reform,
@@ -140,12 +141,12 @@ def apply_indexed_change(
     change = with_indexed_values(change, parameter, root, parameter_paths, system)
     record = record_of(parameter)
     values = values_after_reform(
-        parameter.values_list, [change], parameter_name=parameter.name
+        held_values(parameter), [change], parameter_name=parameter.name
     )
     write_reform(
         parameter,
         values,
-        parameter.values_list if record is None else record.without_reform,
+        held_values(parameter) if record is None else record.without_reform,
         (*parameter.reform_values, change),
         changed_by_steps=record is not None and record.changed_by_steps,
     )

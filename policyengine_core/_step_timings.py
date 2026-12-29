@@ -267,7 +267,8 @@ def _count_parameter_tree(root: object) -> dict[str, int] | None:
     for descendant in root.get_descendants():
         if isinstance(descendant, Parameter):
             parameters += 1
-            values += len(descendant.values_list)
+            # ``Parameter.values_list`` would copy the dated values a clone shares.
+            values += len(vars(descendant)["values_list"])
         else:
             nodes += 1
     return {"parameter_nodes": nodes, "parameters": parameters, "values": values}

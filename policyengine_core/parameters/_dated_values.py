@@ -7,7 +7,7 @@ applies from its date until the next one's.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, cast
 
 from policyengine_core.parameters.helpers import _compose_name
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
@@ -153,6 +153,12 @@ class ReplacesRemoval(ParameterAtInstant):
 
     removal: ParameterAtInstant
 
+    def clone(self) -> Self:
+        """Return a copy that keeps a copy of the law's value too."""
+        copied = cast("Self", super().clone())
+        copied.removal = self.removal.clone()
+        return copied
+
     @classmethod
     def with_value(cls, removal: ParameterAtInstant, value: object) -> Self:
         """Return the calculated ``value`` that takes the place of ``removal``."""
@@ -270,6 +276,7 @@ class RecordedValues:
             again after changes.
         changes: The changes a reform had made.
         changed_by_steps: Whether one of those steps had changed it already.
+        shares_values: Whether it could hold another parameter's dated values.
 
     """
 
@@ -277,3 +284,4 @@ class RecordedValues:
     without_reform: KeptValues
     changes: tuple[ParameterChange, ...]
     changed_by_steps: bool
+    shares_values: bool

@@ -76,6 +76,12 @@ brackets:
     rate:
       2020-01-01: 0.2
 """,
+    "late_steps": """
+description: An amount with two dates.
+values:
+  2020-01-01: 0
+  2024-01-01: 400
+""",
     "removed": """
 description: An amount whose law ends in 2022, which a function goes on from.
 metadata:
@@ -215,6 +221,12 @@ def let_the_flat_amount_grow(system: Any) -> None:
     system.parameters.flat.metadata["uprating"] = "price_index"
 
 
+def interpolate_by_month(system: Any) -> None:
+    ramp = system.parameters.ramp
+    ramp.metadata["interpolation"]["interval"] = "month"
+    ramp.interpolated = False
+
+
 def names_below(path: str) -> Callable[[TaxBenefitSystem], object]:
     return lambda system: list(parameters_of(system).get_child(path).children)
 
@@ -227,52 +239,108 @@ def add_a_ramp_to_the_law(law: TaxBenefitSystem) -> None:
     parameters_of(law).add_child("late_ramp", Parameter("late_ramp", ramp))
 
 
+def let_the_built_law_interpolate(law: TaxBenefitSystem) -> None:
+    """Ask for the interpolation of a parameter that the build has finished."""
+    late_steps = parameters_of(law).late_steps
+    late_steps.metadata["interpolation"] = {"interval": "year"}
+
+
+def add_a_breakdown_to_the_law(law: TaxBenefitSystem) -> None:
+    """Merge parameters into the built law, as loading an extension does."""
+    amounts = {
+        "metadata": {
+            "breakdown": ["range(0, 2)"],
+            "propagate_metadata_to_children": True,
+            "unit": "currency-USD",
+        },
+        "0": {"2020-01-01": 1},
+    }
+    extension = ParameterNode("", data={"extension": {"late_amounts": amounts}})
+    parameters_of(law).merge(extension)
+
+
+def change_nothing(law: TaxBenefitSystem) -> None:
+    """Leave the law as it was built."""
+
+
 @pytest.mark.parametrize(
-    ("reform", "result", "expected"),
+    ("change_the_law", "reform", "result", "expected"),
     [
         pytest.param(
+            change_nothing,
             reform_that(widen_the_range),
             names_below("by_number"),
             ["0", "1", "2"],
             id="breakdown metadata",
         ),
         pytest.param(
+            change_nothing,
             reform_that(add_a_letter_in_place),
             names_below("by_letter"),
             ["a", "b", "c"],
             id="nested breakdown list in place",
         ),
         pytest.param(
+            change_nothing,
             reform_that(set_the_possible_values),
             lambda system: "lodger" in parameters_of(system).by_status.children,
             True,
             id="possible values in place",
         ),
         pytest.param(
+            change_nothing,
             reform_that(replace_the_variable),
             lambda system: parameters_of(system).by_status.lodger.metadata["uprating"],
             "price_index",
             id="another variable",
         ),
         pytest.param(
+            change_nothing,
             reform_that(let_the_flat_amount_grow),
             lambda system: list(yearly_values(system, "flat").values()),
             [10, 20, 40, 80, 160, 160],
             id="only metadata",
         ),
         pytest.param(
+            change_nothing,
+            reform_that(interpolate_by_month),
+            lambda system: 20 < parameters_of(system).ramp("2022-07-01") < 30,
+            True,
+            id="parameter to interpolate again, metadata in place",
+        ),
+        pytest.param(
+            add_a_ramp_to_the_law,
             CHANGES_FLAT,
             lambda system: list(yearly_values(system, "late_ramp").values()),
             [0, 100, 200, 300, 400, 400],
-            id="interpolation added to the law after its build",
+            id="parameter with interpolation added to the built law",
+        ),
+        pytest.param(
+            let_the_built_law_interpolate,
+            CHANGES_FLAT,
+            lambda system: list(yearly_values(system, "late_steps").values()),
+            [0, 100, 200, 300, 400, 400],
+            id="interpolation metadata added to the built law",
+        ),
+        pytest.param(
+            add_a_breakdown_to_the_law,
+            CHANGES_FLAT,
+            lambda system: {
+                name: child.metadata.get("unit")
+                for name, child in (
+                    parameters_of(system).extension.late_amounts.children.items()
+                )
+            },
+            {"0": "currency-USD", "1": "currency-USD"},
+            id="node with a breakdown added to the built law",
         ),
     ],
 )
 def test_a_policy_that_changes_what_a_step_reads_runs_the_step(
-    tmp_path, reform, result, expected
+    tmp_path, change_the_law, reform, result, expected
 ):
     law = law_of(tmp_path)
-    add_a_ramp_to_the_law(law)
+    change_the_law(law)
     system = shares_the_law(law)
 
     apply_parameter_changes(system, reform)

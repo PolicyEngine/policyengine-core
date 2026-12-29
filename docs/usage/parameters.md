@@ -106,6 +106,8 @@ metadata:
 parameter.metadata["reference"] = [*parameter.metadata["reference"], new_reference]
 ```
 
+In the tree of a system with a reform, a dated value is itself the law's until code reads or assigns `values_list` or `stated_values` of its parameter. The parameter then gets copies of its own, so what the code sets in place never reaches the law. Reading a value, as in `parameter("2026-01-01")`, makes no copy. A dated value set in place in the law's tree after the reform was applied shows in the reform's tree too, until that has its own copies. `Parameter.update` and assigning `values_list` don't show there.
+
 The same holds within one tree: a dated value written in dictionary form (`value:`, with or without `metadata:`) holds its parameter's metadata values, and `propagate_parameter_metadata` gives a node's descendants the node's values.
 
 ## How a system's parameters are built
@@ -147,6 +149,8 @@ A step's function is called with the system. It changes `system.parameters` or r
 ### What happens when a reform is applied
 
 A reform given to the constructor is applied once, to a clone of the built parameters. Then only what follows from its changes is worked out again: parameters grow again where the values they grow from changed, or where the index did.
+
+The clone shares the law's dated values until code reads or changes them (see [Metadata in copies](#metadata-in-copies)). Of core's own steps, `match_variable_structure`, `propagate_metadata` and `propagate_metadata_again` run again only if the reform added, removed, moved or replaced a member of the tree, or changed a member's metadata or a variable, or if the law's tree has a member that was added after its build, such as an extension's. `interpolate` runs again then too, and if the reform changed a law value. Otherwise only the parameters whose dated values the reform reached are compared with the law's.
 
 A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `backdate` or a later step. A step that runs once can't change the same parameters after it: the build raises `ValueError`, since a reform would take that change back. The function takes the system and the paths of the parameters whose values changed, or `None` when the system is built:
 

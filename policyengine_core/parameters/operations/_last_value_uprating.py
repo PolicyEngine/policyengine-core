@@ -1,7 +1,11 @@
 """Growth from a parameter's last value, on each date its index has a value."""
 
+from typing import Any, cast
+
 from policyengine_core.parameters._checked_values import instant_of
 from policyengine_core.parameters._dated_values import law_entries
+from policyengine_core.parameters._reform_record import held_values
+from policyengine_core.parameters.config import ALLOWED_PARAM_TYPES
 from policyengine_core.parameters.operations._base_mode_uprating import _project
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
@@ -14,7 +18,11 @@ def dated_value(
     parameter: Parameter, date: str, value: object, source: ValueSource
 ) -> ParameterAtInstant:
     """Return a value of ``parameter`` that starts on ``date``, from ``source``."""
-    dated = ParameterAtInstant(parameter.name, date, data={"value": value})
+    # A dictionary is read as a parameter file's is, with checks that a value of an
+    # allowed type always passes. An index's change gives half a million values.
+    is_allowed = isinstance(value, ALLOWED_PARAM_TYPES)
+    data: Any = cast("Any", value) if is_allowed else {"value": value}
+    dated = ParameterAtInstant(parameter.name, date, data=data)
     dated.source = source
     return dated
 
@@ -24,7 +32,7 @@ def law_values(parameter: Parameter) -> list[ParameterAtInstant]:
 
     They leave out calculated values and a first value copied to an earlier date.
     """
-    return law_entries(parameter.values_list)
+    return law_entries(held_values(parameter))
 
 
 def last_value_entries(
@@ -50,11 +58,11 @@ def last_value_entries(
         )
         raise ValueError(msg)
 
-    occupied = {v.instant_str for v in parameter.values_list}
+    occupied = {v.instant_str for v in held_values(parameter)}
     projections: list[ParameterAtInstant] = []
 
     # For each defined instant in the uprating parameter
-    for entry in uprating_parameter.values_list[::-1]:
+    for entry in held_values(uprating_parameter)[::-1]:
         if history[0].value is None and entry.instant_str >= history[0].instant_str:
             break
         if entry.instant_str in occupied or entry.value is None:

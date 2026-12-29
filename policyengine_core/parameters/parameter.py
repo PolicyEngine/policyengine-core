@@ -12,8 +12,7 @@ from policyengine_core.periods import period as get_period
 from policyengine_core.periods.helpers import _instant_from_string
 
 from . import _reform_record
-from ._dated_values import NewValue, law_entries, values_after
-from ._tree_state import raise_own_tree_version
+from ._dated_values import NewValue, values_after
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS
 from .helpers import _compose_name, _validate_parameter
@@ -180,16 +179,12 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         does a new one on a day that a change of the reform covers. A
         list that lacks a date the parameter had replaces everything it held.
         """
-        try:
-            return self.__dict__["values_list"]
-        except KeyError as error:
-            # Named as Python names a missing attribute, for ``hasattr``.
-            raise AttributeError(*error.args) from None
+        _reform_record.take_own_values(self)
+        return _reform_record.held_values(self)
 
     @values_list.setter
     def values_list(self, values: list[ParameterAtInstant]) -> None:
-        _reform_record.write_values(self, values)
-        raise_own_tree_version(self)
+        _reform_record.assign_values(self, values)
 
     @property
     def stated_values(self) -> list[ParameterAtInstant]:
@@ -199,7 +194,8 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         values copied to earlier dates. Where a country's build step runs again
         after changes, they are the values from before it.
         """
-        return law_entries(_reform_record.values_without_reform(self))
+        _reform_record.take_own_values(self)
+        return _reform_record.stated_values(self)
 
     @property
     def reform_values(self) -> tuple[ParameterChange, ...]:
@@ -219,6 +215,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         A reform's changes and the values grown after them are included. For a
         parameter those steps left as it was, this is ``values_list`` itself.
         """
+        _reform_record.take_own_values(self)
         return _reform_record.values_before_steps(self)
 
     def __repr__(self) -> str:
@@ -312,7 +309,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         return iter(())
 
     def _get_at_instant(self, instant: str) -> float | None:
-        for value_at_instant in self.values_list:
+        for value_at_instant in _reform_record.held_values(self):
             if value_at_instant.instant_str <= instant:
                 return value_at_instant.value
         return None

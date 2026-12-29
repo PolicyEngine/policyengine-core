@@ -23,6 +23,7 @@ from policyengine_core.simulations._frames import (
     _frame_for,
     _hand_to_waiting_ancestors,
     _note_unrecorded_simulation,
+    _track,
 )
 from policyengine_core.simulations._simulation_cached_calculation import (
     _CachedCalculation,
@@ -214,7 +215,9 @@ class _Calculation(_CachedCalculation):
                     if not frames:
                         _hand_to_waiting_ancestors(self, self._input_epoch, ())
                     elif frames[-1].simulation is not self:
-                        frames[-1].reads.setdefault(self, self._input_epoch)
+                        frames[-1].reads.setdefault(
+                            _track(cast("Simulation", self)), self._input_epoch
+                        )
                         frames[-1].registrations.update(_branch_registrations(self))
                     return _cached
 

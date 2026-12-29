@@ -6,6 +6,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Self
+from weakref import WeakKeyDictionary, ref
 
 import numpy as np
 
@@ -72,6 +73,74 @@ def _note_unobserved_activity() -> None:
             frame.unobserved_activity = True
 
 
+class _SimulationTrack:
+    """Identity and input state that outlive a discarded simulation.
+
+    Only get_branch links compare by name. Direct clones start a new path,
+    even when they inherited their source's name and parent.
+    """
+
+    __slots__ = ("epoch", "inputs_set", "name", "parent", "simulation")
+
+    def __init__(self, simulation: Simulation, parent: _SimulationTrack | None) -> None:
+        self.simulation = ref(simulation)
+        self.epoch = simulation._input_epoch
+        self.inputs_set = simulation._inputs_set
+        self.parent = parent
+        self.name = simulation.branch_name if parent is not None else None
+
+    @property
+    def _inputs_set(self) -> int:
+        # Holder increments this counter even for an unchanged input, before
+        # a custom handler runs. Read it live when validating a cached attempt.
+        simulation = self.simulation()
+        if simulation is not None:
+            self.inputs_set = simulation._inputs_set
+        return self.inputs_set
+
+
+# Keep tracking out of the attributes that clones, deep copies and pickles copy.
+_tracks: WeakKeyDictionary[Simulation, _SimulationTrack] = WeakKeyDictionary()
+
+
+def _track(simulation: Simulation) -> _SimulationTrack:
+    track = _tracks.get(simulation)
+    if track is not None:
+        return track
+    # Walk up to the first tracked ancestor, then fill in missing links
+    # from the root down. A branch path need not fit the recursion limit.
+    path = []
+    while getattr(simulation, "parent_branch", None) is not None and getattr(
+        simulation, "_fixed_point_branch", False
+    ):
+        path.append(simulation)
+        simulation = simulation.parent_branch
+        track = _tracks.get(simulation)
+        if track is not None:
+            break
+    else:
+        track = _tracks.setdefault(simulation, _SimulationTrack(simulation, None))
+    for child in reversed(path):
+        track = _tracks.setdefault(child, _SimulationTrack(child, track))
+    return track
+
+
+class _Registrations(set):
+    """Convert named lookups (including aliases) to non-owning links on add."""
+
+    __slots__ = ()
+
+    def add(self, element: tuple, /) -> None:
+        parent, name, branch = element
+        super().add((_track(parent), name, _track(branch)))
+
+
+def _registered(parent: _SimulationTrack, name: str, branch: _SimulationTrack) -> bool:
+    owner = parent.simulation()
+    child = branch.simulation()
+    return owner is not None and child is not None and owner.branches.get(name) is child
+
+
 @dataclass
 class _AttemptResult:
     """Read-only work reusable within one stale attempt, with its dependencies."""
@@ -90,11 +159,11 @@ class _AttemptResult:
             and self.epoch == simulation._input_epoch
             and self.inputs_set == simulation._inputs_set
             and all(
-                other._input_epoch == epoch and other._inputs_set == inputs_set
+                other.epoch == epoch and other._inputs_set == inputs_set
                 for other, epoch, inputs_set in self.reads
             )
             and all(
-                parent.branches.get(name) is branch
+                _registered(parent, name, branch)
                 for parent, name, branch in self.registrations
             )
         )
@@ -173,7 +242,7 @@ class _Frame:
         )
         self.created_branches = {}
 
-    def note_branch(self, simulation: Simulation) -> None:
+    def note_branch(self, simulation: _SimulationTrack) -> None:
         """Note ``simulation`` under its name path, flagging a second one there.
 
         A name path must refer to just one simulation within an attempt: if
@@ -212,7 +281,7 @@ class _Frame:
         ):
             return None
         for other, epoch in tuple(self.reads.items()):
-            changed = other._input_epoch - epoch
+            changed = other.epoch - epoch
             observed = self.drop_epochs.get(other, ())
             if changed < 0 or sum(number > epoch for number in observed) != changed:
                 return None
@@ -238,7 +307,7 @@ class _Frame:
 
     def settle_reads(self) -> None:
         """Keep dependencies, at their settled epochs, after a proven fixed point."""
-        self.reads = {other: other._input_epoch for other in self.reads}
+        self.reads = {other: other.epoch for other in self.reads}
 
     def is_stale(self) -> bool:
         """Whether what the frame calculates may come from a value since replaced."""
@@ -247,7 +316,7 @@ class _Frame:
         reads = self.reads
         # A snapshot: a thread handing a read to this frame may add one meanwhile.
         return bool(reads) and any(
-            other._input_epoch != epoch for other, epoch in tuple(reads.items())
+            other.epoch != epoch for other, epoch in tuple(reads.items())
         )
 
     def may_keep(self) -> bool:
@@ -283,12 +352,13 @@ class _Frame:
             or self.unobserved_activity
             or self.is_stale()
             or any(
-                parent.branches.get(name) is not branch
+                not _registered(parent, name, branch)
                 for parent, name, branch in self.registrations
             )
         ):
             return
-        self.attempt_cache[(self.simulation, variable, period)] = _AttemptResult(
+        key = (_track(self.simulation), variable, period)
+        self.attempt_cache[key] = _AttemptResult(
             array,
             self.start,
             self.inputs_set,
@@ -301,7 +371,9 @@ class _Frame:
 
     def recall(self, variable: str, period: Period) -> ArrayLike | None:
         """Validate a memoized result and pass its foreign reads to this frame."""
-        key = (self.simulation, variable, period)
+        if not self.attempt_cache:
+            return None
+        key = (_track(self.simulation), variable, period)
         cached = self.attempt_cache.get(key)
         if cached is None:
             return None
@@ -435,10 +507,10 @@ def _hand_to_caller(outer: tuple, frame: _Frame) -> None:
     caller_simulation = caller.simulation
     caller_reads = caller.reads
     for other, epoch in reads:
-        if other is not caller_simulation and other not in caller_reads:
+        if other.simulation() is not caller_simulation and other not in caller_reads:
             caller_reads[other] = epoch
-    if simulation is not caller_simulation and simulation not in caller_reads:
-        caller_reads[simulation] = frame.start
+    if simulation is not caller_simulation:
+        caller_reads.setdefault(_track(simulation), frame.start)
 
 
 def _hand_to_waiting_ancestors(
@@ -461,9 +533,9 @@ def _hand_to_waiting_ancestors(
             open_frame.untracked_changes = True
             open_reads = open_frame.reads
             for other, epoch in reads:
-                if other is not ancestor:
+                if other.simulation() is not ancestor:
                     open_reads.setdefault(other, epoch)
-            open_reads.setdefault(simulation, start)
+            open_reads.setdefault(_track(simulation), start)
         ancestor = getattr(ancestor, "parent_branch", None)
 
 
@@ -484,13 +556,13 @@ def _value_signature(value: ArrayLike) -> tuple | None:
     return array.dtype.str, array.shape, enum, array.tobytes()
 
 
-def _branch_registrations(simulation: Simulation) -> set:
+def _branch_registrations(simulation: Simulation) -> _Registrations:
     """Named branch links present when a calculation starts or a value is read.
 
     A standalone clone need not occupy its source's registration, but its
     registered ancestors still constrain reuse through that named path.
     """
-    registrations = set()
+    registrations = _Registrations()
     while getattr(simulation, "parent_branch", None) is not None:
         parent = simulation.parent_branch
         name = simulation.branch_name
@@ -505,13 +577,16 @@ def _registered_creations(branches: dict) -> dict:
     return {
         branch: (parent, name)
         for branch, (parent, name) in branches.items()
-        if branch.parent_branch is parent
-        and branch.branch_name == name
-        and parent.branches.get(name) is branch
+        if _registered(parent, name, branch)
+        and (child := branch.simulation()) is not None
+        and child.parent_branch is parent.simulation()
+        and child.branch_name == name
     }
 
 
-def _branch_path(simulation: Simulation, created_branches: set | None = None) -> tuple:
+def _branch_path(
+    simulation: _SimulationTrack, created_branches: set | None = None
+) -> tuple:
     """Identify recreated ``get_branch`` branches, keeping direct clones distinct.
 
     A direct clone retains its source's name and parent but has independent
@@ -519,13 +594,11 @@ def _branch_path(simulation: Simulation, created_branches: set | None = None) ->
     the source's name; only branches made by ``get_branch`` compare by name.
     """
     names = []
-    while (
-        getattr(simulation, "parent_branch", None) is not None
-        and getattr(simulation, "_fixed_point_branch", False)
-        and (created_branches is None or simulation in created_branches)
+    while simulation.parent is not None and (
+        created_branches is None or simulation in created_branches
     ):
-        names.append(simulation.branch_name)
-        simulation = simulation.parent_branch
+        names.append(simulation.name)
+        simulation = simulation.parent
     return simulation, tuple(reversed(names))
 
 
@@ -551,16 +624,18 @@ def _note_input_change(
         for frame in frames:
             frame.untracked_changes = True
         return
+    track = _track(simulation)
+    track.inputs_set = simulation._inputs_set
     change = (
         operation,
-        simulation,
+        track,
         branch_name,
         variable,
         period,
         signature,
     )
     for frame in frames:
-        frame.note_branch(simulation)
+        frame.note_branch(track)
         if (
             simulation is frame.simulation
             or getattr(simulation, "parent_branch", None) is None

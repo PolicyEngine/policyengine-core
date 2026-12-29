@@ -26,6 +26,7 @@ from policyengine_core.taxbenefitsystems.parameter_build import (
     apply_parameter_changes,
 )
 from tests.fixtures.small_parameter_system import (
+    AMOUNT_FILE,
     INTERPOLATED_FILE,
     parameters_of,
     small_system_class,
@@ -482,6 +483,19 @@ def test_a_policy_changes_what_another_name_shows(tmp_path, copied):
     assert parameters_of(system).old_flat.values_list is (
         parameters_of(system).flat.values_list
     )
+
+
+def test_what_grows_with_another_name_follows_a_policy(tmp_path):
+    (tmp_path / "follower.yaml").write_text(
+        AMOUNT_FILE.replace("price_index", "old_flat")
+    )
+    law = law_of(tmp_path, ParameterStep("name", add_another_name, after="load"))
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, CHANGES_FLAT)
+
+    assert list(yearly_values(law, "follower").values()) == [100] * 6
+    assert yearly_values(system, "follower")[2022] == 50
 
 
 def test_growth_reaches_the_parameter_that_another_name_shows(tmp_path):

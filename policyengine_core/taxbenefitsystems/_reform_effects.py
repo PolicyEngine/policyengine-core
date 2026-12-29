@@ -45,7 +45,7 @@ def mark_as_built(tree: ParameterNode) -> None:
 class BeforeReform:
     """A law's tree and its clone, as they are before a reform changes the clone.
 
-    :ivar law_parameters: The law's parameters that hold dated values, by path.
+    :ivar law_parameters: The law's parameters, by path.
     :ivar clones: Their clones, by path.
     """
 
@@ -69,9 +69,10 @@ class BeforeReform:
         waiting: list[tuple[str, Any, Any]] = [("", law, tree)]
         while waiting:
             path, original, clone = waiting.pop()
-            if _shows_another(original):
-                continue
-            if original is not law and _BUILT not in vars(original):
+            if _BUILT in vars(original):
+                # A subclass's ``clone`` can make a new object without the mark.
+                vars(clone)[_BUILT] = True
+            elif original is not law:
                 self._law_went_through_build = False
             if isinstance(original, Parameter):
                 self.law_parameters[path] = original
@@ -117,7 +118,8 @@ class BeforeReform:
         return {
             path: clone
             for path, clone in self.clones.items()
-            if not still_holds_values_of(clone, self.law_parameters[path])
+            if _shows_another(clone)
+            or not still_holds_values_of(clone, self.law_parameters[path])
         }
 
     def _members_need_a_step(self) -> bool:
@@ -133,12 +135,11 @@ class BeforeReform:
                 or member.metadata != original.metadata
             ):
                 return True
-            if _shows_another(member):
-                continue
             if isinstance(member, Parameter):
                 # The reform can have put another parameter in the clone's place.
-                is_the_clone = self._original_of.get(id(member)) is original
-                if not is_the_clone or waits_for_interpolation(member):
+                if self._original_of.get(id(member)) is not original or (
+                    not _shows_another(member) and waits_for_interpolation(member)
+                ):
                     return True
                 continue
             if "breakdown" in member.metadata and (
@@ -156,9 +157,9 @@ class BeforeReform:
         return False
 
 
-def _shows_another(member: object) -> bool:
+def _shows_another(parameter: Parameter) -> bool:
     """Whether a parameter only shows the values of another, which has its own path."""
-    return isinstance(member, Parameter) and not holds_values(member)
+    return not holds_values(parameter)
 
 
 def _as_breakdowns_read_them(system: TaxBenefitSystem) -> dict[str, tuple[object, ...]]:

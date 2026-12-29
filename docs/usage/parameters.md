@@ -106,7 +106,7 @@ metadata:
 parameter.metadata["reference"] = [*parameter.metadata["reference"], new_reference]
 ```
 
-In the tree of a system with a reform, a dated value is itself the law's until code reads or assigns `values_list`, `stated_values` or `values_before_steps` of its parameter, updates, prints or copies the parameter, or compares it with another. The parameter then gets copies of its own, so what the code sets in place never reaches the law. Reading a value, as in `parameter("2026-01-01")`, makes no copy. A dated value set in place in the law's tree after the reform was applied shows in the reform's tree too, until that has its own copies. `Parameter.update` and assigning `values_list` don't show there.
+In the tree of a system with a reform, a dated value is itself the law's until code reads or assigns `values_list`, `stated_values` or `values_before_steps` of its parameter, updates or prints the parameter, copies it with `copy.copy`, or compares it with another. The parameter then gets copies of its own, so what the code sets in place never reaches the law. Reading a value, as in `parameter("2026-01-01")`, makes no copy. A dated value set in place in the law's tree after the reform was applied shows in the reform's tree too, until that has its own copies. `Parameter.update` and assigning `values_list` don't show there.
 
 The same holds within one tree: a dated value written in dictionary form (`value:`, with or without `metadata:`) holds its parameter's metadata values, and `propagate_parameter_metadata` gives a node's descendants the node's values.
 

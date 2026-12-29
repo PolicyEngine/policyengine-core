@@ -140,6 +140,7 @@ def apply_indexed_change(
     :func:`with_indexed_values` says what it takes and refuses.
     """
     change = with_indexed_values(change, parameter, root, parameter_paths, system)
+    take_own_values(parameter)
     record = record_of(parameter)
     values = values_after_reform(
         held_values(parameter), [change], parameter_name=parameter.name
@@ -163,8 +164,6 @@ def index_changes_again(
     """Calculate the later values of a parameter's indexed changes again."""
     if all(change.indexing is None for change in parameter.reform_values):
         return
-    # As ``Parameter.update`` does. One dated value can be in ``values_list`` and in the
-    # law's values from here on, and copies made later would be two.
     take_own_values(parameter)
     changes = tuple(
         with_indexed_values(change, parameter, root, parameter_paths, system)

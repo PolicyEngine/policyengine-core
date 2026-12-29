@@ -36,7 +36,7 @@ from policyengine_core.parameters.operations.propagate_parameter_metadata import
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Container, Iterable
+    from collections.abc import Container
 
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
@@ -75,12 +75,16 @@ class BeforeReform:
         self.clones: dict[str, Parameter] = {}
         self._tree = tree
         self._nodes: list[_Node] = []
-        self._has_the_laws_members = self._find_members(law)
+        self._has_the_laws_members = self._find_members(law) and not any(
+            map(self._holds_another_member, self._nodes)
+        )
         if not self._has_the_laws_members or any(
             type(node.original).get_descendants not in _LIST_DESCENDANTS
             for node in self._nodes
         ):
-            # A country's class can clone other members, or list other descendants.
+            # A country's class can clone other members, or list other descendants. In
+            # a tree of the first kind, or one that holds what it lists elsewhere than
+            # among children, every step runs and every parameter is compared.
             self.law_parameters = parameters_by_path(law)
             self.clones = parameters_by_path(tree)
             self._has_the_laws_members &= (
@@ -114,6 +118,24 @@ class BeforeReform:
                 for name in reversed(originals_below)
             )
         return True
+
+    def _holds_another_member(self, node: _Node) -> bool:
+        """Whether a country's node lists a member that isn't anyone's child.
+
+        One that it makes anew each time, as policyengine-uk's node for its old
+        National Insurance paths does, isn't meant: nothing keeps what a step writes
+        to it.
+        """
+        if type(node.clone).get_descendants in _LIST_DESCENDANTS:
+            return False
+        listed = list(node.clone.get_descendants())
+        listed_again = {id(member) for member in node.clone.get_descendants()}
+        children = {id(member) for member in self.clones.values()}
+        children.update(id(known.clone) for known in self._nodes)
+        return any(
+            id(member) in listed_again and id(member) not in children
+            for member in listed
+        )
 
     def edited_parameters(
         self, system: TaxBenefitSystem, step_names: Container[str]
@@ -165,7 +187,7 @@ class BeforeReform:
             (adds_children and not _has_breakdown_children(node.clone, system))
             or (
                 passes_metadata_on
-                and not passed_its_metadata_on(node.clone, _given_metadata_by(node))
+                and not passed_its_metadata_on(node.clone, node.members_below.values())
             )
             for node in self._nodes
             # The steps leave the top node out.
@@ -187,14 +209,6 @@ def _members_below(node: ParameterNode | ParameterScale) -> dict[str, TreeMember
         return dict(children)
     names = {id(child): name for name, child in children.items()}
     return {names[id(component)]: component for component in node.get_descendants()}
-
-
-def _given_metadata_by(node: _Node) -> Iterable[TreeMember]:
-    """Return the members to look at for the metadata that a node passes on."""
-    if type(node.clone).get_descendants in _LIST_DESCENDANTS:
-        return node.members_below.values()
-    # The step passes it on to whatever a country's class lists.
-    return node.clone.get_descendants()
 
 
 def _has_changed(node: _Node) -> bool:

@@ -293,7 +293,12 @@ def write_reform(
     *,
     changed_by_steps: bool = False,
 ) -> None:
-    """Store the values a reform leaves, and what they were made from."""
+    """Store the values a reform leaves, and what they were made from.
+
+    One dated value can be in both lists. A parameter that shares any would get two
+    copies of it later, and an edit of one wouldn't show in the other. So whoever
+    calculates ``values`` from ``without_reform`` calls :func:`take_own_values` first.
+    """
     write_values(parameter, values)
     _keep_record(parameter, without_reform, changes, changed_by_steps=changed_by_steps)
 
@@ -351,7 +356,9 @@ def leaving_out_reform_values(parameter: Parameter) -> Iterator[None]:
     if record is None or not record.changes or record.changed_by_steps:
         yield
         return
-    write_reform(parameter, list(record.without_reform), record.without_reform, ())
+    take_own_values(parameter)
+    law = values_without_reform(parameter)
+    write_reform(parameter, list(law), law, ())
     try:
         yield
     finally:

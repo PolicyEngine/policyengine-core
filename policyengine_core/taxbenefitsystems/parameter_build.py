@@ -44,7 +44,7 @@ from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
 from policyengine_core.taxbenefitsystems._reform_effects import (
     BeforeReform,
-    mark_as_built,
+    note_what_steps_read,
 )
 
 if TYPE_CHECKING:
@@ -217,7 +217,7 @@ def build_parameters(system: TaxBenefitSystem) -> None:
         declare_parameter_paths(system, system.parameters)
         # A step can read the tree through its caches before a later one writes.
         raise_tree_version(_tree(system))
-    mark_as_built(_tree(system))
+    note_what_steps_read(system)
     # Last, since any step can add a parameter that an old path stands for.
     check_parameter_paths(system)
 
@@ -359,7 +359,7 @@ def apply_parameter_changes(
     with _reform_record.sharing_dated_values():
         tree = law.clone()
     vars(tree)[LAW_TREE] = law.__dict__.get(LAW_TREE, law)
-    before = BeforeReform(system, law, tree)
+    before = BeforeReform(law, tree)
     system.parameters = tree
     system.apply_reform_set(reform)
     reformed_tree = _tree(system)

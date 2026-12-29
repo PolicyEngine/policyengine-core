@@ -296,6 +296,14 @@ def add_a_breakdown_to_the_law(law: TaxBenefitSystem) -> None:
     parameters_of(law).merge(extension)
 
 
+def let_a_built_node_pass_on_a_unit(law: TaxBenefitSystem) -> None:
+    parameters_of(law).by_status.metadata["unit"] = "currency-USD"
+
+
+def remove_a_child_of_a_breakdown(law: TaxBenefitSystem) -> None:
+    del parameters_of(law).by_letter.children["b"]
+
+
 def change_nothing(law: TaxBenefitSystem) -> None:
     """Leave the law as it was built."""
 
@@ -370,6 +378,34 @@ def change_nothing(law: TaxBenefitSystem) -> None:
             },
             {"0": "currency-USD", "1": "currency-USD"},
             id="node with a breakdown added to the built law",
+        ),
+        pytest.param(
+            add_a_letter_in_place,
+            CHANGES_FLAT,
+            names_below("by_letter"),
+            ["a", "b", "c"],
+            id="nested breakdown list of the built law in place",
+        ),
+        pytest.param(
+            remove_a_child_of_a_breakdown,
+            CHANGES_FLAT,
+            names_below("by_letter"),
+            ["a", "b"],
+            id="child removed from the built law",
+        ),
+        pytest.param(
+            let_a_built_node_pass_on_a_unit,
+            CHANGES_FLAT,
+            lambda system: parameters_of(system).by_status.owner.metadata.get("unit"),
+            "currency-USD",
+            id="metadata of a node of the built law",
+        ),
+        pytest.param(
+            set_the_possible_values,
+            CHANGES_FLAT,
+            lambda system: "lodger" in parameters_of(system).by_status.children,
+            True,
+            id="variable of the built law",
         ),
     ],
 )

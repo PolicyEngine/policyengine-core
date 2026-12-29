@@ -150,7 +150,12 @@ A step's function is called with the system. It changes `system.parameters` or r
 
 A reform given to the constructor is applied once, to a clone of the built parameters. Then only what follows from its changes is worked out again: parameters grow again where the values they grow from changed, or where the index did.
 
-The clone shares the law's dated values until code reads or changes them (see [Metadata in copies](#metadata-in-copies)). Of core's own steps, `match_variable_structure`, `propagate_metadata` and `propagate_metadata_again` run again only if the reform added, removed, moved or replaced a member of the tree, or changed a member's metadata or a variable, or asked for a parameter's interpolation again, or if the law's tree has a member that was added after its build, such as an extension's. `interpolate` runs again then too, and if the reform changed a law value. Otherwise only the parameters whose dated values the reform reached are compared with the law's.
+The clone shares the law's dated values until code reads or changes them (see [Metadata in copies](#metadata-in-copies)). Of core's own steps, `match_variable_structure`, `propagate_metadata` and `propagate_metadata_again` run again only if they would read something else than when the law was built:
+
+- the reform added, removed, moved or replaced a member of the tree, changed a member's metadata or a variable that a `breakdown` names, or asked for a parameter's interpolation again; or
+- a node of the law's tree that has a `breakdown` or passes its metadata on was changed after the build, or got a member then, as when an extension is loaded.
+
+`interpolate` runs again then too, and if the reform changed a law value. Otherwise only the parameters whose dated values the reform reached are compared with the law's. A metadata key that a node passed on to a parameter, and that is then changed on that parameter of a built tree, isn't put back by a reform applied afterwards.
 
 A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `backdate` or a later step. A step that runs once can't change the same parameters after it: the build raises `ValueError`, since a reform would take that change back. The function takes the system and the paths of the parameters whose values changed, or `None` when the system is built:
 

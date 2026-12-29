@@ -7,6 +7,7 @@ left out, and only the parameters with other dated values are compared with the 
 
 from __future__ import annotations
 
+import functools
 from typing import TYPE_CHECKING, Any
 
 from policyengine_core.parameters import Parameter
@@ -23,23 +24,37 @@ from policyengine_core.parameters.operations.interpolate_parameters import (
 )
 
 if TYPE_CHECKING:
-    from policyengine_core.parameters import ParameterNode
+    from collections.abc import Callable
+
+    from policyengine_core.parameters import ParameterNode, ParameterScale
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
 
-_BUILT = "_went_through_the_build"
-"""The attribute of each member that was in a tree at the end of its build.
+    TreeMember = Parameter | ParameterNode | ParameterScale
 
-A copy has it too. A member that was added since, such as an extension's, can still
-need the steps, and so can a tree that core's steps didn't build.
+_READ_BY_STEPS = "_read_by_build_steps"
+"""The attribute, on a member of a tree, with what the build's steps read of it.
+
+Only a node that has a breakdown or passes its metadata on has it, and each member
+below such a node. A clone has it too. A member that was added after the build, such
+as an extension's, lacks it, and so does every member of a tree that core's steps
+didn't build.
 """
 
 
-def mark_as_built(tree: ParameterNode) -> None:
-    """Note, on each member of ``tree``, that the build's steps have all run."""
-    for member in tree.get_descendants():
-        vars(member)[_BUILT] = True
+def note_what_steps_read(system: TaxBenefitSystem) -> None:
+    """Note, at the end of a build, what its steps read of the tree's members."""
+    values_of = _breakdown_values_of(system)
+    waiting = [(member, False) for member in members_directly_below(system.parameters)]
+    while waiting:
+        member, is_below_one = waiting.pop()
+        steps_read_it = is_below_one or _changes_members_below(member)
+        if steps_read_it:
+            vars(member)[_READ_BY_STEPS] = _what_steps_read(member, values_of)
+        waiting.extend(
+            (below, steps_read_it) for below in members_directly_below(member)
+        )
 
 
 class BeforeReform:
@@ -49,12 +64,9 @@ class BeforeReform:
     :ivar clones: Their clones, by path.
     """
 
-    def __init__(
-        self, system: TaxBenefitSystem, law: ParameterNode, tree: ParameterNode
-    ) -> None:
-        """Note what those steps read, where a reform could change it in place.
+    def __init__(self, law: ParameterNode, tree: ParameterNode) -> None:
+        """Find each parameter of the law, and its clone.
 
-        :param system: The system.
         :param law: The law's tree.
         :param tree: The clone of it that the reform is applied to.
         """
@@ -62,24 +74,16 @@ class BeforeReform:
         self.clones: dict[str, Parameter] = {}
         self._law = law
         self._tree = tree
-        self._variables = _as_breakdowns_read_them(system)
-        # As text, because a clone shares the lists in its metadata with the law.
-        self._breakdowns: dict[int, str] = {}
-        self._law_went_through_build = True
         waiting: list[tuple[str, Any, Any]] = [("", law, tree)]
         while waiting:
             path, original, clone = waiting.pop()
-            if _BUILT in vars(original):
-                # A subclass's ``clone`` can make a new object without the mark.
-                vars(clone)[_BUILT] = True
-            elif original is not law:
-                self._law_went_through_build = False
+            if _READ_BY_STEPS in vars(original):
+                # A subclass's ``clone`` can make an object without the attribute.
+                vars(clone)[_READ_BY_STEPS] = vars(original)[_READ_BY_STEPS]
             if isinstance(original, Parameter):
                 self.law_parameters[path] = original
                 self.clones[path] = clone
                 continue
-            if "breakdown" in clone.metadata:
-                self._breakdowns[id(clone)] = repr(clone.metadata["breakdown"])
             children = vars(original).get("children")
             paths = (
                 [f"{path}[{index}]" for index in range(len(original.brackets))]
@@ -104,16 +108,11 @@ class BeforeReform:
         """Return the parameters that may have other values than the law's, by path.
 
         ``None`` if one of the steps may have something to do, so that all of them
-        have to run: a node, a member's metadata, a breakdown or a variable changed,
-        a parameter waits for its interpolation, or the law has a member that didn't
-        go through its build.
+        have to run: a node, a member's metadata or a variable that a breakdown names
+        isn't as the build read it, a node that the steps read has got a member since,
+        or a parameter waits for its interpolation.
         """
-        if (
-            not self._law_went_through_build
-            or system.parameters is not self._tree
-            or _as_breakdowns_read_them(system) != self._variables
-            or self._members_need_a_step()
-        ):
+        if system.parameters is not self._tree or self._a_step_has_work(system):
             return None
         return {
             path: clone
@@ -122,17 +121,24 @@ class BeforeReform:
             or not still_holds_values_of(clone, self.law_parameters[path])
         }
 
-    def _members_need_a_step(self) -> bool:
-        """Whether the clone has other members or metadata than the law.
-
-        Or a parameter that waits for its interpolation, which the law can have too.
-        """
-        waiting: list[tuple[Any, Any]] = [(self._law, self._tree)]
+    def _a_step_has_work(self, system: TaxBenefitSystem) -> bool:
+        """Whether one of the steps can change something in the clone."""
+        values_of = _breakdown_values_of(system)
+        waiting: list[tuple[Any, Any, bool]] = [(self._law, self._tree, False)]
         while waiting:
-            original, member = waiting.pop()
+            original, member, is_below_one = waiting.pop()
             if (
                 type(member) is not type(original)
                 or member.metadata != original.metadata
+            ):
+                return True
+            # The top node changes nothing below it, whatever its metadata.
+            steps_read_it = original is not self._law and (
+                is_below_one or _changes_members_below(member)
+            )
+            if steps_read_it and (
+                vars(original).get(_READ_BY_STEPS)
+                != _what_steps_read(member, values_of)
             ):
                 return True
             if isinstance(member, Parameter):
@@ -142,19 +148,55 @@ class BeforeReform:
                 ):
                     return True
                 continue
-            if "breakdown" in member.metadata and (
-                self._breakdowns.get(id(member)) != repr(member.metadata["breakdown"])
-            ):
-                return True
             originals_below = members_directly_below(original)
             members_below = members_directly_below(member)
             if len(members_below) != len(originals_below) or (
-                list(getattr(member, "children", ()))
-                != list(getattr(original, "children", ()))
+                _names_below(member) != _names_below(original)
             ):
                 return True
-            waiting.extend(zip(originals_below, members_below, strict=True))
+            waiting.extend(
+                (*pair, steps_read_it)
+                for pair in zip(originals_below, members_below, strict=True)
+            )
         return False
+
+
+def _changes_members_below(member: TreeMember) -> bool:
+    """Whether the steps add members below this one, or pass its metadata on to them."""
+    metadata = member.metadata
+    return "breakdown" in metadata or bool(
+        metadata.get("propagate_metadata_to_children")
+    )
+
+
+def _what_steps_read(
+    member: TreeMember, values_of: Callable[[str], object]
+) -> tuple[object, ...]:
+    """Return what those steps read of a member, apart from a parameter's values.
+
+    :param member: The member of the tree.
+    :param values_of: What :func:`_breakdown_values_of` returns.
+    """
+    if isinstance(member, Parameter):
+        return ()
+    metadata = member.metadata
+    # The names tell whether a child was removed, which a breakdown adds again.
+    read = (_names_below(member), dict(metadata))
+    if "breakdown" not in metadata:
+        return read
+    breakdown = metadata["breakdown"]
+    levels = breakdown if isinstance(breakdown, list) else [breakdown]
+    return (
+        *read,
+        # As text, because a clone shares the lists in its metadata with the law.
+        repr(breakdown),
+        *(values_of(level) for level in levels if isinstance(level, str)),
+    )
+
+
+def _names_below(member: TreeMember) -> tuple[str, ...]:
+    """Return the names of a node's children; a scale's brackets have none."""
+    return tuple(getattr(member, "children", ()))
 
 
 def _shows_another(parameter: Parameter) -> bool:
@@ -162,13 +204,15 @@ def _shows_another(parameter: Parameter) -> bool:
     return not holds_values(parameter)
 
 
-def _as_breakdowns_read_them(system: TaxBenefitSystem) -> dict[str, tuple[object, ...]]:
-    """Return each variable with what a node's breakdown reads of it."""
-    return {
-        name: (
-            variable,
-            variable.value_type,
-            getattr(variable, "possible_values", None),
-        )
-        for name, variable in system.variables.items()
-    }
+def _breakdown_values_of(system: TaxBenefitSystem) -> Callable[[str], object]:
+    """Return a function that gives what a breakdown by a variable reads of it."""
+
+    @functools.cache
+    def values_of(name: str) -> object:
+        variable = system.variables.get(name)
+        if variable is None:
+            return None
+        possible_values = getattr(variable, "possible_values", None) or ()
+        return variable.value_type, tuple(item.name for item in possible_values)
+
+    return values_of

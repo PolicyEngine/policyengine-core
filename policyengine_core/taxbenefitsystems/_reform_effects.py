@@ -20,7 +20,6 @@ from policyengine_core.parameters._reform_record import (
     same_objects,
     still_holds_values_of,
 )
-from policyengine_core.parameters._tree_state import members_directly_below
 from policyengine_core.parameters.operations._parameter_paths import (
     join_parameter_path,
     parameters_by_path,
@@ -32,11 +31,12 @@ from policyengine_core.parameters.operations.interpolate_parameters import (
     waits_for_interpolation,
 )
 from policyengine_core.parameters.operations.propagate_parameter_metadata import (
+    is_same_metadata,
     passed_its_metadata_on,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Container
+    from collections.abc import Container, Iterable
 
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
@@ -51,11 +51,11 @@ _LIST_DESCENDANTS = {
 
 
 class _Node(NamedTuple):
-    """A node or scale of the law, its clone, and the members below the clone."""
+    """A node or scale of the law, its clone, and the members below that, by name."""
 
     original: ParameterNode | ParameterScale
     clone: ParameterNode | ParameterScale
-    members_below: list[TreeMember]
+    members_below: dict[str, TreeMember]
 
 
 class BeforeReform:
@@ -96,21 +96,23 @@ class BeforeReform:
                 self.law_parameters[path] = original
                 self.clones[path] = clone
                 continue
-            originals_below = members_directly_below(original)
-            clones_below = members_directly_below(clone)
-            names = _names_below(original)
-            if (len(originals_below), names) != (
-                len(clones_below),
-                _names_below(clone),
-            ):
+            originals_below = _members_below(original)
+            clones_below = _members_below(clone)
+            if list(originals_below) != list(clones_below):
                 return False
             self._nodes.append(_Node(original, clone, clones_below))
-            paths = [join_parameter_path(path, name) for name in names] or [
-                f"{path}[{index}]" for index in range(len(originals_below))
-            ]
-            below = zip(paths, originals_below, clones_below, strict=True)
+            has_brackets = isinstance(original, ParameterScale)
             # The last one is taken first, and the paths follow the tree's order.
-            waiting.extend(reversed(list(below)))
+            waiting.extend(
+                (
+                    f"{path}{name}"
+                    if has_brackets
+                    else join_parameter_path(path, name),
+                    originals_below[name],
+                    clones_below[name],
+                )
+                for name in reversed(originals_below)
+            )
         return True
 
     def edited_parameters(
@@ -130,7 +132,7 @@ class BeforeReform:
             system.parameters is not self._tree
             or not self._has_the_laws_members
             or any(map(_has_changed, self._nodes))
-            or self._a_parameter_gives_work()
+            or self._a_parameter_gives_work(step_names)
             or self._a_node_gives_work(system, step_names)
         ):
             return None
@@ -140,12 +142,13 @@ class BeforeReform:
             if not still_holds_values_of(clone, self.law_parameters[path])
         }
 
-    def _a_parameter_gives_work(self) -> bool:
+    def _a_parameter_gives_work(self, step_names: Container[str]) -> bool:
         """Whether a parameter has other metadata, or waits for its interpolation."""
+        interpolates = "interpolate" in step_names
         return any(
             _has_other_metadata(clone, self.law_parameters[path])
             # Not one that only shows the values of another, which has its own path.
-            or (waits_for_interpolation(clone) and holds_values(clone))
+            or (interpolates and waits_for_interpolation(clone) and holds_values(clone))
             for path, clone in self.clones.items()
         )
 
@@ -160,32 +163,58 @@ class BeforeReform:
         )
         return any(
             (adds_children and not _has_breakdown_children(node.clone, system))
-            or (passes_metadata_on and not passed_its_metadata_on(node.clone))
+            or (
+                passes_metadata_on
+                and not passed_its_metadata_on(node.clone, _given_metadata_by(node))
+            )
             for node in self._nodes
             # The steps leave the top node out.
             if node.clone is not self._tree
         )
 
 
+def _members_below(node: ParameterNode | ParameterScale) -> dict[str, TreeMember]:
+    """Return the members directly below a node, by name; a bracket's is its index.
+
+    They are those that core's ``get_descendants`` lists, in its order. That leaves
+    out a child of a bracket that isn't one of a bracket's components.
+    """
+    if isinstance(node, ParameterScale):
+        return {f"[{index}]": bracket for index, bracket in enumerate(node.brackets)}
+    # A country's own class of member can have none.
+    children: dict[str, TreeMember] = getattr(node, "children", {})
+    if type(node).get_descendants is not ParameterScaleBracket.get_descendants:
+        return dict(children)
+    names = {id(child): name for name, child in children.items()}
+    return {names[id(component)]: component for component in node.get_descendants()}
+
+
+def _given_metadata_by(node: _Node) -> Iterable[TreeMember]:
+    """Return the members to look at for the metadata that a node passes on."""
+    if type(node.clone).get_descendants in _LIST_DESCENDANTS:
+        return node.members_below.values()
+    # The step passes it on to whatever a country's class lists.
+    return node.clone.get_descendants()
+
+
 def _has_changed(node: _Node) -> bool:
     """Whether a cloned node has other metadata, members or names since."""
-    original, clone, members_below = node
+    members_below = _members_below(node.clone)
     return (
-        _has_other_metadata(clone, original)
+        _has_other_metadata(node.clone, node.original)
+        or list(members_below) != list(node.members_below)
         # A reform can put another member in a clone's place.
-        or not same_objects(members_directly_below(clone), members_below)
-        or _names_below(clone) != _names_below(original)
+        or not same_objects(
+            list(members_below.values()), list(node.members_below.values())
+        )
     )
 
 
 def _has_other_metadata(member: TreeMember, original: TreeMember) -> bool:
     """Whether a clone differs from its original in its class or its metadata."""
-    return type(member) is not type(original) or member.metadata != original.metadata
-
-
-def _names_below(member: TreeMember) -> tuple[str, ...]:
-    """Return the names of a node's children; a scale's brackets have none."""
-    return tuple(getattr(member, "children", ()))
+    return type(member) is not type(original) or not is_same_metadata(
+        member.metadata, original.metadata
+    )
 
 
 def _has_breakdown_children(

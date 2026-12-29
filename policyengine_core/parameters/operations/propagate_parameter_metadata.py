@@ -7,12 +7,13 @@ from policyengine_core.parameters._direct_edits import (
     GROWTH_SETTINGS,
     keep_own_settings,
 )
-from policyengine_core.parameters._tree_state import members_directly_below
 from policyengine_core.parameters.calculated import NOT_WITH_CALCULATED
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from policyengine_core.parameters._direct_edits import TreeMember
 
 _KEPT_BY_A_NODE = ("breakdown", "label", "name", "description")
@@ -29,8 +30,24 @@ def _passed_on_metadata(member: "TreeMember") -> dict[str, Any]:
     }
 
 
-def passed_its_metadata_on(node: "TreeMember") -> bool:
-    """Whether the members directly below a node have what the node passes on.
+def is_same_metadata(first: object, second: object) -> bool:
+    """Whether two metadata values, or dictionaries of them, are one object or equal.
+
+    A country's step can set an array, which has no single truth value when it is
+    compared. Two of them count as different.
+    """
+    if first is second:
+        return True
+    try:
+        return bool(first == second)
+    except ValueError:
+        return False
+
+
+def passed_its_metadata_on(
+    node: "TreeMember", members_below: "Iterable[TreeMember]"
+) -> bool:
+    """Whether the members directly below a node have the metadata it passes on.
 
     A node passes the key that asks for it on too. So if this holds for every node of
     a tree, :func:`propagate_parameter_metadata` would change nothing in it.
@@ -39,8 +56,8 @@ def passed_its_metadata_on(node: "TreeMember") -> bool:
     if not passed_on:
         return True
     return all(
-        key in member.metadata and member.metadata[key] == value
-        for member in members_directly_below(node)
+        key in member.metadata and is_same_metadata(member.metadata[key], value)
+        for member in members_below
         for key, value in passed_on.items()
         if not (key in NOT_WITH_CALCULATED and "calculated" in member.metadata)
     )

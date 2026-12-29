@@ -492,10 +492,10 @@ def record_step_values(parameter: Parameter, before: RecordedValues) -> None:
         changed_by_steps=before.changed_by_steps
         or not same_values(held_values(parameter), earlier_values),
     )
-    if before.shares_values:
-        # The step got copies if it read the parameter, but the record now has the
-        # dated values from before it.
-        vars(parameter)[_SHARES_VALUES] = True
+    if before.shares_values and _SHARES_VALUES not in vars(parameter):
+        # The step read or assigned the values, so they are the parameter's own by
+        # now. The record has those from before the step.
+        _copy_record_list(vars(parameter), _clones)
 
 
 def _mark_what_a_step_wrote(parameter: Parameter, earlier_values: DatedValues) -> None:

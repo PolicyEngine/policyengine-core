@@ -259,6 +259,15 @@ metadata:
 values:
   2020-01-01: 0
 """
+PASSES_A_LIST_AND_NAN_ON = """
+description: Amounts that get a list and a value that never equals itself.
+metadata:
+  propagate_metadata_to_children: true
+  reference: [{title: A law, href: https://example.com}]
+  weight: .nan
+member:
+  2020-01-01: 1
+"""
 LACKS_A_CHILD = """
 description: Amounts for two numbers, of which the file has one.
 metadata:
@@ -276,6 +285,7 @@ metadata:
         (LACKS_A_CHILD, ("match_variable_structure",)),
         (MORE_FILES["group"], ("propagate_metadata", "propagate_metadata_again")),
         (ASKS_FOR_INTERPOLATION, ("interpolate",)),
+        (PASSES_A_LIST_AND_NAN_ON, ()),
     ],
     ids=[
         "all steps",
@@ -283,6 +293,7 @@ metadata:
         "no children",
         "no metadata",
         "no interpolation",
+        "list and nan passed on",
     ],
 )
 def test_a_policy_compares_only_the_parameters_it_touches(
@@ -290,6 +301,9 @@ def test_a_policy_compares_only_the_parameters_it_touches(
 ):
     (tmp_path / "one_more.yaml").write_text(file)
     law = law_of(tmp_path, skipped_steps=skipped_steps)
+    for member in parameters_of(law).get_descendants():
+        # A country's code can copy the law's members one by one.
+        member.metadata = copy.deepcopy(member.metadata)
     compared = []
     record_edits = _direct_edits.record_edits
 

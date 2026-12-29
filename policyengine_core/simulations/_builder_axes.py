@@ -220,6 +220,10 @@ class _AxisExpansion(_BuilderState):
             # Set input
             row = _axis_row(axis_index, array.size, axis_entity_step_size)
             _buffer_input(self, axis_name, key, row, array)
+            # The axis gives its record a value, over a ``null``.
+            self._record_supplied(
+                variable.entity, variable, axis_index, key, given=True
+            )
 
     def _set_axis_grid_inputs(
         self, axes: list[list[dict[str, Any]]], cell_count: int
@@ -252,3 +256,7 @@ class _AxisExpansion(_BuilderState):
                 )
                 row = _axis_row(axis_index, array.size, axis_entity_step_size)
                 _buffer_input(self, axis_name, key, row, array)
+                # The axis gives its record a value, over a ``null``.
+                self._record_supplied(
+                    variable.entity, variable, axis_index, key, given=True
+                )

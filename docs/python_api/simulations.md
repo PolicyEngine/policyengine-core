@@ -23,7 +23,8 @@ with `set_inputs_from_table(..., missing="not_supplied")` or a dataset with
 supplied values replace its results where `mask` is true, also where
 `defined_for` is false. A variable without a formula takes its default for the
 records marked, and `Population.supplied` reports them. A record that leaves a
-variable out of a situation supplies the default, as before. A situation's
+variable out of a situation supplies the default, as before, except for people
+and groups that take partial inputs (below). A situation's
 `null` is refused (`SituationParsingError`) where the other records give the
 variable for different periods, such as one a year and another a month.
 
@@ -44,12 +45,23 @@ year replaces what it spread; one for another period over it is refused. A
 variable with no helper refuses it. A partial input to an `ETERNITY` variable,
 given for any period, stands for every period read.
 
-People and their groups take no partial input (`Entity.takes_partial_inputs`
-is false for them). For a variable of theirs with a formula, `null` in a
+People and their groups take partial inputs only where the country builds
+them with `build_entity(..., takes_partial_inputs=True)`
+(`Entity.takes_partial_inputs`). Then they take them as root entities do: `null`
+beside another record's value is calculated, for a monthly variable given a
+year's value and an `ETERNITY` variable too, and an axis replaces a `null` for
+its record at every point while the other records' `null` stays calculated at
+every point. A person or group that leaves the variable out is treated as if it
+gave `null`, also for a period that only other records give, so each gets the
+value it would get alone. Records may then give a variable with a formula for
+different periods, `null` included. Otherwise, a record left out supplies the
+default, and for a variable of theirs with a formula, `null` in a
 situation beside another record's value is the variable's default, as it was
-before, and `NaN` or a mask that leaves records out raises. Country packages
-find inputs with `Holder.get_known_periods` and `Holder.get_array`, to move or
-keep them, and expect one value per record. For a variable without a formula, a
+before, and a mask that leaves records out raises. Country packages find inputs
+with `Holder.get_known_periods` and `Holder.get_array`, to move or keep them,
+and expect one value per record: a package must read a partial input with
+`Holder.get_partial_input` before it turns the flag on, since `get_array`
+refuses one. For a variable without a formula, a
 mask is allowed for any entity, as its values are stored for every record; a
 package that moves the values does not move the mask.
 

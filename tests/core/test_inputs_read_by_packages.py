@@ -386,6 +386,18 @@ def test_another_period_over_a_spread_partial_input_is_refused():
     assert values(sim, name, JANUARY) == [5.0, 3.0]
 
 
+def test_a_branch_may_set_a_year_over_its_parent_s_spread_partial_input():
+    sim = two_of_each()
+    name = "firm_monthly_formula"
+    sim.set_input(name, PERIOD, [5.0, 6.0], supplied=[1, 0])
+    branch = sim.get_branch("reform")
+
+    branch.set_input(name, PERIOD, [1.0, 2.0])
+
+    assert values(branch, name, MARCH) == [1.0, 2.0]
+    assert values(sim, name, MARCH) == [5.0, 3.0]
+
+
 def test_a_years_partial_input_needs_a_helper_for_a_monthly_variable():
     system = FirmSystem()
     system.add_variable(

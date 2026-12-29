@@ -156,6 +156,15 @@ def _clones(values: DatedValues) -> DatedValues:
     return [value.clone() for value in values]
 
 
+def holds_values(parameter: Parameter) -> bool:
+    """Whether the parameter keeps a list of its own.
+
+    A country's subclass can define ``values_list`` as another parameter's list, as
+    policyengine-uk does for its old National Insurance paths.
+    """
+    return "values_list" in vars(parameter)
+
+
 def held_values(parameter: Parameter) -> DatedValues:
     """Return ``values_list`` as it is, for code of core's own.
 
@@ -164,11 +173,9 @@ def held_values(parameter: Parameter) -> DatedValues:
     :func:`take_own_values`. It can change the list. For any other code
     ``Parameter.values_list`` makes the dated values the parameter's own first.
     """
-    try:
+    if holds_values(parameter):
         return vars(parameter)["values_list"]
-    except KeyError as error:
-        # Named as Python names a missing attribute, for ``hasattr``.
-        raise AttributeError(*error.args) from None
+    return parameter.values_list
 
 
 def write_values(parameter: Parameter, values: DatedValues) -> None:
@@ -182,8 +189,11 @@ def write_values(parameter: Parameter, values: DatedValues) -> None:
 
 def set_values(parameter: Parameter, values: DatedValues) -> None:
     """Set ``values_list`` in a build step of core's own."""
-    write_values(parameter, values)
-    raise_own_tree_version(parameter)
+    if holds_values(parameter):
+        write_values(parameter, values)
+        raise_own_tree_version(parameter)
+    else:
+        parameter.values_list = values
 
 
 def assign_values(parameter: Parameter, values: DatedValues) -> None:
@@ -192,7 +202,8 @@ def assign_values(parameter: Parameter, values: DatedValues) -> None:
     with _taking_own_values:
         if attributes.get(_SHARES_VALUES):
             _copy_record_list(attributes, _clones)
-        set_values(parameter, values)
+        write_values(parameter, values)
+        raise_own_tree_version(parameter)
         attributes.pop(_SHARES_VALUES, None)
 
 

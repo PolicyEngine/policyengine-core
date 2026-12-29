@@ -17,6 +17,9 @@ from policyengine_core.country_template.variables.housing import (
 )
 from policyengine_core.enums import Enum
 from policyengine_core.parameters import Parameter, ParameterAtInstant, ParameterNode
+from policyengine_core.parameters.operations.uprate_parameters import (
+    uprate_parameters,
+)
 from policyengine_core.reforms import Reform
 from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
 from policyengine_core.taxbenefitsystems.parameter_build import (
@@ -133,6 +136,39 @@ def reform_that(change: Callable[[Any], None]) -> Any:
             change(self)
 
     return Changes
+
+
+class OtherName(Parameter):
+    """A second name for a parameter beside it, whose dated values it shows.
+
+    policyengine-uk has such parameters for its old National Insurance paths.
+    """
+
+    def __init__(self, name: str, shown: str) -> None:
+        self.name = name
+        self.shown = shown
+        self.parent = None
+        self.metadata = {}
+
+    @property
+    def shown_parameter(self) -> Any:
+        node: Any = self.parent
+        return node.children[self.shown]
+
+    @property
+    def values_list(self) -> list[ParameterAtInstant]:
+        return self.shown_parameter.values_list
+
+    @values_list.setter
+    def values_list(self, values: list[ParameterAtInstant]) -> None:
+        self.shown_parameter.values_list = values
+
+    def clone(self) -> OtherName:
+        return OtherName(self.name, self.shown)
+
+
+def add_another_name(system: TaxBenefitSystem) -> None:
+    parameters_of(system).add_child("old_flat", OtherName("old_flat", "flat"))
 
 
 CHANGES_FLAT = {"flat": {"2022-01-01.2022-12-31": 5}}
@@ -431,3 +467,30 @@ def test_a_policy_leaves_the_law_as_it_was(tmp_path, steps, change):
 
     assert everything_in(law) == before
     assert everything_in(during) != before
+
+
+def test_a_policy_changes_what_another_name_shows(tmp_path, copied):
+    law = law_of(tmp_path, ParameterStep("name", add_another_name, after="backdate"))
+    system = shares_the_law(law)
+    copied.clear()
+
+    apply_parameter_changes(system, CHANGES_FLAT)
+
+    assert set(copied) == {"flat"}
+    assert parameters_of(system).old_flat("2022-01-01") == 5
+    assert parameters_of(law).old_flat("2022-01-01") == 10
+    assert parameters_of(system).old_flat.values_list is (
+        parameters_of(system).flat.values_list
+    )
+
+
+def test_growth_reaches_the_parameter_that_another_name_shows(tmp_path):
+    law = law_of(tmp_path)
+    add_another_name(law)
+    parameters = parameters_of(law)
+    parameters.old_flat.metadata["uprating"] = "price_index"
+
+    uprate_parameters(parameters)
+
+    assert list(yearly_values(law, "flat").values()) == [10, 20, 40, 80, 160, 160]
+    assert list(yearly_values(law, "old_flat").values()) == [10, 20, 40, 80, 160, 160]

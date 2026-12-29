@@ -180,7 +180,11 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         list that lacks a date the parameter had replaces everything it held.
         """
         _reform_record.take_own_values(self)
-        return _reform_record.held_values(self)
+        try:
+            return self.__dict__["values_list"]
+        except KeyError as error:
+            # Named as Python names a missing attribute, for ``hasattr``.
+            raise AttributeError(*error.args) from None
 
     @values_list.setter
     def values_list(self, values: list[ParameterAtInstant]) -> None:

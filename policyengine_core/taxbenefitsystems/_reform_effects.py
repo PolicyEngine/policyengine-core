@@ -10,7 +10,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from policyengine_core.parameters import Parameter
-from policyengine_core.parameters._reform_record import still_holds_values_of
+from policyengine_core.parameters._reform_record import (
+    holds_values,
+    still_holds_values_of,
+)
 from policyengine_core.parameters._tree_state import members_directly_below
 from policyengine_core.parameters.operations._parameter_paths import (
     join_parameter_path,
@@ -42,7 +45,7 @@ def mark_as_built(tree: ParameterNode) -> None:
 class BeforeReform:
     """A law's tree and its clone, as they are before a reform changes the clone.
 
-    :ivar law_parameters: The law's parameters, by path.
+    :ivar law_parameters: The law's parameters that hold dated values, by path.
     :ivar clones: Their clones, by path.
     """
 
@@ -66,6 +69,8 @@ class BeforeReform:
         waiting: list[tuple[str, Any, Any]] = [("", law, tree)]
         while waiting:
             path, original, clone = waiting.pop()
+            if _shows_another(original):
+                continue
             if original is not law and _BUILT not in vars(original):
                 self._law_went_through_build = False
             if isinstance(original, Parameter):
@@ -128,11 +133,12 @@ class BeforeReform:
                 or member.metadata != original.metadata
             ):
                 return True
+            if _shows_another(member):
+                continue
             if isinstance(member, Parameter):
                 # The reform can have put another parameter in the clone's place.
-                if self._original_of.get(
-                    id(member)
-                ) is not original or waits_for_interpolation(member):
+                is_the_clone = self._original_of.get(id(member)) is original
+                if not is_the_clone or waits_for_interpolation(member):
                     return True
                 continue
             if "breakdown" in member.metadata and (
@@ -148,6 +154,11 @@ class BeforeReform:
                 return True
             waiting.extend(zip(originals_below, members_below, strict=True))
         return False
+
+
+def _shows_another(member: object) -> bool:
+    """Whether a parameter only shows the values of another, which has its own path."""
+    return isinstance(member, Parameter) and not holds_values(member)
 
 
 def _as_breakdowns_read_them(system: TaxBenefitSystem) -> dict[str, tuple[object, ...]]:

@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pytest
 
 from policyengine_core.country_template import COUNTRY_DIR
@@ -251,6 +252,13 @@ calculated:
     2020-01-01: 100
     2021-01-01: 110
 """
+ASKS_FOR_INTERPOLATION = """
+description: An amount whose interpolation only a step of the country's could read.
+metadata:
+  interpolation: linear
+values:
+  2020-01-01: 0
+"""
 LACKS_A_CHILD = """
 description: Amounts for two numbers, of which the file has one.
 metadata:
@@ -267,8 +275,15 @@ metadata:
         (CALCULATED_BELOW_A_NODE, ()),
         (LACKS_A_CHILD, ("match_variable_structure",)),
         (MORE_FILES["group"], ("propagate_metadata", "propagate_metadata_again")),
+        (ASKS_FOR_INTERPOLATION, ("interpolate",)),
     ],
-    ids=["all steps", "calculated below a node", "no children", "no metadata"],
+    ids=[
+        "all steps",
+        "calculated below a node",
+        "no children",
+        "no metadata",
+        "no interpolation",
+    ],
 )
 def test_a_policy_compares_only_the_parameters_it_touches(
     tmp_path, monkeypatch, file, skipped_steps
@@ -788,6 +803,38 @@ def test_a_policy_sets_in_place_what_a_hidden_name_shows(tmp_path):
     assert changed == [None, ["flat"]]
 
 
+class ListsATotal(ParameterNode):
+    """A node that lists a parameter which isn't one of its children."""
+
+    def __init__(self, name: str, data: dict[str, Any]) -> None:
+        super().__init__(name, data=data)
+        self.total = Parameter(f"{name}.total", {"2020-01-01": 3})
+
+    def get_descendants(self) -> Iterator[Any]:
+        yield from super().get_descendants()
+        yield self.total
+
+    def clone(self) -> ParameterNode:
+        copied: Any = super().clone()
+        copied.total = self.total.clone()
+        return copied
+
+
+def test_a_policy_passes_metadata_on_to_all_that_a_node_lists(tmp_path):
+    def add_node(system: TaxBenefitSystem) -> None:
+        passes_on = {"propagate_metadata_to_children": True, "unit": "currency"}
+        node = ListsATotal("listed", data={"metadata": passes_on})
+        parameters_of(system).add_child("listed", node)
+
+    law = law_of(tmp_path, ParameterStep("node", add_node, after="load"))
+    del parameters_of(law).listed.total.metadata["unit"]
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, CHANGES_FLAT)
+
+    assert parameters_of(system).listed.total.metadata["unit"] == "currency"
+
+
 @pytest.fixture
 def law_that_calls(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -902,6 +949,93 @@ def test_a_policy_accepts_a_node_whose_clone_lacks_a_child(tmp_path):
     assert parameters_of(system).mixed.kept("2022-06-01") == 5
 
 
+def test_a_policy_accepts_a_node_that_keeps_its_children_elsewhere(tmp_path):
+    children = property(
+        lambda node: vars(node).setdefault("members", {}),
+        lambda node, children: vars(node).update(members=children),
+    )
+    node_class = type("MembersNode", (ParameterNode,), {"children": children})
+
+    def add_node(system: TaxBenefitSystem) -> None:
+        amounts = {
+            "metadata": {"propagate_metadata_to_children": True, "unit": "currency"},
+            "kept": {"2020-01-01": 1},
+        }
+        parameters_of(system).add_child(
+            "elsewhere", node_class("elsewhere", data=amounts)
+        )
+
+    law = law_of(tmp_path, ParameterStep("node", add_node, after="load"))
+    del parameters_of(law).elsewhere.kept.metadata["unit"]
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, {"elsewhere.kept": {"2022-01-01.2022-12-31": 5}})
+
+    kept = parameters_of(system).elsewhere.kept
+    assert kept("2022-06-01") == 5
+    assert kept.metadata["unit"] == "currency"
+
+
+def test_a_policy_leaves_an_unknown_member_of_a_bracket_to_the_country(tmp_path):
+    # Core's steps reach only the components that a bracket can have.
+    (tmp_path / "noted.yaml").write_text("""
+description: A scale with a member that core doesn't know.
+brackets:
+  - threshold:
+      2020-01-01: 0
+    rate:
+      2020-01-01: 0.1
+    note_value:
+      2020-01-01: 7
+""")
+    changed: list[list[str] | None] = []
+
+    def assign_a_list(system: Any) -> None:
+        note_value = system.parameters.noted.brackets[0].children["note_value"]
+        note_value.values_list = [
+            ParameterAtInstant(note_value.name, "2021-01-01", {"value": 8})
+        ]
+
+    note_paths = ParameterStep(
+        "note_paths",
+        lambda _, changed_paths: changed.append(changed_paths),
+        after="backdate",
+        runs_again_after_changes=True,
+    )
+    with pytest.warns(UserWarning, match="note_value"):
+        law = law_of(tmp_path, note_paths)
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, reform_that(assign_a_list))
+
+    note_value = parameters_of(system).noted.brackets[0].children["note_value"]
+    assert [value.value for value in note_value.values_list] == [8]
+    assert changed == [None]
+
+
+@pytest.mark.parametrize("changed_member", [None, "group", "member"])
+def test_a_policy_accepts_metadata_that_has_no_single_truth_value(
+    tmp_path, changed_member
+):
+    def set_weights(system: TaxBenefitSystem) -> None:
+        parameters_of(system).group.metadata["weights"] = np.array([1, 2])
+
+    def change_weights(system: Any) -> None:
+        group = system.parameters.group
+        members = {"group": group, "member": group.member}
+        if changed_member is not None:
+            members[changed_member].metadata["weights"] = np.array([3, 4])
+
+    law = law_of(tmp_path, ParameterStep("weights", set_weights, after="load"))
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, reform_that(change_weights))
+
+    # The node passes its own on again.
+    expected = [3, 4] if changed_member == "group" else [1, 2]
+    assert list(parameters_of(system).group.member.metadata["weights"]) == expected
+
+
 def test_a_repeated_step_gets_the_new_path_of_a_renamed_parameter(tmp_path):
     changed: list[list[str] | None] = []
 
@@ -947,6 +1081,29 @@ def test_a_repeated_step_that_writes_to_an_unchanged_parameter_leaves_the_law(tm
     for dated_value in (*late_steps.stated_values, *late_steps.values_list):
         dated_value.value = 99
 
+    assert everything_in(law) == before
+
+
+def test_a_list_that_a_repeated_step_gives_two_parameters_stays_one_list(tmp_path):
+    def share_the_list(system: Any, changed_paths: list[str] | None) -> None:
+        if changed_paths is None or "flat" in changed_paths:
+            system.parameters.late_steps.values_list = (
+                system.parameters.flat.values_list
+            )
+
+    steps = [
+        ParameterStep(name, function, after="backdate", runs_again_after_changes=True)
+        for name, function in (("share", share_the_list), ("add_one", add_one))
+    ]
+    law = law_of(tmp_path, *steps)
+    before = everything_in(law)
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, CHANGES_FLAT)
+
+    parameters = parameters_of(system)
+    assert parameters.flat("2022-06-01") == 6
+    assert parameters.late_steps("2022-06-01") == 6
     assert everything_in(law) == before
 
 

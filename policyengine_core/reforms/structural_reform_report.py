@@ -1,5 +1,7 @@
-"""What a country package reports about the structural reforms it applied
-when it built a tax-benefit system (see
+"""Report of the structural reforms a country package applied when building a system.
+
+The report is what a country package returns about the structural reforms it
+applied when it built a tax-benefit system (see
 :meth:`policyengine_core.taxbenefitsystems.TaxBenefitSystem.structural_reform_report`).
 
 A country package may turn parameter values into structural reforms when it
@@ -13,8 +15,10 @@ changes a parameter path that decides it.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Iterable
-from typing import FrozenSet
+from typing import TYPE_CHECKING, FrozenSet
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @dataclasses.dataclass(frozen=True)
@@ -40,11 +44,13 @@ class StructuralReformReport:
     paths_without_seeds: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
+        """Store each field as a frozenset; a single string raises ``TypeError``."""
         for field in dataclasses.fields(self):
             value: Iterable[str] = getattr(self, field.name)
             if isinstance(value, str):
-                raise TypeError(
+                msg = (
                     f"StructuralReformReport.{field.name} takes an iterable of "
                     f"strings, not the string {value!r}."
                 )
+                raise TypeError(msg)
             object.__setattr__(self, field.name, frozenset(value))

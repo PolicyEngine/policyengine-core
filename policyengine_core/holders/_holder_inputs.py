@@ -6,9 +6,13 @@ from policyengine_core import periods
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders._holder_storage import _HolderStorage
 from policyengine_core.periods import Period
+from policyengine_core.simulations._frames import _note_input_change
 
 if TYPE_CHECKING:
     from policyengine_core.holders.holder import Holder
+
+# Months in a year: storage keys twelve months from the first of a month as one year.
+_MONTHS_PER_YEAR = 12
 
 
 class _HolderInputs(_HolderStorage):
@@ -19,7 +23,9 @@ class _HolderInputs(_HolderStorage):
     ) -> None:
         """If ``period`` is ``None``, remove all known values of the variable.
 
-        If ``period`` is not ``None``, only remove all values for any period included in period (e.g. if period is "2017", values for "2017-01", "2017-07", etc. would be removed)
+        If ``period`` is not ``None``, only remove all values for any period included in
+        period (e.g. if period is "2017", values for "2017-01", "2017-07", etc. would be
+        removed)
 
         A deleted value set with ``set_input`` stops counting as an input, so
         a value calculated later for the same period is not taken for one.
@@ -63,8 +69,6 @@ class _HolderInputs(_HolderStorage):
         stored_before = self._stored_keys() if user_input_keys else None
 
         if self.simulation is not None:
-            from policyengine_core.simulations.simulation import _note_input_change
-
             _note_input_change(
                 self.simulation, "delete", self.variable.name, period, branch_name
             )
@@ -84,7 +88,7 @@ class _HolderInputs(_HolderStorage):
         """Forget partial inputs, which ``_HolderPartialInputs`` keeps."""
 
     def _stored_keys(self) -> tuple[set, set]:
-        """The keys memory and disk storage hold values under."""
+        """Return the sets of keys memory and disk storage hold values under."""
         return (
             set(self._memory_storage._arrays),
             set(self._disk_storage._files) if self._disk_storage is not None else set(),
@@ -240,7 +244,7 @@ class _HolderInputs(_HolderStorage):
         return False
 
     def _storage_period(self, period: Period) -> Period:
-        """The period storage keys a value for ``period`` under.
+        """Return the period storage keys a value for ``period`` under.
 
         Match the string key's aliases using the period fields: eternity for
         an eternal variable, and a year for twelve months. Do not reparse the
@@ -251,7 +255,7 @@ class _HolderInputs(_HolderStorage):
         period = periods.period(period)
         if period.unit in (periods.MONTH, periods.YEAR):
             unit, size = period.unit, period.size
-            if unit == periods.MONTH and size == 12:
+            if unit == periods.MONTH and size == _MONTHS_PER_YEAR:
                 unit, size = periods.YEAR, 1
             start = periods.instant((period.start.year, period.start.month, 1))
             return Period((unit, start, size))
@@ -267,7 +271,10 @@ class _HolderInputs(_HolderStorage):
         if (self._memory_storage._inputs or self._disk_storage is not None) and getattr(
             self.simulation, "_user_input_keys", None
         ) is not None:
-            from .helpers import _is_input, _period_from_storage_key
+            from .helpers import (  # noqa: PLC0415  # import cycle: helpers imports holder, which imports this module
+                _is_input,
+                _period_from_storage_key,
+            )
 
             # Carry-over marks also include low-level cache writes. Only an
             # actual supplied input in this tier survives a branch's drop.
@@ -309,7 +316,7 @@ class _HolderInputs(_HolderStorage):
         return dropped
 
     def _record_inputs(self, since: int | None = None) -> None:
-        """Record in the simulation's history each input stored at ``since`` or later."""
+        """Record in the simulation's history each input stored from ``since`` on."""
         recorder = getattr(
             getattr(self, "simulation", None), "_dependency_recorder", None
         )
@@ -326,10 +333,14 @@ class _HolderInputs(_HolderStorage):
                 recorder._replaying -= 1
 
     def _is_input(self, period: Period, branch_name: str = "default") -> bool:
-        """Whether a value is stored for ``period`` under ``branch_name``
-        itself, as the supplied input that ``get_array`` reads.
+        """Return whether ``branch_name`` itself holds an input for ``period``.
+
+        The value must be stored for ``period`` under ``branch_name`` itself, as
+        the supplied input that ``get_array`` reads.
         """
-        from .helpers import _is_input
+        from .helpers import (  # noqa: PLC0415  # import cycle: helpers imports holder, which imports this module
+            _is_input,
+        )
 
         for storage_name, storage in (
             ("memory", self._memory_storage),
@@ -356,7 +367,11 @@ class _HolderInputs(_HolderStorage):
     def _stored_sequence_number(
         self, period: Period, branch_name: str = "default"
     ) -> int | None:
-        """The sequence number of the value stored for ``period`` on ``branch_name``."""
+        """Return the sequence number of the value stored for ``period``.
+
+        The value is the one stored on ``branch_name``, in memory or else on
+        disk. Return ``None`` when neither holds a number for it.
+        """
         if self.variable.definition_period == periods.ETERNITY:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
@@ -365,23 +380,70 @@ class _HolderInputs(_HolderStorage):
             number = self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
         return number
 
-    def _mark_derived_except(self, kept) -> None:
-        """Mark every stored value derived except those stored for the
-        ``(branch_name, period)`` pairs in ``kept``.
-        """
-        memory_keys, disk_keys = set(), set()
-        for branch_name, period in kept:
-            if self.variable.definition_period == periods.ETERNITY:
-                period = periods.ETERNITY
-            period = periods.period(period)
-            memory_keys.add(f"{branch_name}:{period}")
-            disk_keys.add(f"{branch_name}_{period}")
-        self._memory_storage.mark_derived_except(memory_keys)
-        if self._disk_storage is not None:
-            self._disk_storage.mark_derived_except(disk_keys)
+    def stored_after(self, sequence: int) -> list[tuple[str, Period]]:
+        """List the branch and period of each value stored after ``sequence``."""
+        return [
+            (branch_name, period)
+            for branch_name, period in cast("Holder", self).get_known_branch_periods()
+            if (self._stored_sequence_number(period, branch_name) or 0) > sequence
+        ]
 
     def _has_unnumbered_values(self) -> bool:
         return self._memory_storage.has_unnumbered_values() or (
             self._disk_storage is not None
             and self._disk_storage.has_unnumbered_values()
         )
+
+    def _input_kind_and_branch(
+        self, branch_name: str, *, derived: bool, is_input: bool | None
+    ) -> tuple[bool, str]:
+        """Return whether ``_set`` stores an input, and the branch it stores for.
+
+        A value is an input when stored while ``set_input`` runs, unless the
+        caller says otherwise (``put_in_cache`` stores calculated values,
+        including those a custom ``set_input`` handler calculates) or it is
+        ``derived``. An input for ``default`` goes to the branch the innermost
+        running ``set_input`` stores for.
+        """
+        simulation = getattr(self, "simulation", None)
+        user_input_contexts = (
+            None if derived else getattr(simulation, "_user_input_contexts", None)
+        )
+        if is_input is None:
+            is_input = bool(user_input_contexts)
+        if is_input and user_input_contexts and branch_name == "default":
+            branch_name = user_input_contexts[-1]
+        return is_input, branch_name
+
+    def _input_storage_period(
+        self, period: Period, branch_name: str, *, is_input: bool, derived: bool
+    ) -> Period | None:
+        """Return the storage period of the value ``_set`` stores for ``period``.
+
+        ``None`` when nothing records whether it is an input: it is not one,
+        the holder has no record of input tiers, and the simulation records
+        no inputs (or the value is ``derived``). Otherwise the record of the
+        slot's input tiers is first seeded from storage.
+        """
+        simulation = getattr(self, "simulation", None)
+        if not (
+            is_input
+            or hasattr(self, "_user_input_storage")
+            or (not derived and getattr(simulation, "_user_input_keys", None))
+        ):
+            return None
+        stored_period = self._storage_period(period)
+        self._seed_input_storage(stored_period, branch_name)
+        return stored_period
+
+    def _record_stored_input_tier(
+        self, period: Period, branch_name: str, tier: str, *, is_input: bool
+    ) -> None:
+        """Record whether the value ``_set`` stored in ``tier`` is an input.
+
+        ``period`` is the storage period. The value replaces any conversion
+        input of that slot.
+        """
+        if self._conversion_inputs:
+            self._conversion_inputs -= {(branch_name, str(period), tier)}
+        self._record_input_storage(period, branch_name, tier, is_input=is_input)

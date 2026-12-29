@@ -22,6 +22,7 @@ import logging
 import os
 import pickle
 import stat
+from typing import cast
 
 import h5py
 import numpy as np
@@ -224,7 +225,8 @@ def _system_class(band_class):
     class ValuesSystem(CountryTaxBenefitSystem):
         def __init__(self, reform=None):
             super().__init__(reform=reform)
-            for variable in REGISTERED_VARIABLES + (
+            for variable in (
+                *REGISTERED_VARIABLES,
                 _tax_band_variable(band_class),
                 reads_a_supplied_value,
             ):
@@ -234,7 +236,11 @@ def _system_class(band_class):
 
 
 def _values_module():
-    """The new module; fail on an assertion, not an error, while it is missing."""
+    """Import and return the new ``current_law_values`` module.
+
+    Fail on an assertion, not an error, while the module, or the names it adds
+    to ``errors`` and ``Simulation``, are missing.
+    """
     try:
         module = importlib.import_module(
             "policyengine_core.simulations.current_law_values"
@@ -297,8 +303,10 @@ def _registered_reads():
             variable_periods = [YEAR_PERIOD]
         else:
             variable_periods = [ETERNITY]
-        for variable_period in variable_periods:
-            reads.append((variable.entity.key, variable.name, variable_period))
+        reads.extend(
+            (variable.entity.key, variable.name, variable_period)
+            for variable_period in variable_periods
+        )
     return reads
 
 
@@ -316,7 +324,7 @@ def _names(enum_array):
     return [item.name for item in enum_array.decode()]
 
 
-def test_export_save_load_and_supply_give_the_copys_values_for_every_registered_variable(
+def test_export_save_load_and_supply_give_the_copys_values_for_each_registered_variable(
     tmp_path,
 ):
     module = _values_module()
@@ -382,7 +390,7 @@ def test_a_period_that_was_not_supplied_is_calculated_by_the_copy():
 
 @pytest.mark.parametrize("supplied_through", ["constructor", "method"])
 @pytest.mark.parametrize(
-    "situation, entity",
+    ("situation", "entity"),
     [
         pytest.param(
             _situation(households={"h1": ["a"], "h2": ["b"]}),
@@ -401,11 +409,13 @@ def test_an_id_array_that_differs_is_refused_naming_the_entity(
     # The values come from a run with one household of two people, a then b.
     exported = _exported()
 
-    with pytest.raises(errors.CurrentLawValuesMismatchError) as raised:
-        if supplied_through == "constructor":
+    if supplied_through == "constructor":
+        with pytest.raises(errors.CurrentLawValuesMismatchError) as raised:
             _simulation(situation=situation, current_law_values=exported)
-        else:
-            _simulation(situation=situation).supply_current_law_values(exported)
+    else:
+        simulation = _simulation(situation=situation)
+        with pytest.raises(errors.CurrentLawValuesMismatchError) as raised:
+            simulation.supply_current_law_values(exported)
 
     assert raised.value.entity == entity
     assert entity in str(raised.value)
@@ -500,7 +510,7 @@ def test_a_supplied_read_returns_a_read_only_array():
     values = simulation.persons.current_law("stored_monthly_tax", MONTH_PERIOD)
 
     assert not values.flags.writeable
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="read-only"):
         values[0] = 0.0
 
 
@@ -551,7 +561,10 @@ def test_enum_values_are_supplied_by_member_name():
     exported = _exported()
 
     simulation = _simulation(band_class=ReorderedTaxBand, current_law_values=exported)
-    bands = simulation.persons.current_law("stored_tax_band", MONTH_PERIOD)
+    # An enum variable's values are an EnumArray.
+    bands = cast(
+        "EnumArray", simulation.persons.current_law("stored_tax_band", MONTH_PERIOD)
+    )
 
     assert bands.possible_values is ReorderedTaxBand
     assert _names(bands) == ["MEDIUM", "LOW"]
@@ -706,14 +719,14 @@ def test_a_subsampled_reform_simulation_drops_its_supplied_values_and_logs_it(
 def _result_or_error(action):
     try:
         return action(), None
-    except Exception as error:  # reported by the assertion that follows
+    except Exception as error:  # noqa: BLE001  # reported by the assertion that follows
         return None, error
 
 
 def test_pickled_values_stay_equal_and_read_only():
     exported = _exported()
 
-    restored, error = _result_or_error(lambda: pickle.loads(pickle.dumps(exported)))
+    restored, error = _result_or_error(lambda: pickle.loads(pickle.dumps(exported)))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert error is None, f"pickling CurrentLawValues raised {error!r}"
     assert restored.source_run_id == exported.source_run_id
@@ -884,10 +897,12 @@ def test_supplying_values_to_a_branch_is_refused():
 def test_a_failed_subsample_keeps_the_supplied_values(caplog):
     simulation = _simulation(current_law_values=_exported())
 
-    with caplog.at_level(logging.WARNING, logger=VALUES_LOGGER):
-        # A simulation built from a situation has no dataset to subsample.
-        with pytest.raises(AttributeError):
-            simulation.subsample(n=1)
+    # A simulation built from a situation has no dataset to subsample.
+    with (
+        caplog.at_level(logging.WARNING, logger=VALUES_LOGGER),
+        pytest.raises(AttributeError),
+    ):
+        simulation.subsample(n=1)
 
     assert (
         simulation.supplied_current_law_value("stored_monthly_tax", MONTH_PERIOD)
@@ -935,7 +950,7 @@ def test_the_saved_file_has_the_mode_a_new_file_gets(tmp_path):
 
     _exported().save(path)
 
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o666 & ~_current_umask()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o666 & ~_current_umask()
     assert [item.name for item in tmp_path.iterdir()] == ["values.h5"]
 
 
@@ -985,11 +1000,12 @@ def test_saving_never_changes_the_process_umask(tmp_path, monkeypatch):
     expected_mode = 0o666 & ~_current_umask()
 
     def refuse_umask(mask):
-        raise AssertionError("save changed the process umask")
+        msg = "save changed the process umask"
+        raise AssertionError(msg)
 
     monkeypatch.setattr(os, "umask", refuse_umask)
     _, error = _result_or_error(lambda: exported.save(path))
     monkeypatch.undo()
 
     assert error is None, repr(error)
-    assert stat.S_IMODE(os.stat(path).st_mode) == expected_mode
+    assert stat.S_IMODE(path.stat().st_mode) == expected_mode

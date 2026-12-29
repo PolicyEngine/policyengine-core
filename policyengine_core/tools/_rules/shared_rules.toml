@@ -1,0 +1,138 @@
+# Rules that policyengine-core declares for other repositories' registries.
+#
+# A repository that installs core includes them by name in its own
+# rules/registry.toml, with an [[include]] table, and runs the check that
+# enforces them. docs/engineering/skills/rules-registry.md, "Including core's
+# shared rules", shows how.
+#
+# Each check has the command that runs it:
+#
+#   [[check]]
+#   id = "check-formulas"
+#   command = "policyengine-core check-formulas"
+#
+# Each rule names its check, and links to its explanation in core's docs/:
+#
+#   [[rule]]
+#   id = "core.formulas.current-law"
+#   check = "check-formulas"
+#   category = "formulas"
+#   tier = "mechanical"
+#   statement = "A formula reads current law in one way."
+#   rationale = "docs/engineering/skills/formula-rules.md#current-law"
+
+[[check]]
+id = "check-formulas"
+command = "policyengine-core check-formulas"
+
+[[rule]]
+id = "core.formulas.current-law"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls."
+rationale = "docs/engineering/skills/formula-rules.md#current-law"
+
+[[rule]]
+id = "core.formulas.population-calls"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, gets another variable's value from the population it is given, as in `person(variable, period)`. It doesn't call `calculate`, `calculate_add`, `calculate_divide`, `calculate_dataframe` or `map_result` on a simulation, or their short names `calc` and `df`."
+rationale = "docs/engineering/skills/formula-rules.md#population-calls"
+
+[[rule]]
+id = "core.formulas.branches"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't make, read or change a branch of the simulation, and doesn't build, copy or change a simulation or a tax-benefit system."
+rationale = "docs/engineering/skills/formula-rules.md#branches"
+
+[[rule]]
+id = "core.formulas.stored-values"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't read the arrays or the periods that a holder has stored, and a variable doesn't depend on another having been calculated first through `requires_computation_after`."
+rationale = "docs/engineering/skills/formula-rules.md#stored-values"
+
+[[rule]]
+id = "core.formulas.state-outside-values"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't write an attribute on a simulation or a tax-benefit system, or change a variable of its own module."
+rationale = "docs/engineering/skills/formula-rules.md#state-outside-values"
+
+[[rule]]
+id = "core.formulas.parameters-argument"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula reads parameters through its `parameters` argument, and passes it to the functions it calls, instead of through a tax-benefit system."
+rationale = "docs/engineering/skills/formula-rules.md#parameters-argument"
+
+[[rule]]
+id = "core.formulas.dated-parameters"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, gives a parameter a date before it reads it. It doesn't read `values_list` or `children`, or go through a parameter node's parts."
+rationale = "docs/engineering/skills/formula-rules.md#dated-parameters"
+
+[[rule]]
+id = "core.formulas.formula-functions"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't take or run another variable's formula as a function."
+rationale = "docs/engineering/skills/formula-rules.md#formula-functions"
+
+[[rule]]
+id = "core.formulas.variable-definitions"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't read a variable's definition, such as whether it is neutralised, and doesn't compare two tax-benefit systems."
+rationale = "docs/engineering/skills/formula-rules.md#variable-definitions"
+
+[[rule]]
+id = "core.formulas.outside-data"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, takes its data only from variables and parameters: not from another object attached to the tax-benefit system, from the simulation's dataset, or from a data file."
+rationale = "docs/engineering/skills/formula-rules.md#outside-data"
+
+[[rule]]
+id = "core.formulas.stores-values"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't store or delete a variable's values. It returns its result, and core stores it."
+rationale = "docs/engineering/skills/formula-rules.md#stores-values"
+
+[[rule]]
+id = "core.formulas.growth"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't grow a value by dividing one parameter's values at two dates, or by core's private growth functions."
+rationale = "docs/engineering/skills/formula-rules.md#growth"
+
+[[rule]]
+id = "core.formulas.supplied-inputs"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't ask whether a value was supplied, and doesn't call another function that asks, itself or through its own module's functions."
+rationale = "docs/engineering/skills/formula-rules.md#supplied-inputs"
+
+[[rule]]
+id = "core.formulas.survey-data"
+check = "check-formulas"
+category = "formulas"
+tier = "mechanical"
+statement = "A formula, or a function it calls, doesn't ask whether the simulation was built from survey data, and doesn't call another function that asks, itself or through its own module's functions."
+rationale = "docs/engineering/skills/formula-rules.md#survey-data"

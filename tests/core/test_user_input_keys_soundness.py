@@ -197,10 +197,11 @@ def test_early_year_input_respects_storage_period_validation(
 
     if year < 1000:
         input_keys = simulation._user_input_keys.copy()
-        with pytest.raises(ValueError, match="string form cannot be parsed"):
-            if entrypoint == "simulation":
+        if entrypoint == "simulation":
+            with pytest.raises(ValueError, match="string form cannot be parsed"):
                 simulation.set_input(variable, period, [120.0])
-            else:
+        else:
+            with pytest.raises(ValueError, match="string form cannot be parsed"):
                 holder.set_input(period, [120.0])
         storage = holder._disk_storage if on_disk else holder._memory_storage
         assert not storage.has(period)
@@ -357,7 +358,9 @@ def test_positional_derived_argument_keeps_masters_meaning():
     simulation = _simulation()
     holder = simulation.get_holder("rent")
 
-    holder._set(JANUARY, np.array([42.0]), "default", False, True)
+    # Passed by position on purpose: country packages call ``_set`` this way.
+    validate_nan, derived = False, True
+    holder._set(JANUARY, np.array([42.0]), "default", validate_nan, derived)
 
     assert holder.is_derived(JANUARY)
     assert _key("rent", JANUARY) not in simulation._user_input_keys

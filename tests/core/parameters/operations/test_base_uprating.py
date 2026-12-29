@@ -11,6 +11,8 @@ The index values below are made up. The statutory examples use values inside
 the range that Rev. Proc. 2026-35's 2027 amounts imply; they are not BLS data.
 """
 
+from typing import Any
+
 import pytest
 
 from policyengine_core.parameters import ParameterNode, uprate_parameters
@@ -87,7 +89,9 @@ def test_long_term_care_premium_limits_for_2027_match_rev_proc_2026_35():
     thresholds = [-float("inf"), 40, 50, 60, 70]
     rounding = {"type": "nearest", "interval": 10}
     brackets = []
-    for threshold, base, value_2026 in zip(thresholds, bases, published_2026):
+    for threshold, base, value_2026 in zip(
+        thresholds, bases, published_2026, strict=False
+    ):
         brackets.append(
             {
                 "threshold": {"values": {"2013-01-01": threshold}},
@@ -187,7 +191,7 @@ def test_base_value_defaults_to_the_parameters_value_at_the_base_period():
 
 
 def test_a_stated_base_value_must_match_the_value_at_the_base_period():
-    with pytest.raises(ValueError, match="a year off"):
+    with pytest.raises(ValueError, match=r"a year off"):
         uprated_root(
             {
                 "amount": {
@@ -216,7 +220,7 @@ def test_a_stated_base_value_matching_the_parameter_is_accepted():
 
 
 @pytest.mark.parametrize(
-    "rounding, expected",
+    ("rounding", "expected"),
     [
         ({"type": "downwards", "interval": 10}, 1_160),
         ({"type": "upwards", "interval": 10}, 1_170),
@@ -243,7 +247,7 @@ def test_rounding_applies_to_the_increase(rounding, expected):
 
 
 @pytest.mark.parametrize(
-    "base, index, expected",
+    ("base", "index", "expected"),
     [
         # 500 * 5% = $25, 2.5 intervals of $10: a tie, which goes up (Python's
         # round would take it to the even 2).
@@ -365,7 +369,7 @@ def test_a_scale_level_base_reads_each_brackets_value_at_the_base_period():
 
 
 @pytest.mark.parametrize(
-    "floor, index_2026, expected",
+    ("floor", "index_2026", "expected"),
     [
         # 11,925 * 0.026 = 310.05 rounds to 300.
         (False, 102.6, 12_225),
@@ -421,7 +425,7 @@ def test_base_mode_in_a_cloned_subtree_reads_that_subtrees_index():
     root.add_child("baseline", root.gov.clone())
     root.gov.index.update(start="2026-01-01", value=120.0)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.amount("2026-01-01") == 1_200
     assert uprated.baseline.amount("2026-01-01") == 1_100
@@ -460,7 +464,7 @@ def test_no_values_are_projected_before_the_base_period():
 def test_a_stated_base_after_the_last_explicit_value_must_match_it():
     # The parameter's value in force at 2023 is 2020's 500, so a stated
     # 1,000 contradicts it: the statutory amount belongs in the values.
-    with pytest.raises(ValueError, match="value at the base period 2023-01-01 is 500"):
+    with pytest.raises(ValueError, match=r"value at the base period 2023-01-01 is 500"):
         uprated_root(
             {
                 "amount": {
@@ -478,7 +482,7 @@ def test_a_stated_base_after_the_last_explicit_value_must_match_it():
 
 
 def standard_deduction_after_reform(
-    reform_start: str, base: dict, reform_stop: str = None
+    reform_start: str, base: dict, reform_stop: str | None = None
 ) -> ParameterNode:
     root = ParameterNode(
         data={
@@ -536,7 +540,7 @@ def test_a_bounded_reform_before_uprating_holds_its_value_over_its_range():
 
 
 def test_a_reform_before_uprating_that_contradicts_a_stated_base_raises():
-    with pytest.raises(ValueError, match="omit `base.value`"):
+    with pytest.raises(ValueError, match=r"omit `base.value`"):
         standard_deduction_after_reform("2020-01-01", {"period": 2025, "value": 23_625})
 
 
@@ -655,7 +659,7 @@ def error_case(meta: dict, values=None, index_values=None) -> dict:
 
 
 @pytest.mark.parametrize(
-    "data, message",
+    ("data", "message"),
     [
         (error_case({"parameter": "index", "base": 2020}), "must be a mapping"),
         (error_case({"parameter": "index", "base": None}), "must be a mapping"),
@@ -986,9 +990,9 @@ def test_malformed_base_mode_metadata_raises(data, message):
 
 
 def test_errors_name_the_parameter():
-    with pytest.raises(ValueError, match="Failed to uprate amount from its base"):
+    with pytest.raises(ValueError, match=r"Failed to uprate amount from its base"):
         uprated_root(error_case({"parameter": "index", "base": {}}))
-    with pytest.raises(ValueError, match="Failed to uprate amount: "):
+    with pytest.raises(ValueError, match=r"Failed to uprate amount: "):
         uprated_root(error_case({"base": {"period": 2020}}))
 
 
@@ -1000,7 +1004,7 @@ def test_a_parameter_with_no_values_and_a_stated_base_raises():
 
     root = ParameterNode(data={"index": {"values": {"2020-01-01": 1.0}}})
     parameter = Parameter("empty", data={})
-    with pytest.raises(ValueError, match="no values to project after"):
+    with pytest.raises(ValueError, match=r"no values to project after"):
         uprate_parameter_from_base(
             parameter,
             root,

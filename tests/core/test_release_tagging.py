@@ -797,7 +797,10 @@ def assert_make_test_fails_when_tests_fail(makefile: Path) -> None:
         if target in checked:
             continue
         checked.append(target)
-        assert target in rules and target not in misread, (
+        assert target in rules, (
+            f"make {target} needs exactly one single-colon rule line"
+        )
+        assert target not in misread, (
             f"make {target} needs exactly one single-colon rule line"
         )
         prerequisites, recipe = rules[target]

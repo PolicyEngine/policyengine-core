@@ -1,3 +1,5 @@
+"""Helpers to make an empty instance of an object's class and to print arrays."""
+
 from typing import TypeVar
 
 from policyengine_core.types import ArrayType
@@ -6,7 +8,12 @@ T = TypeVar("T")
 
 
 def empty_clone(original: T) -> T:
-    """Creates an empty instance of the same class of the original object.
+    """Create an empty instance of the same class of the original object.
+
+    The instance is made with ``object.__new__``, without calling
+    ``__init__``, so it has no instance attributes. A subclass of a built-in
+    type such as ``list`` raises ``TypeError``, as ``object.__new__`` does for
+    it.
 
     Args:
         original: An object to clone.
@@ -15,14 +22,13 @@ def empty_clone(original: T) -> T:
         The cloned, empty, object.
 
     Examples:
-        >>> Foo = type("Foo", (list,), {})
-        >>> foo = Foo([1, 2, 3])
-        >>> foo
-        [1, 2, 3]
+        >>> Foo = type("Foo", (), {})
+        >>> foo = Foo()
+        >>> foo.items = [1, 2, 3]
 
         >>> bar = empty_clone(foo)
-        >>> bar
-        []
+        >>> vars(bar)
+        {}
 
         >>> isinstance(bar, Foo)
         True
@@ -32,7 +38,7 @@ def empty_clone(original: T) -> T:
 
 
 def stringify_array(array: ArrayType) -> str:
-    """Generates a clean string representation of a numpy array.
+    """Generate a clean string representation of a numpy array.
 
     Args:
         array: An array.

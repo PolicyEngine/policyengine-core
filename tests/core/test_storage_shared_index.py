@@ -192,7 +192,7 @@ def test_storage_sharing_nothing_has_no_attribute_of_its_own():
 
 @pytest.mark.parametrize(
     "duplicate",
-    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],
+    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["deepcopy", "pickle"],
 )
 def test_copied_or_unpickled_storage_keeps_the_index_rules(duplicate):
@@ -221,7 +221,7 @@ def test_storage_from_a_pickle_with_an_empty_set_still_works():
     # 3.32.12 pickled every storage with an empty set of its own.
     storage = _storage_with("2017-01")
     storage.__dict__["_shared"] = set()
-    restored = pickle.loads(pickle.dumps(storage))
+    restored = pickle.loads(pickle.dumps(storage))  # noqa: S301  # reads a pickle this test wrote itself
     assert restored._shared == set()
 
     restored.get("2017-01")
@@ -237,7 +237,8 @@ def test_simulation_storages_have_no_sets_of_their_own(tax_benefit_system):
     simulation.get_holder("postal_code")
 
     storages = _storages(simulation)
-    assert storages and set(storages) < set(tax_benefit_system.variables)
+    assert storages
+    assert set(storages) < set(tax_benefit_system.variables)
     assert all(storage._shared is _NOTHING_SHARED for storage in storages.values())
 
     copy = simulation.clone()
@@ -256,7 +257,8 @@ def test_branch_storages_have_a_set_only_for_the_arrays_they_share(
     with_arrays = {
         name for name, storage in _storages(simulation).items() if storage._arrays
     }
-    assert with_arrays and with_arrays < set(_storages(simulation))
+    assert with_arrays
+    assert with_arrays < set(_storages(simulation))
 
     branch = simulation.get_branch("branch")
 

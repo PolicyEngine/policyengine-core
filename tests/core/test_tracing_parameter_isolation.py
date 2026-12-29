@@ -310,7 +310,7 @@ def test_tracing_parameter_node_records_in_its_own_tracer_when_the_node_traces(
 
 def _round_trip_by_pickle(protocol):
     def round_trip(value):
-        return pickle.loads(pickle.dumps(value, protocol=protocol))
+        return pickle.loads(pickle.dumps(value, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     return round_trip
 
@@ -364,10 +364,15 @@ def test_tracing_parameter_node_can_be_copied(isolated_tax_benefit_system, dupli
 def test_parameters_holding_traced_nodes_can_be_deep_copied(
     isolated_tax_benefit_system,
 ):
-    """A tree whose ``trace`` flag is set caches traced nodes; copying it works."""
+    """A country's cache can hold traced nodes; copying a tree with one works."""
+
+    class CountryCache(dict):
+        """A cache of a country package's own."""
+
     parameters = isolated_tax_benefit_system.parameters
     parameters.trace = True
     parameters.tracer = FullTracer()
+    parameters._at_instant_cache = CountryCache()
     parameters(INSTANT)
     assert type(parameters._at_instant_cache[INSTANT]) is (
         TracingParameterNodeAtInstant
@@ -383,8 +388,8 @@ def test_parameters_holding_traced_nodes_can_be_deep_copied(
 class _SlottedParameterNode(ParameterNode):
     __slots__ = ("extra",)
 
-    def __getstate__(self):
-        return self.__dict__
+    def __getstate__(self) -> dict:
+        return dict(self.__dict__)
 
 
 @pytest.mark.parametrize("protocol", PICKLE_PROTOCOLS)
@@ -396,20 +401,20 @@ def test_wrappers_of_a_slotted_node_can_be_pickled(protocol):
     view = TracingParameterNode(node, FullTracer(), "default")
 
     for wrapper in (view, view("2015-01-01")):
-        restored = pickle.loads(pickle.dumps(wrapper, protocol=protocol))
+        restored = pickle.loads(pickle.dumps(wrapper, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
         assert type(restored) is type(wrapper)
-    assert pickle.loads(pickle.dumps(view, protocol=protocol))("2015-01-01").rate == 1
+    assert pickle.loads(pickle.dumps(view, protocol=protocol))("2015-01-01").rate == 1  # noqa: S301  # reads a pickle this test wrote itself
 
 
 @pytest.mark.parametrize(
     "wrapper_class", [TracingParameterNode, TracingParameterNodeAtInstant]
 )
 def test_lookups_on_an_unfilled_wrapper_raise_attribute_error(wrapper_class):
-    """``copy`` and ``pickle`` probe instances they have only created with ``__new__``."""
+    """``copy`` and ``pickle`` probe instances they only created with ``__new__``."""
     unfilled = wrapper_class.__new__(wrapper_class)
 
     with pytest.raises(AttributeError):
-        unfilled.taxes
+        _ = unfilled.taxes
     assert getattr(unfilled, "__setstate__", None) is None
     assert not hasattr(unfilled, "parameter_node_at_instant")
     assert not hasattr(unfilled, "parameter_node")

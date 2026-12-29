@@ -3,7 +3,8 @@
 Each example sets some inputs, has one simulation calculate random lists of
 requests (on it, then on up to two branches created one inside the other),
 then sets more inputs on the last of these and on the same branch of a
-simulation that calculated nothing, and compares the two. It also compares both with a model
+simulation that calculated nothing, and compares the two. It also compares both with a
+model
 that holds inputs only (``tests/fixtures/set_input_helper_order.py``).
 ``test_set_input_helper_order.py`` pins the same behaviour with examples.
 
@@ -29,10 +30,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from tests.fixtures.set_input_helper_order import (
     BRANCH_NAMES,
     COUNT,
@@ -55,6 +52,11 @@ from tests.fixtures.set_input_helper_order import (
     storable_on_disk,
     sub_periods,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 SYSTEM = build_system()
 STATUSES = [status.name for status in Status]
@@ -90,22 +92,28 @@ request = st.sampled_from(NAMES).flatmap(
     )
 )
 
-SETTINGS = dict(
-    deadline=None,
-    suppress_health_check=[
+SETTINGS = {
+    "deadline": None,
+    "suppress_health_check": [
         hypothesis.HealthCheck.too_slow,
         hypothesis.HealthCheck.data_too_large,
     ],
-)
+}
 
 
 def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):
-    """Run the example; return the simulation the later inputs were set on,
-    each later input's outcome, and the model's.
+    """Run the example and return its simulation and the later inputs' outcomes.
 
-    ``depth`` branches are created one inside the other, and each list of
-    ``requests_by_level`` is calculated before the next branch is created
-    (the last one on the simulation the later inputs are set on).
+    The return value holds the simulation the later inputs were set on, each
+    later input's outcome, the reference model's outcome for each, the
+    reference model, and the name of the branch the later inputs were set on.
+
+    ``depth`` branches are created one inside the other. The first
+    ``depth + 1`` lists of ``requests_by_level`` are calculated, each before
+    the next branch is created (the last on the simulation the later inputs
+    are set on). Any further list is not calculated, and with storage on
+    disk, nor is a request whose period has a colon (see
+    ``storable_on_disk``).
     """
     simulation = build_simulation(SYSTEM, on_disk=on_disk)
     reference = Reference()
@@ -187,10 +195,13 @@ def test_inputs_do_not_depend_on_what_was_calculated_before(
     data=st.data(),
 )
 def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name, data):
-    """Conservation: a divided input is accepted while a sub-period is left
-    without an input, the variable's inputs over the period then add up to
-    it, and a plain read of the period returns that sum, whatever was
-    calculated before.
+    """Check that a divided input adds up to the value given (conservation).
+
+    A divided input is accepted while a sub-period is left without an input,
+    and the variable's inputs over the period then add up to it, whatever was
+    calculated before. Only for a flow whose period is one of its
+    ``OTHER_READS`` does the test also check that a plain read of the period
+    returns that sum.
     """
     period = data.draw(st.sampled_from(HELPER_PERIODS[name]))
     values = data.draw(_values(name))
@@ -235,7 +246,9 @@ def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name
 def test_a_helper_leaves_the_inputs_it_finds_unchanged(
     first_inputs, requests, later_input
 ):
-    """An input already set for one of the variable's own periods is never
+    """Check that an input set over a longer period leaves existing inputs alone.
+
+    An input already set for one of the variable's own periods is never
     changed by an input set over a longer period, and every sub-period of
     that longer period holds an input afterwards.
     """

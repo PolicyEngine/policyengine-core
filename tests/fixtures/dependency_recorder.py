@@ -28,7 +28,10 @@ SITUATION = {
 
 
 def _module(name):
-    """A module this change adds; an assertion fails while it does not exist."""
+    """Import and return the module ``name``, which this change adds.
+
+    An assertion fails while the module does not exist.
+    """
     spec = importlib.util.find_spec(name)
     assert spec is not None, f"{name} does not exist"
     return importlib.import_module(name)
@@ -47,7 +50,7 @@ def _key(branch_path, variable, period):
 
 
 def _recording(simulation):
-    """``simulation.record_dependencies()``; an assertion fails while it does not exist."""
+    """``simulation.record_dependencies()``; an assertion fails while it is missing."""
     assert hasattr(simulation, "record_dependencies"), "record_dependencies is missing"
     return simulation.record_dependencies()
 

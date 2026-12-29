@@ -18,13 +18,13 @@ from tests.fixtures.subsample_inputs import (
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
-VARIABLES = FORMULA_VARIABLES + ["base", "overridden", "household_weight"]
+VARIABLES = [*FORMULA_VARIABLES, "base", "overridden", "household_weight"]
 YEARS = ["2021", DATASET_YEAR, "2023", "2024"]
 REQUESTS = st.tuples(st.sampled_from(VARIABLES), st.sampled_from(YEARS))
 
 
 def subsampled(carry_over, prior, n, seed):
-    simulation = build(carry_over)
+    simulation = build(carry_over=carry_over)
     for variable, period in prior:
         simulation.calculate(variable, period)
     simulation.subsample(n=n, seed=seed, time_period=DATASET_YEAR)

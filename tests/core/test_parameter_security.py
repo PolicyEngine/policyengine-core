@@ -36,7 +36,7 @@ def test_homogenize_parameter_structures_rejects_dynamic_breakdown_code(
 
     monkeypatch.setattr(
         "builtins.eval",
-        lambda expression, globals=None, locals=None: (
+        lambda expression, *_arguments, **_keywords: (
             eval_calls.append(expression) or range(1, 4)
         ),
     )

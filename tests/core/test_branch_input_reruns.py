@@ -92,12 +92,12 @@ def test_result_is_calculated_again_until_no_input_changes():
         return type(
             name,
             (Variable,),
-            dict(
-                value_type=float,
-                entity=entities.Person,
-                definition_period=periods.YEAR,
-                label=name,
-            ),
+            {
+                "value_type": float,
+                "entity": entities.Person,
+                "definition_period": periods.YEAR,
+                "label": name,
+            },
         )
 
     class source(Variable):
@@ -282,7 +282,7 @@ def test_reruns_do_not_multiply_through_nested_calculations():
 
 
 def test_input_handler_calling_calculate_directly_still_drops():
-    """A private _calculate (here a carry-over, no formula) also counts as calculating."""
+    """A private _calculate (a carry-over, no formula) also counts as calculating."""
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
@@ -317,30 +317,37 @@ def test_input_handler_calling_calculate_directly_still_drops():
     assert branch(handler_input=True).calculate("source", "2020-03").tolist() == [3.0]
 
 
-@pytest.mark.parametrize("mode", ["calculate", "add", "divide"])
-def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(mode):
-    """A parent formula calling into a branch whose formula changes its own input."""
+def _person_variable(name, formula=None, definition_period=periods.YEAR):
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
-    def variable(name, formula=None, definition_period=periods.YEAR):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=definition_period,
-            label=name,
-        )
-        if formula is not None:
-            namespace["formula"] = formula
-        return type(name, (Variable,), namespace)
+    namespace = {
+        "value_type": float,
+        "entity": entities.Person,
+        "definition_period": definition_period,
+        "label": name,
+    }
+    if formula is not None:
+        namespace["formula"] = formula
+    return type(name, (Variable,), namespace)
 
-    def leaf(person, period):
-        previous = person("source", period.this_year)
-        if np.any(previous != 3.0):
-            person.simulation.set_input(
-                "source", period.this_year, np.full(person.count, 3.0)
-            )
-        return previous * 2
+
+def _leaf_that_sets_its_source(person, period):
+    previous = person("source", period.this_year)
+    if np.any(previous != 3.0):
+        person.simulation.set_input(
+            "source", period.this_year, np.full(person.count, 3.0)
+        )
+    return previous * 2
+
+
+def _child_outer(person, period):
+    return person.simulation.parent_branch.calculate("from_child", period)
+
+
+@pytest.mark.parametrize("mode", ["calculate", "add", "divide"])
+def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(mode):
+    """A parent formula calling into a branch whose formula changes its own input."""
 
     def from_child(person, period):
         worker = person.simulation.get_branch("worker")
@@ -349,9 +356,6 @@ def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(m
         if mode == "divide":
             return worker.calculate_divide("leaf", period.first_month)
         return worker.calculate("leaf", period)
-
-    def child_outer(person, period):
-        return person.simulation.parent_branch.calculate("from_child", period)
 
     def result_with(input_first):
         def result(person, period):
@@ -367,12 +371,13 @@ def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(m
         return result
 
     def run(input_first):
+        leaf_period = periods.MONTH if mode == "add" else periods.YEAR
         system = _one_person_system(
-            variable("source"),
-            variable("leaf", leaf, periods.MONTH if mode == "add" else periods.YEAR),
-            variable("from_child", from_child),
-            variable("child_outer", child_outer),
-            variable("result", result_with(input_first)),
+            _person_variable("source"),
+            _person_variable("leaf", _leaf_that_sets_its_source, leaf_period),
+            _person_variable("from_child", from_child),
+            _person_variable("child_outer", _child_outer),
+            _person_variable("result", result_with(input_first)),
         )
         root = SimulationBuilder().build_default_simulation(system)
         root.set_input("source", "2020", np.array([1.0]))
@@ -484,17 +489,17 @@ def test_input_change_in_an_unrelated_simulation_leaves_this_one_caching():
 
 
 def test_refused_result_is_not_kept_by_a_caller_in_another_family():
-    """A worker (its own family) calls back into the consumer, which calls the worker again."""
+    """A worker in its own family calls the consumer, which calls the worker again."""
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=periods.YEAR,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": periods.YEAR,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)
@@ -551,7 +556,7 @@ def test_refused_result_is_not_kept_by_a_caller_in_another_family():
 
 
 def test_caller_in_the_same_family_runs_again_after_the_change():
-    """A parent read its branch, then called a branch formula that changed the branch's input."""
+    """A parent read its branch; a formula it then called changed the branch's input."""
 
     def run(input_first):
         def changes_source(person, period):
@@ -587,18 +592,23 @@ def test_caller_in_the_same_family_runs_again_after_the_change():
     assert run(input_first=False) == run(input_first=True) == ([6.0], [6.0])
 
 
-def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
-    """A worker family whose ``worker_outer`` calls back into a consumer's ``from_worker``."""
+def _worker_and_consumer(leaf, *, auto_carry_over=False, worker_inputs=()):
+    """Return ``run``, which builds a worker family that calls into a consumer.
+
+    The worker family's ``worker_outer`` calls back into the consumer's
+    ``from_worker``. ``run(input_first)`` builds both, calculates the
+    consumer's ``result`` for 2020 twice, and returns both results as lists.
+    """
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=periods.YEAR,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": periods.YEAR,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)
@@ -647,7 +657,10 @@ def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
 
 
 def test_refused_result_that_returns_early_still_taints_its_caller():
-    """A carry-over default returned before any cache decision, after an input change."""
+    """A carry-over default returned before any cache decision.
+
+    It is returned after an input change.
+    """
 
     def leaf(person, period):
         if np.any(person("source", period) != 3):
@@ -667,7 +680,8 @@ def test_caller_that_catches_an_error_after_an_input_change_runs_again():
     def leaf(person, period):
         if np.any(person("source", period) != 3):
             person.simulation.set_input("source", period, np.full(person.count, 3.0))
-            raise ValueError("changed")
+            msg = "changed"
+            raise ValueError(msg)
         return np.full(person.count, 6.0)
 
     worker_root = SimulationBuilder().build_default_simulation(
@@ -847,7 +861,8 @@ def test_input_handler_that_fails_after_calculating():
         holder._set(period.first_month, array)
         holder.simulation.calculate("total", period)
         holder._set(period.first_month.offset(1), array)
-        raise RuntimeError("handler failed")
+        msg = "handler failed"
+        raise RuntimeError(msg)
 
     class source(Variable):
         value_type = float
@@ -1023,7 +1038,8 @@ def test_macro_cache_read_counts_as_depending_on_every_input(monkeypatch):
 
 def test_history_hand_back_failure_still_ends_the_calculation(monkeypatch):
     def fail(self):
-        raise RuntimeError("hand-back failed")
+        msg = "hand-back failed"
+        raise RuntimeError(msg)
 
     system = _one_person_system(
         _yearly_variable("source", lambda person, period: np.ones(person.count))
@@ -1044,7 +1060,8 @@ def test_failed_calculation_in_another_simulation_hands_its_history_back():
     def checked(person, period):
         source = person("source", period)
         if (source == 0).any():
-            raise ValueError("source is zero")
+            msg = "source is zero"
+            raise ValueError(msg)
         return source * 2
 
     def result(person, period):
@@ -1188,7 +1205,7 @@ def test_history_pickled_before_journals_still_records():
     history = StoreHistory()
     history.record_store("v", periods.period("2020"), 1)
     del history._journal, history._generation  # as pickled before journals
-    restored = pickle.loads(pickle.dumps(history))
+    restored = pickle.loads(pickle.dumps(history))  # noqa: S301  # reads a pickle this test wrote itself
 
     restored.record_store("w", periods.period("2020"), 2)
 

@@ -1,4 +1,4 @@
-"""This file defines variables for the modelled legislation.
+"""Housing variables of the country template: size, rent, occupancy status, postal code.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -8,7 +8,8 @@ See https://openfisca.org/doc/key-concepts/variables.html
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Household
 
-# Import from openfisca-core the Python objects used to code the legislation in OpenFisca
+# Import from openfisca-core the Python objects used to code the legislation in
+# OpenFisca
 from policyengine_core.enums import Enum
 from policyengine_core.periods import MONTH
 from policyengine_core.variables import Variable
@@ -16,6 +17,8 @@ from policyengine_core.variables import Variable
 
 # This variable is a pure input: it doesn't have a formula
 class accommodation_size(Variable):
+    """Size of the household's accommodation in square metres: a monthly input."""
+
     value_type = float
     entity = Household
     definition_period = MONTH
@@ -24,6 +27,8 @@ class accommodation_size(Variable):
 
 # This variable is a pure input: it doesn't have a formula
 class rent(Variable):
+    """Rent paid by the household: a monthly input."""
+
     value_type = float
     entity = Household
     definition_period = MONTH
@@ -33,6 +38,8 @@ class rent(Variable):
 # Possible values for the housing_occupancy_status variable, defined further down
 # See more at <https://openfisca.org/doc/coding-the-legislation/20_input_variables.html#advanced-example-enumerations-enum>
 class HousingOccupancyStatus(Enum):
+    """Legal housing situations: owner, tenant, free lodger or homeless."""
+
     __order__ = "owner tenant free_lodger homeless"
     owner = "Owner"
     tenant = "Tenant"
@@ -41,6 +48,8 @@ class HousingOccupancyStatus(Enum):
 
 
 class housing_occupancy_status(Variable):
+    """Household's legal housing situation for its main residence, tenant by default."""
+
     value_type = Enum
     possible_values = HousingOccupancyStatus
     default_value = HousingOccupancyStatus.tenant
@@ -50,6 +59,8 @@ class housing_occupancy_status(Variable):
 
 
 class postal_code(Variable):
+    """Household's postal code: a monthly input of at most 5 characters."""
+
     value_type = str
     max_length = 5
     entity = Household

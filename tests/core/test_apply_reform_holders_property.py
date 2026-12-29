@@ -5,9 +5,6 @@ import warnings
 import numpy as np
 import pytest
 
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.reforms import Reform
 from policyengine_core.variables import Variable
@@ -18,6 +15,10 @@ from tests.fixtures.reform_holders import (
     change_default,
     store_on_disk,
 )
+
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 pytestmark = pytest.mark.filterwarnings(
     "ignore:Memory configuration:policyengine_core.warnings.MemoryConfigWarning"
@@ -173,7 +174,7 @@ INPUT_ROWS = st.lists(
     branch=True,
 )
 def test_unchanged_recorded_inputs_survive_reforms(rows, defaults, on_disk, branch):
-    mask, incomes, eternal = zip(*rows)
+    mask, incomes, eternal = zip(*rows, strict=False)
     simulation = build(mask)
     if on_disk:
         store_on_disk(simulation, "income", "annual_value", "eternal_value")
@@ -195,7 +196,7 @@ def test_unchanged_recorded_inputs_survive_reforms(rows, defaults, on_disk, bran
 
     for default in defaults:
         simulation.apply_reform(change_default(default))
-        for member, keys in zip(members, input_keys):
+        for member, keys in zip(members, input_keys, strict=False):
             assert member._user_input_keys == keys
             for name, expected in supplied.items():
                 np.testing.assert_array_equal(member.calculate(name, YEAR), expected)

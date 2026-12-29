@@ -14,8 +14,8 @@ key, and YAML cases produce the same outcomes and values with or without it.
 
 import contextlib
 import gc
-import os
 import weakref
+from pathlib import Path
 
 import pytest
 
@@ -29,13 +29,15 @@ from policyengine_core.tools.test_runner import (
 from tests.fixtures import yaml_tests
 
 
-class BuildFailed(Exception):
+class BuildFailedError(Exception):
     pass
 
 
 class RecordingSystem:
-    """A stand-in system that records whether collection was enabled at each
-    build step, and can be told to raise at one of them.
+    """A stand-in system recording whether collection was enabled at each build step.
+
+    Each step appends its name and ``gc.isenabled()`` to ``log``, and the
+    step named by ``fail_at`` raises ``BuildFailedError``.
     """
 
     def __init__(self, log, fail_at=None, reforms=(), extensions=()):
@@ -47,7 +49,7 @@ class RecordingSystem:
     def _step(self, name):
         self.log.append((name, gc.isenabled()))
         if self.fail_at == name:
-            raise BuildFailed(name)
+            raise BuildFailedError(name)
 
     def clone(self):
         self._step("clone")
@@ -56,18 +58,18 @@ class RecordingSystem:
     def apply_reform(self, reform_path):
         self._step("reform")
         return RecordingSystem(
-            self.log, self.fail_at, self.reforms + (reform_path,), self.extensions
+            self.log, self.fail_at, (*self.reforms, reform_path), self.extensions
         )
 
     def load_extension(self, extension):
         self._step("extension")
-        self.extensions = self.extensions + (extension,)
+        self.extensions = (*self.extensions, extension)
 
 
 def callable_reform(system):
     system._step("reform")
     return RecordingSystem(
-        system.log, system.fail_at, system.reforms + ("callable",), system.extensions
+        system.log, system.fail_at, (*system.reforms, "callable"), system.extensions
     )
 
 
@@ -83,8 +85,10 @@ def restore_gc():
 
 @pytest.fixture(autouse=True)
 def empty_cache(monkeypatch):
-    """Give each test its own empty system cache, so systems other tests
-    cached do not count toward the full-collection bound.
+    """Give each test its own empty system cache.
+
+    Systems other tests cached then do not count toward the full-collection
+    bound.
     """
     monkeypatch.setattr(
         test_runner, "_tax_benefit_system_cache", weakref.WeakKeyDictionary()
@@ -98,15 +102,18 @@ LIMIT = test_runner._FULL_COLLECTION_CACHE_LIMIT
 
 @pytest.fixture
 def gc_calls(restore_gc, monkeypatch):
-    """Every call to gc.disable, gc.enable and gc.collect, in order, with the
-    generation each collection asked for: ``FULL`` for ``gc.collect()``.
-    Disabling and enabling take effect; a recorded collection does not run,
-    to keep hundreds of builds fast.
+    """Record every call to gc.disable, gc.enable and gc.collect, in order.
+
+    The returned list fills as the test runs, each collection with the
+    generation it asked for: ``FULL`` for ``gc.collect()``. Disabling and
+    enabling take effect; a recorded collection does not run, to keep
+    hundreds of builds fast.
     """
     calls = []
     for name in ("disable", "enable"):
+        real = getattr(gc, name)
 
-        def spy(real=getattr(gc, name), name=name):
+        def spy(real=real, name=name):
             calls.append(name)
             return real()
 
@@ -177,7 +184,7 @@ def test_collection_state_after_a_call_equals_the_state_before(
     if fail_at is None:
         _get_tax_benefit_system(baseline, ["some.reform"], ["some.extension"])
     else:
-        with pytest.raises(BuildFailed, match=fail_at):
+        with pytest.raises(BuildFailedError, match=fail_at):
             _get_tax_benefit_system(baseline, ["some.reform"], ["some.extension"])
     assert gc.isenabled() is enabled_before
     # Only a build that returns, for a caller with collection on, collects.
@@ -203,19 +210,31 @@ def test_a_cache_hit_leaves_collection_alone(gc_calls):
     assert gc.isenabled()
 
 
+def _fail_with_collection_paused():
+    """Fail inside the pause, after checking that it stopped automatic collection."""
+    with _automatic_gc_paused():
+        assert not gc.isenabled()
+        msg = "body"
+        raise BuildFailedError(msg)
+
+
 def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
     for enabled_before in (True, False):
         set_gc(enabled_before)
         del gc_calls[:]
-        with pytest.raises(BuildFailed), _automatic_gc_paused():
-            assert not gc.isenabled()
-            raise BuildFailed("body")
+        with pytest.raises(BuildFailedError, match="body"):
+            _fail_with_collection_paused()
         assert gc.isenabled() is enabled_before
         assert collections(gc_calls) == []
 
 
 def miss(baseline, number):
-    """A cache miss: a parameter key the cache has not seen."""
+    """Return the system the cache gives for the reform key ``gov.rate:<number>``.
+
+    It is built when the cache doesn't hold that key (a cache miss), and the
+    cached system is returned when it does, as for ``miss(baseline, 0)``
+    called a second time.
+    """
     return _get_tax_benefit_system(baseline, [], [], reform_key=f"gov.rate:{number}")
 
 
@@ -373,7 +392,7 @@ def _check_cache_requests(
             del reference[reform_keys[0]]
 
 
-yaml_tests_dir = os.path.dirname(yaml_tests.__file__)
+yaml_tests_dir = str(Path(yaml_tests.__file__).parent)
 
 INLINE_PARAMETER_CASES = """
 - name: "A dotted parameter input builds a reform system"
@@ -453,9 +472,9 @@ def test_yaml_cases_have_the_same_outcomes_with_and_without_the_pause(
     inline = tmp_path / "inline_parameters.yaml"
     inline.write_text(INLINE_PARAMETER_CASES, encoding="utf-8")
     paths = [
-        os.path.join(yaml_tests_dir, "test_with_reform.yaml"),
-        os.path.join(yaml_tests_dir, "test_with_reform_2.yaml"),
-        os.path.join(yaml_tests_dir, "test_with_extension.yaml"),
+        str(Path(yaml_tests_dir) / "test_with_reform.yaml"),
+        str(Path(yaml_tests_dir) / "test_with_reform_2.yaml"),
+        str(Path(yaml_tests_dir) / "test_with_extension.yaml"),
         str(inline),
     ]
 

@@ -31,13 +31,13 @@ class HouseholdsFileError(ValueError):
     """A households file is not in the expected form."""
 
 
-def default_households_file(country_package: str):
-    """The households file core ships for a country package, or ``None``."""
+def default_households_file(country_package: str) -> Path | None:
+    """Return the households file core ships for a country package, or ``None``."""
     path = HOUSEHOLD_FILES / f"{country_package.split('.', maxsplit=1)[0]}.yaml"
     return path if path.exists() else None
 
 
-def _json_ready(value):
+def _json_ready(value: object) -> object:
     """Convert YAML dates and keys so the plan can be written as JSON."""
     if isinstance(value, dict):
         return {str(key): _json_ready(item) for key, item in value.items()}
@@ -48,22 +48,25 @@ def _json_ready(value):
     return value
 
 
-def _variable_list(contents: dict, key: str, path) -> list:
+def _variable_list(contents: dict, key: str, path: Path) -> list:
     names = contents.get(key)
     if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
-        raise HouseholdsFileError(f"{path}: {key} must be a list of variable names")
+        msg = f"{path}: {key} must be a list of variable names"
+        raise HouseholdsFileError(msg)
     return names
 
 
-def read_households(path) -> dict:
+def read_households(path: str | Path) -> dict:
     """Read and check a households file, returning JSON-ready contents."""
     path = Path(path)
     try:
         contents = yaml.safe_load(path.read_text())
     except yaml.YAMLError as error:
-        raise HouseholdsFileError(f"{path}: not valid YAML: {error}") from error
+        msg = f"{path}: not valid YAML: {error}"
+        raise HouseholdsFileError(msg) from error
     if not isinstance(contents, dict):
-        raise HouseholdsFileError(f"{path}: expected a mapping at the top level")
+        msg = f"{path}: expected a mapping at the top level"
+        raise HouseholdsFileError(msg)
     household_variables = _variable_list(contents, "household_variables", path)
     population_variables = (
         _variable_list(contents, "population_variables", path)
@@ -72,20 +75,20 @@ def read_households(path) -> dict:
     )
     entries = contents.get("households")
     if not isinstance(entries, list) or not entries:
-        raise HouseholdsFileError(f"{path}: households must be a non-empty list")
+        msg = f"{path}: households must be a non-empty list"
+        raise HouseholdsFileError(msg)
     names = set()
     for position, entry in enumerate(entries):
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
-            raise HouseholdsFileError(f"{path}: household {position + 1} needs a name")
+            msg = f"{path}: household {position + 1} needs a name"
+            raise HouseholdsFileError(msg)
         if entry["name"] in names:
-            raise HouseholdsFileError(
-                f"{path}: the household name {entry['name']!r} is used twice"
-            )
+            msg = f"{path}: the household name {entry['name']!r} is used twice"
+            raise HouseholdsFileError(msg)
         names.add(entry["name"])
         if not isinstance(entry.get("situation"), dict):
-            raise HouseholdsFileError(
-                f"{path}: household {entry['name']!r} needs a situation mapping"
-            )
+            msg = f"{path}: household {entry['name']!r} needs a situation mapping"
+            raise HouseholdsFileError(msg)
     return _json_ready(
         {
             "household_variables": household_variables,

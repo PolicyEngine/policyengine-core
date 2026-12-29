@@ -1,3 +1,5 @@
-import numpy
+"""The NumPy integer type in which ``EnumArray`` stores enum item indices."""
 
-ENUM_ARRAY_DTYPE = numpy.int16
+import numpy as np
+
+ENUM_ARRAY_DTYPE = np.int16

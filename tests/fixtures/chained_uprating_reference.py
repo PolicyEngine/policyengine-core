@@ -15,7 +15,7 @@ gives it, and pins a few chained outputs as literals. A change that means to
 alter chained mode should update this copy with the reason.
 """
 
-# ruff: noqa
+# ruff: noqa: C408, C901, D202, D205, D212, D400, D413, D415, E501, EM102, ERA001, I001, ISC003, N806, PERF401, PLR0912, PLR0913, PLR0915, PLR0917, RET504, RUF005, TRY003, UP007, UP045  # a frozen copy of an old module, kept as it was
 
 import math
 from fractions import Fraction

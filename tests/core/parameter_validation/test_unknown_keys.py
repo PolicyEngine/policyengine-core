@@ -8,17 +8,18 @@ the offending key, and the fix.
 
 import os
 import warnings
+from pathlib import Path
 
 import pytest
 
 from policyengine_core.parameters import ParameterNode, load_parameter_file
 from policyengine_core.warnings import ParameterKeyWarning
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 
 
 def test_unknown_key_beside_values_warns_from_file():
-    path = os.path.join(BASE_DIR, "unknown_key_beside_values.yaml")
+    path = str(Path(BASE_DIR) / "unknown_key_beside_values.yaml")
     with pytest.warns(ParameterKeyWarning) as record:
         load_parameter_file(path, "unknown_key_beside_values")
 
@@ -31,7 +32,7 @@ def test_unknown_key_beside_values_warns_from_file():
 
 
 def test_uprating_under_metadata_does_not_warn():
-    path = os.path.join(BASE_DIR, "uprating_under_metadata.yaml")
+    path = str(Path(BASE_DIR) / "uprating_under_metadata.yaml")
     with warnings.catch_warnings():
         warnings.simplefilter("error", ParameterKeyWarning)
         # Should not raise: the placement is correct.

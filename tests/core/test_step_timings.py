@@ -43,7 +43,6 @@ SYSTEM_BUILD_STEPS = [
     "TaxBenefitSystem.add_variables_from_directory",
     "TaxBenefitSystem._check_defined_for_variables",
     "TaxBenefitSystem.load_parameters",
-    "ParameterNode.clone",
     "homogenize_parameter_structures",
     "propagate_parameter_metadata",
     "interpolate_parameters",
@@ -55,7 +54,6 @@ SYSTEM_BUILD_STEPS = [
 # The steps of the build that produce a parameter tree, so record its size.
 COUNTED_BUILD_STEPS = [
     "TaxBenefitSystem.load_parameters",
-    "ParameterNode.clone",
     "homogenize_parameter_structures",
     "propagate_parameter_metadata",
     "interpolate_parameters",
@@ -124,7 +122,8 @@ class modified_income_tax_rate(Reform):
 
 class failing_reform(Reform):
     def apply(self):
-        raise ValueError("the reform could not be applied")
+        msg = "the reform could not be applied"
+        raise ValueError(msg)
 
 
 class pet_count(Variable):
@@ -191,7 +190,6 @@ def test_parameter_steps_record_the_size_of_the_tree_they_produce():
     assert only_step(timings, "TaxBenefitSystem.load_parameters").counts == (
         tree_size(loaded_tree)
     )
-    assert only_step(timings, "ParameterNode.clone").counts == tree_size(loaded_tree)
     assert only_step(timings, "TaxBenefitSystem.add_abolition_parameters").counts == (
         tree_size(built_system.parameters)
     )
@@ -252,13 +250,11 @@ def test_simulation_with_a_reform_records_the_system_it_builds():
     assert ("TaxBenefitSystem.__init__", "Simulation.default_tax_benefit_system") in (
         named_pairs
     )
-    assert (
-        named_pairs.count(
-            ("TaxBenefitSystem.apply_reform_set", "TaxBenefitSystem.__init__")
-        )
-        == 1
-    )
-    assert named_pairs.count(("TaxBenefitSystem.apply_reform_set", None)) == 1
+    # The reform is applied to a clone of the law's parameters, once.
+    assert named_pairs.count(("ParameterNode.clone", "TaxBenefitSystem.__init__")) == 1
+    assert [pair for pair in named_pairs if pair[0].endswith("apply_reform_set")] == [
+        ("TaxBenefitSystem.apply_reform_set", "TaxBenefitSystem.__init__")
+    ]
 
 
 def test_building_the_current_law_copy_is_recorded():
@@ -292,7 +288,8 @@ def test_nested_blocks_each_record_the_steps_run_inside_them():
         ("TaxBenefitSystem.clone", None),
         ("ParameterNode.clone", "TaxBenefitSystem.clone"),
     ]
-    assert step_names(outer_timings) == SYSTEM_BUILD_STEPS + [
+    assert step_names(outer_timings) == [
+        *SYSTEM_BUILD_STEPS,
         "TaxBenefitSystem.clone",
         "ParameterNode.clone",
     ]
@@ -303,9 +300,11 @@ def test_nested_blocks_each_record_the_steps_run_inside_them():
 
 
 def test_a_step_that_raises_is_recorded_as_not_completed(system):
-    with pytest.raises(ValueError, match="the reform could not be applied"):
-        with record_step_timings() as timings:
-            failing_reform(system)
+    with (
+        pytest.raises(ValueError, match="the reform could not be applied"),
+        record_step_timings() as timings,
+    ):
+        failing_reform(system)
 
     assert not only_step(timings, "Reform.__init__").completed
     reform_step = only_step(timings, "Reform.apply")
@@ -469,7 +468,8 @@ def test_counting_inside_a_block_opened_within_a_step_is_left_out_of_that_step(
 
 def test_a_tree_that_cannot_be_counted_leaves_the_step_completed(system, monkeypatch):
     def failing_count_parameter_tree(root):
-        raise RecursionError("the tree could not be counted")
+        msg = "the tree could not be counted"
+        raise RecursionError(msg)
 
     monkeypatch.setattr(
         _step_timings, "_count_parameter_tree", failing_count_parameter_tree

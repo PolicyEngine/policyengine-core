@@ -69,7 +69,7 @@ SALARY = st.lists(
 
 @st.composite
 def operations(draw):
-    """Steps on a growing list of simulations, the first being the source.
+    """Draw steps on a growing list of simulations, the first being the source.
 
     Each step names the simulation it acts on by its position in the list.
     """
@@ -89,16 +89,18 @@ def operations(draw):
 
 
 def _fresh(salary):
-    """A new simulation of ``couple`` with these salaries."""
+    """Build a new simulation of ``couple`` with these salaries."""
     situation = copy.deepcopy(couple)
-    for person, amount in zip(PEOPLE, salary):
+    for person, amount in zip(PEOPLE, salary, strict=False):
         situation["persons"][person]["salary"] = {PERIOD: amount}
     return Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=situation)
 
 
 def _run(steps):
-    """Apply ``steps``; return each simulation, how it was made and the
-    salaries it should read.
+    """Apply ``steps`` to a new source simulation of ``couple``.
+
+    Return each simulation, how it was made and the salaries it should read,
+    as three lists in the same order.
     """
     source = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=couple)
     simulations = [source]
@@ -148,7 +150,7 @@ def _system_entities(system):
 @example([("clone", 0, None), ("reform", 1, None), ("set salary", 1, [7.0, 0.0])])
 def test_every_clone_and_branch_is_a_simulation_of_its_own(steps):
     simulations, kinds, salaries = _run(steps)
-    for simulation, kind, salary in zip(simulations, kinds, salaries):
+    for simulation, kind, salary in zip(simulations, kinds, salaries, strict=False):
         # Its aliases are its own: no bound method of another simulation is
         # left on it.
         assert simulation.calc.__self__ is simulation

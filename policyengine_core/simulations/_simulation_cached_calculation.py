@@ -1,10 +1,12 @@
 """The part of ``Simulation`` that calculates a variable through its caches."""
 
+from __future__ import annotations
+
+import contextlib
 import warnings
 from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core._calculation_counts import RETRY_RESULTS, STORED_VALUES
 from policyengine_core.data.dataset import Dataset
@@ -13,9 +15,7 @@ from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import PartialInputError, SpiralError
 from policyengine_core.holders import partial_inputs
-from policyengine_core.holders.holder import Holder
 from policyengine_core.parameters import get_parameter
-from policyengine_core.periods import Period
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations._frames import (
     _calculation_frames,
@@ -28,9 +28,14 @@ from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
 from policyengine_core.tracers import FullTracer, TracingParameterNodeAtInstant
+from policyengine_core.tracers.dependency_recorder import order_only_check
 from policyengine_core.variables import QuantityType, Variable
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.holders.holder import Holder
+    from policyengine_core.periods import Period
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -43,7 +48,7 @@ class UpratingIndexWarning(UserWarning):
 
 
 def _untraced(parameters_at_instant: object) -> object:
-    """The parameter tree at an instant, without a tracing view around it.
+    """Return the parameter tree at an instant, without a tracing view around it.
 
     A country package can trace its own parameter root, so reading it gives a
     tracing view. Core's own checks read the tree through this, so that they
@@ -55,19 +60,17 @@ def _untraced(parameters_at_instant: object) -> object:
 
 
 def _is_abolished(
-    system: "TaxBenefitSystem", name: str, requested: Period | None
+    system: TaxBenefitSystem, name: str, requested: Period | None
 ) -> bool:
     """Check the switch without recording it as a formula parameter."""
-    try:
+    # A system can lack the parameter tree or this variable's switch.
+    with contextlib.suppress(Exception):
         # An ETERNITY variable can be requested without a date.
         if requested is None or system.parameters is None:
             return False
         gov = getattr(_untraced(system.parameters(requested.start)), "gov", None)
         if gov is not None and gov.abolitions[name]:
             return True
-    except Exception:
-        # A system can lack the parameter tree or this variable's switch.
-        pass
     return False
 
 
@@ -89,7 +92,7 @@ class _CachedCalculation(_FormulaRuns):
     """
 
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
-        """Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
+        """Calculate ``variable_name`` for ``period``, with its formula if it has one.
 
         Args:
             variable_name (str): The name of the variable to calculate.
@@ -110,7 +113,8 @@ class _CachedCalculation(_FormulaRuns):
         )
         try:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
             counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
             input_state = self._calculation_start()
             frames = _calculation_frames.get()
@@ -141,7 +145,7 @@ class _CachedCalculation(_FormulaRuns):
                 # supply it.
                 cached_array = None
             if counts is not None:
-                counts._count_cache(self, STORED_VALUES, cached_array is not None)
+                counts._count_cache(self, STORED_VALUES, hit=cached_array is not None)
             if cached_array is not None:
                 if (
                     converting
@@ -154,7 +158,9 @@ class _CachedCalculation(_FormulaRuns):
             if frames and frames[-1].simulation is self:
                 cached_array = frames[-1].recall(variable_name, period)
                 if counts is not None:
-                    counts._count_cache(self, RETRY_RESULTS, cached_array is not None)
+                    counts._count_cache(
+                        self, RETRY_RESULTS, hit=cached_array is not None
+                    )
                 if cached_array is not None:
                     return cached_array
 
@@ -230,10 +236,6 @@ class _CachedCalculation(_FormulaRuns):
                 )
                 required_holder = self.get_holder(variable.requires_computation_after)
                 if _dependency_recordings_open():
-                    from policyengine_core.tracers.dependency_recorder import (
-                        order_only_check,
-                    )
-
                     # Decides only whether to raise, not the value calculated.
                     with order_only_check():
                         required_is_known_periods = required_holder.get_known_periods()
@@ -250,9 +252,15 @@ class _CachedCalculation(_FormulaRuns):
                     and (not len(required_is_known_periods) > 0)
                     and not required_was_requested
                 ):
-                    raise ValueError(
-                        f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
+                    msg = (
+                        f"Variable {variable_name} requires "
+                        f"{variable.requires_computation_after} to be "
+                        "requested first. That variable is known in: "
+                        f"{required_is_known_periods}. The full stack is: "
+                        f"{variables_in_stack}. "
+                        f"{variable_in_stack, len(required_is_known_periods) > 0}"
                     )
+                    raise ValueError(msg)
 
             self._check_period_consistency(period, variable)
 
@@ -337,10 +345,13 @@ class _CachedCalculation(_FormulaRuns):
                                 self.tax_benefit_system.parameters,
                                 variable.uprating,
                             )
-                        except:
-                            raise ValueError(
-                                f"Could not find uprating parameter {variable.uprating} when trying to uprate {variable_name}."
+                        except Exception as error:
+                            msg = (
+                                "Could not find uprating parameter "
+                                f"{variable.uprating} when trying to "
+                                f"uprate {variable_name}."
                             )
+                            raise ValueError(msg) from error
                         value_in_last_period = _uprating_index_value(
                             uprating_parameter, latest_known_period.start
                         )
@@ -443,19 +454,23 @@ class _CachedCalculation(_FormulaRuns):
                 )
                 # Not stored, but what reads it is (see ``set_input``).
                 holder._record_store(period, next_sequence_number())
-            except RecursionError:
+            except RecursionError as error:
                 if isinstance(self.tracer, FullTracer):
                     self.tracer.print_computation_log()
                 stack = self.tracer.stack
                 stack_formatted = "\n".join(
                     [
-                        f"  - {node.get('name')} {node.get('period')}, {node.get('branch_name')}"
+                        f"  - {node.get('name')} {node.get('period')}, "
+                        f"{node.get('branch_name')}"
                         for node in stack
                     ]
                 )
-                raise Exception(
-                    f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
+                msg = (
+                    f"RecursionError while calculating {variable_name} for "
+                    f"period {period}. The full computation stack "
+                    f"is:\n{stack_formatted}"
                 )
+                raise Exception(msg) from error  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
 
             # Neither cache keeps a result an input change may have made obsolete
             # (see ``_cache_result``).
@@ -479,15 +494,21 @@ class _CachedCalculation(_FormulaRuns):
                 recorder._close(recording_frame)
 
     def _may_keep(self, input_state: tuple[int, int, int]) -> bool:
-        """Whether a result calculated since ``input_state`` may be kept (see ``_cache_result``)."""
+        """Whether a result calculated since ``input_state`` may be kept.
+
+        See ``_cache_result``.
+        """
         if input_state[0] != self._input_epoch or input_state[1] != self._inputs_set:
             return False
         frames = _calculation_frames.get()
         return not frames or frames[-1].may_keep()
 
     def _calculation_start(self) -> tuple[int, int, int]:
-        """When a calculation begins: how many drops ran here (``_input_epoch``)
-        and inputs were set here (``_inputs_set``), and a sequence number.
+        """Return the state a calculation begins at, with a new sequence number.
+
+        The tuple holds how many drops ran here (``_input_epoch``), how many
+        inputs were set here (``_inputs_set``), and a sequence number
+        (``next_sequence_number``).
         """
         return self._input_epoch, self._inputs_set, next_sequence_number()
 
@@ -611,6 +632,18 @@ class _CachedCalculation(_FormulaRuns):
         )
 
     def purge_cache_of_invalid_values(self) -> None:
+        """Delete marked values in the ``default`` branch once no calculation runs.
+
+        Does nothing while the tracer's stack holds a calculation. Otherwise,
+        for each ``(variable, period)`` in ``invalidated_caches`` (marked by
+        :meth:`invalidate_cache_entry` or by a spiral), delete the holder's
+        values for the period in the ``default`` branch and the fast-cache
+        entry, then clear the marks. In each branch this simulation reads (its
+        own, its ``parent_branch`` ancestors and ``default``), a core holder
+        also deletes an input that won the conversion; any other value stored
+        in a branch other than ``default`` stays, so on a branch simulation the
+        branch's own marked value is kept.
+        """
         # Wait for the outermost calculate() to finish before purging the cache.
         if self.tracer.stack:
             return
@@ -632,34 +665,49 @@ class _CachedCalculation(_FormulaRuns):
         self.invalidated_caches = set()
 
     def check_macro_cache(self, variable_name: str, period: str) -> bool:
-        """Check if the variable is able to have cached value"""
-        if not self.macro_cache_read:
+        """Check if the variable is able to have cached value.
+
+        Return ``True`` only if macro cache reading is on, the simulation runs
+        over a dataset that isn't a flat file, and the variable lists its
+        parameter dependencies (``exhaustive_parameter_dependencies``), none
+        of them modified.
+        """
+        return _dataset_allows_macro_cache(self) and _parameters_unmodified(
+            self, variable_name
+        )
+
+
+def _dataset_allows_macro_cache(simulation: _CachedCalculation) -> bool:
+    """Check whether the simulation reads the macro cache over a cacheable dataset."""
+    if not simulation.macro_cache_read:
+        return False
+
+    # Dataset should always exist, but just in case
+    if not hasattr(simulation, "dataset"):
+        return False
+
+    # If no dataset, no need to cache
+    if simulation.dataset is None:
+        return False
+
+    # If using a flat file dataset, we're unable to cache
+    if simulation.dataset.data_format == Dataset.FLAT_FILE:
+        return False
+
+    return bool(simulation.is_over_dataset)
+
+
+def _parameters_unmodified(simulation: _CachedCalculation, variable_name: str) -> bool:
+    """Check whether the variable lists its parameters and none is modified."""
+    variable = simulation.tax_benefit_system.get_variable(variable_name)
+    parameter_deps = variable.exhaustive_parameter_dependencies
+
+    if parameter_deps is None:
+        return False
+
+    for parameter in parameter_deps:
+        param = get_parameter(simulation.tax_benefit_system.parameters, parameter)
+        if param.modified:
             return False
 
-        # Dataset should always exist, but just in case
-        if not hasattr(self, "dataset"):
-            return False
-
-        # If no dataset, no need to cache
-        if self.dataset is None:
-            return False
-
-        # If using a flat file dataset, we're unable to cache
-        if self.dataset.data_format == Dataset.FLAT_FILE:
-            return False
-
-        if not self.is_over_dataset:
-            return False
-
-        variable = self.tax_benefit_system.get_variable(variable_name)
-        parameter_deps = variable.exhaustive_parameter_dependencies
-
-        if parameter_deps is None:
-            return False
-
-        for parameter in parameter_deps:
-            param = get_parameter(self.tax_benefit_system.parameters, parameter)
-            if param.modified:
-                return False
-
-        return True
+    return True

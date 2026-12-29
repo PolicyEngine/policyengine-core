@@ -21,7 +21,7 @@ import os
 import subprocess
 import sys
 import textwrap
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -76,7 +76,7 @@ def test_gets_a_fresh_fixture(system):
 
 def _outcomes(junit_xml):
     outcomes = {}
-    for case in ElementTree.parse(junit_xml).iter("testcase"):
+    for case in ET.parse(junit_xml).iter("testcase"):  # noqa: S314  # parses the JUnit report this test's own pytest run wrote
         name = f"{case.get('classname')}.{case.get('name')}"
         failed = case.find("failure") is not None or case.find("error") is not None
         outcomes[name] = "failed" if failed else "passed"
@@ -84,7 +84,7 @@ def _outcomes(junit_xml):
 
 
 @pytest.mark.parametrize(
-    "rerun_module, expected_rerun_outcome",
+    ("rerun_module", "expected_rerun_outcome"),
     [(PASSES_ON_RERUN, "passed"), (FAILS_EVERY_ATTEMPT, "failed")],
     ids=["passes-on-rerun", "fails-every-attempt"],
 )
@@ -124,6 +124,7 @@ def test_rerun_does_not_leak_module_fixture_into_later_modules(
         capture_output=True,
         text=True,
         timeout=120,
+        check=False,
     )
     output = completed.stdout + completed.stderr
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import gc
-import os
 from pathlib import Path
 
 import numpy as np
@@ -105,7 +104,7 @@ def test_on_disk_storage_clone_copies_metadata_and_writes_elsewhere(tmp_path):
     (clone_file,) = clone._files.values()
     (source_file,) = storage._files.values()
     assert clone_file != source_file
-    assert os.path.isfile(clone_file)
+    assert Path(clone_file).is_file()
     np.testing.assert_array_equal(storage.get(PERIOD, "default"), [12.0])
     np.testing.assert_array_equal(clone.get(PERIOD, "default"), [13.0])
 

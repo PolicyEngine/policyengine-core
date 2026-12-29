@@ -1,3 +1,5 @@
+"""Download files from the Hugging Face Hub (``hf://`` URLs), with a token if needed."""
+
 import os
 import traceback
 import warnings
@@ -5,16 +7,8 @@ from functools import partial
 from getpass import getpass
 from pathlib import Path
 
-from huggingface_hub import (
-    constants,
-    get_token,
-    hf_hub_download,
-    repo_info,
-)
-from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
-
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")
+# An hf:// URL names an owner, a repository and a file path in it.
+_HF_URL_PARTS = 3
 
 
 def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
@@ -30,11 +24,12 @@ def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
     """
     parts = url.split("/")[2:]
 
-    if len(parts) < 3:
-        raise ValueError(
+    if len(parts) < _HF_URL_PARTS:
+        msg = (
             f"Invalid hf:// URL format: {url}. "
             "Expected format: hf://owner/repo/path/to/file[@version]"
         )
+        raise ValueError(msg)
 
     owner = parts[0]
     repo = parts[1]
@@ -48,6 +43,8 @@ def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
 
 
 def _access_denied(error: Exception) -> bool:
+    from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
+
     # RepositoryNotFoundError also covers GatedRepoError and hidden private repos.
     return isinstance(error, RepositoryNotFoundError) or (
         isinstance(error, HfHubHTTPError)
@@ -89,16 +86,22 @@ def download_huggingface_dataset(
             Core nor the Hub can supply a token. Core still tries the download.
 
     """
+    from huggingface_hub import constants, get_token, hf_hub_download, repo_info
+    from huggingface_hub.errors import HfHubHTTPError
+
     # Public repositories can still require approval to download files.
     try:
         info = repo_info(repo, repo_type=repo_type)
         requires_authentication = bool(info.private or info.gated)
     except Exception as error:
         if not _access_denied(error):
-            raise Exception(
-                f"Unable to download dataset {repo_filename} from Hugging Face. This may be because the repo "
-                f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
+            msg = (
+                f"Unable to download dataset {repo_filename} from Hugging "
+                "Face. This may be because the repo "
+                "is private, the URL is malformed, or the dataset does "
+                f"not exist. The full error is {traceback.format_exc()}"
             )
+            raise Exception(msg) from error  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         requires_authentication = True
 
     authentication_token: str | None = None
@@ -146,8 +149,11 @@ def download_huggingface_dataset(
 
 
 def get_or_prompt_hf_token() -> str | None:
-    """Either get the Hugging Face token from the environment,
-    or prompt the user for it and store it in the environment.
+    """Get the Hugging Face token from the environment, or prompt the user for it.
+
+    The token is read from ``HUGGING_FACE_TOKEN``. The user is prompted only
+    when standard input is interactive (``os.isatty(0)``), and a token entered
+    there is stored in ``HUGGING_FACE_TOKEN`` for later calls in the process.
 
     Returns:
         str | None: The Hugging Face token, or None if not available
@@ -160,7 +166,8 @@ def get_or_prompt_hf_token() -> str | None:
         # Check if running interactively before prompting
         if os.isatty(0):
             token = getpass(
-                "Enter your Hugging Face token (or set HUGGING_FACE_TOKEN environment variable): "
+                "Enter your Hugging Face token (or set HUGGING_FACE_TOKEN "
+                "environment variable): "
             )
             # Store in env for subsequent calls in same session
             if token:

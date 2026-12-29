@@ -1,5 +1,7 @@
-"""Regression tests: cache-manipulation methods on ``Simulation`` must not
-crash when private cache attributes are missing.
+"""Regression tests for ``Simulation`` cache methods when cache attributes are missing.
+
+Cache-manipulation methods on ``Simulation`` must not crash when private cache
+attributes are missing.
 
 ``Simulation.__init__`` sets ``self._fast_cache = {}`` and
 ``self.invalidated_caches = set()`` as part of initialisation.

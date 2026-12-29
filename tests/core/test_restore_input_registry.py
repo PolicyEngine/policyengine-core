@@ -16,8 +16,8 @@ records every other value as an input. The property test is
 
 from __future__ import annotations
 
-import os
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -32,7 +32,7 @@ from tests.fixtures.uprated_inputs import NoOp, build_simulation, build_system
 
 # The dump records storage provenance and identifies its format explicitly.
 DERIVED_PERIODS_FILE = "derived_periods.txt"
-DUMP_FORMAT_FILE = os.path.join("__entities__", "dump_format.txt")
+DUMP_FORMAT_FILE = str(Path("__entities__") / "dump_format.txt")
 
 
 @pytest.fixture(scope="module")
@@ -180,12 +180,13 @@ def test_an_input_set_on_a_branch_is_not_recorded_for_the_default_value(
 
 
 def _dump_as_written_before_3_32_16(simulation, directory):
-    """A dump as policyengine-core wrote it before 3.32.16: the arrays and
-    nothing else.
+    """Dump ``simulation`` to ``directory`` as policyengine-core did before 3.32.16.
+
+    That format holds the arrays and nothing else.
     """
     dump_simulation(simulation, str(directory))
     (directory / DUMP_FORMAT_FILE).unlink(missing_ok=True)
-    for variable in os.listdir(directory):
+    for variable in [child.name for child in directory.iterdir()]:
         if variable == "__entities__":
             continue
         for file in (directory / variable).iterdir():
@@ -194,10 +195,13 @@ def _dump_as_written_before_3_32_16(simulation, directory):
 
 
 def _dump_with_derived_marks_without_a_format_marker(simulation, directory):
-    """The earlier format: calculated periods listed, with no format marker."""
+    """Dump ``simulation`` to ``directory`` in the earlier format.
+
+    That format lists the calculated periods, with no format marker.
+    """
     dump_simulation(simulation, str(directory))
     (directory / DUMP_FORMAT_FILE).unlink(missing_ok=True)
-    for variable in os.listdir(directory):
+    for variable in [child.name for child in directory.iterdir()]:
         if variable == "__entities__":
             continue
         for file in (directory / variable).iterdir():

@@ -1,10 +1,12 @@
-"""``Holder.get_known_periods(branch_name)`` agrees with ``get_array`` for any
-stored values.
+"""``Holder.get_known_periods(branch_name)`` agrees with ``get_array``.
 
-Random values are stored, in memory or on disk, as inputs or derived, under
-the branches of one lineage: ``default``, its branch ``a``, ``a``'s branch
+It agrees for any stored values. Random values are stored, in memory or on
+disk, as inputs or derived, under the branch names ``default``, ``a``,
+``a_b``, ``c`` and ``unrelated``, a name no reader has. The readers are the
+branches of one lineage: ``default``, its branch ``a``, ``a``'s branch
 ``a_b``, ``default``'s other branch ``c``, and a branch named ``default``
-nested under ``a``. Each branch of the lineage, reading its own holder, sees:
+nested under ``a``. Each reader, with the values stored in its own holder,
+sees:
 
 * ``get_known_periods(branch_name)`` lists each period ``get_array(period,
   branch_name)`` reads a stored value for, once, and no other period: the
@@ -16,21 +18,22 @@ nested under ``a``. Each branch of the lineage, reading its own holder, sees:
 ``test_known_periods_branch_visibility.py`` pins the same with examples.
 """
 
-import os
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
-
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
 
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template.entities import Person
 from policyengine_core.model_api import YEAR, Variable
 from policyengine_core.simulations import SimulationBuilder
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 STORED_BRANCHES = ("default", "a", "a_b", "c", "unrelated")
 YEARS = (2015, 2016, 2017)
@@ -80,8 +83,8 @@ def test_known_periods_for_a_branch_are_the_periods_it_reads(system, stored):
     with tempfile.TemporaryDirectory() as directory:
         for index, reader in enumerate(lineage(system)):
             holder = reader.get_holder("yearly_income")
-            reader_directory = os.path.join(directory, str(index))
-            os.mkdir(reader_directory)
+            reader_directory = str(Path(directory) / str(index))
+            Path(reader_directory).mkdir()
             holder._disk_storage = holder.create_disk_storage(
                 reader_directory, preserve=True
             )

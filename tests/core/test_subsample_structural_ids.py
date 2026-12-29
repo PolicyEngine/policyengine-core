@@ -88,13 +88,20 @@ def roles_by_person(simulation):
     return {
         person: getattr(role, "key", role)
         for person, role in zip(
-            simulation.persons.ids, simulation.household.members_role
+            simulation.persons.ids, simulation.household.members_role, strict=False
         )
     }
 
 
 def make_population_simulation(recorded_structural_inputs, shuffled):
-    """A population with structural leaves and optional formula overrides."""
+    """Build a simulation with explicit households and formulas for its structural IDs.
+
+    The people's household membership and roles go to the simulation builder
+    directly, while formulas replace the structural ID and role variables.
+    With ``recorded_structural_inputs``, the person IDs, household membership
+    and roles are also set as inputs, which take the place of those formulas.
+    ``shuffled`` reorders the people.
+    """
     system = CountryTaxBenefitSystem()
     system.add_variables(base, doubled, household_total)
     for variable in STRUCTURAL_VARIABLES:
@@ -160,7 +167,7 @@ def test_formula_only_household_id_uses_recorded_membership():
 @pytest.mark.parametrize("recorded_structural_inputs", [False, True])
 @pytest.mark.parametrize("shuffled", [False, True])
 @pytest.mark.parametrize("quantize_weights", [False, True])
-@pytest.mark.parametrize("n,seed", [(1, "one"), (4, "four"), (8, "repeats")])
+@pytest.mark.parametrize(("n", "seed"), [(1, "one"), (4, "four"), (8, "repeats")])
 def test_loaded_structural_leaves_survive_independent_of_formula_caches(
     recorded_structural_inputs, shuffled, quantize_weights, n, seed
 ):
@@ -173,6 +180,7 @@ def test_loaded_structural_leaves_survive_independent_of_formula_caches(
         zip(
             fresh.persons.ids,
             fresh.calculate("household_total", DATASET_YEAR, map_to="person"),
+            strict=False,
         )
     )
     for variable in STRUCTURAL_VARIABLES:
@@ -202,7 +210,9 @@ def test_loaded_structural_leaves_survive_independent_of_formula_caches(
 
 @pytest.mark.parametrize("shuffled", [False, True])
 def test_formula_only_integer_roles_preserve_loaded_subroles(shuffled):
-    simulation = make_population_simulation(False, shuffled)
+    simulation = make_population_simulation(
+        recorded_structural_inputs=False, shuffled=shuffled
+    )
     source_roles = roles_by_person(simulation)
 
     class integer_role(Variable):

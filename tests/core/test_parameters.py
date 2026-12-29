@@ -142,7 +142,9 @@ def test_update_through_last_instant() -> None:
 
 def test_param_before_it_is_defined(tax_benefit_system):
     with pytest.raises(ParameterNotFoundError):
-        tax_benefit_system.get_parameters_at_instant("1997-12-31").taxes.income_tax_rate
+        _ = tax_benefit_system.get_parameters_at_instant(
+            "1997-12-31"
+        ).taxes.income_tax_rate
 
 
 # The placeholder should have no effect on the parameter computation
@@ -164,7 +166,7 @@ def test_stopped_parameter_before_end_value(tax_benefit_system):
 
 def test_stopped_parameter_after_end_value(tax_benefit_system):
     with pytest.raises(ParameterNotFoundError):
-        tax_benefit_system.get_parameters_at_instant(
+        _ = tax_benefit_system.get_parameters_at_instant(
             "2016-12-01"
         ).benefits.housing_allowance
 
@@ -176,17 +178,16 @@ def test_parameter_for_period(tax_benefit_system):
 
 def test_wrong_value(tax_benefit_system):
     income_tax_rate = tax_benefit_system.parameters.taxes.income_tax_rate
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'test' is not a valid instant"):
         income_tax_rate("test")
 
 
 def test_parameter_repr(tax_benefit_system):
     parameters = tax_benefit_system.parameters
-    tf = tempfile.NamedTemporaryFile(delete=False)
-    tf.write(repr(parameters).encode("utf-8"))
-    tf.close()
-    tf_parameters = load_parameter_file(file_path=tf.name)
-    assert repr(parameters) == repr(tf_parameters)
+    with tempfile.NamedTemporaryFile(delete=False) as parameters_file:
+        parameters_file.write(repr(parameters).encode("utf-8"))
+    reloaded_parameters = load_parameter_file(file_path=parameters_file.name)
+    assert repr(parameters) == repr(reloaded_parameters)
 
 
 def test_parameters_metadata(tax_benefit_system):
@@ -217,7 +218,8 @@ def test_parameter_documentation(tax_benefit_system):
     parameter = tax_benefit_system.parameters.benefits.housing_allowance
     assert (
         parameter.documentation
-        == "A fraction of the rent.\nFrom the 1st of Dec 2016, the housing allowance no longer exists.\n"
+        == "A fraction of the rent.\nFrom the 1st of Dec 2016, the housing "
+        "allowance no longer exists.\n"
     )
 
 
@@ -237,3 +239,9 @@ def test_name():
     }
     parameter = ParameterNode("root", data=parameter_data)
     assert parameter.children["2010"].name == "root.2010"
+
+
+def test_an_empty_parameter_path_does_not_exist() -> None:
+    # Path("") is the current folder; os.path.exists("") was False.
+    with pytest.raises(ValueError, match="does not exist"):
+        load_parameter_file("")

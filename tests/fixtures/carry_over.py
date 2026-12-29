@@ -107,7 +107,11 @@ class uprated_input_without_helper(Variable):
 
 
 def _calculate_while_setting(holder, period, array):
-    """A ``set_input`` helper that calculates another variable first."""
+    """Store the input for the year after calculating another variable first.
+
+    It is a ``set_input`` helper: it calculates ``formula_until_2013`` for
+    2012, then stores ``array`` for the year of ``period``.
+    """
     holder.simulation.calculate("formula_until_2013", "2012")
     holder._set(period.this_year, array)
 
@@ -149,7 +153,7 @@ def build_system() -> CountryTaxBenefitSystem:
 
 
 def simulation(system, inputs):
-    """A simulation of ``COUNT`` people given ``{variable: {period: values}}``."""
+    """Build a simulation of ``COUNT`` people given ``{variable: {period: values}}``."""
     built = SimulationBuilder().build_default_simulation(system, count=COUNT)
     for variable, values in inputs.items():
         for period, array in values.items():
@@ -158,7 +162,7 @@ def simulation(system, inputs):
 
 
 def alone(system, inputs, variable, period):
-    """What a fresh simulation given ``inputs`` returns for one request."""
+    """Return what a fresh simulation given ``inputs`` returns for one request."""
     return simulation(system, inputs).calculate(variable, period)
 
 
@@ -172,7 +176,7 @@ def request(built, kind, variable, period):
 
 
 def _stored_inputs(system, inputs, variable):
-    """The inputs ``set_input`` stores: it ignores those after the ``end``."""
+    """Return the inputs ``set_input`` stores: it ignores those after the ``end``."""
     end = system.get_variable(variable).end
     return {
         periods.period(stored): values
@@ -182,7 +186,7 @@ def _stored_inputs(system, inputs, variable):
 
 
 def reference(system, inputs, variable, period):
-    """The carry-over rule, computed from the inputs alone.
+    """Return the value the carry-over rule gives, computed from the inputs alone.
 
     ``period`` is in the variable's definition period.
     """

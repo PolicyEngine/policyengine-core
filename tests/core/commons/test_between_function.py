@@ -1,8 +1,19 @@
 """Test the between function from commons.formulas."""
 
 import numpy as np
+import pytest
 
+from policyengine_core import CoreDeprecationWarning
 from policyengine_core.commons.formulas import between
+
+
+@pytest.fixture(autouse=True)
+def expect_deprecation_warning():
+    """Each test calls ``between``, which is deprecated and still works."""
+    with pytest.warns(
+        CoreDeprecationWarning, match=r"model_api\.between is deprecated"
+    ):
+        yield
 
 
 class TestBetweenFunction:
@@ -53,11 +64,11 @@ class TestBetweenFunction:
     def test_between_single_value(self):
         """Test between with a single value."""
         value = 5
-        assert between(value, 0, 10).item() == True
-        assert between(value, 0, 4).item() == False
-        assert between(value, 5, 10).item() == True
-        assert between(value, 5, 10, inclusive="left").item() == True
-        assert between(value, 5, 10, inclusive="neither").item() == False
+        assert between(value, 0, 10).item()
+        assert not between(value, 0, 4).item()
+        assert between(value, 5, 10).item()
+        assert between(value, 5, 10, inclusive="left").item()
+        assert not between(value, 5, 10, inclusive="neither").item()
 
     def test_between_edge_cases(self):
         """Test between with edge cases."""

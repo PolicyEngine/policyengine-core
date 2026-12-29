@@ -59,4 +59,4 @@ def test_concurrent_build_and_calculate_is_safe():
     )
     assert not errors, f"concurrent simulations raised: {errors!r}"
     # numpy randomness still works normally in the main thread afterwards.
-    assert isinstance(float(np.random.random()), float)
+    assert isinstance(float(np.random.random()), float)  # noqa: NPY002  # checks numpy's global generator still works

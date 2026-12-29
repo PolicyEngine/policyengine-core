@@ -1,11 +1,12 @@
 """The part of ``Simulation`` that builds from a dataset and exports inputs."""
 
+from __future__ import annotations
+
 import logging
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data.dataset import Dataset
@@ -16,22 +17,31 @@ from policyengine_core.holders.holder import (
     _input_period,
     parse_boolean_input,
 )
-from policyengine_core.periods import Period
-from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations import entity_tables
 from policyengine_core.simulations._root_entities import _root_entity_keys
 from policyengine_core.simulations._simulation_calculation import _Calculation
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.periods import Instant, Period
+    from policyengine_core.populations import GroupPopulation, Population
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
+log = logging.getLogger(__name__)
 
 # Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
 _PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
+# The most unmatched dataset columns the warning names; it counts the rest.
+_UNKNOWN_COLUMNS_SHOWN = 10
+
 
 def _prepare_inputs(
-    system: "TaxBenefitSystem",
+    system: TaxBenefitSystem,
     inputs: list[tuple[str, str | int | Period, ArrayLike]],
     sizes: int | dict[str, Population],
 ) -> list[tuple[str, Period, ArrayLike]]:
@@ -79,9 +89,9 @@ class _DatasetInputs(_Calculation):
         ``default_role=None`` requires a role column.
         """
         refuse_on_read_only(self, "build_from_dataset")
-        from policyengine_core.simulations.simulation_builder import (
+        from policyengine_core.simulations.simulation_builder import (  # noqa: PLC0415  # import cycle: simulation_builder imports simulation, which imports this module
             SimulationBuilder,
-        )  # Import here to avoid circular dependency
+        )
 
         builder = SimulationBuilder()
         builder.populations = self.tax_benefit_system.instantiate_entities()
@@ -89,24 +99,26 @@ class _DatasetInputs(_Calculation):
         try:
             data = self.dataset.load()
         except FileNotFoundError as e:
-            raise FileNotFoundError(
+            msg = (
                 f"The dataset file {self.dataset.name} could not be found. "
-                "Make sure you have downloaded or built it using the `policyengine-core data` command."
-            ) from e
+                "Make sure you have downloaded or built it using the "
+                "`policyengine-core data` command."
+            )
+            raise FileNotFoundError(msg) from e
 
         preserve_group_ids = (
             isinstance(data, pd.DataFrame)
             and data.attrs.get(_PRESERVE_GROUP_IDS) is True
         )
         if self.dataset.data_format == Dataset.FLAT_FILE:
-            data_copy = {col: data[col].values for col in data.copy().columns}
-            data = {col: data[col].values for col in data.columns}
+            data_copy = {col: data[col].values for col in data.copy().columns}  # noqa: PD011  # to_numpy() changes categorical and other extension columns
+            data = {col: data[col].values for col in data.columns}  # noqa: PD011  # to_numpy() changes categorical and other extension columns
 
         person_entity = self.tax_benefit_system.person_entity
         entity_id_field = f"{person_entity.key}_id"
         structural_columns = set()
 
-        def get_eternity_array(name):
+        def get_eternity_array(name: str) -> Any:  # noqa: ANN401  # the dataset's column, of any array type the file holds
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 # Look for any column with variablename__timeperiod
                 for col in data:
@@ -115,13 +127,17 @@ class _DatasetInputs(_Calculation):
                         return data[col]
             structural_columns.add(name)
             if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
-                return data[name][list(data[name].keys())[0]]
+                time_periods = list(data[name].keys())
+                return data[name][time_periods[0]]
             return data[name]
 
         if self.dataset.data_format != Dataset.FLAT_FILE:
-            assert entity_id_field in data, (
-                f"Missing {entity_id_field} column in the dataset. Each person entity must have an ID array defined for ETERNITY."
-            )
+            if entity_id_field not in data:
+                msg = (
+                    f"Missing {entity_id_field} column in the dataset. Each "
+                    "person entity must have an ID array defined for ETERNITY."
+                )
+                raise AssertionError(msg)
         elif entity_id_field not in data:
             data[entity_id_field] = np.arange(len(get_eternity_array("person_id")))
 
@@ -132,13 +148,19 @@ class _DatasetInputs(_Calculation):
             entity_id_field = f"{group_entity.key}_id"
             person_membership_id_field = f"{person_entity.key}_{group_entity.key}_id"
             if self.dataset.data_format != Dataset.FLAT_FILE:
-                assert entity_id_field in data, (
-                    f"Missing {entity_id_field} column in the dataset. Each group entity must have an ID array defined for ETERNITY."
+                assert entity_id_field in data, (  # noqa: S101  # rewriting it makes Pyright report two more errors in this function
+                    f"Missing {entity_id_field} column in the dataset. "
+                    "Each group entity must have an ID array defined for "
+                    "ETERNITY."
                 )
                 entity_ids = get_eternity_array(entity_id_field)
-                assert person_membership_id_field in data, (
-                    f"Missing {person_membership_id_field} column in the dataset. Each group entity must have a person membership array defined for ETERNITY."
-                )
+                if person_membership_id_field not in data:
+                    msg = (
+                        f"Missing {person_membership_id_field} column in the "
+                        "dataset. Each group entity must have a person "
+                        "membership array defined for ETERNITY."
+                    )
+                    raise AssertionError(msg)
                 person_membership_ids = get_eternity_array(person_membership_id_field)
             else:
                 # A flat file has one row per person, so it declares each
@@ -158,10 +180,11 @@ class _DatasetInputs(_Calculation):
                 if pd.isna(membership_values).any():
                     # np.unique would merge every missing membership into one
                     # group.
-                    raise ValueError(
+                    msg = (
                         f"{int(pd.isna(membership_values).sum())} person(s) "
                         f"have no {membership_field} in the dataset."
                     )
+                    raise ValueError(msg)
                 distinct_ids, person_membership_ids = np.unique(
                     membership_values, return_inverse=True
                 )
@@ -192,20 +215,24 @@ class _DatasetInputs(_Calculation):
                         person_membership_ids, return_counts=True
                     )[1]
                     if np.any(membership_counts > default_role.max):
-                        raise ValueError(
+                        msg = (
                             f"Cannot assign default role {self.default_role!r} "
                             f"to every person in {group_entity.key}: at most "
                             f"{default_role.max} member(s) per group may hold it; "
                             f"provide an explicit {person_role_field} column."
                         )
+                        raise ValueError(msg)
                 # Preserve master's one literal default key per declared person.
                 person_roles = np.full(
                     builder.populations[person_entity.key].count, self.default_role
                 )
             else:
-                raise ValueError(
-                    f"Missing {person_role_field} column in the dataset. Each group entity must have a person role array defined for ETERNITY."
+                msg = (
+                    f"Missing {person_role_field} column in the dataset. "
+                    "Each group entity must have a person role array "
+                    "defined for ETERNITY."
                 )
+                raise ValueError(msg)
             builder.join_with_persons(
                 builder.populations[group_entity.key],
                 person_membership_ids,
@@ -345,13 +372,15 @@ class _DatasetInputs(_Calculation):
             # different model version (e.g. an input variable was renamed or
             # removed), and its data is silently lost — say so instead of
             # loading as if nothing happened.
-            shown = ", ".join(sorted(unknown_columns)[:10])
-            if len(unknown_columns) > 10:
-                shown += f", … ({len(unknown_columns) - 10} more)"
-            logging.warning(
-                f"The dataset contains {len(unknown_columns)} column(s) that "
-                f"do not match any variable in the tax-benefit system and "
-                f"were ignored: {shown}"
+            shown = ", ".join(sorted(unknown_columns)[:_UNKNOWN_COLUMNS_SHOWN])
+            if len(unknown_columns) > _UNKNOWN_COLUMNS_SHOWN:
+                shown += f", … ({len(unknown_columns) - _UNKNOWN_COLUMNS_SHOWN} more)"
+            log.warning(
+                "The dataset contains %s column(s) that "
+                "do not match any variable in the tax-benefit system and "
+                "were ignored: %s",
+                len(unknown_columns),
+                shown,
             )
 
         self.default_calculation_period = (
@@ -446,7 +475,9 @@ class _DatasetInputs(_Calculation):
             )
         return sorted(user_input_periods, key=str)
 
-    def _get_recorded_input_array(self, variable_name: str, period: Period):
+    def _get_recorded_input_array(
+        self, variable_name: str, period: Period
+    ) -> ArrayLike | None:
         """Read a surviving supplied value from the tier that still records it.
 
         Match input replay's branch and tier precedence. A cache in memory
@@ -473,7 +504,7 @@ class _DatasetInputs(_Calculation):
         self,
         include_computed_variables: bool = False,
     ) -> pd.DataFrame:
-        """Exports a DataFrame that can be loaded back into a new Simulation.
+        """Export a DataFrame that can be loaded back into a new Simulation.
 
         By default, only structurally input variables populated through
         ``set_input`` are exported from their recorded storage tiers. This
@@ -496,7 +527,10 @@ class _DatasetInputs(_Calculation):
         )
 
     def _to_person_dataframe(
-        self, get_periods, include_computed_variables: bool = False
+        self,
+        get_periods: Callable[[str], Iterable[Period]],
+        *,
+        include_computed_variables: bool = False,
     ) -> pd.DataFrame:
         """Person-level DataFrame of each variable at ``get_periods(variable)``."""
         df = pd.DataFrame()
@@ -526,7 +560,7 @@ class _DatasetInputs(_Calculation):
         return df
 
     def to_input_dict(self, include_computed_variables: bool = False) -> dict:
-        """Exports a dictionary that can be loaded back into a new Simulation.
+        """Export a dictionary that can be loaded back into a new Simulation.
 
         By default, only structurally input variables populated through
         ``set_input`` are exported from their recorded storage tiers. This
@@ -617,7 +651,7 @@ class _DatasetInputs(_Calculation):
         self,
         entity_key: str,
         table: pd.DataFrame,
-        time_period: object = None,
+        time_period: Period | Instant | str | int | None = None,
         *,
         missing: str = "error",
     ) -> list[str]:
@@ -659,7 +693,7 @@ class _DatasetInputs(_Calculation):
     def to_entity_dataframe(
         self,
         entity_key: str,
-        time_period: object = None,
+        time_period: Period | Instant | str | int | None = None,
         *,
         include_computed_variables: bool = False,
         projected: bool = False,

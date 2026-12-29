@@ -3,16 +3,15 @@
 import copy
 import os
 import pickle
+from pathlib import Path
 
 import numpy as np
 
 from policyengine_core.enums import Enum
 from policyengine_core.parameters import ParameterNode
 
-FANCY_INDEXING_DIRECTORY = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "core",
-    "parameters_fancy_indexing",
+FANCY_INDEXING_DIRECTORY = str(
+    Path(os.path.abspath(__file__)).parents[1] / "core" / "parameters_fancy_indexing"  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 )
 INSTANT = "2015-01-01"
 
@@ -53,13 +52,13 @@ class SlottedRecords(np.recarray):
 
 
 def fancy_indexing_parameters() -> ParameterNode:
-    """A new tree, so that no test reads another's cached nodes."""
+    """Return a new tree, so that no test reads another's cached nodes."""
     return ParameterNode(directory_path=FANCY_INDEXING_DIRECTORY)
 
 
 def _pickle_round_trip(protocol):
     def round_trip(obj):
-        return pickle.loads(pickle.dumps(obj, protocol=protocol))
+        return pickle.loads(pickle.dumps(obj, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     return round_trip
 

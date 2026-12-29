@@ -20,7 +20,7 @@ SEED = "restored-inputs"
 
 
 def build_with_later_input(carry_over):
-    simulation = build(carry_over)
+    simulation = build(carry_over=carry_over)
     simulation.set_input("overridden", "2023", np.full(simulation.persons.count, 7.0))
     return simulation
 

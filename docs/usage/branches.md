@@ -212,6 +212,14 @@ anything (through `calculate`, `calculate_add` or `_calculate`), the branch
 drops again, by the same rule, once the handler returns or raises (the inputs
 it stored before raising stay).
 
+When a situation gives a variable for different periods in different rows, the
+builder sets each group of rows with the same periods on its own copy of the
+population (`holder.population`), so it can call the handler more than once for
+the same period. `holder.simulation` is still the real simulation, which doesn't
+see what the handler has stored on that copy. So a handler that reads its own
+stores, or sets another variable, should do so through
+`holder.population.get_holder(...)`.
+
 If there is no such record, branch dependency invalidation drops nothing. That is
 the case when a formula creates the branch while it is still calculating the
 variable the branch overrides, unless another branch the formula created for the same

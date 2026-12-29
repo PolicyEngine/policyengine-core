@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from policyengine_core.errors import SituationParsingError
 from policyengine_core.holders import set_input_divide_by_period
 from policyengine_core.model_api import ETERNITY, MONTH
 from policyengine_core.simulations import SimulationBuilder
@@ -256,3 +257,70 @@ def test_reading_a_simulations_inputs_makes_no_holder():
 
     assert holder_count(sim) == before
     assert holder_count(branch) == before
+
+
+def situation_simulation(c_gives: object) -> Simulation:
+    """Firm a gives the year, b gives January, and c gives ``c_gives``."""
+    return SimulationBuilder().build_from_entities(
+        system(),
+        {
+            "people": {"ann": {}},
+            "firms": {
+                "a": {NAME: {str(PERIOD): 1_200.0}},
+                "b": {NAME: {str(JANUARY): 50.0}},
+                "c": c_gives,
+            },
+        },
+    )
+
+
+# Set together, the firms' inputs keep no record of c's null, so c would hold
+# the default rather than its formula's 3. A null for a year no other firm gives
+# is refused too.
+@pytest.mark.parametrize("when", [PERIOD, MARCH, PERIOD.offset(1)])
+def test_a_null_beside_inputs_for_different_periods_is_refused(when: Period):
+    with pytest.raises(SituationParsingError) as caught:
+        situation_simulation({NAME: {str(when): None}})
+
+    assert list(caught.value.error) == ["firms"]
+    assert list(caught.value.error["firms"]) == ["c"]
+    assert list(caught.value.error["firms"]["c"][NAME]) == [str(when)]
+
+
+def test_a_refused_null_leaves_a_simulation_it_updates_unchanged():
+    sim = simulation()
+    situation = {
+        "people": {"ann": {}},
+        "firms": {
+            "a": {NAME: {str(PERIOD): 1_200.0}},
+            "b": {NAME: {str(JANUARY): 50.0}},
+            "c": {NAME: {str(PERIOD): None}},
+        },
+    }
+
+    with pytest.raises(SituationParsingError):
+        SimulationBuilder().build_from_entities(system(), situation, simulation=sim)
+
+    assert sim.get_holder(NAME).get_known_periods() == []
+
+
+def test_inputs_for_different_periods_without_a_null_are_set():
+    sim = situation_simulation({})
+
+    assert values(sim, JANUARY) == [100.0, 50.0, 0.0]
+
+
+def test_a_null_beside_inputs_for_the_same_period_runs_the_formula():
+    sim = SimulationBuilder().build_from_entities(
+        system(),
+        {
+            "people": {"ann": {}},
+            "firms": {
+                "a": {NAME: {str(PERIOD): 1_200.0}},
+                "b": {NAME: {str(PERIOD): 600.0}},
+                "c": {NAME: {str(PERIOD): None}},
+            },
+        },
+    )
+
+    assert values(sim, JANUARY) == [100.0, 50.0, 3.0]

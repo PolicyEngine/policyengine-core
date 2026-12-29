@@ -1,4 +1,4 @@
-"""This sub-package is used to define variables.
+"""Variables of the country template.
 
 A variable is a property of an Entity such as a Person, a Household…
 

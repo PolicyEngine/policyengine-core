@@ -1,7 +1,10 @@
+from typing import Any
+
 import pytest
 
 from policyengine_core.parameters import (
     Parameter,
+    ParameterAtInstant,
     ParameterNode,
     get_parameter,
     uprate_parameters,
@@ -70,6 +73,17 @@ def test_chained_projection_skips_null_index() -> None:
         {"2024-01-01": 1, "2025-01-01": None, "2026-01-01": 2},
     )
     assert _history(uprate_parameters(root)) == [("2026-01-01", 20), ("2024-01-01", 10)]
+
+
+def test_chained_projection_reads_the_first_of_two_index_values_on_one_date() -> None:
+    root = _amount_tree({"2024-01-01": 10}, "index", {"2024-01-01": 1, "2025-01-01": 3})
+    index = get_parameter(root, "index")
+    index.values_list.insert(
+        1, ParameterAtInstant("index", "2025-01-01", data={"value": 7})
+    )
+    assert index("2025-06-01") == 3
+    uprate_parameters(root)
+    assert get_parameter(root, "amount")("2025-06-01") == 30
 
 
 def test_zero_index_projects_zero_amounts() -> None:
@@ -286,7 +300,7 @@ def test_parameter_uprating_processes_cloned_subtrees_with_duplicate_names():
     )
     root.add_child("baseline", root.clone())
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.middle("2026-01-01") == pytest.approx(110)
     assert uprated.target("2026-01-01") == pytest.approx(110)
@@ -315,7 +329,7 @@ def test_parameter_uprating_uses_cloned_subtree_upraters():
     root.add_child("baseline", root.clone())
     root.base.update(start="2026-01-01", value=120)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.middle("2026-01-01") == pytest.approx(120)
     assert uprated.target("2026-01-01") == pytest.approx(120)
@@ -346,7 +360,7 @@ def test_parameter_uprating_uses_reattached_cloned_subtree_upraters():
     root.add_child("baseline", root.gov.clone())
     root.gov.base.update(start="2026-01-01", value=120)
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.middle("2026-01-01") == pytest.approx(120)
     assert uprated.gov.target("2026-01-01") == pytest.approx(120)
@@ -379,7 +393,7 @@ def test_parameter_uprating_keeps_external_upraters_root_scoped_in_clones():
     )
     root.add_child("baseline", root.gov.clone())
 
-    uprated = uprate_parameters(root)
+    uprated: Any = uprate_parameters(root)
 
     assert uprated.gov.target("2026-01-01") == pytest.approx(120)
     assert uprated.baseline.target("2026-01-01") == pytest.approx(120)
@@ -763,7 +777,7 @@ def _project_july_rates(index_levels, carry_unrounded, values=None, effective=No
 
 
 @pytest.mark.parametrize(
-    "carry_unrounded, expected_2028", [(None, 4.52), (False, 4.52), (True, 4.53)]
+    ("carry_unrounded", "expected_2028"), [(None, 4.52), (False, 4.52), (True, 4.53)]
 )
 def test_cadence_rounding_school_meal_rates(carry_unrounded, expected_2028):
     rate = _project_july_rates([335.123, 340.3, 348.3], carry_unrounded)
@@ -772,9 +786,11 @@ def test_cadence_rounding_school_meal_rates(carry_unrounded, expected_2028):
     assert rate("2028-07-01") == pytest.approx(expected_2028)
 
 
-@pytest.mark.parametrize("seed, projection", [(4.36, 4.42), (4.3695, 4.43)])
+@pytest.mark.parametrize(("seed", "projection"), [(4.36, 4.42), (4.3695, 4.43)])
 def test_cadence_rounding_seeds_carry_from_explicit_rate(seed, projection):
-    rate = _project_july_rates([335.123, 340.3], True, values={"2026-07-01": seed})
+    rate = _project_july_rates(
+        [335.123, 340.3], carry_unrounded=True, values={"2026-07-01": seed}
+    )
 
     assert rate("2026-07-01") == seed
     assert rate("2027-07-01") == projection
@@ -782,8 +798,8 @@ def test_cadence_rounding_seeds_carry_from_explicit_rate(seed, projection):
 
 def test_cadence_rounding_gap_grows_over_ten_steps():
     index_levels = [100 * 1.01**step for step in range(11)]
-    rounded = _project_july_rates(index_levels, False)
-    unrounded = _project_july_rates(index_levels, True)
+    rounded = _project_july_rates(index_levels, carry_unrounded=False)
+    unrounded = _project_july_rates(index_levels, carry_unrounded=True)
     dates = [f"{year}-07-01" for year in range(2027, 2037)]
 
     assert [rounded(date) for date in dates] == pytest.approx(
@@ -802,7 +818,7 @@ def test_cadence_rounding_with_flat_index(carry_unrounded):
 
 
 @pytest.mark.parametrize(
-    "explicit_date, expected_2028, expected_2029, expected_2030",
+    ("explicit_date", "expected_2028", "expected_2029", "expected_2030"),
     [("2028-06-01", 5.11, 5.23, 5.35), ("2028-07-01", 5.00, 5.11, 5.22)],
 )
 def test_cadence_rounding_resets_unrounded_carry(
@@ -810,7 +826,7 @@ def test_cadence_rounding_resets_unrounded_carry(
 ):
     rate = _project_july_rates(
         [335.123, 340.3, 348.3, 356.3, 364.3],
-        True,
+        carry_unrounded=True,
         values={"2026-07-01": 4.36, explicit_date: 5.00},
         effective="2027-07-01",
     )
@@ -824,7 +840,7 @@ def test_cadence_rounding_resets_unrounded_carry(
 
 
 def test_cadence_rounding_keeps_exact_cent():
-    rate = _project_july_rates([100, 103, 125], True)
+    rate = _project_july_rates([100, 103, 125], carry_unrounded=True)
 
     assert rate("2027-07-01") == pytest.approx(4.49)
     assert rate("2028-07-01") == pytest.approx(5.45)
@@ -833,7 +849,7 @@ def test_cadence_rounding_keeps_exact_cent():
 def test_cadence_rounding_pauses_until_reinstatement():
     rate = _project_july_rates(
         [100, 101, 102, 103, 104],
-        True,
+        carry_unrounded=True,
         values={"2026-07-01": 4.36, "2027-12-01": None, "2029-07-01": 5.00},
         effective="2027-07-01",
     )
@@ -849,7 +865,7 @@ def test_cadence_rounding_pauses_without_usable_index_pair():
 
     root = _july_rate_tree(
         [348.3],
-        True,
+        carry_unrounded=True,
         values={"2026-07-01": 4.36, "2027-07-01": None},
         index_start_year=2028,
     )
@@ -862,13 +878,13 @@ def test_cadence_rounding_pauses_without_usable_index_pair():
 def test_cadence_rounding_continues_unrounded_carry_after_index_extension():
     from policyengine_core.parameters import uprate_parameters
 
-    root = _july_rate_tree([335.123, 340.3], True)
+    root = _july_rate_tree([335.123, 340.3], carry_unrounded=True)
     uprate_parameters(root)
     assert root.rate("2027-07-01") == pytest.approx(4.42)
 
     root.index.update(start="2028-05-01", value=348.3)
     uprate_parameters(root)
-    fresh = _project_july_rates([335.123, 340.3, 348.3], True)
+    fresh = _project_july_rates([335.123, 340.3, 348.3], carry_unrounded=True)
 
     assert fresh("2028-07-01") == pytest.approx(4.53)
     assert root.rate("2028-07-01") == fresh("2028-07-01")
@@ -878,7 +894,7 @@ def test_cadence_rounding_continues_unrounded_carry_after_index_extension():
 def test_cadence_rounding_refreshes_tree_lookup_after_index_extension():
     from policyengine_core.parameters import uprate_parameters
 
-    root = _july_rate_tree([335.123, 340.3], True)
+    root = _july_rate_tree([335.123, 340.3], carry_unrounded=True)
     uprate_parameters(root)
     root.index.update(start="2028-05-01", value=348.3)
     assert root("2028-07-01").rate == 4.42
@@ -931,14 +947,18 @@ def test_cadence_uprate_parameter_handles_detached_parameter(carry_unrounded):
 
 
 def test_cadence_rounding_carries_zero_amount():
-    rate = _project_july_rates([100, 101, 102], True, values={"2026-07-01": 0})
+    rate = _project_july_rates(
+        [100, 101, 102], carry_unrounded=True, values={"2026-07-01": 0}
+    )
 
     assert rate("2027-07-01") == 0
     assert rate("2028-07-01") == 0
 
 
 def test_cadence_rounding_rounds_negative_amount_down():
-    rate = _project_july_rates([100, 101, 102], True, values={"2026-07-01": -4.36})
+    rate = _project_july_rates(
+        [100, 101, 102], carry_unrounded=True, values={"2026-07-01": -4.36}
+    )
 
     assert rate("2027-07-01") == pytest.approx(-4.41)
     assert rate("2028-07-01") == pytest.approx(-4.45)
@@ -946,13 +966,11 @@ def test_cadence_rounding_rounds_negative_amount_down():
 
 def test_cadence_rounding_rejects_zero_starting_index():
     with pytest.raises(ValueError, match="uprater missing values at date 2026-05-01"):
-        _project_july_rates([0, 100], True)
+        _project_july_rates([0, 100], carry_unrounded=True)
 
 
 def test_parameter_uprating_two_year_cadence():
-    """Test that cadence-based uprating can handle two-year
-    cadence, assessed every year
-    """
+    """Test that cadence-based uprating handles a two-year cadence, assessed yearly."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1001,9 +1019,7 @@ def test_parameter_uprating_two_year_cadence():
 
 
 def test_parameter_uprating_two_year_offset():
-    """Test that cadence-based uprating can handle a
-    cadence, assessed every year, with a two-year offset
-    """
+    """Test cadence-based uprating, assessed every year, with a two-year offset."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1052,7 +1068,7 @@ def test_parameter_uprating_two_year_offset():
 
 
 def test_parameter_uprating_cadence_custom_effective():
-    """Test custom effective date for uprating"""
+    """Test custom effective date for uprating."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1102,7 +1118,7 @@ def test_parameter_uprating_cadence_custom_effective():
 
 
 def test_parameter_uprating_cadence_custom_interval():
-    """Test custom uprating interval"""
+    """Test custom uprating interval."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1152,9 +1168,7 @@ def test_parameter_uprating_cadence_custom_interval():
 
 
 def test_parameter_uprating_custom_cadence_tight():
-    """Test custom monthly uprating when applied within a
-    tighter timeframe
-    """
+    """Test custom monthly uprating when applied within a tighter timeframe."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1207,7 +1221,7 @@ def test_parameter_uprating_custom_cadence_tight():
 
 
 def test_parameter_uprating_cadence_custom_effective_malformed():
-    """Test that malformed custom effective date for uprating raises error"""
+    """Test that malformed custom effective date for uprating raises error."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1249,11 +1263,11 @@ def test_parameter_uprating_cadence_custom_effective_malformed():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_cadence_date_malformed():
-    """Test that malformed cadence start/end date for uprating raises error"""
+    """Test that malformed cadence start/end date for uprating raises error."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1294,11 +1308,11 @@ def test_parameter_uprating_cadence_date_malformed():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_cadence_interval_malformed():
-    """Test that malformed uprating cadence interval raises error"""
+    """Test that malformed uprating cadence interval raises error."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1340,14 +1354,14 @@ def test_parameter_uprating_cadence_interval_malformed():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_missing_data():
-    """Test that, if missing a cadence start value,
-    an error is properly raised; this test should raise
-    a SyntaxError, as the value at uprating start (2016-10-01)
-    is not present within the uprater
+    """Test that a missing cadence start value raises an error.
+
+    This test should raise a ValueError, as the value at uprating start
+    (2016-10-01) is not present within the uprater.
     """
     from policyengine_core.parameters import ParameterNode
 
@@ -1384,12 +1398,12 @@ def test_parameter_uprating_missing_data():
 
     from policyengine_core.parameters import uprate_parameters
 
-    with pytest.raises(ValueError):
-        uprated = uprate_parameters(root)
+    with pytest.raises(ValueError, match="missing values at date 2016-10-01"):
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_with_cadence_malformed_syntax():
-    """Ensure that uprating properly fails if cadence options are malformed"""
+    """Ensure that uprating properly fails if cadence options are malformed."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1427,13 +1441,14 @@ def test_parameter_uprating_with_cadence_malformed_syntax():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_cadence_minimal_data():
-    """Test that cadence-based uprating works when:
-    1. There are only two uprating values
-    2. There is only one value given against which to uprate
+    """Test that cadence-based uprating works with minimal data.
+
+    It works when there are only two uprating values, and only one value given
+    against which to uprate.
     """
     from policyengine_core.parameters import ParameterNode
 

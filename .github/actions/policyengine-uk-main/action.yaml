@@ -1,0 +1,59 @@
+name: Set up policyengine-uk with this Core
+description: >-
+  Check out a policyengine-uk commit into ./policyengine-uk, install it from
+  its lock, and replace the locked Core with the Core checkout in ./core.
+inputs:
+  ref:
+    description: The policyengine-uk commit to check out.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Checkout policyengine-uk
+      uses: actions/checkout@v6
+      with:
+        repository: PolicyEngine/policyengine-uk
+        ref: ${{ inputs.ref }}
+        path: policyengine-uk
+        persist-credentials: false
+    # The Python policyengine-uk's .python-version and its own test-environment
+    # action use.
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.13"
+    # setup-uv reads version-file from working-directory: the jobs check this
+    # core out into ./core, so it reads core/.github/uv-version.txt. Its cache
+    # key then hashes core's uv.lock, as core's own jobs' keys do, so a suffix
+    # keeps policyengine-uk's packages in a cache of their own.
+    - name: Install uv
+      uses: astral-sh/setup-uv@v8.1.0
+      with:
+        version-file: .github/uv-version.txt
+        working-directory: core
+        cache-suffix: policyengine-uk-main
+    # As policyengine-uk's test-environment action installs it in source mode;
+    # the dev extra holds pytest-xdist and the other test packages.
+    - name: Install policyengine-uk from its lock
+      shell: bash
+      working-directory: policyengine-uk
+      run: uv sync --frozen --extra dev
+    # The checkout replaces the locked Core even at the same version number.
+    # --no-config skips policyengine-uk's [tool.uv] settings, which could hold
+    # Core below the version under test.
+    - name: Install this Core
+      shell: bash
+      working-directory: policyengine-uk
+      run: uv pip install --no-config --python .venv/bin/python --reinstall-package policyengine-core ../core
+    # uv run --frozen neither checks nor updates policyengine-uk's uv.lock, and
+    # --no-sync keeps this Core in place.
+    - name: Check this Core was installed from the checkout
+      shell: bash
+      working-directory: policyengine-uk
+      run: uv run --frozen --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
+    # The dependency set must still resolve, apart from policyengine-uk's own
+    # upper limit on Core, which is a warning.
+    - name: Check the installed packages agree
+      shell: bash
+      working-directory: policyengine-uk
+      run: python ../core/.github/country_main_tests.py check-install --package uk

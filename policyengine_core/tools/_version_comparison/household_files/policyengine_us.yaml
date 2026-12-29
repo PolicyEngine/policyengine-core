@@ -208,8 +208,8 @@ households:
   - name: retired_couple_florida
     situation:
       people:
-        first_adult: {age: 70, social_security_retirement: 28000, taxable_private_pension_income: 20000}
-        second_adult: {age: 68, social_security_retirement: 14000, taxable_interest_income: 3000}
+        first_adult: {age: 70, social_security_retirement_reported: 28000, taxable_private_pension_income: 20000}
+        second_adult: {age: 68, social_security_retirement_reported: 14000, taxable_interest_income: 3000}
       tax_units:
         tax_unit: {members: [first_adult, second_adult]}
       spm_units:
@@ -221,7 +221,7 @@ households:
   - name: single_retiree_pennsylvania
     situation:
       people:
-        adult: {age: 75, social_security_retirement: 18000, taxable_interest_income: 2000}
+        adult: {age: 75, social_security_retirement_reported: 18000, taxable_interest_income: 2000}
       tax_units:
         tax_unit: {members: [adult]}
       spm_units:
@@ -233,7 +233,7 @@ households:
   - name: low_income_retiree_mississippi
     situation:
       people:
-        adult: {age: 72, social_security_retirement: 6000, rent: 6000}
+        adult: {age: 72, social_security_retirement_reported: 6000, rent: 6000}
       tax_units:
         tax_unit: {members: [adult]}
       spm_units:
@@ -245,7 +245,7 @@ households:
   - name: disabled_adult_west_virginia
     situation:
       people:
-        adult: {age: 50, is_disabled: true, social_security_disability: 15000, rent: 7200}
+        adult: {age: 50, is_disabled: true, social_security_disability_reported: 15000, rent: 7200}
       tax_units:
         tax_unit: {members: [adult]}
       spm_units:
@@ -340,7 +340,7 @@ households:
         second_adult: {age: 38, employment_income: 20000}
         older_child: {age: 17}
         younger_child: {age: 15}
-        grandparent: {age: 72, social_security_retirement: 12000}
+        grandparent: {age: 72, social_security_retirement_reported: 12000}
       tax_units:
         parents_tax_unit: {members: [first_adult, second_adult, older_child, younger_child]}
         grandparent_tax_unit: {members: [grandparent]}
@@ -428,7 +428,7 @@ households:
   - name: mixed_age_couple_vermont
     situation:
       people:
-        first_adult: {age: 67, social_security_retirement: 22000}
+        first_adult: {age: 67, social_security_retirement_reported: 22000}
         second_adult: {age: 60, employment_income: 40000}
       tax_units:
         tax_unit: {members: [first_adult, second_adult]}

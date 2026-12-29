@@ -5,7 +5,7 @@ request's description is ``Fixes #ISSUE_NUMBER``, and ISSUE_NUMBER is an open
 issue, not a pull request, in this repository. The "PR description" workflow
 job runs ``python -m scripts.rules.pr_description``; it prints one error
 annotation and exits 1 when the rule is broken. The issue lookup is
-``scripts.rules.issues``, which the downgrade check also uses.
+``policyengine_core.tools._rules.issues``, which the downgrade check also uses.
 
 Environment:
   GITHUB_EVENT_PATH  the pull_request event payload, which holds the
@@ -38,12 +38,12 @@ import os
 import re
 from pathlib import Path
 
-from scripts.rules.issues import (
+from policyengine_core.tools._rules.issues import (
     IssueLookupError,
     NotAnOpenIssueError,
     require_open_issue,
 )
-from scripts.rules.load import load_registry
+from policyengine_core.tools._rules.load import load_registry
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # The rule's id after the registry's rule_prefix.

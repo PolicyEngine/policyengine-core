@@ -1,18 +1,21 @@
-"""Rules registry tooling.
+"""The quality checks that only core runs.
 
-The registry in ``rules/registry.toml`` is the single list of rules that govern
-this repository. This package validates it, checks that every rule is really
-enforced where it claims to be, and renders the human- and agent-facing views.
+Each enforces rules of core's ``rules/registry.toml``. They read the registry
+with the rules tool in ``policyengine_core/tools/_rules``, which checks the
+registry itself and which other repositories run from the installed package.
+Apart from it, they import only the standard library.
 
-It must stay standard-library only so it can run in CI jobs that install no
-dependencies.
-
-Copied from PolicyEngine/microcosm-emitter at
-bde3ff03360d7844b1471b3795f9847500c3b9d8; change it there first. The copy
-differs in two places: tests/test_pr_description.py reads the expected rule
-id's prefix from this repository's registry instead of naming the emitter's,
-and noqa_comments.py also counts type checkers' ignore comments (its docstring
-lists the changes).
+These checks and the rules tool started as a copy of the tool in
+PolicyEngine/microcosm-emitter at bde3ff03360d7844b1471b3795f9847500c3b9d8 and
+are no longer kept in step with it. Until then core's copy differed in three
+places: tests/test_pr_description.py reads the expected rule id's prefix from
+this repository's registry instead of naming the emitter's; noqa_comments.py
+also counts type checkers' ignore comments (its docstring lists the changes);
+and a ``[rule.downgrade]`` may record ``max_count``, the highest count a pull
+request may raise the rule's count to, which the rules tool reads from the
+base branch. Anthony approved that difference on 2026-12-16, so that
+policyengine-core's Ruff fix pull requests can add the explained suppressions
+he approved.
 
 suppressions.py and its tests come from PolicyEngine/policyengine-api at
 7dfc9029923a. Core's changes to them are listed in the module's docstring.

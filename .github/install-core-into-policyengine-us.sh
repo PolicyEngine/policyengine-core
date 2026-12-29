@@ -12,4 +12,4 @@ set -euo pipefail
 
 uv pip install --no-config --python .venv/bin/python --reinstall-package policyengine-core ../core
 uv run --frozen --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
-python ../core/.github/country_main_tests.py check-install
+python ../core/.github/country_main_tests.py check-install --package us

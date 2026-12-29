@@ -143,7 +143,7 @@ def build_system() -> CountryTaxBenefitSystem:
 
 
 def build_simulation(system, inputs=None):
-    """A two-person simulation with ``inputs`` set in order.
+    """Build a two-person simulation with ``inputs`` set in order.
 
     ``inputs`` is a list of ``(variable, period, values)``.
     """

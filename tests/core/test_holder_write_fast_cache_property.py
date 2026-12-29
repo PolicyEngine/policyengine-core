@@ -30,13 +30,10 @@ their parent's arrays (policyengine-core#578) either way.
 from __future__ import annotations
 
 import warnings
+from functools import partial
 
 import numpy as np
 import pytest
-
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
 
 from policyengine_core import periods
 from policyengine_core.enums import EnumArray
@@ -48,6 +45,11 @@ from tests.fixtures.uprated_inputs import (
     build_system,
 )
 
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
+
 YEARS = ["2012", "2013", "2014"]
 MONTHS = ["2013-01", "2013-02", "2014-06"]
 VARIABLES = {
@@ -57,10 +59,10 @@ VARIABLES = {
     "doubled_amount": (YEARS, YEARS),
     "masked_amount": (YEARS, YEARS),
     "eligible": (YEARS, YEARS),
-    "monthly_amount": (MONTHS, MONTHS + ["2013"]),
-    "monthly_doubled": (MONTHS, MONTHS + ["2013"]),
-    "eternal_code": (YEARS, YEARS + ["ETERNITY"]),
-    "eternal_code_plus_one": (YEARS, YEARS + ["ETERNITY"]),
+    "monthly_amount": (MONTHS, [*MONTHS, "2013"]),
+    "monthly_doubled": (MONTHS, [*MONTHS, "2013"]),
+    "eternal_code": (YEARS, [*YEARS, "ETERNITY"]),
+    "eternal_code_plus_one": (YEARS, [*YEARS, "ETERNITY"]),
 }
 NAMES = sorted(VARIABLES)
 BRANCH_NAMES = ["a", "b"]
@@ -122,7 +124,7 @@ def _values(name, seed):
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if value is None:
         return ("none",)
@@ -135,7 +137,7 @@ def _result(function):
 class _Tree:
     """A root simulation and the branches made from it, in creation order."""
 
-    def __init__(self, system, empty_fast_caches, on_disk=False):
+    def __init__(self, system, empty_fast_caches, *, on_disk=False):
         root = build_simulation(system)
         if on_disk:
             with warnings.catch_warnings():
@@ -161,44 +163,36 @@ def _target_branch(simulation, target):
     return "unread"
 
 
-def _apply(tree, operation):
-    """Run ``operation``; return its result and what it may drop.
+def _branch(tree, simulation, name):
+    branch = simulation.get_branch(name)
+    if all(branch is not node for node in tree.nodes):
+        tree.nodes.append(branch)
+    return ("branch", tree.nodes.index(branch))
 
-    The second value is ``None``, or ``(node index, predicate)`` for a holder
-    write or delete: the predicate says which of that simulation's
-    fast-cache keys the operation is allowed to remove.
-    """
-    kind = operation[0]
-    simulation = tree.node(operation[1])
+
+def _calculate(tree, simulation, name, period_index):
+    calculate_periods, _ = VARIABLES[name]
+    period = calculate_periods[period_index % len(calculate_periods)]
+    if tree.empty_fast_caches:
+        for node in tree.nodes:
+            node._fast_cache.clear()
+    return _result(lambda: simulation.calculate(name, period))
+
+
+def _write_period(name, period_index):
+    """Return the period a write or delete names; ``None`` means every period."""
+    _, write_periods = VARIABLES[name]
+    if period_index is None:
+        return None
+    return periods.period(write_periods[period_index % len(write_periods)])
+
+
+def _holder_operation(tree, simulation, operation, period):
+    """Run a holder write or delete; return its result and what it may drop."""
+    kind, name = operation[0], operation[2]
     node_index = tree.nodes.index(simulation)
-    name = operation[2] if len(operation) > 2 else None
-    if kind == "branch":
-        branch = simulation.get_branch(name)
-        if all(branch is not node for node in tree.nodes):
-            tree.nodes.append(branch)
-        return ("branch", tree.nodes.index(branch)), None
-
-    calculate_periods, write_periods = VARIABLES[name]
     variable = simulation.tax_benefit_system.get_variable(name)
     eternal = variable.definition_period == periods.ETERNITY
-    if kind == "calculate":
-        period = calculate_periods[operation[3] % len(calculate_periods)]
-        if tree.empty_fast_caches:
-            for node in tree.nodes:
-                node._fast_cache.clear()
-        return _result(lambda: simulation.calculate(name, period)), None
-
-    period = (
-        None
-        if operation[3] is None
-        else periods.period(write_periods[operation[3] % len(write_periods)])
-    )
-    if kind == "set_input":
-        values = _values(name, operation[4])
-        return _result(lambda: simulation.set_input(name, period, values)), None
-    if kind == "delete_arrays":
-        return _result(lambda: simulation.delete_arrays(name, period)), None
-
     holder = simulation.get_holder(name)
     branch_name = _target_branch(simulation, operation[4])
     read = branch_name in simulation._get_visible_branch_names()
@@ -240,6 +234,29 @@ def _apply(tree, operation):
     return result, (node_index, may_drop)
 
 
+def _apply(tree, operation):
+    """Run ``operation``; return its result and what it may drop.
+
+    The second value is ``None``, or ``(node index, predicate)`` for a holder
+    write or delete: the predicate says which of that simulation's
+    fast-cache keys the operation is allowed to remove.
+    """
+    kind = operation[0]
+    simulation = tree.node(operation[1])
+    name = operation[2] if len(operation) > 2 else None
+    if kind == "branch":
+        return _branch(tree, simulation, name), None
+    if kind == "calculate":
+        return _calculate(tree, simulation, name, operation[3]), None
+    period = _write_period(name, operation[3])
+    if kind == "set_input":
+        values = _values(name, operation[4])
+        return _result(lambda: simulation.set_input(name, period, values)), None
+    if kind == "delete_arrays":
+        return _result(lambda: simulation.delete_arrays(name, period)), None
+    return _holder_operation(tree, simulation, operation, period)
+
+
 def _stored(tree):
     stored = []
     for simulation in tree.nodes:
@@ -256,14 +273,14 @@ def _stored(tree):
     return stored
 
 
-_SETTINGS = dict(
-    deadline=None,
-    suppress_health_check=[
+_SETTINGS = {
+    "deadline": None,
+    "suppress_health_check": [
         hypothesis.HealthCheck.too_slow,
         hypothesis.HealthCheck.data_too_large,
         hypothesis.HealthCheck.function_scoped_fixture,
     ],
-)
+}
 
 
 @hypothesis.settings(max_examples=500, **_SETTINGS)
@@ -295,7 +312,9 @@ def _check(system, operations, on_disk):
         # 2. A holder write or delete drops only what it changes.
         if drop is not None:
             node_index, may_drop = drop
-            for index, (keys_before, keys_after) in enumerate(zip(before, after)):
+            for index, (keys_before, keys_after) in enumerate(
+                zip(before, after, strict=False)
+            ):
                 removed = keys_before - keys_after
                 if index != node_index:
                     assert not removed, (step, operation, index, removed)
@@ -308,7 +327,7 @@ def _check(system, operations, on_disk):
         twin._fast_cache.clear()
         for name, (calculate_periods, _) in VARIABLES.items():
             for period in calculate_periods:
-                assert _result(lambda: simulation.calculate(name, period)) == _result(
-                    lambda: twin.calculate(name, period)
+                assert _result(partial(simulation.calculate, name, period)) == _result(
+                    partial(twin.calculate, name, period)
                 ), (index, name, period)
                 twin._fast_cache.clear()

@@ -1,7 +1,9 @@
-import numpy
+"""Mark a stored numpy array, and a masked array's mask, non-writable."""
+
+import numpy as np
 
 
-def make_non_writable(value) -> None:
+def make_non_writable(value: object) -> None:
     """Mark ``value``'s data non-writable, if it is a numpy array.
 
     The flag is set on the array object itself, so it holds for every holder
@@ -11,10 +13,10 @@ def make_non_writable(value) -> None:
     masking an entry in place would make a new, writable mask. Values that
     are not numpy arrays are left as they are.
     """
-    if not isinstance(value, numpy.ndarray):
+    if not isinstance(value, np.ndarray):
         return
     value.flags.writeable = False
-    if isinstance(value, numpy.ma.MaskedArray):
-        if value._mask is numpy.ma.nomask:
-            value.mask = numpy.ma.make_mask_none(value.shape, value.dtype)
+    if isinstance(value, np.ma.MaskedArray):
+        if value._mask is np.ma.nomask:
+            value.mask = np.ma.make_mask_none(value.shape, value.dtype)
         value._mask.flags.writeable = False

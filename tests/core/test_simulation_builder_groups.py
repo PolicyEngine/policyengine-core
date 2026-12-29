@@ -70,7 +70,8 @@ def test_allocate_undeclared_person():
     assert exception.value.error == {
         "familles": {
             "famille1": {
-                "parents": "Unexpected value: Alicia. Alicia has been declared in famille1 parents, but has not been declared in individus."
+                "parents": "Unexpected value: Alicia. Alicia has been declared in "
+                "famille1 parents, but has not been declared in individus."
             }
         }
     }
@@ -273,7 +274,7 @@ def test_lone_memberless_household_has_one_rent_and_finite_results(
 
     rent = simulation.calculate("rent", january)
     income_total = simulation.calculate("household_income", january)
-    maximum = household.max(simulation.calculate("salary", january))
+    maximum = household.max(np.asarray(simulation.calculate("salary", january)))
     for result in (rent, income_total, maximum):
         assert np.isfinite(result).all()
     np.testing.assert_array_equal(rent, [2000])

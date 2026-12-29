@@ -257,7 +257,8 @@ class Inputs:
     def __post_init__(self):
         # A dataset declares a household only through its members' rows.
         if set(self.household_of_person) != set(range(len(self.household_weight))):
-            raise ValueError("Every household needs a weight and a member.")
+            msg = "Every household needs a weight and a member."
+            raise ValueError(msg)
 
 
 def dataframe(inputs: Inputs) -> pd.DataFrame:
@@ -290,7 +291,7 @@ def dataframe(inputs: Inputs) -> pd.DataFrame:
 
 
 def simulations(inputs: Inputs) -> tuple[Simulation, Microsimulation]:
-    """A Simulation and a Microsimulation, each loaded from ``inputs``."""
+    """Return a Simulation and a Microsimulation, each loaded from ``inputs``."""
     frame = dataframe(inputs)
     return tuple(
         simulation_class(
@@ -309,10 +310,10 @@ def unweighted(simulation) -> dict:
 
 
 def outcome(read: Callable):
-    """What ``read()`` returns, as a list, or the name of the error it raises."""
+    """Return what ``read()`` returns, as a list, or the name of the error it raises."""
     try:
         return np.asarray(read()).tolist()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # the error's name is the outcome the tests compare
         return type(error).__name__
 
 

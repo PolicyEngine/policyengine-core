@@ -1,6 +1,7 @@
 import itertools
 import os
 import warnings
+from typing import ClassVar
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -24,9 +25,9 @@ def _isolate_hub():
     with (
         patch.dict(os.environ, {}, clear=True),
         patch.object(constants, "HF_HUB_DISABLE_IMPLICIT_TOKEN", new=False),
-        patch("policyengine_core.tools.hugging_face.get_token", return_value=None),
-        patch("policyengine_core.tools.hugging_face.repo_info"),
-        patch("policyengine_core.tools.hugging_face.hf_hub_download"),
+        patch("huggingface_hub.get_token", return_value=None),
+        patch("huggingface_hub.repo_info"),
+        patch("huggingface_hub.hf_hub_download"),
     ):
         yield
 
@@ -45,8 +46,8 @@ class TestHuggingFaceDownload:
         repo = "owner/data"
         with (
             patch.dict(os.environ, {"HUGGING_FACE_TOKEN": "env_token"}),
-            patch("policyengine_core.tools.hugging_face.repo_info") as lookup,
-            patch("policyengine_core.tools.hugging_face.hf_hub_download") as download,
+            patch("huggingface_hub.repo_info") as lookup,
+            patch("huggingface_hub.hf_hub_download") as download,
         ):
             lookup.return_value = DatasetInfo(id=repo, private=private, gated=gated)
             result = download_huggingface_dataset(
@@ -81,13 +82,13 @@ class TestHuggingFaceDownload:
         error = error_type("Access denied", response=MagicMock(status_code=status))
         with (
             patch("os.isatty", return_value=True),
-            patch("policyengine_core.tools.hugging_face.get_token", return_value="old"),
+            patch("huggingface_hub.get_token", return_value="old"),
             patch(
-                "policyengine_core.tools.hugging_face.repo_info",
+                "huggingface_hub.repo_info",
                 return_value=DatasetInfo(id=repo, private=False, gated="manual"),
             ),
             patch(
-                "policyengine_core.tools.hugging_face.hf_hub_download",
+                "huggingface_hub.hf_hub_download",
                 side_effect=[error, "local/data.h5"],
             ) as download,
             patch(
@@ -121,12 +122,12 @@ class TestHuggingFaceDownload:
             patch.dict(os.environ, {"HUGGING_FACE_TOKEN": "expired"}),
             patch("os.isatty", return_value=True),
             patch(
-                "policyengine_core.tools.hugging_face.repo_info",
+                "huggingface_hub.repo_info",
                 return_value=ModelInfo(id="owner/model", private=True),
                 side_effect=lookup_error if lookup_denied else None,
             ),
             patch(
-                "policyengine_core.tools.hugging_face.hf_hub_download",
+                "huggingface_hub.hf_hub_download",
                 side_effect=error,
             ) as download,
             patch(
@@ -143,17 +144,15 @@ class TestHuggingFaceDownload:
         assert caught.value is error
 
     def test_download_public_repo(self):
-        """Test downloading from a public repo"""
+        """Test downloading from a public repo."""
         test_repo = "test_repo"
         test_filename = "test_filename"
         test_version = "test_version"
         test_dir = "test_dir"
 
         with (
-            patch(
-                "policyengine_core.tools.hugging_face.hf_hub_download"
-            ) as mock_download,
-            patch("policyengine_core.tools.hugging_face.repo_info") as mock_repo_info,
+            patch("huggingface_hub.hf_hub_download") as mock_download,
+            patch("huggingface_hub.repo_info") as mock_repo_info,
         ):
             # Create mock ModelInfo object emulating public repo
             test_id = 0
@@ -174,17 +173,15 @@ class TestHuggingFaceDownload:
             )
 
     def test_download_private_repo(self):
-        """Test downloading from a private repo"""
+        """Test downloading from a private repo."""
         test_repo = "test_repo"
         test_filename = "test_filename"
         test_version = "test_version"
         test_dir = "test_dir"
 
         with (
-            patch(
-                "policyengine_core.tools.hugging_face.hf_hub_download"
-            ) as mock_download,
-            patch("policyengine_core.tools.hugging_face.repo_info") as mock_repo_info,
+            patch("huggingface_hub.hf_hub_download") as mock_download,
+            patch("huggingface_hub.repo_info") as mock_repo_info,
         ):
             mock_response = MagicMock()
             mock_response.status_code = 404
@@ -224,42 +221,38 @@ class TestHuggingFaceDownload:
         test_version = "test_version"
         test_dir = "test_dir"
 
-        with patch.dict(os.environ, environ, clear=True):
-            with patch("os.isatty", return_value=False):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass"
-                ) as mock_getpass:
-                    mock_getpass.return_value = "prompted_token"
-                    with (
-                        patch(
-                            "policyengine_core.tools.hugging_face.hf_hub_download"
-                        ) as mock_download,
-                        patch(
-                            "policyengine_core.tools.hugging_face.repo_info"
-                        ) as mock_repo_info,
-                    ):
-                        mock_response = MagicMock()
-                        mock_response.status_code = 404
-                        mock_response.headers = {}
-                        mock_repo_info.side_effect = RepositoryNotFoundError(
-                            "Test error", response=mock_response
-                        )
+        with (
+            patch.dict(os.environ, environ, clear=True),
+            patch("os.isatty", return_value=False),
+            patch("policyengine_core.tools.hugging_face.getpass") as mock_getpass,
+        ):
+            mock_getpass.return_value = "prompted_token"
+            with (
+                patch("huggingface_hub.hf_hub_download") as mock_download,
+                patch("huggingface_hub.repo_info") as mock_repo_info,
+            ):
+                mock_response = MagicMock()
+                mock_response.status_code = 404
+                mock_response.headers = {}
+                mock_repo_info.side_effect = RepositoryNotFoundError(
+                    "Test error", response=mock_response
+                )
 
-                        with pytest.warns(UserWarning, match="no HUGGING_FACE_TOKEN"):
-                            result = download_huggingface_dataset(
-                                test_repo, test_filename, test_version, test_dir
-                            )
+                with pytest.warns(UserWarning, match="no HUGGING_FACE_TOKEN"):
+                    result = download_huggingface_dataset(
+                        test_repo, test_filename, test_version, test_dir
+                    )
 
-                        assert result is mock_download.return_value
-                        mock_getpass.assert_not_called()
-                        mock_download.assert_called_once_with(
-                            repo_id=test_repo,
-                            repo_type="model",
-                            filename=test_filename,
-                            revision=test_version,
-                            token=None,
-                            local_dir=test_dir,
-                        )
+                assert result is mock_download.return_value
+                mock_getpass.assert_not_called()
+                mock_download.assert_called_once_with(
+                    repo_id=test_repo,
+                    repo_type="model",
+                    filename=test_filename,
+                    revision=test_version,
+                    token=None,
+                    local_dir=test_dir,
+                )
 
     @pytest.mark.parametrize("gated", ["manual", "auto"])
     def test_download_gated_public_repo_passes_env_token(self, gated):
@@ -275,29 +268,27 @@ class TestHuggingFaceDownload:
         test_dir = "test_dir"
         test_token = "gated_repo_test_token"
 
-        with patch.dict(os.environ, {"HUGGING_FACE_TOKEN": test_token}, clear=True):
-            with patch(
-                "policyengine_core.tools.hugging_face.hf_hub_download"
-            ) as mock_download:
-                with patch(
-                    "policyengine_core.tools.hugging_face.repo_info"
-                ) as mock_repo_info:
-                    mock_repo_info.return_value = ModelInfo(
-                        id=test_repo, private=False, gated=gated
-                    )
+        with (
+            patch.dict(os.environ, {"HUGGING_FACE_TOKEN": test_token}, clear=True),
+            patch("huggingface_hub.hf_hub_download") as mock_download,
+            patch("huggingface_hub.repo_info") as mock_repo_info,
+        ):
+            mock_repo_info.return_value = ModelInfo(
+                id=test_repo, private=False, gated=gated
+            )
 
-                    download_huggingface_dataset(
-                        test_repo, test_filename, test_version, test_dir
-                    )
+            download_huggingface_dataset(
+                test_repo, test_filename, test_version, test_dir
+            )
 
-                    mock_download.assert_called_once_with(
-                        repo_id=test_repo,
-                        repo_type="model",
-                        filename=test_filename,
-                        revision=test_version,
-                        token=test_token,
-                        local_dir=test_dir,
-                    )
+            mock_download.assert_called_once_with(
+                repo_id=test_repo,
+                repo_type="model",
+                filename=test_filename,
+                revision=test_version,
+                token=test_token,
+                local_dir=test_dir,
+            )
 
     def test_download_private_flag_repo_passes_env_token(self):
         """A repo reported as private=True by repo_info still gets the token."""
@@ -307,29 +298,27 @@ class TestHuggingFaceDownload:
         test_dir = "test_dir"
         test_token = "private_repo_test_token"
 
-        with patch.dict(os.environ, {"HUGGING_FACE_TOKEN": test_token}, clear=True):
-            with patch(
-                "policyengine_core.tools.hugging_face.hf_hub_download"
-            ) as mock_download:
-                with patch(
-                    "policyengine_core.tools.hugging_face.repo_info"
-                ) as mock_repo_info:
-                    mock_repo_info.return_value = ModelInfo(
-                        id=test_repo, private=True, gated=False
-                    )
+        with (
+            patch.dict(os.environ, {"HUGGING_FACE_TOKEN": test_token}, clear=True),
+            patch("huggingface_hub.hf_hub_download") as mock_download,
+            patch("huggingface_hub.repo_info") as mock_repo_info,
+        ):
+            mock_repo_info.return_value = ModelInfo(
+                id=test_repo, private=True, gated=False
+            )
 
-                    download_huggingface_dataset(
-                        test_repo, test_filename, test_version, test_dir
-                    )
+            download_huggingface_dataset(
+                test_repo, test_filename, test_version, test_dir
+            )
 
-                    mock_download.assert_called_once_with(
-                        repo_id=test_repo,
-                        repo_type="model",
-                        filename=test_filename,
-                        revision=test_version,
-                        token=test_token,
-                        local_dir=test_dir,
-                    )
+            mock_download.assert_called_once_with(
+                repo_id=test_repo,
+                repo_type="model",
+                filename=test_filename,
+                revision=test_version,
+                token=test_token,
+                local_dir=test_dir,
+            )
 
     def test_download_gated_repo_non_interactive_without_token(self):
         """Gated repo in CI without secrets: no prompt, token=None is passed."""
@@ -338,37 +327,31 @@ class TestHuggingFaceDownload:
         test_version = "test_version"
         test_dir = "test_dir"
 
-        with patch.dict(os.environ, {}, clear=True):
-            with patch("os.isatty", return_value=False):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass"
-                ) as mock_getpass:
-                    with patch(
-                        "policyengine_core.tools.hugging_face.hf_hub_download"
-                    ) as mock_download:
-                        with patch(
-                            "policyengine_core.tools.hugging_face.repo_info"
-                        ) as mock_repo_info:
-                            mock_repo_info.return_value = ModelInfo(
-                                id=test_repo, private=False, gated="manual"
-                            )
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("os.isatty", return_value=False),
+            patch("policyengine_core.tools.hugging_face.getpass") as mock_getpass,
+            patch("huggingface_hub.hf_hub_download") as mock_download,
+            patch("huggingface_hub.repo_info") as mock_repo_info,
+        ):
+            mock_repo_info.return_value = ModelInfo(
+                id=test_repo, private=False, gated="manual"
+            )
 
-                            with pytest.warns(
-                                UserWarning, match="no HUGGING_FACE_TOKEN"
-                            ):
-                                download_huggingface_dataset(
-                                    test_repo, test_filename, test_version, test_dir
-                                )
+            with pytest.warns(UserWarning, match="no HUGGING_FACE_TOKEN"):
+                download_huggingface_dataset(
+                    test_repo, test_filename, test_version, test_dir
+                )
 
-                            mock_getpass.assert_not_called()
-                            mock_download.assert_called_once_with(
-                                repo_id=test_repo,
-                                repo_type="model",
-                                filename=test_filename,
-                                revision=test_version,
-                                token=None,
-                                local_dir=test_dir,
-                            )
+            mock_getpass.assert_not_called()
+            mock_download.assert_called_once_with(
+                repo_id=test_repo,
+                repo_type="model",
+                filename=test_filename,
+                revision=test_version,
+                token=None,
+                local_dir=test_dir,
+            )
 
     @pytest.mark.parametrize("gated", [False, None])
     def test_download_public_ungated_repo_never_prompts(self, gated):
@@ -382,103 +365,105 @@ class TestHuggingFaceDownload:
         test_version = "test_version"
         test_dir = "test_dir"
 
-        with patch.dict(os.environ, {}, clear=True):
-            with patch("os.isatty", return_value=True):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass"
-                ) as mock_getpass:
-                    # A string, so that a widened predicate fails on
-                    # assert_not_called() below rather than on storing a
-                    # MagicMock in os.environ.
-                    mock_getpass.return_value = "prompted_token"
-                    with (
-                        patch(
-                            "policyengine_core.tools.hugging_face.hf_hub_download"
-                        ) as mock_download,
-                        patch(
-                            "policyengine_core.tools.hugging_face.repo_info"
-                        ) as mock_repo_info,
-                    ):
-                        mock_repo_info.return_value = ModelInfo(
-                            id=test_repo, private=False, gated=gated
-                        )
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("os.isatty", return_value=True),
+            patch("policyengine_core.tools.hugging_face.getpass") as mock_getpass,
+        ):
+            # A string, so that a widened predicate fails on
+            # assert_not_called() below rather than on storing a
+            # MagicMock in os.environ.
+            mock_getpass.return_value = "prompted_token"
+            with (
+                patch("huggingface_hub.hf_hub_download") as mock_download,
+                patch("huggingface_hub.repo_info") as mock_repo_info,
+            ):
+                mock_repo_info.return_value = ModelInfo(
+                    id=test_repo, private=False, gated=gated
+                )
 
-                        download_huggingface_dataset(
-                            test_repo, test_filename, test_version, test_dir
-                        )
+                download_huggingface_dataset(
+                    test_repo, test_filename, test_version, test_dir
+                )
 
-                        mock_getpass.assert_not_called()
-                        mock_download.assert_called_once_with(
-                            repo_id=test_repo,
-                            repo_type="model",
-                            filename=test_filename,
-                            revision=test_version,
-                            token=None,
-                            local_dir=test_dir,
-                        )
+                mock_getpass.assert_not_called()
+                mock_download.assert_called_once_with(
+                    repo_id=test_repo,
+                    repo_type="model",
+                    filename=test_filename,
+                    revision=test_version,
+                    token=None,
+                    local_dir=test_dir,
+                )
 
 
 class TestGetOrPromptHfToken:
     def test_get_token_from_environment(self):
-        """Test retrieving token when it exists in environment variables"""
+        """Test retrieving token when it exists in environment variables."""
         test_token = "test_token_123"
         with patch.dict(os.environ, {"HUGGING_FACE_TOKEN": test_token}, clear=True):
             result = get_or_prompt_hf_token()
             assert result == test_token
 
     def test_get_token_from_user_input(self):
-        """Test retrieving token via user input when not in environment"""
+        """Test retrieving token via user input when not in environment."""
         test_token = "user_input_token_456"
 
         # Mock empty environment, interactive mode, and user input
-        with patch.dict(os.environ, {}, clear=True):
-            with patch("os.isatty", return_value=True):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass",
-                    return_value=test_token,
-                ):
-                    result = get_or_prompt_hf_token()
-                    assert result == test_token
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("os.isatty", return_value=True),
+            patch(
+                "policyengine_core.tools.hugging_face.getpass",
+                return_value=test_token,
+            ),
+        ):
+            result = get_or_prompt_hf_token()
+            assert result == test_token
 
-                    # Verify token was stored in environment
-                    assert os.environ.get("HUGGING_FACE_TOKEN") == test_token
+            # Verify token was stored in environment
+            assert os.environ.get("HUGGING_FACE_TOKEN") == test_token
 
     def test_empty_user_input(self):
-        """Test handling of empty user input in interactive mode"""
-        with patch.dict(os.environ, {}, clear=True):
-            with patch("os.isatty", return_value=True):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass",
-                    return_value="",
-                ):
-                    result = get_or_prompt_hf_token()
-                    # Empty input should return None (not stored)
-                    assert result is None
-                    # Empty token should not be stored
-                    assert os.environ.get("HUGGING_FACE_TOKEN") is None
+        """Test handling of empty user input in interactive mode."""
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("os.isatty", return_value=True),
+            patch(
+                "policyengine_core.tools.hugging_face.getpass",
+                return_value="",
+            ),
+        ):
+            result = get_or_prompt_hf_token()
+            # Empty input should return None (not stored)
+            assert result is None
+            # Empty token should not be stored
+            assert os.environ.get("HUGGING_FACE_TOKEN") is None
 
     def test_non_interactive_mode_returns_none(self):
-        """Test that non-interactive mode (CI) returns None without prompting"""
-        with patch.dict(os.environ, {}, clear=True):
-            with patch("os.isatty", return_value=False):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass"
-                ) as mock_getpass:
-                    result = get_or_prompt_hf_token()
-                    assert result is None
-                    # getpass should not be called in non-interactive mode
-                    mock_getpass.assert_not_called()
+        """Test that non-interactive mode (CI) returns None without prompting."""
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("os.isatty", return_value=False),
+            patch("policyengine_core.tools.hugging_face.getpass") as mock_getpass,
+        ):
+            result = get_or_prompt_hf_token()
+            assert result is None
+            # getpass should not be called in non-interactive mode
+            mock_getpass.assert_not_called()
 
     def test_empty_env_token_treated_as_none(self):
-        """Test that empty string token in env is treated as missing"""
-        with patch.dict(os.environ, {"HUGGING_FACE_TOKEN": ""}, clear=True):
-            with patch("os.isatty", return_value=False):
-                result = get_or_prompt_hf_token()
-                # Empty string should be treated as None
-                assert result is None
+        """Test that empty string token in env is treated as missing."""
+        with (
+            patch.dict(os.environ, {"HUGGING_FACE_TOKEN": ""}, clear=True),
+            patch("os.isatty", return_value=False),
+        ):
+            result = get_or_prompt_hf_token()
+            # Empty string should be treated as None
+            assert result is None
 
     def test_environment_variable_persistence(self):
-        """Test that environment variable persists across multiple calls"""
+        """Test that environment variable persists across multiple calls."""
         test_token = "persistence_test_token"
 
         # First call with no environment variable (interactive mode)
@@ -519,17 +504,17 @@ class TestParseHfUrl:
         assert version is None
 
     def test_url_with_version(self):
-        owner, repo, file_path, version = parse_hf_url("hf://owner/repo/file.h5@v1.0")
+        _owner, _repo, file_path, version = parse_hf_url("hf://owner/repo/file.h5@v1.0")
         assert (file_path, version) == ("file.h5", "v1.0")
 
     def test_subdirectory_with_version(self):
-        owner, repo, file_path, version = parse_hf_url(
+        _owner, _repo, file_path, version = parse_hf_url(
             "hf://owner/repo/path/to/file.h5@v2.0"
         )
         assert (file_path, version) == ("path/to/file.h5", "v2.0")
 
     def test_deep_subdirectory(self):
-        owner, repo, file_path, version = parse_hf_url(
+        _owner, _repo, file_path, _version = parse_hf_url(
             "hf://owner/repo/a/b/c/d/e/file.h5"
         )
         assert file_path == "a/b/c/d/e/file.h5"
@@ -540,7 +525,9 @@ class TestParseHfUrl:
 
 
 class TestNoTokenWarning:
-    """download_huggingface_dataset warns when neither Core nor the Hub
+    """Tests of the warning given when no token is found for a private repository.
+
+    ``download_huggingface_dataset`` warns when neither Core nor the Hub
     can supply a token for a repository that requires authentication.
     """
 
@@ -601,25 +588,21 @@ class TestNoTokenWarning:
         """Warn once when neither Core nor the Hub has a token and no TTY exists."""
         repo_info_config = self._lookup_response(lookup)
 
-        with patch.dict(os.environ, environ, clear=True):
-            with patch("os.isatty", return_value=False):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass"
-                ) as mock_getpass:
-                    mock_getpass.return_value = "prompted_token"
-                    with (
-                        patch(
-                            "policyengine_core.tools.hugging_face.hf_hub_download"
-                        ) as mock_download,
-                        patch(
-                            "policyengine_core.tools.hugging_face.repo_info",
-                            **repo_info_config,
-                        ),
-                        pytest.warns(
-                            UserWarning, match="no HUGGING_FACE_TOKEN"
-                        ) as record,
-                    ):
-                        result = self._download()
+        with (
+            patch.dict(os.environ, environ, clear=True),
+            patch("os.isatty", return_value=False),
+            patch("policyengine_core.tools.hugging_face.getpass") as mock_getpass,
+        ):
+            mock_getpass.return_value = "prompted_token"
+            with (
+                patch("huggingface_hub.hf_hub_download") as mock_download,
+                patch(
+                    "huggingface_hub.repo_info",
+                    **repo_info_config,
+                ),
+                pytest.warns(UserWarning, match="no HUGGING_FACE_TOKEN") as record,
+            ):
+                result = self._download()
 
         # Behaviour is unchanged: no prompt, no raise, token=None passed on.
         assert result is mock_download.return_value
@@ -644,23 +627,21 @@ class TestNoTokenWarning:
 
     def test_warns_when_interactive_prompt_left_empty(self):
         """TTY present but the user enters nothing: same warning, token=None."""
-        with patch.dict(os.environ, {}, clear=True):
-            with patch("os.isatty", return_value=True):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass",
-                    return_value="",
-                ) as mock_getpass:
-                    with patch(
-                        "policyengine_core.tools.hugging_face.hf_hub_download"
-                    ) as mock_download:
-                        with patch(
-                            "policyengine_core.tools.hugging_face.repo_info",
-                            **self._lookup_response("private-flag"),
-                        ):
-                            with pytest.warns(
-                                UserWarning, match="no HUGGING_FACE_TOKEN"
-                            ):
-                                self._download()
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("os.isatty", return_value=True),
+            patch(
+                "policyengine_core.tools.hugging_face.getpass",
+                return_value="",
+            ) as mock_getpass,
+            patch("huggingface_hub.hf_hub_download") as mock_download,
+            patch(
+                "huggingface_hub.repo_info",
+                **self._lookup_response("private-flag"),
+            ),
+            pytest.warns(UserWarning, match="no HUGGING_FACE_TOKEN"),
+        ):
+            self._download()
 
         mock_getpass.assert_called_once()
         self._assert_downloaded_with(mock_download, token=None)
@@ -714,25 +695,27 @@ class TestNoTokenWarning:
     def test_no_warning_when_a_token_is_passed_or_not_needed(
         self, lookup, environ, isatty, prompted, expected_token
     ):
-        """Public repos pass token=None without warning; a resolved token
+        """Check that no warning is given when a token is passed or not needed.
+
+        Public repos pass token=None without warning; a resolved token
         never warns. Guards against warning on every public download.
         """
-        with patch.dict(os.environ, environ, clear=True):
-            with patch("os.isatty", return_value=isatty):
-                with patch(
-                    "policyengine_core.tools.hugging_face.getpass",
-                    return_value=prompted,
-                ):
-                    with patch(
-                        "policyengine_core.tools.hugging_face.hf_hub_download"
-                    ) as mock_download:
-                        with patch(
-                            "policyengine_core.tools.hugging_face.repo_info",
-                            **self._lookup_response(lookup),
-                        ):
-                            with warnings.catch_warnings():
-                                warnings.simplefilter("error", UserWarning)
-                                self._download()
+        with (
+            patch.dict(os.environ, environ, clear=True),
+            patch("os.isatty", return_value=isatty),
+            patch(
+                "policyengine_core.tools.hugging_face.getpass",
+                return_value=prompted,
+            ),
+            patch("huggingface_hub.hf_hub_download") as mock_download,
+            patch(
+                "huggingface_hub.repo_info",
+                **self._lookup_response(lookup),
+            ),
+            warnings.catch_warnings(),
+        ):
+            warnings.simplefilter("error", UserWarning)
+            self._download()
 
         self._assert_downloaded_with(mock_download, token=expected_token)
 
@@ -753,18 +736,18 @@ class TestTokenRoutingInvariants:
     repo = "test_owner/test_repo"
     filename = "test_filename"
 
-    REPO_STATES = {
-        "ungated": dict(private=False, gated=False),
-        "gated-none": dict(private=False, gated=None),
-        "fields-missing": dict(),
-        "gated-auto": dict(private=False, gated="auto"),
-        "gated-manual": dict(private=False, gated="manual"),
-        "private": dict(private=True, gated=False),
-        "private-gated": dict(private=True, gated="manual"),
+    REPO_STATES: ClassVar[dict[str, dict | None]] = {
+        "ungated": {"private": False, "gated": False},
+        "gated-none": {"private": False, "gated": None},
+        "fields-missing": {},
+        "gated-auto": {"private": False, "gated": "auto"},
+        "gated-manual": {"private": False, "gated": "manual"},
+        "private": {"private": True, "gated": False},
+        "private-gated": {"private": True, "gated": "manual"},
         "not-found": None,
     }
     # Environment, mocked Hub token, HF_HUB_DISABLE_IMPLICIT_TOKEN.
-    ENVIRONS = {
+    ENVIRONS: ClassVar[dict[str, tuple[dict[str, str], str | None, bool]]] = {
         "token-unset": ({}, None, False),
         "token-empty": ({"HUGGING_FACE_TOKEN": ""}, None, False),
         "hf-token-only": ({"HF_TOKEN": "hf_cached_token"}, "hf_cached_token", False),
@@ -776,7 +759,7 @@ class TestTokenRoutingInvariants:
     }
     # itertools.product, not nested fors: only a comprehension's first
     # iterable can see class attributes.
-    CASES = [
+    CASES: ClassVar[list] = [
         pytest.param(state, environ, isatty, entry, id=f"{state}-{environ}-{tty}-{e}")
         for state, environ, (isatty, tty), (entry, e) in itertools.product(
             REPO_STATES,
@@ -826,32 +809,28 @@ class TestTokenRoutingInvariants:
 
         with (
             patch.dict(os.environ, env, clear=True),
-            patch(
-                "policyengine_core.tools.hugging_face.get_token", return_value=cached
-            ) as lookup_token,
+            patch("huggingface_hub.get_token", return_value=cached) as lookup_token,
             patch.object(
                 constants,
                 "HF_HUB_DISABLE_IMPLICIT_TOKEN",
                 new=disabled,
             ),
         ):
-            with patch("os.isatty", return_value=isatty):
-                with patch(
+            with (
+                patch("os.isatty", return_value=isatty),
+                patch(
                     "policyengine_core.tools.hugging_face.getpass",
                     return_value=entry,
-                ) as mock_getpass:
-                    with patch(
-                        "policyengine_core.tools.hugging_face.hf_hub_download"
-                    ) as mock_download:
-                        with patch(
-                            "policyengine_core.tools.hugging_face.repo_info",
-                            **repo_info_config,
-                        ):
-                            with warnings.catch_warnings(record=True) as caught:
-                                warnings.simplefilter("always")
-                                result = download_huggingface_dataset(
-                                    self.repo, self.filename
-                                )
+                ) as mock_getpass,
+                patch("huggingface_hub.hf_hub_download") as mock_download,
+                patch(
+                    "huggingface_hub.repo_info",
+                    **repo_info_config,
+                ),
+                warnings.catch_warnings(record=True) as caught,
+            ):
+                warnings.simplefilter("always")
+                result = download_huggingface_dataset(self.repo, self.filename)
 
             if cached and not disabled:
                 assert os.environ.get("HUGGING_FACE_TOKEN") == env.get(

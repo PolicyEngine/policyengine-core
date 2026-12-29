@@ -1,5 +1,7 @@
-"""Tests for working out which values a recorded baseline run lets a reform
-run reuse (``policyengine_core.simulations.reform_matching``) and for the
+"""Tests for reusing baseline values in a reform run and the structural-reform report.
+
+They cover working out which values a recorded baseline run lets a reform run
+reuse (``policyengine_core.simulations.reform_matching``), and the
 structural-reform report country packages give through
 ``TaxBenefitSystem.structural_reform_report``.
 """
@@ -114,8 +116,10 @@ class SystemWithStatistics(CountryTaxBenefitSystem):
 
 
 class SystemWithAbolitions(CountryTaxBenefitSystem):
-    """The country template with a ``gov`` node, so core adds a
-    ``gov.abolitions`` switch for each calculated numeric variable.
+    """The country template with a ``gov`` node added to its parameter tree.
+
+    With that node, core adds a ``gov.abolitions`` boolean parameter for each
+    calculated numeric variable.
     """
 
     def load_parameters(self, path_to_yaml_dir):
@@ -157,7 +161,7 @@ class AddsParameterReform(Reform):
 
 
 def simulation_class(current_law_system):
-    """A simulation class whose current law is ``current_law_system``."""
+    """Return a simulation class whose current law is ``current_law_system``."""
     return type(
         "SimulationUnderTest",
         (Simulation,),
@@ -310,8 +314,10 @@ def test_value_change_at_any_date():
 
 
 def one_parameter_tree(set_value):
-    """A tree holding one parameter, ``rate``, with the values 0.1 from 2010
-    and 0.2 from 2020, changed by ``set_value(values_list)``.
+    """Return a tree holding one parameter, ``rate``, changed by ``set_value``.
+
+    ``rate`` has the values 0.1 from 2010 and 0.2 from 2020 before
+    ``set_value`` is called with its ``values_list``.
     """
     tree = ParameterNode(
         "", data={"rate": {"values": {"2010-01-01": 0.1, "2020-01-01": 0.2}}}
@@ -337,7 +343,7 @@ def test_values_compared_as_core_reads_them():
     assert change_of(latest(np.float64(0.5)), latest(0.5)) == frozenset()
     assert change_of(latest(np.array(0.5)), latest(0.5)) == frozenset()
     assert change_of(latest(float("nan")), latest(float("nan"))) == frozenset()
-    assert change_of(latest(True), latest(1)) == {"rate"}
+    assert change_of(latest(value=True), latest(1)) == {"rate"}
     assert change_of(latest({1: 0.5}), latest({"1": 0.5})) == {"rate"}
     assert change_of(latest([True, False]), latest([1, 0])) == {"rate"}
     assert change_of(latest([1, 2]), latest([1.0, 2.0])) == frozenset()
@@ -412,7 +418,7 @@ def test_abolition_affects_every_key_of_its_variable():
     # A key whose record lacks the switch's path is still recomputed: the
     # abolition affects every key of its variable.
     income_tax_on_a_branch = DependencyKey.of(
-        ROOT + ("itemizing",), "income_tax", PERIOD
+        (*ROOT, "itemizing"), "income_tax", PERIOD
     )
     record = DependencyRecord(
         keys={
@@ -716,10 +722,10 @@ def test_simulation_without_current_law_system_refuses():
 
 
 def test_branch_created_twice_and_stored_twice_not_reusable():
-    recreated = ROOT + ("itemizing",)
+    recreated = (*ROOT, "itemizing")
     on_recreated_branch = DependencyKey.of(recreated, "income_tax", PERIOD)
     below_recreated_branch = DependencyKey.of(
-        recreated + ("inner",), "income_tax", PERIOD
+        (*recreated, "inner"), "income_tax", PERIOD
     )
     stored_twice = key("salary")
     without_value = key("social_security_contribution")
@@ -732,7 +738,7 @@ def test_branch_created_twice_and_stored_twice_not_reusable():
             without_value: KeyRecord(store_marks=(StoreMark(NO_VALUE),)),
             reader: KeyRecord(reads=(on_recreated_branch, stored_twice, without_value)),
         },
-        branch_creations={recreated: 2, recreated + ("inner",): 1},
+        branch_creations={recreated: 2, (*recreated, "inner"): 1},
     )
     classification = classify_keys(record, template_simulation())
 
@@ -742,10 +748,10 @@ def test_branch_created_twice_and_stored_twice_not_reusable():
 
 
 def test_system_change_keys_not_reusable_and_follow_its_reads():
-    changed_branch = ROOT + ("flat",)
+    changed_branch = (*ROOT, "flat")
     on_changed_branch = DependencyKey.of(changed_branch, "income_tax", PERIOD)
     below_changed_branch = DependencyKey.of(
-        changed_branch + ("inner",), "income_tax", PERIOD
+        (*changed_branch, "inner"), "income_tax", PERIOD
     )
     changing_formula = key("disposable_income")
     read_before_the_change = key("basic_income")

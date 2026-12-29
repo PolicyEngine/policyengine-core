@@ -86,9 +86,9 @@ def test_lookups_on_an_unfilled_population_raise_attribute_error(population_clas
     assert getattr(unfilled, "__setstate__", None) is None
     assert not hasattr(unfilled, "household")
     with pytest.raises(AttributeError):
-        unfilled.entity
+        _ = unfilled.entity
     with pytest.raises(AttributeError):
-        unfilled.simulation
+        _ = unfilled.simulation
 
 
 def test_copy_protocol_lookups_on_a_population_find_nothing():
@@ -105,7 +105,7 @@ def test_population_projector_shortcuts_still_resolve():
         simulation.persons.household("rent", JAN), simulation.household("rent", JAN)
     )
     with pytest.raises(AttributeError, match="not a known attribute"):
-        simulation.persons.not_an_entity
+        _ = simulation.persons.not_an_entity
 
 
 def test_shallow_copy_of_a_population_shares_its_holders():
@@ -134,7 +134,7 @@ def test_property_backed_population_can_be_pickled(protocol):
     population = PropertyBackedPopulation(build_simulation().persons.entity)
     population.ids = ["person"]
 
-    restored = pickle.loads(pickle.dumps(population, protocol=protocol))
+    restored = pickle.loads(pickle.dumps(population, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert type(restored) is PropertyBackedPopulation
     assert restored.entity.key == population.entity.key
@@ -216,7 +216,7 @@ def test_copied_traced_simulation_still_traces(copier):
 
 
 @pytest.mark.parametrize("copier", COPIERS.values(), ids=COPIERS.keys())
-def test_copied_simulation_keeps_cached_vectorial_parameter_nodes(copier):
+def test_copied_simulation_builds_its_own_vectorial_parameter_nodes(copier):
     tax_benefit_system = CountryTaxBenefitSystem()
     tax_benefit_system.parameters.add_child("rate", rate_node())
     simulation = build_simulation(tax_benefit_system=tax_benefit_system)
@@ -227,8 +227,9 @@ def test_copied_simulation_keeps_cached_vectorial_parameter_nodes(copier):
     copied = copier(simulation)
 
     rate = copied.tax_benefit_system.get_parameters_at_instant("2015-01-01").rate
-    assert isinstance(rate._vectorial_node, VectorialParameterNodeAtInstant)
+    assert "_vectorial_node" not in vars(rate)
     assert_near(rate[statuses].tenant, [700, 300])
+    assert isinstance(rate._vectorial_node, VectorialParameterNodeAtInstant)
 
 
 @pytest.mark.parametrize("copier", COPIERS.values(), ids=COPIERS.keys())
@@ -261,7 +262,7 @@ def test_pickled_enum_array_keeps_its_possible_values(protocol, array_class):
     )
     status = status.view(array_class)
 
-    restored = pickle.loads(pickle.dumps(status, protocol=protocol))
+    restored = pickle.loads(pickle.dumps(status, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert type(restored) is array_class
     assert restored.possible_values is status.possible_values
@@ -271,7 +272,7 @@ def test_pickled_enum_array_keeps_its_possible_values(protocol, array_class):
 
 
 def test_pickled_enum_array_without_possible_values_stays_without():
-    restored = pickle.loads(pickle.dumps(EnumArray(np.array([0, 1]))))
+    restored = pickle.loads(pickle.dumps(EnumArray(np.array([0, 1]))))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert type(restored) is EnumArray
     assert restored.possible_values is None
@@ -279,7 +280,7 @@ def test_pickled_enum_array_without_possible_values_stays_without():
 
 
 @pytest.mark.parametrize(
-    "module_name, qualified_name",
+    ("module_name", "qualified_name"),
     [
         ("module_only_another_process_loaded", "HousingOccupancyStatus"),
         ("policyengine_core.enums", "NoSuchEnum"),
@@ -298,7 +299,7 @@ def test_enum_array_whose_enum_cannot_be_found_unpickles_without_it(
     Unreachable.__qualname__ = qualified_name
     array = EnumArray(np.array([1, 0, 1]), Unreachable)
 
-    restored = pickle.loads(pickle.dumps(array))
+    restored = pickle.loads(pickle.dumps(array))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert type(restored) is EnumArray
     assert restored.possible_values is None
@@ -327,7 +328,7 @@ def test_enum_array_pickled_by_an_earlier_release_still_loads(protocol, array_cl
     buffer = io.BytesIO()
     EarlierPickler(buffer, protocol=protocol).dump(status)
 
-    restored = pickle.loads(buffer.getvalue())
+    restored = pickle.loads(buffer.getvalue())  # noqa: S301  # reads a pickle this test wrote itself
 
     assert type(restored) is array_class
     assert restored.tolist() == status.tolist()
@@ -338,7 +339,7 @@ def test_enum_array_pickled_by_an_earlier_release_still_loads(protocol, array_cl
     np.testing.assert_array_equal(code == restored, [True, False])
     np.testing.assert_array_equal(code != restored, [False, True])
 
-    repickled = pickle.loads(pickle.dumps(restored, protocol=protocol))
+    repickled = pickle.loads(pickle.dumps(restored, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert type(repickled) is array_class
     assert repickled.possible_values is None
@@ -388,9 +389,9 @@ def test_tracing_wrapper_of_a_slotted_node_can_be_pickled(protocol, node_class):
     inner.marker = "slotted"
 
     # The wrapper must preserve the protocol support of its wrapped node.
-    unwrapped = pickle.loads(pickle.dumps(inner, protocol=protocol))
+    unwrapped = pickle.loads(pickle.dumps(inner, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
     wrapped = TracingParameterNodeAtInstant(inner, FullTracer(), "default")
-    restored = pickle.loads(pickle.dumps(wrapped, protocol=protocol))
+    restored = pickle.loads(pickle.dumps(wrapped, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert type(restored) is TracingParameterNodeAtInstant
     restored_inner = restored.parameter_node_at_instant

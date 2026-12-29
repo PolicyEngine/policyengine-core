@@ -1,3 +1,5 @@
+"""Instants and periods: the dates and spans of time that values apply to."""
+
 from .config import (
     DAY,
     ETERNITY,

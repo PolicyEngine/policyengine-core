@@ -20,6 +20,7 @@ own methods, replacing a nested metadata value with a new one, and Core's
 """
 
 import copy
+import itertools
 
 from policyengine_core import commons
 from policyengine_core.parameters import (
@@ -41,7 +42,10 @@ def reference(label):
 
 
 def tree_data():
-    """A tree with metadata, nested where it can be, on every kind of object."""
+    """Return the data of a tree with metadata on every kind of object.
+
+    The metadata is nested where it can be.
+    """
     return {
         "metadata": {"label": "Root", "reference": reference("root")},
         "benefit": {
@@ -123,7 +127,10 @@ def deep_clone(item):
 
 
 def interpolate_in_place(root):
-    """The values ``interpolate_parameters`` should give, worked out apart from it.
+    """Fill ``root`` in place with the values ``interpolate_parameters`` should give.
+
+    The values are worked out apart from ``interpolate_parameters``, and
+    ``root`` is returned.
 
     Each gap between two consecutive numeric values is filled at every
     interval before the later value, on a straight line between the two. A
@@ -140,7 +147,7 @@ def interpolate_in_place(root):
         interval = metadata["interval"]
         known = sorted(parameter.values_list, key=lambda item: item.instant_str)
         filled = []
-        for earlier, later in zip(known, known[1:]):
+        for earlier, later in itertools.pairwise(known):
             if earlier.value is None or later.value is None:
                 continue
             start = instant(earlier.instant_str)
@@ -198,7 +205,7 @@ def snapshot(item):
 
 
 def replaced(value):
-    """A new value in place of a metadata value, leaving the old one alone."""
+    """Return a new value in place of a metadata value, leaving the old one alone."""
     if isinstance(value, dict):
         return {**value, "replaced": True}
     if isinstance(value, list):
@@ -206,31 +213,22 @@ def replaced(value):
     return ("replaced", value)
 
 
-def apply_edit(root, edit):
-    """Make ``edit`` on the tree under ``root``.
-
-    Positions index ``objects(root)`` or ``parameters(root)`` modulo their
-    length, so any position names something in any tree.
-    """
+def _edit_parameter(root, edit):
     kind = edit[0]
-    if kind == "propagate":
-        propagate_parameter_metadata(root)
-        return
-    if kind == "interpolate":
-        interpolate_parameters(root)
-        return
-    if kind in ("update", "set value", "remove value"):
-        parameter = parameters(root)[edit[1] % len(parameters(root))]
-        if kind == "update":
-            _, _, year, value = edit
-            parameter.update(period=f"year:{year}:1", value=value)
-        elif kind == "set value":
-            _, _, position, value = edit
-            values = parameter.values_list
-            values[position % len(values)].value = value
-        elif len(parameter.values_list) > 1:
-            parameter.values_list.pop(edit[2] % len(parameter.values_list))
-        return
+    parameter = parameters(root)[edit[1] % len(parameters(root))]
+    if kind == "update":
+        _, _, year, value = edit
+        parameter.update(period=f"year:{year}:1", value=value)
+    elif kind == "set value":
+        _, _, position, value = edit
+        values = parameter.values_list
+        values[position % len(values)].value = value
+    elif len(parameter.values_list) > 1:
+        parameter.values_list.pop(edit[2] % len(parameter.values_list))
+
+
+def _edit_metadata(root, edit):
+    kind = edit[0]
     found = objects(root)
     metadata = found[edit[1] % len(found)].metadata
     if kind == "set key":
@@ -248,4 +246,22 @@ def apply_edit(root, edit):
         for key, value in list(metadata.items()):
             metadata[key] = replaced(value)
     else:
-        raise ValueError(f"Unknown edit {edit!r}")
+        msg = f"Unknown edit {edit!r}"
+        raise ValueError(msg)
+
+
+def apply_edit(root, edit):
+    """Make ``edit`` on the tree under ``root``.
+
+    Positions index ``objects(root)`` or ``parameters(root)`` modulo their
+    length, so any position names something in any tree.
+    """
+    kind = edit[0]
+    if kind == "propagate":
+        propagate_parameter_metadata(root)
+    elif kind == "interpolate":
+        interpolate_parameters(root)
+    elif kind in ("update", "set value", "remove value"):
+        _edit_parameter(root, edit)
+    else:
+        _edit_metadata(root, edit)

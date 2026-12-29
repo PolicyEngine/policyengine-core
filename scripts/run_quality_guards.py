@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
+
+from policyengine_core.tools._rules import guard
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -14,9 +17,9 @@ from scripts import ruff_baselines  # noqa: E402  # needs the sys.path entry abo
 from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
     asserting_tests,
     ci_scripts,
+    core_code,
     declared_dependencies,
     file_length,
-    guard,
     locked_installs,
     noqa_comments,
     pyright,
@@ -28,7 +31,7 @@ Guard = tuple[str, Callable[[], list[str]]]
 
 # Each guard needs a quality-guard rule in rules/registry.toml.
 GUARDS: tuple[Guard, ...] = (
-    ("rules-registry", guard.check),
+    ("rules-registry", partial(guard.check, REPO_ROOT)),
     ("ruff-baselines", ruff_baselines.check),
     ("noqa-comments", noqa_comments.check),
     ("suppressions", suppressions.check),
@@ -39,6 +42,7 @@ GUARDS: tuple[Guard, ...] = (
     ("ci-scripts", ci_scripts.check),
     ("declared-dependencies", declared_dependencies.check),
     ("asserting-tests", asserting_tests.check),
+    ("core-code", core_code.check),
 )
 
 

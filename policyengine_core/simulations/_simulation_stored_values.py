@@ -1,9 +1,10 @@
 """The part of ``Simulation`` that reads, sets and deletes stored values."""
 
+from __future__ import annotations
+
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data_storage._memory_usage import (
@@ -12,12 +13,9 @@ from policyengine_core.data_storage._memory_usage import (
     _fast_cache_arrays,
 )
 from policyengine_core.data_storage.store_history import StoreHistory
-from policyengine_core.entities.entity import Entity
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import partial_inputs
-from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Period
-from policyengine_core.populations import Population
 from policyengine_core.simulations._frames import (
     _calculation_frames,
     _formula_simulation,
@@ -26,6 +24,11 @@ from policyengine_core.simulations._frames import (
 from policyengine_core.simulations._simulation_state import _SimulationState
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.entities.entity import Entity
+    from policyengine_core.holders.holder import Holder
+    from policyengine_core.populations import Population
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -33,8 +36,11 @@ class _StoredValues(_SimulationState):
     """Read, set and delete stored values, and describe the entities."""
 
     def invalidate_cache_entry(self, variable: str, period: Period) -> None:
-        """Delete the value of ``variable`` for ``period`` once the running
-        calculation ends (see :meth:`purge_cache_of_invalid_values`).
+        """Mark ``variable`` at ``period`` for deletion from the ``default`` branch.
+
+        The value is deleted once the running calculation ends (see
+        :meth:`purge_cache_of_invalid_values`, which keeps a value stored in
+        another branch).
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`). Core's own handling of a spiral, which is
@@ -51,6 +57,13 @@ class _StoredValues(_SimulationState):
         invalidated_caches.add((variable, period))
 
     def invalidate_spiral_variables(self, variable: str) -> None:
+        """Mark the values calculated in a spiral of ``variable`` for deletion.
+
+        Each calculation on the tracer's stack, from the most recent back, is
+        marked to be deleted once the running calculation ends (see
+        :meth:`invalidate_cache_entry`), until ``variable`` has been met more
+        than ``max_spiral_loops`` times. The values stay usable until then.
+        """
         # Visit the stack, from the bottom (most recent) up; we know that we'll find
         # the variable implicated in the spiral (max_spiral_loops+1) times; we keep the
         # intermediate values computed (to avoid impacting performance) but we mark them
@@ -66,9 +79,12 @@ class _StoredValues(_SimulationState):
     # ----- Methods to access stored values ----- #
 
     def get_array(self, variable_name: str, period: Period) -> ArrayLike:
-        """Return the value of ``variable_name`` for ``period``, if this value is alreay in the cache (if it has been set as an input or previously calculated).
+        """Return the value of ``variable_name`` for ``period`` if it is in the cache.
 
-        Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does not* use any formula.
+        It is there if it has been set as an input or previously calculated.
+
+        Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does
+        not* use any formula.
 
         Raises ``PartialInputError`` if only some records supplied the value
         and it has not been calculated (see ``Holder.get_array``).
@@ -78,10 +94,10 @@ class _StoredValues(_SimulationState):
         return self.get_holder(variable_name).get_array(period, self.branch_name)
 
     def get_holder(self, variable_name: str) -> Holder:
-        """Get the :obj:`.Holder` associated with the variable ``variable_name`` for the simulation"""
+        """Get the :obj:`.Holder` of the variable ``variable_name``."""
         return self.get_variable_population(variable_name).get_holder(variable_name)
 
-    def get_memory_usage(self, variables: list[str] = None) -> dict:
+    def get_memory_usage(self, variables: list[str] | None = None) -> dict:
         """Get data about the memory the simulation and its branches keep in use.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of the
@@ -120,8 +136,10 @@ class _StoredValues(_SimulationState):
         variables: list[str] | None,
         reported: set[int],
     ) -> dict:
-        """:meth:`get_memory_usage`, counting with ``counter``. ``reported``
-        holds the ``id`` of each simulation reported so far in the call.
+        """Return what :meth:`get_memory_usage` returns, counting with ``counter``.
+
+        ``reported`` holds the ``id`` of each simulation reported so far in the
+        call.
         """
         reported.add(id(self))
         by_variable = {}
@@ -156,11 +174,11 @@ class _StoredValues(_SimulationState):
             + sum(usage["total_nb_bytes"] for usage in by_branch.values())
             + unheld_nb_bytes
         )
-        return dict(
-            total_nb_bytes=total_nb_bytes,
-            by_variable=by_variable,
-            by_branch=by_branch,
-        )
+        return {
+            "total_nb_bytes": total_nb_bytes,
+            "by_variable": by_variable,
+            "by_branch": by_branch,
+        }
 
     # ----- Misc ----- #
 
@@ -179,7 +197,10 @@ class _StoredValues(_SimulationState):
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
-        >>> simulation = Simulation(CountryTaxBenefitSystem())
+        >>> from policyengine_core.simulations import Simulation
+        >>> simulation = Simulation(
+        ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
+        ... )
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.set_input('age', '2018-05', [13, 14])
         >>> simulation.get_array('age', '2018-05')
@@ -246,17 +267,28 @@ class _StoredValues(_SimulationState):
         return self._drop_computed()
 
     def get_known_periods(self, variable: str) -> list[Period]:
-        """Get a list variable's known period, i.e. the periods where a value has been initialized and
+        """Get a variable's known periods, the periods where it holds a value.
 
-        :param variable: the variable to be set
+        Those are the periods of every value stored for it, set as an input or
+        calculated, under any branch (see ``Holder.get_known_periods``).
+
+        :param variable: the name of the variable
 
         Example:
-        >>> from policyengine_core.country_template import CountryTaxBenefitSystem
-        >>> simulation = Simulation(CountryTaxBenefitSystem())
-        >>> simulation.set_input('age', '2018-04', [12, 14])
-        >>> simulation.set_input('age', '2018-05', [13, 14])
-        >>> simulation.get_known_periods('age')
-        [Period((u'month', Instant((2018, 5, 1)), 1)), Period((u'month', Instant((2018, 4, 1)), 1))]
+            >>> from policyengine_core.country_template import CountryTaxBenefitSystem
+            >>> from policyengine_core.simulations import Simulation
+            >>> simulation = Simulation(
+            ...     CountryTaxBenefitSystem(),
+            ...     situation={'persons': {'Ari': {}, 'Bo': {}}},
+            ... )
+            >>> simulation.set_input('age', '2018-04', [12, 14])
+            >>> simulation.set_input('age', '2018-05', [13, 14])
+            >>> simulation.get_known_periods('age')
+            [Period(('month', Instant((2018, 4, 1)), 1)),
+             Period(('month', Instant((2018, 5, 1)), 1))]
+
+        The periods come in the order their values were first stored, those in
+        memory before those on disk.
 
         """
         return self.get_holder(variable).get_known_periods()
@@ -268,41 +300,46 @@ class _StoredValues(_SimulationState):
         value: ArrayLike,
         supplied: ArrayLike | None = None,
     ) -> None:
-        """Set a variable's value for a given period
+        """Set a variable's value for a given period.
 
-        :param variable: the variable to be set
+        :param variable_name: the variable to be set
         :param value: the input value for the variable
         :param period: the period for which the value is setted
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
-        >>> simulation = Simulation(CountryTaxBenefitSystem())
+        >>> from policyengine_core.simulations import Simulation
+        >>> simulation = Simulation(
+        ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
+        ... )
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.get_array('age', '2018-04')
         array([12, 14], dtype=int32)
 
-        If a ``set_input`` property has been set for the variable, this method may accept inputs for periods not matching the ``definition_period`` of the variable. To read more about this, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#automatically-process-variable-inputs-defined-for-periods-not-matching-the-definitionperiod>`_.
+        If a ``set_input`` property has been set for the variable, this method may
+        accept inputs for periods not matching the ``definition_period`` of the
+        variable. To read more about this, check the `documentation
+        <https://openfisca.org/doc/coding-the-legislation/35_periods.html#automatically-process-variable-inputs-defined-for-periods-not-matching-the-definitionperiod>`_.
 
-        On a branch (see :meth:`get_branch`), the input also drops what the
-        branch holds that may have been calculated from the value it
-        replaces, so what the branch calculates next uses the input, as a
-        simulation given the input before calculating anything would. Every
-        value is stored after everything it was calculated from, and each
-        simulation records the first stores its values may have been
-        calculated from (see :mod:`policyengine_core.data_storage.store_history`):
-        its own, its parent's when it was created, and those of simulations
-        its formulas calculated in. The branch drops each value it holds,
-        other than an input, stored at or after the earliest recorded store of
-        ``variable_name`` for a period that shares a day with ``period``, or
-        the earliest recorded value of ``variable_name`` uprated or carried
-        over from another period (or given the default for want of one), or
-        the first value that may depend on anything (restored from a dump,
-        or calculated from a macro-cache read). If there is none of these,
-        nothing it holds depends on the value and nothing is dropped. That is the case when a formula creates the branch while
-        still calculating the variable it overrides, unless another branch
-        it created for the same comparison already returned a value
-        calculated from the variable; then only what came back from there,
-        and what was calculated after, is dropped.
+        On a branch (see :meth:`get_branch`), the input also drops what the branch holds
+        that may have been calculated from the value it replaces, so what the branch
+        calculates next uses the input, as a simulation given the input before
+        calculating anything would. Every value is stored after everything it was
+        calculated from, and each simulation records the first stores its values may
+        have been calculated from (see
+        :mod:`policyengine_core.data_storage.store_history`): its own, its parent's when
+        it was created, and those of simulations its formulas calculated in. The branch
+        drops each value it holds, other than an input, stored at or after the earliest
+        recorded store of ``variable_name`` for a period that shares a day with
+        ``period``, or the earliest recorded value of ``variable_name`` uprated or
+        carried over from another period (or given the default for want of one), or the
+        first value that may depend on anything (restored from a dump, or calculated
+        from a macro-cache read). If there is none of these, nothing it holds depends on
+        the value and nothing is dropped. That is the case when a formula creates the
+        branch while still calculating the variable it overrides, unless another branch
+        it created for the same comparison already returned a value calculated from the
+        variable; then only what came back from there, and what was calculated after, is
+        dropped.
 
         Once an input is set on it, the branch stops reading macro-cache
         files, which are keyed by branch name and period but not by inputs.
@@ -386,6 +423,10 @@ class _StoredValues(_SimulationState):
             history = self._store_history = StoreHistory()
         return history
 
+    def forget_store(self, variable_name: str, period: Period, since: int) -> None:
+        """Forget the variable's first store for ``period`` if made after ``since``."""
+        self._get_store_history().forget_store(variable_name, period, since)
+
     def _get_requested_variables(self) -> set:
         requested = self._requested_variables
         if requested is None:
@@ -464,12 +505,17 @@ class _StoredValues(_SimulationState):
         return dropped
 
     def get_variable_population(self, variable_name: str) -> Population:
+        """Return the population of the entity that ``variable_name`` belongs to.
+
+        Raise ``VariableNotFoundError`` if the system has no such variable.
+        """
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
         return self.populations[variable.entity.key]
 
-    def get_population(self, plural: str = None) -> Population:
+    def get_population(self, plural: str | None = None) -> Population:
+        """Return the population whose entity's plural is ``plural``, or ``None``."""
         return next(
             (
                 population
@@ -479,11 +525,13 @@ class _StoredValues(_SimulationState):
             None,
         )
 
-    def get_entity(self, plural: str = None) -> Entity:
+    def get_entity(self, plural: str | None = None) -> Entity:
+        """Return the entity whose plural is ``plural``, or ``None``."""
         population = self.get_population(plural)
         return population and population.entity
 
     def describe_entities(self) -> dict:
+        """Return each population's IDs, by its entity's plural."""
         return {
             population.entity.plural: population.ids
             for population in self.populations.values()

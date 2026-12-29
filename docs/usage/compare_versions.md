@@ -111,6 +111,11 @@ households:
 A value without a period is set for each compared year. `--variables` adds
 variables to both lists.
 
+The policyengine-us file gives Social Security as
+`social_security_retirement_reported` and `social_security_disability_reported`,
+which policyengine-us defines from 2.72.0. A comparison that runs an older
+policyengine-us on either side needs its own file, given with `--households`.
+
 ## Reform files
 
 A reform file is YAML or JSON. It is either a mapping of parameter paths to

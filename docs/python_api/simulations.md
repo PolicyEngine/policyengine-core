@@ -23,7 +23,9 @@ with `set_inputs_from_table(..., missing="not_supplied")` or a dataset with
 supplied values replace its results where `mask` is true, also where
 `defined_for` is false. A variable without a formula takes its default for the
 records marked, and `Population.supplied` reports them. A record that leaves a
-variable out of a situation supplies the default, as before.
+variable out of a situation supplies the default, as before. A situation's
+`null` is refused (`SituationParsingError`) where the other records give the
+variable for different periods, such as one a year and another a month.
 
 A missing value is otherwise an error, as it may be a fault in the data:
 `NaN` in an array given to `set_input` without `supplied=` raises, and so does
@@ -166,7 +168,7 @@ tracer):
 
 Which of these a formula may use, and for what, is the rule
 `core.formulas.current-law`, explained in
-`docs/engineering/skills/rules-registry.md` ("One way to read current law").
+`docs/engineering/skills/formula-rules.md` ("current-law").
 
 Construction no longer branches a copy under current law. The copy is built the
 first time something needs it, by the overridable

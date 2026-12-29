@@ -3,13 +3,19 @@
 import datetime as dt
 import math
 import numbers
-import sys
 from collections.abc import Callable
 from fractions import Fraction
 
 from numpy import ceil, floor
 
+from policyengine_core.parameters._checked_values import (
+    instant_of,
+    is_number,
+    is_real_number,
+)
 from policyengine_core.parameters.parameter import Parameter
+from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import Instant, Period, instant
 
 #: Keys a base-mode ``uprating`` block may hold. Base mode rejects the others
@@ -60,22 +66,6 @@ def base_mode_error(parameter: Parameter, reason: str) -> ValueError:
     return ValueError(f"Failed to uprate {parameter.name} from its base: {reason}")
 
 
-def is_number(value) -> bool:
-    """Whether ``value`` is a float other than NaN, or an int other than a
-    bool that a float can hold.
-    """
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, int):
-        return abs(value) <= sys.float_info.max
-    return isinstance(value, float) and not math.isnan(value)
-
-
-def is_real_number(value) -> bool:
-    """Whether ``value`` is a finite int or float other than a bool."""
-    return is_number(value) and math.isfinite(value)
-
-
 def parse_uprating_base(
     parameter: Parameter, meta: dict
 ) -> tuple[Instant, float | None, bool]:
@@ -87,6 +77,27 @@ def parse_uprating_base(
         ``floor`` keeps the index ratio at or above 1.
 
     """
+    _check_base_mode_keys(parameter, meta)
+    base = meta["base"]
+    _check_base_block(parameter, base)
+    base_instant = _base_period_instant(parameter, base["period"])
+    stated_value = base.get("value")
+    if stated_value is not None and not is_real_number(stated_value):
+        raise base_mode_error(
+            parameter,
+            f"`base.value` {stated_value!r} is not a finite number.",
+        )
+    floor_at_base = base.get("floor", False)
+    if not isinstance(floor_at_base, bool):
+        raise base_mode_error(
+            parameter,
+            f"`base.floor` {floor_at_base!r} is not `true` or `false`.",
+        )
+    return base_instant, stated_value, floor_at_base
+
+
+def _check_base_mode_keys(parameter: Parameter, meta: dict) -> None:
+    """Raise if the block holds a key base mode rejects or names no index."""
     unknown_keys = sorted(set(meta) - BASE_MODE_UPRATING_KEYS, key=str)
     if unknown_keys:
         raise base_mode_error(
@@ -102,7 +113,10 @@ def parse_uprating_base(
             parameter,
             "`parameter: self` names no index for base mode to read.",
         )
-    base = meta["base"]
+
+
+def _check_base_block(parameter: Parameter, base: object) -> None:
+    """Raise unless ``base`` is a mapping of known keys with a ``period``."""
     if not isinstance(base, dict):
         raise base_mode_error(
             parameter,
@@ -119,7 +133,10 @@ def parse_uprating_base(
         )
     if base.get("period") is None:
         raise base_mode_error(parameter, "`base` has no `period`.")
-    period = base["period"]
+
+
+def _base_period_instant(parameter: Parameter, period: object) -> Instant:
+    """Return the instant ``base.period`` names, or raise if it names none."""
     base_instant = None
     # YAML gives a year as an int and an unquoted date as a ``datetime.date``.
     if isinstance(period, (int, str, dt.date, Instant, Period)) and not isinstance(
@@ -130,7 +147,7 @@ def parse_uprating_base(
             # ``instant`` accepts impossible dates, such as 2020-02-30 or year
             # 0, that fail only when something reads them as a date. A year
             # past the C int range overflows instead.
-            base_instant.date
+            _ = base_instant.date
         except (AssertionError, OverflowError, TypeError, ValueError):
             base_instant = None
     if not isinstance(base_instant, Instant):
@@ -139,22 +156,12 @@ def parse_uprating_base(
             f"`base.period` {period!r} is not a period or instant, such as "
             "2025 or 2025-01-01.",
         )
-    stated_value = base.get("value")
-    if stated_value is not None and not is_real_number(stated_value):
-        raise base_mode_error(
-            parameter,
-            f"`base.value` {stated_value!r} is not a finite number.",
-        )
-    floor_at_base = base.get("floor", False)
-    if not isinstance(floor_at_base, bool):
-        raise base_mode_error(
-            parameter,
-            f"`base.floor` {floor_at_base!r} is not `true` or `false`.",
-        )
-    return base_instant, stated_value, floor_at_base
+    return base_instant
 
 
-def parse_increase_rounding(parameter: Parameter, rounding_config) -> tuple[float, str]:
+def parse_increase_rounding(
+    parameter: Parameter, rounding_config: dict | float
+) -> tuple[float, str]:
     """Read a base-mode ``rounding`` block.
 
     It takes chained mode's forms: a mapping with a ``type`` (``nearest``,
@@ -214,7 +221,7 @@ def get_base_mode_index_value(
 def get_base_value(
     parameter: Parameter, base_instant: Instant, stated_value: float | None
 ) -> float:
-    """The base amount: the stated ``value``, else the parameter's at the base.
+    """Return the base amount: the stated ``value``, else the parameter's at the base.
 
     The parameter's own value may be infinite, as a scale's lowest threshold
     often is; :func:`project_from_base` keeps an infinite base as it is.
@@ -246,7 +253,7 @@ def get_base_value(
 
 
 def exact_decimal(value: float) -> Fraction:
-    """The exact rational value of the decimal ``value`` prints as.
+    """Return the exact rational value of the decimal ``value`` prints as.
 
     An int is exact already. A float becomes the shortest decimal that reads
     back as it, which for a value written in YAML is the value as written:
@@ -264,7 +271,7 @@ def project_from_base(
     rounding: tuple[float, str] | None,
     floor: bool = False,
 ) -> float:
-    """The base amount plus the (rounded) increase the index implies.
+    """Return the base amount plus the (rounded) increase the index implies.
 
     With ``rounding``, the increase ``base_value * (index_at_t /
     index_at_base - 1)`` is computed exactly on the decimals the inputs print
@@ -309,6 +316,66 @@ def project_from_base(
     return float(base + whole_intervals * step)
 
 
+def base_mode_entries(
+    parameter: Parameter, uprating_parameter: Parameter, meta: dict
+) -> list[ParameterAtInstant]:
+    """Return the values base mode projects after the parameter's last value.
+
+    ``uprate_parameter_from_base`` documents the rule and the errors.
+    """
+    base_instant, stated_value, floor_at_base = parse_uprating_base(parameter, meta)
+    rounding = (
+        parse_increase_rounding(parameter, meta["rounding"])
+        if "rounding" in meta
+        else None
+    )
+    index_at_base = get_base_mode_index_value(
+        parameter, uprating_parameter, base_instant
+    )
+    base_value = get_base_value(parameter, base_instant, stated_value)
+
+    if not parameter.values_list:
+        raise base_mode_error(parameter, "it has no values to project after.")
+    latest = max(parameter.values_list, key=lambda value: value.instant_str)
+    if latest.value is None:
+        raise base_mode_error(
+            parameter,
+            f"its last value, at {latest.instant_str}, is null, which ends the "
+            "parameter; base mode does not project past an explicit end.",
+        )
+    last_instant = instant_of(latest.instant_str)
+
+    projections: list[ParameterAtInstant] = []
+    for entry in uprating_parameter.values_list[::-1]:
+        entry_instant = instant_of(entry.instant_str)
+        if entry_instant <= last_instant or entry_instant < base_instant:
+            continue
+        index_at_entry = get_base_mode_index_value(
+            parameter, uprating_parameter, entry_instant
+        )
+        try:
+            value = project_from_base(
+                base_value,
+                index_at_entry,
+                index_at_base,
+                rounding,
+                floor=floor_at_base,
+            )
+        except OverflowError:
+            value = math.copysign(math.inf, base_value)
+        if not math.isfinite(value) and math.isfinite(base_value):
+            raise base_mode_error(
+                parameter,
+                f"its projected value at {entry.instant_str} is {value!r}.",
+            )
+        projection = ParameterAtInstant(
+            parameter.name, entry.instant_str, data={"value": value}
+        )
+        projection.source = ValueSource.CALCULATED
+        projections.append(projection)
+    return projections
+
+
 def _exact_growth(value: float | Fraction, start: float, end: float) -> Fraction:
     base = value if isinstance(value, Fraction) else exact_decimal(value)
     return base * exact_decimal(end) / exact_decimal(start)
@@ -339,10 +406,9 @@ def round_uprated_value(meta: dict, uprated_value: float) -> float:
         rounding_fn = round
     elif isinstance(rounding_config, dict):
         interval = rounding_config["interval"]
-        rounding_fn = dict(
-            nearest=round,
-            upwards=ceil,
-            downwards=floor,
-        )[rounding_config["type"]]
-    uprated_value = rounding_fn(uprated_value / interval) * interval
-    return uprated_value
+        rounding_fn = {
+            "nearest": round,
+            "upwards": ceil,
+            "downwards": floor,
+        }[rounding_config["type"]]
+    return rounding_fn(uprated_value / interval) * interval

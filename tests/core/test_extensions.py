@@ -22,5 +22,5 @@ def test_access_to_parameters(tax_benefit_system):
 def test_failure_to_load_extension_when_directory_doesnt_exist(
     tax_benefit_system,
 ):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is neither a directory, nor a package"):
         tax_benefit_system.load_extension("/this/is/not/a/real/path")

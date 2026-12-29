@@ -1,18 +1,38 @@
+"""Helpers for the ``policyengine-core`` command.
+
+They add the command-line options that choose a tax-benefit system, build that
+system, and find an installed country package.
+"""
+
+import argparse
 import importlib
 import logging
 import pkgutil
 import traceback
+from collections.abc import Iterable
 from os import linesep
+
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 log = logging.getLogger(__name__)
 
 
-def add_tax_benefit_system_arguments(parser, country_only: bool = False):
+def add_tax_benefit_system_arguments(
+    parser: argparse.ArgumentParser, country_only: bool = False
+) -> argparse.ArgumentParser:
+    """Add the options that choose a tax-benefit system to ``parser``, and return it.
+
+    ``--country-package`` names the country package. Unless ``country_only``,
+    ``--extensions`` lists extensions to load and ``--reforms`` lists reforms to
+    apply.
+    """
     parser.add_argument(
         "-c",
         "--country-package",
         action="store",
-        help='country package to use. If not provided, an automatic detection will be attempted by scanning the python packages installed in your environment which name contains the word "policyengine".',
+        help="country package to use. If not provided, an automatic detection "
+        "will be attempted by scanning the python packages installed in "
+        'your environment which name contains the word "policyengine".',
     )
     if country_only:
         return parser
@@ -34,26 +54,45 @@ def add_tax_benefit_system_arguments(parser, country_only: bool = False):
     return parser
 
 
-def build_tax_benefit_system(country_package_name, extensions, reforms):
+def build_tax_benefit_system(
+    country_package_name: str | None,
+    extensions: Iterable[str] | None,
+    reforms: Iterable[str] | None,
+) -> TaxBenefitSystem:
+    """Build a country package's tax-benefit system, with extensions and reforms.
+
+    With no ``country_package_name``, the package is found by
+    ``detect_country_package``. The function builds the package's
+    ``CountryTaxBenefitSystem``, loads each extension with ``load_extension``,
+    then applies each reform path in order with ``apply_reform``. It raises
+    ``ImportError`` if the package cannot be imported or has no
+    ``CountryTaxBenefitSystem``.
+    """
     if country_package_name is None:
         country_package_name = detect_country_package()
     try:
         country_package = importlib.import_module(country_package_name)
-    except ImportError:
+    except ImportError as error:
         message = linesep.join(
             [
                 traceback.format_exc(),
                 f"Could not import module `{country_package_name}`.",
-                "Are you sure it is installed in your environment? If so, look at the stack trace above to determine the origin of this error.",
+                (
+                    "Are you sure it is installed in your environment? If so, "
+                    "look at the stack trace above to determine the origin of "
+                    "this error."
+                ),
                 "See more at <https://github.com/openfisca/country-template#installing>.",
             ]
         )
 
-        raise ImportError(message)
+        raise ImportError(message) from error
     if not hasattr(country_package, "CountryTaxBenefitSystem"):
-        raise ImportError(
-            f"`{country_package_name}` does not seem to be a valid Openfisca country package."
+        msg = (
+            f"`{country_package_name}` does not seem to be a valid "
+            "Openfisca country package."
         )
+        raise ImportError(msg)
 
     country_package = importlib.import_module(country_package_name)
     tax_benefit_system = country_package.CountryTaxBenefitSystem()
@@ -83,19 +122,25 @@ def detect_country_package(required_export: str | None = None) -> str:
                     installed_country_packages.append(module_name)
             except ImportError:
                 pass
-    from policyengine_core import country_template
+    from policyengine_core import (  # noqa: PLC0415  # not loaded by import policyengine_core
+        country_template,
+    )
 
     installed_country_packages.append(country_template.__name__)
 
     if len(installed_country_packages) == 0:
-        raise ImportError(
-            "No country package has been detected on your environment. If your country package is installed but not detected, please use the --country-package option."
+        msg = (
+            "No country package has been detected on your environment. If "
+            "your country package is installed but not detected, please "
+            "use the --country-package option."
         )
+        raise ImportError(msg)
     if len(installed_country_packages) > 1:
         log.warning(
-            "Several country packages detected : `{}`. Using `{}` by default. To use another package, please use the --country-package option.".format(
-                ", ".join(installed_country_packages),
-                installed_country_packages[0],
-            )
+            "Several country packages detected : `%s`. Using `%s` by "
+            "default. To use another package, please use the "
+            "--country-package option.",
+            ", ".join(installed_country_packages),
+            installed_country_packages[0],
         )
     return installed_country_packages[0]

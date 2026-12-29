@@ -22,10 +22,10 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from scripts.rules.baseline import baseline_lines
-from scripts.rules.load import load_registry
-from scripts.rules.model import CiScripts, Registry, Violation
-from scripts.rules.resolve import clear_caches, workflow_jobs
+from policyengine_core.tools._rules.baseline import baseline_lines
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import CiScripts, Registry, Violation
+from policyengine_core.tools._rules.resolve import clear_caches, workflow_jobs
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SEPARATOR = " :: "
@@ -62,7 +62,7 @@ def multiline_runs(config: CiScripts, root: Path) -> set[str]:
     found = set()
     for workflow in workflow_files(config, root):
         relative = workflow.relative_to(root).as_posix()
-        for job in workflow_jobs(workflow)[0].values():
+        for job in workflow_jobs(root, relative)[0].values():
             for block in job.run_blocks:
                 if not block.single_line:
                     found.add(SEPARATOR.join((relative, job.id, block.step)))
@@ -79,7 +79,8 @@ def called_scripts(config: CiScripts, root: Path) -> set[str]:
     pattern = re.compile(rf"(?:{directories})/[\w.-]+\.sh")
     called = set()
     for workflow in workflow_files(config, root):
-        for job in workflow_jobs(workflow)[0].values():
+        relative = workflow.relative_to(root).as_posix()
+        for job in workflow_jobs(root, relative)[0].values():
             called.update(pattern.findall(job.run_text))
     return {path for path in called if (root / path).is_file()}
 

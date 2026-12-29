@@ -128,7 +128,7 @@ def test_formula_call_on_its_own_simulation_gets_a_plain_array(label, trace):
 
 
 @pytest.mark.parametrize(
-    "label,expected",
+    ("label", "expected"),
     [
         ("calculate use_weights=True", GRANT),
         ("calculate_add use_weights=True", PAY),
@@ -241,7 +241,7 @@ def test_top_level_calculate_is_weighted_and_decoded():
 
 
 @pytest.mark.parametrize(
-    "method,variable,period,expected",
+    ("method", "variable", "period", "expected"),
     [
         ("calculate", "pay_and_grant", DATASET_YEAR, [139.5, 279.0, 97.5]),
         ("calculate", "pay_if_granted", DATASET_YEAR, [78.0, 156.0, 0.0]),
@@ -298,7 +298,7 @@ def test_calculate_dataframe_in_a_formula_has_names_and_weights():
 
 
 @pytest.mark.parametrize(
-    "use_weights,expected_weight_reads",
+    ("use_weights", "expected_weight_reads"),
     [(True, ["yearly_grant"]), (False, [])],
 )
 def test_calculate_dataframe_builds_weights_only_for_the_frame(
@@ -368,7 +368,7 @@ def test_household_weight_is_calculated_once_per_top_level_call():
 
 
 @pytest.mark.parametrize(
-    "method,variable,period,error,options",
+    ("method", "variable", "period", "error", "options"),
     [
         ("calculate", "probe_raises", DATASET_YEAR, RuntimeError, {}),
         ("calculate", "probe_raises", DATASET_YEAR, RuntimeError, {"trace": True}),
@@ -450,7 +450,7 @@ def stored_arrays(simulation_under_test) -> dict:
 
 
 def describe(array) -> tuple:
-    """The type, shape, contents and writability of an array."""
+    """Return the type, shape, contents and writability of an array."""
     array = np.asarray(array)
     # An object array's bytes are the addresses of its items.
     contents = array.tolist() if array.dtype == object else array.tobytes()
@@ -483,9 +483,7 @@ ENUM_READS = [
 ]
 
 
-@pytest.mark.parametrize(
-    "variable,period,option", ENUM_READS, ids=lambda argument: str(argument)
-)
+@pytest.mark.parametrize(("variable", "period", "option"), ENUM_READS, ids=str)
 def test_enum_read_with_an_option_matches_a_simulation(variable, period, option):
     plain_read, micro_read = (
         each.populations["person"](variable, period, options=[option])
@@ -497,7 +495,7 @@ def test_enum_read_with_an_option_matches_a_simulation(variable, period, option)
 
 
 @pytest.mark.parametrize(
-    "variable,period,expected",
+    ("variable", "period", "expected"),
     [
         ("owner_by_add", DATASET_YEAR, [True, False, True]),
         ("owner_by_divide", DATASET_YEAR, [True, False, True]),

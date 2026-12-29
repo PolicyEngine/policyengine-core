@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 import inspect
@@ -9,6 +10,7 @@ import logging
 import os
 import sys
 import threading
+from dataclasses import dataclass, field
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -34,31 +36,42 @@ log = logging.getLogger("policyengine_core.taxbenefitsystems.tax_benefit_system"
 # since are not removed). For source loaders, .pyc files are not used: the code
 # is compiled from the bytes that were hashed, once per process.
 _variable_file_code: dict[str, tuple[bytes, types.CodeType]] = {}
-_variable_file_code_lock = threading.Lock()
+
+
+@dataclass
+class _VariableFileCodeState:
+    """The lock that guards ``_variable_file_code``.
+
+    A forked process gets a new one.
+    """
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+variable_file_code_state = _VariableFileCodeState()
 
 
 def _reset_variable_file_code_lock() -> None:
     # A child forked while another thread held the lock would otherwise
     # deadlock on its first variable file.
-    global _variable_file_code_lock
-    _variable_file_code_lock = threading.Lock()
+    variable_file_code_state.lock = threading.Lock()
 
 
 if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_reset_variable_file_code_lock)
 
 
-def _compiled_variable_file(loader) -> types.CodeType:
-    """The code object for the loader's file's current source, compiled once."""
+def _compiled_variable_file(loader: SourceFileLoader) -> types.CodeType:
+    """Return the code object for the loader's file's current source, compiled once."""
     # Read the loader's exact filename so the OS resolves it as for an import.
     # POSIX follows symlinks before '..'; Windows normally collapses '..' first.
     # Preserve the loader's spelling in the absolute cache key and co_filename
     # too, so files that the OS opens differently cannot collide.
     filename = loader.get_filename()
-    path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)
+    path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)  # noqa: PTH109, PTH117, PTH118  # keeps the loader's spelling, which the code cache key and co_filename store
     source = loader.get_data(filename)
     digest = hashlib.sha256(source).digest()
-    with _variable_file_code_lock:
+    with variable_file_code_state.lock:
         cached = _variable_file_code.get(path)
         if cached is None or cached[0] != digest:
             cached = (digest, loader.source_to_code(source, path))
@@ -86,14 +99,25 @@ class _VariableLoading(_SystemState):
     def load_variable(
         self, variable_class: type[Variable], update: bool = False
     ) -> Variable:
+        """Make an instance of ``variable_class``, register it and return it.
+
+        With ``update``, it replaces the variable already registered under the
+        class's name, which it is given as its ``baseline_variable``; without
+        ``update``, such a variable raises ``VariableNameConflictError``. The
+        new variable's ``defined_for`` links are checked, unless those checks
+        are deferred.
+        """
         name = variable_class.__name__
 
         # Check if a Variable with the same name is already registered.
         baseline_variable = self.get_variable(name)
         if baseline_variable and not update:
-            raise VariableNameConflictError(
-                f"You've already defined {name} in {baseline_variable.module_name}. You tried to define it again in {variable_class.module_name}."
+            msg = (
+                f"You've already defined {name} in "
+                f"{baseline_variable.module_name}. You tried to define it "
+                f"again in {variable_class.module_name}."
             )
+            raise VariableNameConflictError(msg)
 
         variable = variable_class(baseline_variable=baseline_variable)
         if not self._defined_for_checks_deferred:
@@ -126,26 +150,29 @@ class _VariableLoading(_SystemState):
                 other.check_defined_for_variable(variable)
 
     def add_variable(self, variable: type[Variable]) -> Variable:
-        """Adds an OpenFisca variable to the tax and benefit system.
+        """Add an OpenFisca variable to the tax and benefit system.
 
         Args:
             variable: The variable class to add. Must be a subclass of Variable.
 
         Raises:
-            policyengine_core.errors.VariableNameConflictError: if a variable with the same name have previously been added to the tax and benefit system.
+            policyengine_core.errors.VariableNameConflictError: if a variable with the
+                same name have previously been added to the tax and benefit system.
 
         """
         self.data_modified = True
         return self.load_variable(variable, update=False)
 
     def replace_variable(self, variable: type[Variable]) -> None:
-        """Replaces an existing OpenFisca variable in the tax and benefit system by a new one.
+        """Replace an OpenFisca variable in the tax and benefit system by a new one.
 
         The new variable must have the same name than the replaced one.
 
-        If no variable with the given name exists in the tax and benefit system, no error will be raised and the new variable will be simply added.
+        If no variable with the given name exists in the tax and benefit system, no
+        error will be raised and the new variable will be simply added.
 
-        :param Variable variable: New variable class to add. Must be a subclass of Variable.
+        :param Variable variable: New variable class to add. Must be a subclass of
+            Variable.
         """
         name = variable.__name__
         replaced = self.variables.pop(name, None)
@@ -159,13 +186,15 @@ class _VariableLoading(_SystemState):
         self.data_modified = True
 
     def update_variable(self, variable: type[Variable]) -> Variable:
-        """Updates an existing OpenFisca variable in the tax and benefit system.
+        """Update an existing OpenFisca variable in the tax and benefit system.
 
-        All attributes of the updated variable that are not explicitely overridden by the new ``variable`` will stay unchanged.
+        All attributes of the updated variable that are not explicitely overridden by
+        the new ``variable`` will stay unchanged.
 
         The new variable must have the same name than the updated one.
 
-        If no variable with the given name exists in the tax and benefit system, no error will be raised and the new variable will be simply added.
+        If no variable with the given name exists in the tax and benefit system, no
+        error will be raised and the new variable will be simply added.
 
         :param Variable variable: Variable class to add. Must be a subclass of Variable.
         """
@@ -173,26 +202,37 @@ class _VariableLoading(_SystemState):
         return self.load_variable(variable, update=True)
 
     def add_variables_from_file(self, file_path: str) -> None:
-        """Adds all OpenFisca variables contained in a given file to the tax and benefit system."""
+        """Add all OpenFisca variables defined in a file to the tax and benefit system.
+
+        The file at ``file_path`` is run as a new module, and each ``Variable``
+        subclass it defines is added (see :meth:`add_variable`), with the
+        file's path in the variables folder as its ``module_name``. The
+        module's ``label``, ``description`` and ``index`` are kept as the
+        file's metadata in ``variable_module_metadata``.
+        """
         try:
-            file_name = os.path.splitext(os.path.basename(file_path))[0]
+            file_name = os.path.splitext(os.path.basename(file_path))[0]  # noqa: PTH119, PTH122  # os.path.splitext splits names such as '..py', which Path.stem doesn't before Python 3.14, and os.path.basename gives '' for a path ending in a separator, where Path.name gives the last part
 
             path = Path(file_path)
 
-            # Get the relative location, e.g. policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
-            try:
+            # Get the relative location, e.g.
+            # policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
+            relative_file_path = ""
+            with contextlib.suppress(Exception):
                 relative_file_path = (
                     str(path.relative_to(self.variables_dir))
                     .replace("/", ".")
                     .replace(".py", "")
                 )
-            except:
-                relative_file_path = ""
 
-            #  As Python remembers loaded modules by name, in order to prevent collisions, we need to make sure that:
-            #  - Files with the same name, but located in different directories, have a different module names. Hence the file path hash in the module name.
-            #  - The same file, loaded by different tax and benefit systems, has distinct module names. Hence the `id(self)` in the module name.
-            module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"
+            # As Python remembers loaded modules by name, in order to prevent
+            # collisions, we need to make sure that:
+            # - Files with the same name, but located in different directories,
+            #   have different module names. Hence the file path hash in the
+            #   module name.
+            # - The same file, loaded by different tax and benefit systems, has
+            #   distinct module names. Hence the `id(self)` in the module name.
+            module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 
             try:
                 spec = importlib.util.spec_from_file_location(module_name, file_path)
@@ -200,13 +240,16 @@ class _VariableLoading(_SystemState):
                 sys.modules[module_name] = module
                 if isinstance(spec.loader, SourceFileLoader):
                     code = _compiled_variable_file(spec.loader)
-                    exec(code, module.__dict__)
+                    exec(code, module.__dict__)  # noqa: S102  # runs the country package's own variable file, as importing it does
                 else:
                     spec.loader.exec_module(module)
             except NameError as e:
-                logging.exception(
-                    str(e)
-                    + ": if this code used to work, this error might be due to a major change in OpenFisca-Core. Checkout the changelog to learn more: <https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>"
+                log.exception(
+                    "%s: if this code used to work, this error might be due "
+                    "to a major change in OpenFisca-Core. Checkout the "
+                    "changelog to learn more: "
+                    "<https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>",
+                    e,  # noqa: TRY401  # dropping the error from the message changes the logged text
                 )
                 raise
             potential_variables = [
@@ -223,7 +266,8 @@ class _VariableLoading(_SystemState):
 
             i = 0
             for pot_variable in potential_variables:
-                # We only want to get the module classes defined in this module (not imported)
+                # We only want to get the module classes defined in this module (not
+                # imported)
                 if (
                     inspect.isclass(pot_variable)
                     and issubclass(pot_variable, Variable)
@@ -234,31 +278,40 @@ class _VariableLoading(_SystemState):
                     i += 1
                     self.add_variable(pot_variable)
         except Exception:
-            log.error(f'Unable to load OpenFisca variables from file "{file_path}"')
+            log.error('Unable to load OpenFisca variables from file "%s"', file_path)  # noqa: TRY400  # logging.exception would add a traceback to this log record
             raise
 
     def add_variable_metadata_from_folder(self, file_path: str) -> None:
-        """Adds metadata from a given README.md file to the tax and benefit system."""
+        """Add metadata from a given README.md file to the tax and benefit system.
+
+        The file's first text line, with ``"# "`` removed, is the label of the
+        folder that holds the file, and the rest is its description; both are
+        kept in ``variable_module_metadata``. ``add_variables_from_directory``
+        also passes it a folder's ``__init__.py``, before the folder's
+        ``README.md``; when both exist, the ``README.md`` metadata replaces the
+        other. An empty file raises ``IndexError``.
+        """
         try:
             path = Path(file_path)
 
-            # Get the relative location, e.g. policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
-            try:
+            # Get the relative location, e.g.
+            # policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
+            relative_file_path = ""
+            with contextlib.suppress(Exception):
                 relative_file_path = str(
                     path.parent.relative_to(self.variables_dir)
                 ).replace("/", ".")
-            except:
-                relative_file_path = ""
 
             metadata = {}
 
-            with open(file_path) as f:
-                # Get the header as the label (making sure to remove the leading hash), and the rest as the description
+            with path.open() as f:
+                # Get the header as the label (making sure to remove the leading hash),
+                # and the rest as the description
                 lines = f.readlines()
                 metadata["label"] = lines[0].replace("# ", "").strip()
                 metadata["description"] = "".join(lines[1:]).strip()
 
             self.variable_module_metadata[relative_file_path] = metadata
         except Exception:
-            log.error(f'Unable to load OpenFisca metadata from file "{file_path}"')
+            log.error('Unable to load OpenFisca metadata from file "%s"', file_path)  # noqa: TRY400  # logging.exception would add a traceback to this log record
             raise

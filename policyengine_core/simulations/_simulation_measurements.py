@@ -1,6 +1,7 @@
 """The part of ``Simulation`` that counts calculations and records their reads."""
 
-from collections.abc import Iterator
+from __future__ import annotations
+
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
@@ -10,10 +11,16 @@ from policyengine_core.simulations._frames import (
     _simulation_and_branches,
 )
 from policyengine_core.simulations._simulation_stored_values import _StoredValues
+from policyengine_core.tracers.dependency_recorder import (
+    DependencyRecorder,
+    _start_recording,
+    _stop_recording,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from policyengine_core.simulations.simulation import Simulation
-    from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
 
 class _Measurements(_StoredValues):
@@ -23,8 +30,9 @@ class _Measurements(_StoredValues):
     def count_calculations(
         self, peak_memory: bool = False
     ) -> Iterator[CalculationCounts]:
-        """Count calculations, formula times and cache lookups for the length
-        of a ``with`` block::
+        """Count calculations, formula times and cache lookups during a ``with`` block.
+
+        For example::
 
             with simulation.count_calculations() as counts:
                 simulation.calculate("household_net_income", 2026)
@@ -79,7 +87,8 @@ class _Measurements(_StoredValues):
           ``system_parameters_at_date`` (parameter values at a date, of a
           parameter node and of the whole tax-benefit system, counted for
           the innermost counted calculation running in the thread that reads
-          them), and the period-parsing caches ``instant_from_string``,
+          them; the system's are its top node's, so reading them counts for
+          both), and the period-parsing caches ``instant_from_string``,
           ``parse_simple_period`` and ``period_from_string``, which serve the
           whole process (``branch`` and ``parent_branches`` are ``None``;
           their figures are the change in ``functools.lru_cache``'s
@@ -111,11 +120,12 @@ class _Measurements(_StoredValues):
         for simulation in counted:
             open_counts = simulation.__dict__.get("_calculation_counts")
             if open_counts is not None and not open_counts._finished:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "counted by an open count_calculations block."
                 )
-        counts = CalculationCounts(peak_memory)
+                raise RuntimeError(msg)
+        counts = CalculationCounts(peak_memory=peak_memory)
         counts._start()
         try:
             for simulation in counted:
@@ -130,9 +140,10 @@ class _Measurements(_StoredValues):
                     simulation.__dict__.pop("_calculation_counts", None)
 
     @contextmanager
-    def record_dependencies(self) -> Iterator["DependencyRecorder"]:
-        """Record what each value stored during a ``with`` block was
-        calculated from::
+    def record_dependencies(self) -> Iterator[DependencyRecorder]:
+        """Record what each value stored during a ``with`` block was calculated from.
+
+        For example::
 
             with simulation.record_dependencies() as recorder:
                 simulation.calculate("household_net_income", 2026)
@@ -181,26 +192,21 @@ class _Measurements(_StoredValues):
                 recorded by an open block.
 
         """
-        from policyengine_core.tracers.dependency_recorder import (
-            DependencyRecorder,
-            _start_recording,
-            _stop_recording,
-        )
-
         recorded = _simulation_and_branches(cast("Simulation", self))
         for simulation in recorded:
             if simulation.__dict__.get("_dependency_recorder") is not None:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "recorded by an open record_dependencies block."
                 )
+                raise RuntimeError(msg)
         recorder = DependencyRecorder()
         _start_recording(recorder)
         _count_dependency_recording(1)
         try:
             for simulation in recorded:
                 recorder._note_recorded(
-                    simulation, bool(simulation.trace), simulation.tracer
+                    simulation, traced=bool(simulation.trace), tracer=simulation.tracer
                 )
                 simulation.__dict__["_dependency_recorder"] = recorder
                 # The setter gives it the recording tracer standing in for

@@ -177,6 +177,123 @@ def _datasets(draw):
     return _case(columns, data_format, values)
 
 
+def _capacity_violations(memberships, default_role):
+    """Return the group entities in which the default role would be over capacity."""
+    violations = []
+    for entity in GROUP_ENTITIES:
+        role = EXPECTED_DEFAULT_ROLES[entity.key].get(default_role)
+        if (
+            role is not None
+            and role.max is not None
+            and any(
+                count > role.max for count in Counter(memberships[entity.key]).values()
+            )
+        ):
+            violations.append(entity)
+    return violations
+
+
+def _check_assigned_roles(group, role, raw_memberships, persons):
+    assert group.members_role.shape == (persons,)
+    assert len(group.members_entity_id) == persons
+    if role is None:
+        assert (group.members_role == 0).all()
+    else:
+        assert all(member_role is role for member_role in group.members_role)
+        if role.max is not None:
+            assert all(count <= role.max for count in Counter(raw_memberships).values())
+
+
+def _check_role_queries(simulation, entity, role, raw_memberships, values):
+    persons = len(values)
+    group = simulation.populations[entity.key]
+    group_values = np.arange(group.count, dtype=float)
+    group_indices = {group_id: index for index, group_id in enumerate(group.ids)}
+    counts = np.array([(raw_memberships == group_id).sum() for group_id in group.ids])
+    totals = np.array(
+        [values[raw_memberships == group_id].sum() for group_id in group.ids]
+    )
+    projected_values = np.array(
+        [group_values[group_indices[group_id]] for group_id in raw_memberships]
+    )
+
+    for query_role in [*entity.roles, *entity.flattened_roles]:
+        holds = role is not None and (
+            query_role is role or role in (query_role.subroles or [])
+        )
+        has_role = simulation.persons.has_role(query_role)
+        nb_persons = group.nb_persons(role=query_role)
+        total = group.sum(values, role=query_role)
+        projected = group.project(group_values, role=query_role)
+
+        assert has_role.shape == projected.shape == (persons,)
+        assert nb_persons.shape == total.shape == (group.count,)
+        assert np.array_equal(has_role, np.full(persons, holds))
+        assert np.array_equal(nb_persons, counts if holds else np.zeros(group.count))
+        if query_role.max is not None:
+            assert (nb_persons <= query_role.max).all()
+        assert np.array_equal(total, totals if holds else np.zeros(group.count))
+        assert np.array_equal(
+            projected, projected_values if holds else np.zeros(persons)
+        )
+        if persons:
+            maximum = group.max(values, role=query_role)
+            expected_maximum = np.array(
+                [
+                    max(values[raw_memberships == group_id], default=-np.inf)
+                    if holds
+                    else -np.inf
+                    for group_id in group.ids
+                ]
+            )
+            assert maximum.shape == (group.count,)
+            assert np.array_equal(maximum, expected_maximum)
+
+
+def _check_unique_role_lookups(group, entity, role, raw_memberships, values):
+    for unique_role in entity.flattened_roles:
+        if unique_role.max != 1:
+            continue
+        # The accepted-capacity invariant guarantees zero or one selected
+        # person per raw group ID. Unmatched roles select nobody.
+        expected_lookup = np.array(
+            [
+                next(iter(values[raw_memberships == group_id]), -123)
+                if role is unique_role
+                else -123
+                for group_id in group.ids
+            ]
+        )
+        lookup = group.value_from_person(values, unique_role, default=-123)
+        assert lookup.shape == (group.count,)
+        assert np.array_equal(lookup, expected_lookup)
+
+        expected_projector = np.array(
+            [
+                next(iter(values[raw_memberships == group_id]), 0)
+                if role is unique_role
+                else 0
+                for group_id in group.ids
+            ]
+        )
+        projector = UniqueRoleToEntityProjector(group, unique_role)
+        assert np.array_equal(projector.transform(values), expected_projector)
+
+
+def _check_partner_lookups(simulation, entity, values):
+    for compound_role in entity.roles:
+        if not compound_role.subroles or len(compound_role.subroles) != 2:
+            continue
+        # Uniform defaults cannot supply both partner subroles. Pass the
+        # public person-to-group projector so group values project back to
+        # person shape, as in existing partner contract tests.
+        partners = simulation.persons.value_from_partner(
+            values, getattr(simulation.persons, entity.key), compound_role
+        )
+        assert partners.shape == (len(values),)
+        assert not partners.any()
+
+
 @settings(max_examples=200, deadline=None)
 @given(_datasets(), st.sampled_from(DEFAULT_ROLES))
 @example(_uniform_case(2, [10, 20], [10, 10]), "member")
@@ -186,17 +303,9 @@ def _datasets(draw):
 @example(_uniform_case(3, [20, 10, 30], [20, 10, 30]), "first_parent")
 def test_default_roles_preserve_literal_matching_and_capacity(case, default_role):
     dataset, memberships, values = case
-    persons = len(values)
-    violations = []
-    for entity in GROUP_ENTITIES:
-        role = EXPECTED_DEFAULT_ROLES[entity.key].get(default_role)
-        if role is not None and role.max is not None:
-            if any(
-                count > role.max for count in Counter(memberships[entity.key]).values()
-            ):
-                violations.append(entity)
+    violations = _capacity_violations(memberships, default_role)
     if violations:
-        with pytest.raises(ValueError, match="default role.*at most") as error:
+        with pytest.raises(ValueError, match=r"default role.*at most") as error:
             simulate(SYSTEM, dataset, default_role=default_role)
         assert f"person_{violations[0].key}_role" in str(error.value)
         return
@@ -207,103 +316,10 @@ def test_default_roles_preserve_literal_matching_and_capacity(case, default_role
         group = simulation.populations[entity.key]
         role = EXPECTED_DEFAULT_ROLES[entity.key].get(default_role)
         raw_memberships = memberships[entity.key]
-
-        assert group.members_role.shape == (persons,)
-        assert len(group.members_entity_id) == persons
-        if role is None:
-            assert (group.members_role == 0).all()
-        else:
-            assert all(member_role is role for member_role in group.members_role)
-            if role.max is not None:
-                assert all(
-                    count <= role.max for count in Counter(raw_memberships).values()
-                )
-
-        group_values = np.arange(group.count, dtype=float)
-        group_indices = {group_id: index for index, group_id in enumerate(group.ids)}
-        counts = np.array(
-            [(raw_memberships == group_id).sum() for group_id in group.ids]
-        )
-        totals = np.array(
-            [values[raw_memberships == group_id].sum() for group_id in group.ids]
-        )
-        projected_values = np.array(
-            [group_values[group_indices[group_id]] for group_id in raw_memberships]
-        )
-
-        for query_role in [*entity.roles, *entity.flattened_roles]:
-            holds = role is not None and (
-                query_role is role or role in (query_role.subroles or [])
-            )
-            has_role = simulation.persons.has_role(query_role)
-            nb_persons = group.nb_persons(role=query_role)
-            total = group.sum(values, role=query_role)
-            projected = group.project(group_values, role=query_role)
-
-            assert has_role.shape == projected.shape == (persons,)
-            assert nb_persons.shape == total.shape == (group.count,)
-            assert np.array_equal(has_role, np.full(persons, holds))
-            assert np.array_equal(
-                nb_persons, counts if holds else np.zeros(group.count)
-            )
-            if query_role.max is not None:
-                assert (nb_persons <= query_role.max).all()
-            assert np.array_equal(total, totals if holds else np.zeros(group.count))
-            assert np.array_equal(
-                projected, projected_values if holds else np.zeros(persons)
-            )
-            if persons:
-                maximum = group.max(values, role=query_role)
-                expected_maximum = np.array(
-                    [
-                        max(values[raw_memberships == group_id], default=-np.inf)
-                        if holds
-                        else -np.inf
-                        for group_id in group.ids
-                    ]
-                )
-                assert maximum.shape == (group.count,)
-                assert np.array_equal(maximum, expected_maximum)
-
-        for unique_role in entity.flattened_roles:
-            if unique_role.max != 1:
-                continue
-            # The accepted-capacity invariant guarantees zero or one selected
-            # person per raw group ID. Unmatched roles select nobody.
-            expected_lookup = np.array(
-                [
-                    next(iter(values[raw_memberships == group_id]), -123)
-                    if role is unique_role
-                    else -123
-                    for group_id in group.ids
-                ]
-            )
-            lookup = group.value_from_person(values, unique_role, default=-123)
-            assert lookup.shape == (group.count,)
-            assert np.array_equal(lookup, expected_lookup)
-
-            expected_projector = np.array(
-                [
-                    next(iter(values[raw_memberships == group_id]), 0)
-                    if role is unique_role
-                    else 0
-                    for group_id in group.ids
-                ]
-            )
-            projector = UniqueRoleToEntityProjector(group, unique_role)
-            assert np.array_equal(projector.transform(values), expected_projector)
-
-        for compound_role in entity.roles:
-            if not compound_role.subroles or len(compound_role.subroles) != 2:
-                continue
-            # Uniform defaults cannot supply both partner subroles. Pass the
-            # public person-to-group projector so group values project back to
-            # person shape, as in existing partner contract tests.
-            partners = simulation.persons.value_from_partner(
-                values, getattr(simulation.persons, entity.key), compound_role
-            )
-            assert partners.shape == (persons,)
-            assert not partners.any()
+        _check_assigned_roles(group, role, raw_memberships, len(values))
+        _check_role_queries(simulation, entity, role, raw_memberships, values)
+        _check_unique_role_lookups(group, entity, role, raw_memberships, values)
+        _check_partner_lookups(simulation, entity, values)
 
 
 @settings(max_examples=50, deadline=None)
@@ -332,8 +348,10 @@ def test_join_requires_a_one_dimensional_role_per_person(persons, shape):
     st.booleans(),
     st.sampled_from(["2024", "eternity"]),
 )
-@example([0, 2, 2], False, False, "2024")
-@example([0, 0, 0], True, True, "eternity")
+@example(role_indices=[0, 2, 2], generic_role=False, literal_keys=False, suffix="2024")
+@example(
+    role_indices=[0, 0, 0], generic_role=True, literal_keys=True, suffix="eternity"
+)
 def test_suffixed_entity_roles_preserve_explicit_assignment(
     role_indices, generic_role, literal_keys, suffix
 ):
@@ -381,7 +399,7 @@ def test_suffixed_entity_roles_preserve_explicit_assignment(
         expected_count = sum(index in matching_indices for index in role_indices)
         expected_sum = sum(
             value
-            for value, index in zip(values, role_indices)
+            for value, index in zip(values, role_indices, strict=False)
             if index in matching_indices
         )
         assert household.nb_persons(role=role).tolist() == [expected_count]

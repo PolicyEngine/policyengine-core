@@ -53,9 +53,9 @@ raises. The `asserting-tests` quality check
 (`scripts/rules/asserting_tests.py`, copied from API v1) reads every tracked
 `test_*.py` and `*_test.py` file, apart from the rules' proof fixtures under
 `rules/fixtures/` and `scripts/rules/tests/fixtures/`: the tests under
-`tests/`, the country template's `test_microsimulation.py`, the rules tool's
-and the Ruff baseline check's tests, and any other module named like a test
-file. It finds the tests pytest and unittest collect, and fails on a test
+`tests/`, the country template's `test_microsimulation.py`, the tests of core's
+own checks and of the Ruff baseline check, and any other module named like a
+test file. It finds the tests pytest and unittest collect, and fails on a test
 whose body contains none of:
 
 - an `assert` statement, or `raise AssertionError`;

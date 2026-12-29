@@ -91,8 +91,11 @@ def _files(folder):
 
 
 def _run(script, tmp_path, **environment):
-    """Run ``script`` in a new interpreter that makes temporary folders in
-    ``tmp_path``, and return what it printed.
+    """Run ``script`` in a new interpreter, and return what it printed.
+
+    The interpreter makes temporary folders in ``tmp_path`` (``TMPDIR``) and
+    gets ``environment`` as extra environment variables. The test fails if the
+    script exits with a non-zero code.
     """
     result = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(script)],
@@ -101,6 +104,7 @@ def _run(script, tmp_path, **environment):
         capture_output=True,
         text=True,
         timeout=600,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     return result.stdout
@@ -124,7 +128,7 @@ def test_a_simulation_storing_on_disk_leaves_no_folder_once_collected():
     del simulation
     gc.collect()
 
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 def test_a_simulation_alive_at_exit_leaves_no_folder(tmp_path):
@@ -143,7 +147,7 @@ def test_a_simulation_alive_at_exit_leaves_no_folder(tmp_path):
     )
     folder = printed.split()[-1]
     assert Path(folder).parent.resolve() == tmp_path.resolve()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
     assert storage_folders(tmp_path) == []
 
 
@@ -167,11 +171,11 @@ def test_a_clone_outliving_its_source_reads_every_value_on_disk():
     del source
     gc.collect()
 
-    assert os.path.isdir(folder)
+    assert Path(folder).is_dir()
     _assert_reads(cloned, stored)
     del cloned
     gc.collect()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 def test_a_clone_of_a_branch_outliving_both_reads_every_value_on_disk():
@@ -193,7 +197,7 @@ def test_a_clone_of_a_branch_outliving_both_reads_every_value_on_disk():
     _assert_reads(cloned, branch_stored, period="2016")
     del cloned
     gc.collect()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 def test_a_clone_and_its_source_each_store_a_new_variable_in_their_own_folder():
@@ -232,7 +236,7 @@ def test_a_holder_first_made_in_a_dropped_branch_leaves_the_parent_values():
 
 @pytest.mark.parametrize(
     "copier",
-    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],
+    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["deepcopy", "pickle"],
 )
 def test_a_copied_disk_storage_reads_its_values_after_the_simulation_is_collected(
@@ -254,15 +258,16 @@ def test_a_copied_disk_storage_reads_its_values_after_the_simulation_is_collecte
             np.asarray(copies[variable].get("2015")), expected
         )
     level = copies["disk_level"].get("2015")
-    assert isinstance(level, EnumArray) and level.possible_values is Level
+    assert isinstance(level, EnumArray)
+    assert level.possible_values is Level
     del copies
     gc.collect()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 @pytest.mark.parametrize(
     "copier",
-    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],
+    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["deepcopy", "pickle"],
 )
 def test_a_copied_disk_storage_collected_first_leaves_the_simulation_values(copier):
@@ -278,14 +283,14 @@ def test_a_copied_disk_storage_collected_first_leaves_the_simulation_values(copi
 
 
 @pytest.mark.parametrize("depth", [1, 2], ids=["subfolder", "nested"])
-def test_a_disk_storage_made_in_the_folder_reads_its_values_after_the_simulation_is_collected(
+def test_disk_storage_in_the_folder_reads_its_values_after_the_simulation_is_collected(
     depth,
 ):
     simulation = disk_simulation()
     _fill(simulation)
     folder = simulation.data_storage_dir
-    storage_dir = os.path.join(folder, *["mine"] * depth)
-    os.makedirs(storage_dir)
+    storage_dir = str(Path(folder).joinpath(*["mine"] * depth))
+    Path(storage_dir).mkdir(parents=True)
     storage = OnDiskStorage(storage_dir)
     stored = values("disk_amount", 3)
     storage.put(stored, "2015")
@@ -296,7 +301,7 @@ def test_a_disk_storage_made_in_the_folder_reads_its_values_after_the_simulation
     np.testing.assert_array_equal(storage.get("2015"), stored)
     del storage
     gc.collect()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 def test_a_disk_storage_unpickled_in_another_process_leaves_the_folder(tmp_path):
@@ -321,7 +326,7 @@ def test_a_disk_storage_unpickled_in_another_process_leaves_the_folder(tmp_path)
     )
 
     assert printed.split("\n")[0] == str(stored["disk_amount"].tolist())
-    assert os.path.isdir(folder)
+    assert Path(folder).is_dir()
     _assert_reads(simulation, stored)
 
 
@@ -456,7 +461,7 @@ def test_a_forked_process_and_its_parent_keep_their_own_values(
     assert parent["folder"] == str(inherited)
     for made in (child["folder"], child["clone folder"]):
         assert Path(made).parent.resolve() == inherited.resolve()
-        assert not os.path.exists(made)
+        assert not Path(made).exists()
 
 
 _FORK_THEN_PARENT_COLLECTS = """
@@ -531,7 +536,8 @@ def test_a_forked_process_reads_values_the_parent_has_collected(tmp_path, own):
     # The child ran to the end, and the parent removed its folder.
     assert (status, removed) == ("0", "True")
     if reported == "FileNotFoundError":
-        raise FileNotFoundError(f"the child read no value ({own=})")
+        msg = f"the child read no value ({own=})"
+        raise FileNotFoundError(msg)
     assert reported == "read"
 
 
@@ -565,7 +571,8 @@ _RESTORED_FORK = """
         storage.delete("2015")
     # The source writes, or a clone made after the fork, or one made before
     # ``restore``.
-    writer = {{"source": storage, "cloned_first": early}}.get({writer!r}) or storage.clone()
+    writers = {{"source": storage, "cloned_first": early}}
+    writer = writers.get({writer!r}) or storage.clone()
     writer.put(np.array([8.0, 9.0]), "2015")
     os.write(go_w, b"x")
     child = os.read(report_r, 256).decode()
@@ -582,7 +589,9 @@ _RESTORED_FORK = """
 def test_a_restored_storage_writes_over_no_file_a_forked_process_reads(
     tmp_path, deleted, writer
 ):
-    """After forking, a storage, a clone made from it after the fork, or a
+    """Check that a restored storage writes over no file a forked process reads.
+
+    After forking, a storage, a clone made from it after the fork, or a
     clone made before it read the files back (``restore``) writes a new file
     for such a key rather than over the file the child reads, even after the
     source dropped that key.
@@ -602,7 +611,7 @@ def test_a_restored_storage_writes_over_no_file_a_forked_process_reads(
 
 
 def _restored(storage_dir):
-    """A new storage reading back the values stored in ``storage_dir``."""
+    """Return a new storage reading back the values stored in ``storage_dir``."""
     restored = OnDiskStorage(storage_dir, preserve_storage_dir=True)
     restored.restore()
     return restored
@@ -623,8 +632,8 @@ def _set_to_preserve(simulation):
 
 
 def _made_to_preserve_in_the_folder(simulation):
-    storage_dir = os.path.join(simulation.data_storage_dir, "mine", "disk_amount")
-    os.makedirs(storage_dir)
+    storage_dir = str(Path(simulation.data_storage_dir) / "mine" / "disk_amount")
+    Path(storage_dir).mkdir(parents=True)
     return OnDiskStorage(storage_dir, preserve_storage_dir=True)
 
 
@@ -687,8 +696,10 @@ def test_a_disk_storage_preserving_its_folder_keeps_it_at_exit(tmp_path):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_a_disk_storage_made_to_read_a_folder_another_removes_keeps_it_and_preserves_nothing():
-    """It keeps the storage that removes the folder alive, and the folder
+def test_disk_storage_reading_a_folder_another_removes_keeps_it_and_preserves_nothing():
+    """Check that a disk storage reading another's folder keeps the owner alive.
+
+    It keeps the storage that removes the folder alive, and the folder
     goes once both are collected.
     """
     simulation = disk_simulation()
@@ -704,15 +715,17 @@ def test_a_disk_storage_made_to_read_a_folder_another_removes_keeps_it_and_prese
     np.testing.assert_array_equal(reader.get("2015"), values("disk_amount", 1))
     del reader
     gc.collect()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 # ----- A folder in one another simulation made ----- #
 
 
 def _first_folder(first_stored):
-    """A simulation and the folder it made, in which it stored a value or
-    nothing.
+    """Return a disk simulation and the folder it made.
+
+    With ``first_stored``, the simulation stores a value in that folder;
+    without it, it stores nothing.
     """
     first = disk_simulation()
     if first_stored:
@@ -721,7 +734,7 @@ def _first_folder(first_stored):
 
 
 @pytest.mark.parametrize("first_stored", [True, False], ids=["stored", "made"])
-def test_a_clone_of_a_simulation_given_another_simulations_folder_reads_its_values_after_that_one_is_collected(
+def test_clone_given_other_simulations_folder_reads_values_after_that_one_is_collected(
     first_stored,
 ):
     first, folder = _first_folder(first_stored)
@@ -745,16 +758,16 @@ def test_a_clone_of_a_simulation_given_another_simulations_folder_reads_its_valu
     np.testing.assert_array_equal(copied.get("2015"), stored["disk_amount"])
     del copied
     gc.collect()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 @pytest.mark.parametrize(
     "order", [("first", "clone"), ("clone", "first")], ids=["first", "clone"]
 )
-def test_a_disk_storage_preserving_its_folder_in_a_folder_made_in_another_simulations_keeps_it(
+def test_disk_storage_preserving_its_folder_in_other_simulations_folder_keeps_it(
     order,
 ):
-    first, folder = _first_folder(True)
+    first, folder = _first_folder(first_stored=True)
     nested = disk_simulation(folder).clone()
     stored = values("disk_amount", 6)
     nested.set_input("disk_amount", "2015", stored)
@@ -780,7 +793,7 @@ def test_a_disk_storage_preserving_its_folder_in_a_folder_made_in_another_simula
 
 @pytest.mark.parametrize("first_stored", [True, False], ids=["stored", "made"])
 @pytest.mark.parametrize("storing", ["given", "clone"])
-def test_a_simulation_given_another_simulations_folder_stores_in_it_after_that_one_is_collected(
+def test_simulation_stores_in_other_simulations_folder_after_that_one_is_collected(
     first_stored, storing
 ):
     first, folder = _first_folder(first_stored)
@@ -796,7 +809,7 @@ def test_a_simulation_given_another_simulations_folder_stores_in_it_after_that_o
     _assert_reads(storer, stored)
     del storer
     gc.collect()
-    assert not os.path.exists(folder)
+    assert not Path(folder).exists()
 
 
 # ----- A folder the caller chose ----- #
@@ -845,7 +858,7 @@ def test_copies_of_the_folder_object_are_the_object():
 
     assert copy.copy(directory) is directory
     assert copy.deepcopy(directory) is directory
-    assert pickle.loads(pickle.dumps(directory)) is directory
+    assert pickle.loads(pickle.dumps(directory)) is directory  # noqa: S301  # reads a pickle this test wrote itself
     assert directory.removes_directory
 
 
@@ -855,14 +868,23 @@ def test_a_folder_object_unpickled_after_removal_never_removes_the_path(tmp_path
     path = directory.path
     del directory
     gc.collect()
-    assert not os.path.exists(path)
+    assert not Path(path).exists()
     # Something else now has a folder at that path.
-    os.mkdir(path)
+    Path(path).mkdir()
 
-    unpickled = pickle.loads(pickled)
+    unpickled = pickle.loads(pickled)  # noqa: S301  # reads a pickle this test wrote itself
     del unpickled
     gc.collect()
 
-    assert not pickle.loads(pickled).removes_directory
-    assert os.path.isdir(path)
-    os.rmdir(path)
+    assert not pickle.loads(pickled).removes_directory  # noqa: S301  # reads a pickle this test wrote itself
+    assert Path(path).is_dir()
+    Path(path).rmdir()
+
+
+def test_an_empty_folder_name_is_refused():
+    # Path("") is the current folder; os.makedirs("") refused it.
+    simulation = disk_simulation()
+    simulation._data_storage_dir = ""
+
+    with pytest.raises(FileNotFoundError):
+        _ = simulation.data_storage_dir

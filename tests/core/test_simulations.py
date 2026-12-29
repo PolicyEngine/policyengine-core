@@ -541,7 +541,7 @@ def test_get_memory_usage(tax_benefit_system):
 
 
 def test_macro_cache(tax_benefit_system):
-    simulation = SimulationBuilder().build_from_entities(tax_benefit_system, single)
+    SimulationBuilder().build_from_entities(tax_benefit_system, single)
 
     cache = SimulationMacroCache(tax_benefit_system)
     assert cache.core_version == importlib.metadata.version("policyengine-core")
@@ -573,10 +573,11 @@ def test_calculate_without_macro_cache_does_not_build_macro_cache(
 ):
     class UnexpectedSimulationMacroCache:
         def __init__(self, tax_benefit_system):
-            raise AssertionError(
+            msg = (
                 "SimulationMacroCache should not be constructed when "
                 "macro cache reads are disabled"
             )
+            raise AssertionError(msg)
 
     monkeypatch.setattr(
         calculation_module, "SimulationMacroCache", UnexpectedSimulationMacroCache
@@ -1128,7 +1129,7 @@ def test__given_dataset_simulation__then_untouched_variables_have_no_holders(
     assert "rent" not in simulation.household._holders
 
 
-def test__given_reform_removing_input_variable__then_init_excludes_it_without_allocating_holders(
+def test__given_reform_removing_input__then_init_excludes_it_without_allocating_holders(
     isolated_tax_benefit_system,
 ):
     from policyengine_core.reforms import Reform
@@ -1216,7 +1217,7 @@ def test__given_prepopulated_populations__then_input_variables_include_their_inp
     assert "rent" not in simulation.household._holders
 
 
-def test__given_reform_moving_input_variable_entity__then_init_excludes_it_without_allocating_holders(
+def test__given_reform_moving_input_entity__then_init_excludes_it_allocating_no_holders(
     isolated_tax_benefit_system,
 ):
     from policyengine_core.country_template.entities import Household
@@ -1246,7 +1247,7 @@ def test__given_reform_moving_input_variable_entity__then_init_excludes_it_witho
     assert "rent" not in simulation.household._holders
 
 
-def test__given_simulation_without_user_input_keys__then_build_from_dict_leaves_input_variables_empty(
+def test__given_no_user_input_keys__then_build_from_dict_leaves_input_variables_empty(
     isolated_tax_benefit_system,
 ):
     from policyengine_core.simulations import Simulation
@@ -1332,3 +1333,31 @@ def test_dataset_columns_reach_set_input_as_written(tax_benefit_system):
     np.testing.assert_array_equal(
         simulation.get_array("salary", february), [1_000, 2_000]
     )
+
+
+def test_build_from_populations_links_the_populations_once(monkeypatch):
+    simulation = CountryTemplateSimulation(situation=single)
+    called = []
+
+    def recording(method_name):
+        original = getattr(CountryTemplateSimulation, method_name)
+
+        def record_then_call(self):
+            called.append(method_name)
+            return original(self)
+
+        return record_then_call
+
+    for method_name in ("link_to_entities_instances", "create_shortcuts"):
+        monkeypatch.setattr(
+            CountryTemplateSimulation, method_name, recording(method_name)
+        )
+    system = simulation.tax_benefit_system
+    populations = system.instantiate_entities()
+
+    simulation.build_from_populations(populations)
+
+    assert called == ["link_to_entities_instances", "create_shortcuts"]
+    assert simulation.persons is populations[system.person_entity.key]
+    for population in populations.values():
+        assert population.simulation is simulation

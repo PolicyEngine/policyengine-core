@@ -4,8 +4,10 @@ The script measures the time and memory a country package takes to import,
 build its system, build a reformed simulation, calculate one household and
 calculate a small population, in two Python environments side by side. These
 tests run it on core's country template, which has the same shape as a
-country package and needs no download. None of them depends on how long
-anything takes.
+country package and needs no download; unlike policyengine-us and
+policyengine-uk, it builds its system when its simulation classes are first
+read, not when it is imported. None of them depends on how long anything
+takes.
 """
 
 import gc
@@ -14,6 +16,7 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pandas as pd
@@ -56,27 +59,29 @@ def run_script(*arguments, timeout=600):
         capture_output=True,
         text=True,
         timeout=timeout,
+        check=False,
     )
 
 
-def measurement(stage, side, repeat, wall_seconds, result_sum=10.0, error=None):
-    """A record as ``measure`` writes it, with the figures the summary reads.
-    A failed measurement (``error``) has no figures.
-    """
-    if error is not None:
-        return {
-            "stage": stage,
-            "side": side,
-            "repeat": repeat,
-            "counted": False,
-            "error": error,
-            "wall_seconds": None,
-            "cpu_seconds": None,
-            "parts": {},
-            "peak_rss_bytes": None,
-            "rss_growth_bytes": None,
-            "result_sum": None,
-        }
+def failed_measurement(stage, side, repeat, error):
+    """Return a record as ``measure`` writes it for a failed measurement."""
+    return {
+        "stage": stage,
+        "side": side,
+        "repeat": repeat,
+        "counted": False,
+        "error": error,
+        "wall_seconds": None,
+        "cpu_seconds": None,
+        "parts": {},
+        "peak_rss_bytes": None,
+        "rss_growth_bytes": None,
+        "result_sum": None,
+    }
+
+
+def measurement(stage, side, repeat, wall_seconds, result_sum=10.0):
+    """Return a record as ``measure`` writes it, with the figures the summary reads."""
     return {
         "stage": stage,
         "side": side,
@@ -173,11 +178,10 @@ def test_the_summary_gives_each_sides_median_and_minimum_and_the_difference(
 def test_a_failed_measurement_is_counted_and_left_out_of_the_figures(benchmark):
     records = [
         measurement("household", "baseline", 1, 2.0),
-        measurement(
+        failed_measurement(
             "household",
             "baseline",
             2,
-            None,
             error={"type": "ValueError", "message": "no such variable"},
         ),
         measurement("household", "candidate", 1, 3.0),
@@ -218,10 +222,12 @@ def test_the_report_lists_each_stage_with_both_sides_and_the_difference(benchmar
     text = benchmark.render_report(report)
     import_rows = [row for row in text.splitlines() if row.startswith("| import")]
     household_rows = [row for row in text.splitlines() if row.startswith("| household")]
-    assert import_rows and household_rows
+    assert import_rows
+    assert household_rows
     assert any("10.00 s" in row and "8.00 s" in row for row in import_rows)
     assert any("-2.00 s" in row and "-20.0%" in row for row in import_rows)
-    assert "3.47.0" in text and "3.48.0" in text
+    assert "3.47.0" in text
+    assert "3.48.0" in text
     assert "test CPU" in text
 
 
@@ -270,8 +276,8 @@ def test_the_population_sample_is_written_and_read_back(
     information = benchmark.write_population_sample(template_plan, sample_path)
     assert sample_path.is_file()
     assert information["households"] == 1
-    frame = pd.read_pickle(sample_path)
-    assert frame["household_id__ETERNITY"].nunique() == 1
+    frame = pd.read_pickle(sample_path)  # noqa: S301  # reads a pickle this test wrote itself
+    assert len(set(frame["household_id__ETERNITY"])) == 1
 
 
 def test_a_dataset_named_by_a_relative_file_path_is_found_from_any_folder(
@@ -339,6 +345,53 @@ def test_the_reform_stage_applies_the_reform(benchmark, template_plan):
     assert "no_such_rate" in failed["error"]["message"]
 
 
+def test_classes_a_package_builds_on_first_read_are_read_before_the_stage(
+    benchmark, template_plan, monkeypatch
+):
+    # Core's country template builds its system and dataset when Simulation
+    # or Microsimulation is first read; the stage's timed part mustn't.
+    events = []
+    package = types.ModuleType("package_built_on_first_read")
+
+    def read_on_first_use(name):
+        if name in ("Simulation", "Microsimulation"):
+            events.append(f"read {name}")
+            return name
+        raise AttributeError(name)
+
+    package.__getattr__ = read_on_first_use
+    monkeypatch.setitem(sys.modules, package.__name__, package)
+
+    def run_stage(plan, package, sample, record, counted):
+        events.append("stage")
+
+    monkeypatch.setitem(benchmark.STAGE_RUNNERS, "reform", run_stage)
+    template_plan["country_package"] = package.__name__
+
+    record = benchmark.measure_stage(template_plan, "reform")
+
+    assert record["error"] is None
+    assert events == ["read Simulation", "read Microsimulation", "stage"]
+
+
+def test_a_stage_with_no_runner_is_recorded_as_a_plan_error(benchmark, template_plan):
+    record = benchmark.measure_stage(template_plan, "no_such_stage")
+    assert record["error"]["type"] == "PlanError"
+    assert record["error"]["message"] == "no stage named 'no_such_stage'"
+    assert record["wall_seconds"] is None
+    assert record["rss_before_bytes"] is None
+
+
+def test_the_population_stage_without_its_sample_is_recorded_as_a_plan_error(
+    benchmark, template_plan
+):
+    record = benchmark.measure_stage(template_plan, "population")
+    assert record["error"]["type"] == "PlanError"
+    assert record["error"]["message"] == "the population stage needs its sample"
+    assert record["wall_seconds"] is None
+    assert record["rss_before_bytes"] is None
+
+
 def test_the_system_build_stage_builds_a_system(benchmark, template_plan):
     record = benchmark.measure_stage(template_plan, "system_build")
     assert record["error"] is None
@@ -387,7 +440,8 @@ def test_a_core_without_the_measuring_tools_is_recorded_as_lacking_them(
     monkeypatch.delattr(_Measurements, "count_calculations")
     built = benchmark.measure_stage(template_plan, "system_build", counted=True)
     calculated = benchmark.measure_stage(template_plan, "household", counted=True)
-    assert built["error"] is None and calculated["error"] is None
+    assert built["error"] is None
+    assert calculated["error"] is None
     assert built["step_timings"] is None
     assert "record_step_timings" in built["unavailable"]["step_timings"]
     assert calculated["calculation_counts"] is None
@@ -398,6 +452,12 @@ def test_a_core_without_the_measuring_tools_is_recorded_as_lacking_them(
 
 
 def test_measure_runs_the_import_in_a_new_process(benchmark, template_plan, tmp_path):
+    # The template builds its system when Simulation, Microsimulation, system
+    # or DATASETS is first read, and _first_use is the module that builds
+    # them, so importing it builds a system, as importing policyengine-us
+    # does. This process has already imported it, so the recorded build
+    # shows the import ran in a new process.
+    template_plan["country_package"] = f"{TEMPLATE}._first_use"
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(json.dumps(template_plan))
     record_path = tmp_path / "import.json"
@@ -743,7 +803,7 @@ def test_policyengine_uk_needs_a_dataset_only_for_the_population(benchmark):
 
 
 def test_the_report_lists_failures_and_what_a_side_lacked(benchmark):
-    failed = measurement("household", "candidate", 1, 0.0, error="boom")
+    failed = failed_measurement("household", "candidate", 1, error="boom")
     failed["error"] = {"type": "ValueError", "message": "boom"}
     counted = {
         "stage": "household",
@@ -913,7 +973,9 @@ def test_a_value_that_is_not_a_number_does_not_hide_a_difference(
 
     def record_for(side, values):
         calculated = {"parts": {}, "unavailable": {}}
-        benchmark._calculate(CalculatedValues(values), template_plan, calculated, False)
+        benchmark._calculate(
+            CalculatedValues(values), template_plan, calculated, counted=False
+        )
         return {
             **measurement("population", side, 1, 1.0),
             "result_sum": calculated["result_sum"],
@@ -946,7 +1008,7 @@ def test_a_file_that_cannot_be_decoded_is_an_unusable_argument(benchmark, tmp_pa
         outcome = "read"
     except benchmark.PlanError:
         outcome = "refused as an argument"
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # any other error is the outcome the assertion compares
         outcome = f"failed with {type(error).__name__}"
     assert outcome == "refused as an argument"
 

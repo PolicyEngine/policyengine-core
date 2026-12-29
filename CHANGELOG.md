@@ -1,3 +1,268 @@
+## [3.59.0] - 2026-12-27
+
+### Added
+
+- List in `rules/public-names.toml` which public names of `Simulation`, `TaxBenefitSystem`, `Holder`, `Population`, `GroupPopulation` and `Variable` stay, which leave and which will be added.
+
+
+## [3.58.0] - 2026-12-27
+
+### Added
+
+- Added `policyengine-core check-usage <folder>`, which lists where a package uses core in a way that core doesn't support: its private names, assignments onto its classes, modules and functions, and methods that replace core's where core doesn't ask a package for one.
+
+
+## [3.57.1] - 2026-12-27
+
+### Changed
+
+- `Reform.modify_parameters` raises a `ValueError` when the function it is given returns no parameter tree, where it used to return the error and drop the change; `TaxBenefitSystem.modify_parameters`, which applies a reform given to a simulation, still applies the change, and now warns with `CoreDeprecationWarning` that the function has to end with `return parameters`, without which core 4.0.0 will raise an error.
+
+
+## [3.57.0] - 2026-12-27
+
+### Added
+
+- Country packages can declare a renamed parameter's old path in `parameter_aliases` and a removed one, with a message, in `removed_parameters`. Every read and write of an old path reaches the current parameter, and a removed path raises `RemovedParameterError`. `resolve_parameter_path` gives an old path's current one. A country package that calls `load_parameters` itself calls `check_parameter_paths` after building its parameters, to refuse declarations that can't work. A scale read at an instant lists its declared brackets, in order, in `brackets`.
+
+
+## [3.56.0] - 2026-12-27
+
+### Added
+
+- Added one four-part structure for `uprating` metadata, with a deprecation warning for its older forms, `calculated` metadata that names a function for a parameter's values, and an `indexing` rule in the same four parts for a value that a reform sets.
+
+
+## [3.55.0] - 2026-12-27
+
+### Added
+
+- Build a system's parameters in one named sequence of steps, which a country package can add to, leave steps out of and set the first date of (`parameter_steps`, `skipped_parameter_steps` and `first_parameter_instant` on `TaxBenefitSystem`). Each dated value says whether the law, a reform or a calculation gave it (`ValueSource`), `Parameter.stated_values`, `reform_values` and `values_before_steps` read them apart, `Reform.from_changes` makes a reform from `ParameterChange` records, and a reform dictionary accepts `<start>.onward` for a value with no end date.
+
+### Changed
+
+- Deprecate `parameters.baseline`, which core now copies only when it is read, refuse a reform dictionary's date that isn't written with two-digit months and days, and read a reform dictionary's end on or after 2100-12-31 as no end date.
+
+### Fixed
+
+- A reform given to a system's constructor no longer stops the years before its value from growing, is applied once instead of twice when a simulation builds its system, and has no effect after its range. A reform value with no end date holds on every later day instead of growing, and dates before a reform's value keep current law's values, in interpolated years too. Reading a parameter after `values_list` or `brackets` was replaced, or a child was added, gives the new value, wherever the `parent` links lead.
+
+
+## [3.54.3] - 2026-12-26
+
+### Changed
+
+- The 2.23.1 changelog now lists the test visualization option as a single bullet.
+
+
+## [3.54.2] - 2026-12-26
+
+### Fixed
+
+- Fixed `np.equal.outer` and `np.not_equal.outer` to compare enum members by name and reject matches from unrelated enums with the same integer codes.
+
+
+## [3.54.1] - 2026-12-26
+
+### Changed
+
+- Listed which of core's packages import which others in an Import Linter contract in `pyproject.toml`: `make quality-check` now fails on a new import between two packages until the pull request adds an entry for it with its reason, and on an entry that matches no import.
+
+
+## [3.54.0] - 2026-12-25
+
+### Added
+
+- Add `policyengine-core check-formulas`, which reads a country package's formulas without importing it and finds what core's 14 shared formula rules refuse, such as `simulation.baseline` or a branch, and fails a change that adds a finding.
+
+
+## [3.53.1] - 2026-12-25
+
+### Changed
+
+- Deprecate the 37 names of `policyengine_core.model_api` that no country package uses, such as `switch`, `uprated` and `json`: a star import still hands them over until 4.0.0, the 15 formula helpers among them warn with `CoreDeprecationWarning` when called, and `APPROVED_NAMES` lists the 43 names that stay. A star import of `policyengine_core.commons.formulas` now hands over only the names that module defines, and 11 names of other libraries can no longer be imported from it (`where`, `not_`, `round_`, `numpy`, `List`, `Type`, `Dict`, `Union`, `json`, `logging` and `warn`): import the first six from `model_api`, and the others from their own library.
+
+
+## [3.53.0] - 2026-12-25
+
+### Added
+
+- Add `policyengine-core rules validate`, `render` and `guard`, which check a repository's `rules/registry.toml`, and an `[[include]]` table there for rules that core declares.
+
+
+## [3.52.0] - 2026-12-25
+
+### Added
+
+- Added `CoreDeprecationWarning`, importable from `policyengine_core` and `policyengine_core.country_api`, and one way for core to deprecate a name: a record of deprecated names in the wheel, from which each warning takes its message, used by the two retired tax-scale classes. A pull request that removes a public name now fails until 90 days after the release that first warned about it, and without a breaking changelog fragment; one that writes a release into the record fails too, since the release writes its version there.
+
+
+## [3.51.0] - 2026-12-25
+
+### Added
+
+- Added `policyengine_core.country_api`, the module country packages import core's names from; the top-level package now also exports `SimulationBuilder`, `Dataset`, `Reform`, `Variable`, `Enum`, `Population`, `ArrayLike`, the period and parameter names, the two download functions and core's error classes; and the top-level package, `country_api` and `policyengine_core.model_api` declare `__all__`, `model_api`'s with the 80 names its star import handed over up to 3.49.47. The snapshot of public names, `policyengine_core/_public_names/public_names.json`, lists `country_api` as a third public module, and takes each public module's names from its `__all__`, which `make public-names` now requires.
+
+### Changed
+
+- `from policyengine_core.model_api import *` no longer binds `Never`, which it has passed on since 3.49.48 because `commons.formulas` imports it for a type annotation.
+- `from policyengine_core import *` now binds only the 44 names in the top-level package's new `__all__`, and no longer core's subpackages, such as `periods` and `simulations`, which stay importable by name.
+
+
+## [3.50.3] - 2026-12-25
+
+### Changed
+
+- For table datasets, `Dataset.load()` now returns a read-only store. It previously ignored `mode` and returned a writable store. Any mode other than `"r"` now raises `ValueError`, even when loading a single key. Missing files raise `FileNotFoundError`, and cached tables are reloaded when the file changes.
+
+  Use `Dataset.save()` to update one key or `Dataset.save_dataset()` to replace the complete set of tables. Core checks all keys, data and metadata in a temporary file before replacing the original. On Windows, close open readers before saving. On systems that allow replacement with an open reader, reopen it to see the new data.
+
+### Fixed
+
+- Open .h5 table stores without running code that the file carries (CVE-2026-134019).
+
+
+## [3.50.2] - 2026-12-25
+
+### Changed
+
+- The policyengine-us households file that `policyengine-core compare-versions` uses by default now gives Social Security as `social_security_retirement_reported` and `social_security_disability_reported`. A comparison that runs policyengine-us older than 2.72 on either side needs its own file, given with `--households`.
+
+
+## [3.50.1] - 2026-12-25
+
+### Changed
+
+- Corrected the type annotations of commons, enums, periods, entities, populations and projectors.
+
+### Fixed
+
+- A group population given its members as a list keeps them as an array, so `sum` with a role no longer fails, and a group population called with an unknown variable raises `VariableNotFoundError` naming it instead of `AttributeError`.
+
+
+## [3.50.0] - 2026-12-24
+
+### Added
+
+- Add `make public-names`, which writes a snapshot of core's public names to `policyengine_core/_public_names/public_names.json`, and a test that fails when a pull request changes a public name without regenerating it.
+
+
+## [3.49.54] - 2026-12-24
+
+### Changed
+
+- Importing `policyengine_core` no longer loads h5py, huggingface_hub, psutil, pyvis or requests: each loads inside the function that needs it.
+
+### Fixed
+
+- `policyengine-core data <dataset> list` lists the dataset's file instead of failing.
+
+
+## [3.49.53] - 2026-12-24
+
+### Changed
+
+- Pull requests that aren't drafts now run policyengine-uk main's Python and YAML policy tests with the pull request's Core and report each test it breaks in a check and a comment of their own, as the policyengine-us jobs do; the result doesn't stop a merge.
+
+
+## [3.49.52] - 2026-12-24
+
+### Changed
+
+- Importing policyengine_core.country_template no longer builds its system and dataset, or creates a folder; both happen when `system`, `Simulation`, `Microsimulation` or `DATASETS` is first read. Read them by name: `from policyengine_core.country_template import *` no longer gives them. Moved `eval_expression` and `indent` into a private module; `policyengine_core.tools` still provides both.
+
+
+## [3.49.51] - 2026-12-24
+
+### Changed
+
+- Pull requests now fail when fewer than 80% of the lines they change in policyengine_core are run by the tests; coverage now measures every module in policyengine_core.
+
+
+## [3.49.50] - 2026-12-24
+
+### Changed
+
+- Renamed private names and made private boolean parameters keyword-only, keeping every public name and signature.
+
+
+## [3.49.49] - 2026-12-23
+
+### Changed
+
+- Split long functions into smaller private helpers, replaced module-level `global` statements with module state objects, and fixed Ruff's other Pylint findings, without changing calculated values.
+
+
+## [3.49.48] - 2026-12-23
+
+### Changed
+
+- Added type annotations to core's functions and scripts; ten private parameters are now keyword-only.
+
+
+## [3.49.47] - 2026-12-23
+
+### Fixed
+
+- Applying a reform no longer copies the parameter dates already read from current law, which took more time and memory with each date.
+
+
+## [3.49.46] - 2026-12-23
+
+### Changed
+
+- Document every module, class and function Ruff's docstring rules check, and every public member of `Simulation`, `Holder`, `SimulationBuilder` and `TaxBenefitSystem`.
+
+
+## [3.49.45] - 2026-12-23
+
+### Changed
+
+- Fix Ruff's exception-catching, bug-risk, path, time-zone and security findings in core, keeping behaviour.
+
+
+## [3.49.44] - 2026-12-23
+
+### Fixed
+
+- Fix monthly inputs so that one person's yearly amount or flag is unaffected by another person's monthly input. The same fix applies to households and other groups.
+
+
+## [3.49.43] - 2026-12-23
+
+### Fixed
+
+- Fixed reforms that close a tax band, such as setting the UK basic rate limit to £0. The next rate now applies from that threshold, and the scale keeps every bracket in its place. `combine_bracket` now treats an upper limit of 0 as a limit; before, 0 meant no limit.
+
+
+## [3.49.42] - 2026-12-22
+
+### Changed
+
+- Build each exception message before raising it, and pass log values to logging as arguments, so that a record's values are formatted only when it is emitted; the text of every message and log record is unchanged. Ruff now reports print calls (its T20 rules).
+
+
+## [3.49.41] - 2026-12-22
+
+### Changed
+
+- Fix Ruff's style findings in core, keeping every name country packages import. Behaviour changes: bare `except:` blocks that turned any error into a `ValueError` or a fallback value now catch only `Exception`, so `KeyboardInterrupt` and `SystemExit` pass through (`IndividualSim`'s blocks are unchanged); log calls in library code that used the root logger now use module loggers, so they no longer run `logging.basicConfig` on the root logger; and `Period`, `Instant`, `UpratingIndex`, `VariableBreakdown` and `DynamicBreakdown` have empty `__slots__`, so their objects no longer accept new attributes.
+
+
+## [3.49.40] - 2026-12-22
+
+### Fixed
+
+- Core now restores computed text values and string population IDs from simulation dumps without using pickle.
+
+
+## [3.49.39] - 2026-12-22
+
+### Changed
+
+- Move imports that only type annotations use under TYPE_CHECKING and enforce Ruff's TC rules, and let a person allow a rules registry count to rise up to a recorded maximum (`max_count`).
+
+
 ## [3.49.38] - 2026-12-22
 
 ### Changed
@@ -1636,45 +1901,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- V
-- i
-- s
-- u
-- a
-- l
-- i
-- z
-- a
-- t
-- i
-- o
-- n
--  
-- o
-- p
-- t
-- i
-- o
-- n
--  
-- w
-- h
-- e
-- n
--  
-- r
-- u
-- n
-- n
-- i
-- n
-- g
--  
-- t
-- e
-- s
-- t
-- s
+- Visualization option when running tests
 
 ## [2.23.0] - 2024-06-04 19:43:13
 

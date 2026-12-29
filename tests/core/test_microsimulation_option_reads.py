@@ -197,7 +197,7 @@ def test_population_read_with_an_option_matches_a_simulation(call):
 
 
 @pytest.mark.parametrize(
-    "entity_key,variable,period,option",
+    ("entity_key", "variable", "period", "option"),
     [
         ("person", "monthly_pay", DATASET_YEAR, ADD),
         ("person", "yearly_grant", "2022-06", DIVIDE),
@@ -226,7 +226,7 @@ def test_population_read_with_an_option_gives_no_microseries_warning(
 
 @pytest.mark.parametrize("decode_enums", [False, True])
 @pytest.mark.parametrize(
-    "method,variable,period",
+    ("method", "variable", "period"),
     [
         ("calculate_add", "monthly_pay", DATASET_YEAR),
         ("calculate_divide", "yearly_grant", "2022-06"),

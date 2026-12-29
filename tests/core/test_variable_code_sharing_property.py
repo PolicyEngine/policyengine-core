@@ -1,4 +1,7 @@
-"""Property test for the shared variable code cache (see test_variable_code_sharing.py)."""
+"""Property test for the shared variable code cache.
+
+See test_variable_code_sharing.py.
+"""
 
 import hashlib
 import tempfile
@@ -47,6 +50,7 @@ def test_any_writes_and_loads_give_the_current_code(steps):
                     assert code is previous
                 previous = code
                 digest, cached = tbs_module._variable_file_code[str(path)]
-                assert digest == hashlib.sha256(source).digest() and cached is code
+                assert digest == hashlib.sha256(source).digest()
+                assert cached is code
         finally:
             tbs_module._variable_file_code.pop(str(path), None)

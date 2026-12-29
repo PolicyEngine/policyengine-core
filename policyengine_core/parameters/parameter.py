@@ -1,17 +1,25 @@
+"""The ``Parameter`` class: the values of one parameter over time."""
+
 import copy
 import os
-from typing import Dict, List, Optional
+from collections.abc import Iterator
+from typing import Dict, List, Never, Optional, Self
 
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.errors import ParameterParsingError
-from policyengine_core.periods import Instant
+from policyengine_core.periods import Instant, Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.helpers import _instant_from_string
 
+from . import _reform_record
+from ._dated_values import NewValue, law_entries, values_after
+from ._tree_state import raise_own_tree_version
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS
 from .helpers import _compose_name, _validate_parameter
 from .parameter_at_instant import ParameterAtInstant
+from .parameter_change import ParameterChange
+from .value_sources import ValueSource
 
 
 def _history_date(key: str) -> str:
@@ -19,13 +27,46 @@ def _history_date(key: str) -> str:
     return key if key == "0000-01-01" else str(_instant_from_string(key))
 
 
-class Parameter(AtInstantLike):
+def _update_bounds(
+    period: str | Period | None,
+    start: str | Instant | None,
+    stop: Instant | None,
+) -> tuple[str, str | None]:
+    """Return the first date ``update`` changes and the day after its last.
+
+    The first is ``0000-01-01`` when neither ``period`` nor ``start`` gives
+    one; the second is None when the change has no end.
+    """
+    if period is not None:
+        if start is not None or stop is not None:
+            msg = (
+                "Wrong input for 'update' method: use either "
+                "'update(period, value = value)' or 'update(start = "
+                "start, stop = stop, value = value)'. You cannot both "
+                "use 'period' and 'start' or 'stop'."
+            )
+            raise TypeError(msg)
+        if isinstance(period, str):
+            period = get_period(period)
+        start = period.start
+        stop = period.stop
+    if start is None:
+        start = "0000-01-01"
+    start_str = _history_date(start) if isinstance(start, str) else str(start)
+    if isinstance(stop, Instant) and stop == Instant((9999, 12, 31)):
+        stop = None  # There is no next day to restore the old value.
+    stop_str = str(stop.offset(1, "day")) if stop else None
+    return start_str, stop_str
+
+
+class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values, so unhashable on purpose
     """A parameter of the legislation.
 
     Parameters can change over time.
 
     Attributes:
-        values_list: List of the values, in reverse chronological order.
+        values_list: List of the values, in reverse chronological order. Each says
+            where it comes from (see :class:`.ValueSource`).
         interpolated: Whether :func:`interpolate_parameters` has filled in this
             parameter's values.
 
@@ -59,6 +100,15 @@ class Parameter(AtInstantLike):
     interpolated: bool = False
 
     def __init__(self, name: str, data: dict, file_path: str | None = None) -> None:
+        """Read the parameter's values, description, metadata and documentation.
+
+        ``data`` is either a dictionary with a ``values`` key, beside
+        ``description``, ``metadata`` and ``documentation``, or a dictionary of
+        dates to values. Values marked ``expected`` are skipped. ``values_list``
+        gets one :class:`.ParameterAtInstant` per date, newest first. Raises
+        ``ParameterParsingError`` when ``data`` or its values are not a dictionary,
+        a key is not a date, or a date is given twice.
+        """
         self.name: str = name
         self.file_path: str | None = file_path
         _validate_parameter(self, data, data_type=dict)
@@ -66,7 +116,8 @@ class Parameter(AtInstantLike):
         self.metadata: dict = {}
         self.documentation: str | None = None
 
-        # Normal parameter declaration: the values are declared under the 'values' key: parse the description and metadata.
+        # Normal parameter declaration: the values are declared under the 'values' key:
+        # parse the description and metadata.
         if data.get("values"):
             # 'unit' and 'reference' are only listed here for backward compatibility
             self.metadata.update(data.get("metadata", {}))
@@ -86,8 +137,13 @@ class Parameter(AtInstantLike):
             try:
                 instant_str = _history_date(key)
             except (TypeError, ValueError) as exc:
+                msg = (
+                    f"Invalid property '{key}' in '{self.name}'. "
+                    "Properties must be valid YYYY-MM-DD instants, such "
+                    "as 2017-01-15."
+                )
                 raise ParameterParsingError(
-                    f"Invalid property '{key}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
+                    msg,
                     file_path,
                 ) from exc
 
@@ -110,11 +166,66 @@ class Parameter(AtInstantLike):
             )
 
         values_list = [history[key] for key in sorted(history, reverse=True)]
-        self.values_list: list[ParameterAtInstant] = values_list
+        vars(self)["values_list"] = values_list
 
         self.modified: bool = False
 
-    def __repr__(self):
+    @property
+    def values_list(self) -> list[ParameterAtInstant]:
+        """The parameter's dated values, newest first, a reform's included.
+
+        A dated value set in place, or a new one in a list assigned here, counts
+        as the law's. One set in place of a value a reform gave, or of a
+        calculated one, counts as the reform's until the next dated value, as
+        does a new one on a day that a change of the reform covers. A
+        list that lacks a date the parameter had replaces everything it held.
+        """
+        try:
+            return self.__dict__["values_list"]
+        except KeyError as error:
+            # Named as Python names a missing attribute, for ``hasattr``.
+            raise AttributeError(*error.args) from None
+
+    @values_list.setter
+    def values_list(self, values: list[ParameterAtInstant]) -> None:
+        _reform_record.write_values(self, values)
+        raise_own_tree_version(self)
+
+    @property
+    def stated_values(self) -> list[ParameterAtInstant]:
+        """The law's own dated values, newest first.
+
+        They leave out a reform's changes, values calculated from others and
+        values copied to earlier dates. Where a country's build step runs again
+        after changes, they are the values from before it.
+        """
+        return law_entries(_reform_record.values_without_reform(self))
+
+    @property
+    def reform_values(self) -> tuple[ParameterChange, ...]:
+        """The changes a reform made, in the order they were applied.
+
+        Each has the dates the reform gave it. Where two cover the same day,
+        the later one applies. Empty when no reform changed the parameter.
+        """
+        record = _reform_record.record_of(self)
+        return () if record is None else record.changes
+
+    @property
+    def values_before_steps(self) -> list[ParameterAtInstant]:
+        """The dated values from before the build steps that run again after changes.
+
+        These are the steps a country declares with ``runs_again_after_changes``.
+        A reform's changes and the values grown after them are included. For a
+        parameter those steps left as it was, this is ``values_list`` itself.
+        """
+        return _reform_record.values_before_steps(self)
+
+    def __repr__(self) -> str:
+        """Return one text line per value, ``<date>: <value>``, newest first.
+
+        A null value prints as ``null``.
+        """
         return os.linesep.join(
             [
                 "{}: {}".format(
@@ -125,12 +236,14 @@ class Parameter(AtInstantLike):
             ]
         )
 
-    def __eq__(self, other):
+    def __eq__(self, other) -> bool:
+        """Return whether ``other`` has the same name and the same values."""
         return (self.name == other.name) and (self.values_list == other.values_list)
 
-    def clone(self):
-        """Copy this parameter and its values, with no parent (see
-        ``ParameterNode.clone``).
+    def clone(self) -> Self:
+        """Copy this parameter and its values, with no parent.
+
+        See ``ParameterNode.clone``.
         """
         clone = empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
@@ -138,112 +251,81 @@ class Parameter(AtInstantLike):
 
         # Own dict, shared values: see ParameterAtInstant.clone.
         clone.metadata = copy.copy(self.metadata)
-        clone.values_list = [
-            parameter_at_instant.clone() for parameter_at_instant in self.values_list
-        ]
+        _reform_record.give_own_values(clone)
         return clone
 
     def update(
         self,
-        value=None,
-        period=None,
-        start=None,
+        value: float | list | None = None,
+        period: Period | str | None = None,
+        start: Instant | str | None = None,
         stop=None,
         remove_after: bool = False,
-    ):
+    ) -> Self:
         """Change the value for a given period.
 
-        :param period: Period where the value is modified. If set, `start` and `stop` should be `None`.
-        :param start: Start of the period. Instance of `policyengine_core.Instant`. If set, `period` should be `None`.
-        :param stop: Stop of the period. Instance of `policyengine_core.Instant`. If set, `period` should be `None`.
-        :param value: New value. If `None`, the parameter is removed from the legislation parameters for the given period.
-        :param remove_after: If `True`, the value given here becomes the last value in the parameter history (uprating will apply on the next interval if only `start` given, or after the period if `period` given).
+        :param period: Period where the value is modified. If set, `start` and `stop`
+            should be `None`.
+        :param start: Start of the period. Instance of `policyengine_core.Instant`. If
+            set, `period` should be `None`.
+        :param stop: Stop of the period. Instance of `policyengine_core.Instant`. If
+            set, `period` should be `None`.
+        :param value: New value. If `None`, the parameter is removed from the
+            legislation parameters for the given period.
+        :param remove_after: If `True`, the value given here becomes the last value in
+            the parameter history (uprating will apply on the next interval if only
+            `start` given, or after the period if `period` given).
+
+        The value counts as the law's until a reform is applied to the
+        parameter's system, and as a reform's from then on (see
+        ``reform_values``). With ``remove_after``, it always counts as the law's.
         """
-        if period is not None:
-            if start is not None or stop is not None:
-                raise TypeError(
-                    "Wrong input for 'update' method: use either 'update(period, value = value)' or 'update(start = start, stop = stop, value = value)'. You cannot both use 'period' and 'start' or 'stop'."
-                )
-            if isinstance(period, str):
-                period = get_period(period)
-            start = period.start
-            stop = period.stop
-        if start is None:
-            start = "0000-01-01"
-        start_str = _history_date(start) if isinstance(start, str) else str(start)
-        if isinstance(stop, Instant) and stop == Instant((9999, 12, 31)):
-            stop = None  # There is no next day to restore the old value.
-        stop_str = str(stop.offset(1, "day")) if stop else None
-
-        old_values = self.values_list
-        new_values = []
-        n = len(old_values)
-        i = 0
-
-        # Future intervals : not affected
-        if stop_str and not remove_after:
-            while (i < n) and (old_values[i].instant_str >= stop_str):
-                new_values.append(old_values[i])
-                i += 1
-
-        # Right-overlapped interval
-        if stop_str:
-            if new_values and (stop_str == new_values[-1].instant_str):
-                pass  # such interval is empty
-            elif not remove_after:
-                if i < n:
-                    overlapped_value = old_values[i].value
-                    value_name = _compose_name(self.name, item_name=stop_str)
-                    new_interval = ParameterAtInstant(
-                        value_name, stop_str, data={"value": overlapped_value}
-                    )
-                    new_values.append(new_interval)
-                else:
-                    value_name = _compose_name(self.name, item_name=stop_str)
-                    new_interval = ParameterAtInstant(
-                        value_name, stop_str, data={"value": None}
-                    )
-                    new_values.append(new_interval)
-
-        # Insert new interval
-        value_name = _compose_name(self.name, item_name=start_str)
-        new_interval = ParameterAtInstant(value_name, start_str, data={"value": value})
-        new_values.append(new_interval)
-
-        # Remove covered intervals
-        while (i < n) and (old_values[i].instant_str >= start_str):
-            i += 1
-
-        # Past intervals : not affected
-        while i < n:
-            new_values.append(old_values[i])
-            i += 1
-
-        self.values_list = new_values
-
-        # A parameter cloned on its own has no parent (see ``clone``).
-        if getattr(self, "parent", None) is not None:
-            self.parent.clear_parent_cache()
+        start_str, stop_str = _update_bounds(period, start, stop)
+        is_reform = not remove_after and _reform_record.writes_are_reform(self)
+        new_value = NewValue(
+            parameter_name=self.name,
+            start=start_str,
+            day_after=stop_str,
+            value=value,
+            source=ValueSource.REFORM if is_reform else ValueSource.LAW,
+            keeps_later_values=not remove_after,
+        )
+        values = values_after(self.values_list, new_value)
+        if is_reform:
+            record = _reform_record.record_of(self)
+            _reform_record.write_reform(
+                self,
+                values,
+                self.values_list if record is None else record.without_reform,
+                (*(() if record is None else record.changes), *new_value.as_changes()),
+                changed_by_steps=record is not None and record.changed_by_steps,
+            )
+        else:
+            _reform_record.write_values(self, values)
 
         self.mark_as_modified()
 
         return self
 
-    def mark_as_modified(self):
-        self.modified = True
-        if getattr(self, "parent", None) is not None:
-            self.parent.mark_as_modified()
-
-    def get_descendants(self):
+    def get_descendants(self) -> Iterator[Never]:
+        """Return an empty iterator: a parameter has no descendants."""
         return iter(())
 
-    def _get_at_instant(self, instant):
+    def _get_at_instant(self, instant: str) -> float | None:
         for value_at_instant in self.values_list:
             if value_at_instant.instant_str <= instant:
                 return value_at_instant.value
         return None
 
-    def relative_change(self, start_instant, end_instant):
+    def relative_change(
+        self, start_instant: Instant | str, end_instant: Instant | str
+    ) -> float | None:
+        """Return the change in value from ``start_instant`` to ``end_instant``.
+
+        The change is relative: ``end / start - 1``. Returns ``None`` when the
+        parameter has no value at one of the two instants, or at both. A start
+        value of ``0`` raises ``ZeroDivisionError``.
+        """
         start_value = self._get_at_instant(_history_date(str(start_instant)))
         end_value = self._get_at_instant(_history_date(str(end_instant)))
         if end_value is None or start_value is None:

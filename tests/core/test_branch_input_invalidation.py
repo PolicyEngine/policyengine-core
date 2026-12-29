@@ -374,7 +374,8 @@ def test_subsample_starts_a_new_store_history():
         for stored in simulation._store_history._first_stored.values()
         for number in stored.values()
     ]
-    assert recorded and min(recorded) > last_before
+    assert recorded
+    assert min(recorded) > last_before
 
     # A branch's input still reaches what the parent calculated first.
     salary = np.asarray(simulation.calculate("salary", JANUARY_2022)) + 1000
@@ -738,7 +739,8 @@ def test_value_a_formula_calculates_in_a_worker_thread_is_tracked():
 
 def test_failed_prerequisite_request_does_not_satisfy_the_gate():
     def prerequisite(person, period):
-        raise RuntimeError("the prerequisite failed")
+        msg = "the prerequisite failed"
+        raise RuntimeError(msg)
 
     dependent = _yearly_variable(
         "dependent", lambda person, period: np.full(person.count, 42.0)

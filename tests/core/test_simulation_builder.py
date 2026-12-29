@@ -1,14 +1,14 @@
 import copy
 import datetime
-from collections.abc import Iterable
 from decimal import Decimal
 from fractions import Fraction
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from policyengine_core import periods, tools
+from policyengine_core import _text_helpers, periods, tools
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     entities,
@@ -30,6 +30,9 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import test_runner
 from policyengine_core.tools.test_runner import _get_tax_benefit_system
 from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @pytest.fixture
@@ -127,7 +130,7 @@ def test_build_default_simulation_refuses_a_count_that_is_not_an_integer(
     # floats, and the simulation then failed in ``sum`` or ``calculate``.
     with pytest.raises(TypeError):
         range(count)
-    with pytest.raises(TypeError, match="cannot be interpreted as an integer|index"):
+    with pytest.raises(TypeError, match=r"cannot be interpreted as an integer|index"):
         SimulationBuilder().build_default_simulation(tax_benefit_system, count)
 
 
@@ -731,6 +734,7 @@ def test_add_variable_value(persons):
         persons, salary, instance_index, "Alicia", "2018-11", 3000
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 
@@ -743,6 +747,7 @@ def test_add_variable_value_as_expression(persons):
         persons, salary, instance_index, "Alicia", "2018-11", "3 * 1000"
     )
     input_array = simulation_builder.get_input("salary", "2018-11")
+    assert input_array is not None
     assert input_array[instance_index] == pytest.approx(3000)
 
 
@@ -759,7 +764,8 @@ def test_fail_on_wrong_data(persons):
         "persons": {
             "Alicia": {
                 "salary": {
-                    "2018-11": "Can't deal with value: expected type number, received 'alicia'."
+                    "2018-11": "Can't deal with value: expected type number, received "
+                    "'alicia'."
                 }
             }
         }
@@ -888,7 +894,8 @@ def test_fail_on_ill_formed_expression(persons):
         "persons": {
             "Alicia": {
                 "salary": {
-                    "2018-11": "I couldn't understand '2 * / 1000' as a value for 'salary'"
+                    "2018-11": "I couldn't understand '2 * / 1000' as a value for "
+                    "'salary'"
                 }
             }
         }
@@ -937,7 +944,7 @@ def test_numeric_expression_preserves_unrelated_errors(int_variable, monkeypatch
     def fail_evaluation(expression):
         raise failure
 
-    monkeypatch.setattr(tools, "eval_expression", fail_evaluation)
+    monkeypatch.setattr(_text_helpers, "eval_expression", fail_evaluation)
     with pytest.raises(RuntimeError, match="unexpected evaluator failure") as error:
         int_variable.check_set_value("1+1")
     assert error.value is failure
@@ -960,7 +967,8 @@ def test_fail_on_integer_overflow(persons, int_variable):
         "persons": {
             "Alicia": {
                 "intvar": {
-                    "2018-11": "Can't deal with value: '9223372036854775808', it's too large for type 'integer'."
+                    "2018-11": "Can't deal with value: '9223372036854775808', it's "
+                    "too large for type 'integer'."
                 }
             }
         }
@@ -1411,8 +1419,7 @@ def test_inconsistent_input(tax_benefit_system):
         income_tax:
             2016-10: [100, 200, 300]
     """
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(ValueError, match="its length is 3 while there are 2"):
         SimulationBuilder().build_from_dict(
             tax_benefit_system, test_runner.yaml.safe_load(input_yaml)
         )
-    assert "its length is 3 while there are 2" in error.value.args[0]

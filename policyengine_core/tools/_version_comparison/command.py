@@ -1,5 +1,7 @@
-"""``policyengine-core compare-versions``: compare a country package under
-two environments, such as two versions of core or of the country package.
+"""The ``policyengine-core compare-versions`` command.
+
+It compares a country package under two environments, such as two versions
+of core or of the country package.
 
 Each side records its results in its own Python process
 (``recorder.py``), since two versions of a package cannot be imported in
@@ -22,7 +24,6 @@ side could not be set up or failed, 4 the command itself failed.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import shutil
@@ -30,7 +31,9 @@ import subprocess
 import sys
 import time
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from policyengine_core.tools._version_comparison import (
     compare,
@@ -40,6 +43,10 @@ from policyengine_core.tools._version_comparison import (
     reforms,
 )
 from policyengine_core.tools._version_comparison.report import write_report
+
+if TYPE_CHECKING:
+    import argparse
+    from collections.abc import Callable, Collection, Iterable, Mapping
 
 PARTS = ("systems", "households", "population", "tests")
 SIDES = ("baseline", "candidate")
@@ -104,7 +111,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--households",
         metavar="FILE",
-        help="the households file (default: the one core ships for the country package)",
+        help="the households file (default: the one core ships for the country "
+        "package)",
     )
     parser.add_argument(
         "--variables",
@@ -146,7 +154,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--population-seed",
         default="policyengine-core compare-versions",
-        help="the text that, with each household's ID, orders households for the sample",
+        help="the text that, with each household's ID, orders households for "
+        "the sample",
     )
     parser.add_argument(
         "--max-test-cases",
@@ -163,7 +172,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         default="version-comparison",
-        help="the folder for records, logs and the report (default: version-comparison)",
+        help="the folder for records, logs and the report (default: "
+        "version-comparison)",
     )
     return parser
 
@@ -195,8 +205,10 @@ def _estimated_seconds(job: dict) -> float:
 
 
 def _job_groups(jobs: list, workers: int) -> list:
-    """Share the jobs between at most ``workers`` processes: longest first,
-    each to the process with the least estimated time so far.
+    """Share the jobs between at most ``workers`` processes, longest first.
+
+    Each job goes to the process with the least estimated time so far. The
+    result lists each process's job IDs, sorted.
     """
     count = max(1, min(workers, len(jobs)))
     groups = [[] for _ in range(count)]
@@ -215,24 +227,31 @@ def _log_tail(path: Path, lines: int = 20) -> str:
         return ""
 
 
-def run_side_processes(
-    side: str,
-    python: str,
-    plan_path,
-    record_directory,
-    workers: int,
-    log_directory,
-) -> None:
+@dataclass(frozen=True)
+class SideRun:
+    """One side's run of one stage: its interpreter, plan, and folders."""
+
+    side: str
+    python: str
+    plan_path: Path
+    record_directory: Path
+    workers: int
+    log_directory: Path
+
+
+def run_side_processes(side_run: SideRun) -> None:
     """Run a stage's jobs for one side in ``workers`` recorder processes."""
+    side, python, plan_path = side_run.side, side_run.python, side_run.plan_path
+    record_directory, workers = side_run.record_directory, side_run.workers
     plan = json.loads(Path(plan_path).read_text())
-    log_directory = Path(log_directory)
+    log_directory = Path(side_run.log_directory)
     log_directory.mkdir(parents=True, exist_ok=True)
     running = []
     for worker, group in enumerate(_job_groups(plan["jobs"], workers)):
         log_path = log_directory / f"worker-{worker}.log"
         log = log_path.open("w")
         try:
-            process = subprocess.Popen(
+            process = subprocess.Popen(  # noqa: S603  # runs the recorder script with arguments built here, without a shell
                 [
                     python,
                     "-I",
@@ -256,9 +275,8 @@ def run_side_processes(
                 started.kill()
                 started.wait()
                 started_log.close()
-            raise environments.SideError(
-                f"{side}: {python} could not be run: {error}"
-            ) from error
+            msg = f"{side}: {python} could not be run: {error}"
+            raise environments.SideError(msg) from error
         running.append((process, log, log_path))
     failures = []
     for process, log, log_path in running:
@@ -275,7 +293,9 @@ def run_side_processes(
 # The plan
 
 
-def _plan_base(arguments, household_contents, reform_definitions) -> dict:
+def _plan_base(
+    arguments: argparse.Namespace, household_contents: dict, reform_definitions: dict
+) -> dict:
     return {
         "format": recorder.RECORD_FORMAT,
         "country_package": arguments.country_package,
@@ -304,9 +324,15 @@ def _household_groups(names: list, count: int) -> list:
     return groups
 
 
-def _record_jobs(parts, reform_names, household_names, workers) -> list:
-    """The record stage's jobs. Each reform's households are split into
-    jobs the workers share.
+def _record_jobs(
+    parts: Collection[str],
+    reform_names: Iterable[str],
+    household_names: list[str],
+    workers: int,
+) -> list:
+    """Return the record stage's jobs.
+
+    Each reform's households are split into jobs the workers share.
     """
     jobs = []
     if "systems" in parts:
@@ -344,24 +370,34 @@ def _record_jobs(parts, reform_names, household_names, workers) -> list:
     return jobs
 
 
-def _read_inputs(arguments) -> tuple:
-    """The households file's contents and the reforms, or a UsageError."""
+def _read_inputs(arguments: argparse.Namespace) -> tuple:
+    """Return the households file's path and contents, and the reforms.
+
+    Raises ``UsageError`` for an invalid option, or for a file that cannot be
+    read. With no households file, and none needed, the path is ``None`` and
+    the contents are empty.
+    """
     parts = set(arguments.parts)
     if "tests" in parts and not parts & {"households", "population"}:
-        raise UsageError(
+        msg = (
             "--parts tests needs households or population too: it lists the "
             "test cases that check a variable whose values differ there"
         )
+        raise UsageError(msg)
     if arguments.population_size < 1:
-        raise UsageError("--population-size must be at least 1")
+        msg = "--population-size must be at least 1"
+        raise UsageError(msg)
     if arguments.workers < 1:
-        raise UsageError("--workers must be at least 1")
+        msg = "--workers must be at least 1"
+        raise UsageError(msg)
     if arguments.max_test_cases < 0:
-        raise UsageError("--max-test-cases must be 0 or more")
+        msg = "--max-test-cases must be 0 or more"
+        raise UsageError(msg)
     try:
         reform_definitions = reforms.read_reform_files(arguments.reform or [])
     except (OSError, ValueError) as error:
-        raise UsageError(f"--reform: {error}")
+        msg = f"--reform: {error}"
+        raise UsageError(msg) from error
     path = arguments.households or households.default_households_file(
         arguments.country_package
     )
@@ -372,15 +408,17 @@ def _read_inputs(arguments) -> tuple:
     )
     if path is None:
         if needs_households:
-            raise UsageError(
+            msg = (
                 f"core has no households file for {arguments.country_package}; "
                 "pass --households"
             )
+            raise UsageError(msg)
         return None, {"household_variables": [], "households": []}, reform_definitions
     try:
         household_contents = households.read_households(path)
     except (OSError, ValueError) as error:
-        raise UsageError(f"--households: {error}")
+        msg = f"--households: {error}"
+        raise UsageError(msg) from error
     return Path(path), household_contents, reform_definitions
 
 
@@ -394,25 +432,43 @@ def _write_plan(output: Path, stage: str, base: dict, jobs: list) -> Path:
 
 
 def _say(message: str) -> None:
-    print(message, flush=True)
+    print(message, flush=True)  # noqa: T201  # compare-versions' output, which users read
+
+
+@dataclass(frozen=True)
+class _StageRunSettings:
+    """What every stage of one comparison runs its sides with.
+
+    ``pythons`` maps each side to its interpreter, ``run_side`` runs one
+    side's jobs, and ``timings`` collects each side's seconds per stage.
+    """
+
+    pythons: Mapping[str, str]
+    output: Path
+    workers: int
+    run_side: Callable[[SideRun], None]
+    timings: dict
 
 
 def _run_stage(
-    stage, sides, pythons, plan_path, output, workers, run_side, timings
+    settings: _StageRunSettings, stage: str, sides: tuple | list, plan_path: Path
 ) -> None:
+    output = settings.output
     for side in sides:
         started = time.perf_counter()
         _say(f"{side}: running stage {stage}")
-        run_side(
-            side,
-            pythons[side],
-            plan_path,
-            output / side / stage,
-            workers,
-            output / side / "logs" / stage,
+        settings.run_side(
+            SideRun(
+                side,
+                settings.pythons[side],
+                plan_path,
+                output / side / stage,
+                settings.workers,
+                output / side / "logs" / stage,
+            )
         )
         seconds = round(time.perf_counter() - started, 1)
-        timings.setdefault(side, {})[stage] = seconds
+        settings.timings.setdefault(side, {})[stage] = seconds
         _say(f"{side}: stage {stage} took {seconds} s")
 
 
@@ -421,11 +477,17 @@ def _case_order(seed: str, case: dict) -> str:
 
 
 def _run_tests_part(
-    arguments, base, comparison, pythons, output, run_side, timings
+    arguments: argparse.Namespace,
+    base: dict,
+    comparison: compare.Comparison,
+    settings: _StageRunSettings,
 ) -> dict:
-    """List the baseline's YAML test cases that check a variable whose values
-    differ, run them on both sides and add their differences.
+    """List the baseline's YAML test cases that check a variable whose values differ.
+
+    Then run them (at most ``--max-test-cases`` of them) on both sides, add
+    their differences to ``comparison``, and return a summary of the cases.
     """
+    output = settings.output
     summary = {"variables": [], "tests_root": None, "listed": 0, "run": 0, "cases": []}
     changed = sorted(comparison.changed_variables)
     summary["variables"] = changed
@@ -440,16 +502,7 @@ def _run_tests_part(
         base,
         [{"id": "list-tests", "kind": "list_tests", "variables": changed}],
     )
-    _run_stage(
-        "list-tests",
-        ["baseline"],
-        pythons,
-        list_plan,
-        output,
-        arguments.workers,
-        run_side,
-        timings,
-    )
+    _run_stage(settings, "list-tests", ["baseline"], list_plan)
     listing = compare.read_record(
         output / "baseline" / "list-tests" / "list-tests.json.gz"
     )
@@ -485,16 +538,7 @@ def _run_tests_part(
         for number, start in enumerate(range(0, len(chosen), TEST_CASES_PER_JOB))
     ]
     cases_plan = _write_plan(output, "test-cases", base, jobs)
-    _run_stage(
-        "test-cases",
-        SIDES,
-        pythons,
-        cases_plan,
-        output,
-        arguments.workers,
-        run_side,
-        timings,
-    )
+    _run_stage(settings, "test-cases", SIDES, cases_plan)
     test_comparison = compare.compare_records(
         output / "baseline" / "test-cases", output / "candidate" / "test-cases"
     )
@@ -532,10 +576,11 @@ def _prepare_output(output: Path) -> None:
                 or (path.name.startswith("plan-") and path.suffix == ".json")
             )
             if theirs:
-                raise UsageError(
+                msg = (
                     f"--output {output} holds {', '.join(theirs)}, which "
                     "compare-versions did not write; choose another folder"
                 )
+                raise UsageError(msg)
         output.mkdir(parents=True, exist_ok=True)
         marker.write_text("Written by policyengine-core compare-versions.\n")
         for side in SIDES:
@@ -549,10 +594,14 @@ def _prepare_output(output: Path) -> None:
             if path.exists():
                 path.unlink()
     except OSError as error:
-        raise UsageError(f"--output {output} cannot be used: {error}")
+        msg = f"--output {output} cannot be used: {error}"
+        raise UsageError(msg) from error
 
 
-def run_comparison(arguments, run_side=None) -> int:
+def run_comparison(
+    arguments: argparse.Namespace,
+    run_side: Callable[[SideRun], None] | None = None,
+) -> int:
     run_side = run_side or run_side_processes
     output = Path(arguments.output)
     try:
@@ -563,7 +612,7 @@ def run_comparison(arguments, run_side=None) -> int:
             arguments
         )
     except UsageError as error:
-        print(f"compare-versions: {error}", file=sys.stderr)
+        print(f"compare-versions: {error}", file=sys.stderr)  # noqa: T201  # compare-versions' output, which users read
         return 2
     base = _plan_base(arguments, household_contents, reform_definitions)
     timings: dict = {}
@@ -592,9 +641,11 @@ def run_comparison(arguments, run_side=None) -> int:
         for side in SIDES:
             started = time.perf_counter()
             pythons[side] = environments.resolve_python(
-                side,
-                getattr(arguments, f"{side}_python"),
-                getattr(arguments, f"{side}_install"),
+                environments.SideEnvironment(
+                    side,
+                    getattr(arguments, f"{side}_python"),
+                    getattr(arguments, f"{side}_install"),
+                ),
                 output,
                 arguments.python_version,
             )
@@ -609,36 +660,28 @@ def run_comparison(arguments, run_side=None) -> int:
             [household["name"] for household in household_contents["households"]],
             arguments.workers,
         )
+        settings = _StageRunSettings(
+            pythons, output, arguments.workers, run_side, timings
+        )
         comparison = compare.Comparison()
         if jobs:
             record_plan = _write_plan(output, "record", base, jobs)
-            _run_stage(
-                "record",
-                SIDES,
-                pythons,
-                record_plan,
-                output,
-                arguments.workers,
-                run_side,
-                timings,
-            )
+            _run_stage(settings, "record", SIDES, record_plan)
             comparison = compare.compare_records(
                 output / "baseline" / "record", output / "candidate" / "record"
             )
         context["test_cases"] = (
-            _run_tests_part(
-                arguments, base, comparison, pythons, output, run_side, timings
-            )
+            _run_tests_part(arguments, base, comparison, settings)
             if "tests" in arguments.parts
             else None
         )
         write_report(comparison, context, output)
     except environments.SideError as error:
-        print(f"compare-versions: {error}", file=sys.stderr)
+        print(f"compare-versions: {error}", file=sys.stderr)  # noqa: T201  # compare-versions' output, which users read
         return 3
-    except Exception:
+    except Exception:  # noqa: BLE001  # prints the traceback of any fault and stops with an error code
         traceback.print_exc()
-        print(
+        print(  # noqa: T201  # compare-versions' output, which users read
             "compare-versions: stopped on the error above, a fault in "
             "compare-versions itself rather than a difference between the "
             "versions",

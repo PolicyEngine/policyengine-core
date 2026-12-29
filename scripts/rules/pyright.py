@@ -31,9 +31,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from scripts.rules.baseline import baseline_lines
-from scripts.rules.load import load_registry
-from scripts.rules.model import (
+from policyengine_core.tools._rules.baseline import baseline_lines
+from policyengine_core.tools._rules.load import load_registry
+from policyengine_core.tools._rules.model import (
     Kind,
     Registry,
     Rule,
@@ -41,7 +41,7 @@ from scripts.rules.model import (
     Violation,
     normalized_package,
 )
-from scripts.rules.resolve import package_directories
+from policyengine_core.tools._rules.resolve import package_directories
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

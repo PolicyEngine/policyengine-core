@@ -40,14 +40,18 @@ class Flag(Enum):
 
 
 NON_NUMERIC = {
-    "Enum": dict(value_type=Enum, possible_values=State, default_value=State.absent),
-    "str": dict(value_type=str),
-    "date": dict(value_type=datetime.date),
+    "Enum": {
+        "value_type": Enum,
+        "possible_values": State,
+        "default_value": State.absent,
+    },
+    "str": {"value_type": str},
+    "date": {"value_type": datetime.date},
 }
 NUMERIC = {
-    "bool": dict(value_type=bool),
-    "int": dict(value_type=int),
-    "float": dict(value_type=float),
+    "bool": {"value_type": bool},
+    "int": {"value_type": int},
+    "float": {"value_type": float},
 }
 
 
@@ -84,7 +88,10 @@ def test_uprating_on_a_non_numeric_variable_is_rejected(type_name):
     system = _system()
     variable = _variable("uprated", uprating="probe.index", **NON_NUMERIC[type_name])
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(
+        ValueError,
+        match="Uprating multiplies the latest earlier input by an index ratio",
+    ) as error:
         system.add_variable(variable)
 
     message = str(error.value)
@@ -124,7 +131,10 @@ def test_a_reform_cannot_turn_an_uprated_variable_into_an_enum():
     system = _system()
     system.add_variable(_variable("uprated", value_type=float, uprating="probe.index"))
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(
+        ValueError,
+        match="Uprating multiplies the latest earlier input by an index ratio",
+    ) as error:
         system.update_variable(_variable("uprated", **NON_NUMERIC["Enum"]))
 
     # ``update_variable`` cannot drop an inherited attribute, so the message
@@ -156,7 +166,10 @@ def test_defined_for_a_non_numeric_variable_is_rejected(type_name, target_first)
     target = _variable("condition", **NON_NUMERIC[type_name])
     dependent = _variable("amount", value_type=float, defined_for="condition")
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(
+        ValueError,
+        match="defined_for keeps values where that variable is greater than zero",
+    ) as error:
         # Whichever is added second completes the pair.
         system.add_variables(
             *((target, dependent) if target_first else (dependent, target))
@@ -168,7 +181,7 @@ def test_defined_for_a_non_numeric_variable_is_rejected(type_name, target_first)
 
 
 @pytest.mark.parametrize(
-    "type_name, value, expected",
+    ("type_name", "value", "expected"),
     [("bool", True, 5.0), ("int", 3, 5.0), ("float", 0.5, 5.0), ("int", 0, 0.0)],
 )
 def test_defined_for_a_numeric_variable_keeps_nonzero_entities(
@@ -314,7 +327,10 @@ def test_defined_for_changed_after_registration_fails_with_the_same_message(
     system.variables["amount"].defined_for = "condition"
     simulation = _simulation(system, amount={"2012": 5.0})
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(
+        ValueError,
+        match="defined_for keeps values where that variable is greater than zero",
+    ) as error:
         simulation.calculate("amount", "2015")
 
     message = str(error.value)
@@ -335,12 +351,12 @@ def test_a_group_variable_defined_for_changed_after_registration_fails_too(
         type(
             "household_amount",
             (Variable,),
-            dict(
-                value_type=float,
-                entity=template_entities.Household,
-                definition_period=YEAR,
-                label="household_amount",
-            ),
+            {
+                "value_type": float,
+                "entity": template_entities.Household,
+                "definition_period": YEAR,
+                "label": "household_amount",
+            },
         ),
     )
     system.variables["household_amount"].defined_for = "condition"
@@ -353,7 +369,10 @@ def test_a_group_variable_defined_for_changed_after_registration_fails_too(
         },
     )
 
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(
+        ValueError,
+        match="defined_for keeps values where that variable is greater than zero",
+    ) as error:
         simulation.calculate("household_amount", "2015")
 
     message = str(error.value)
@@ -369,13 +388,13 @@ def test_a_group_variable_defined_for_a_person_enum_is_rejected():
     household_amount = type(
         "household_amount",
         (Variable,),
-        dict(
-            value_type=float,
-            entity=template_entities.Household,
-            definition_period=YEAR,
-            label="household_amount",
-            defined_for="state",
-        ),
+        {
+            "value_type": float,
+            "entity": template_entities.Household,
+            "definition_period": YEAR,
+            "label": "household_amount",
+            "defined_for": "state",
+        },
     )
 
     with pytest.raises(ValueError, match='"household_amount" is defined_for "state"'):

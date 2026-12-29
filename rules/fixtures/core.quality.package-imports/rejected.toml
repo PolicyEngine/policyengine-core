@@ -1,0 +1,20 @@
+# A small policyengine_core in which a pull request adds an import from one
+# package, periods, to another, simulations, that ignored_imports doesn't list.
+ignored_imports = [
+    "policyengine_core.simulations.** -> policyengine_core.periods.**",
+]
+
+[modules]
+"policyengine_core/__init__.py" = ""
+"policyengine_core/periods/__init__.py" = ""
+"policyengine_core/periods/period_.py" = "class Period: ...\n"
+"policyengine_core/periods/default_period.py" = """
+from policyengine_core.simulations.simulation import Simulation
+"""
+"policyengine_core/simulations/__init__.py" = ""
+"policyengine_core/simulations/simulation.py" = """
+from policyengine_core.periods.period_ import Period
+
+
+class Simulation: ...
+"""

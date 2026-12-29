@@ -1,10 +1,13 @@
 """Restored input records respect storage period validation and deletion."""
 
+from typing import NamedTuple
+
 import numpy as np
 import pytest
 
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
+from policyengine_core.variables import Variable
 from tests.core.test_user_input_keys import _simulation, _store_on_disk
 from tests.core.test_user_input_keys_soundness import (
     NoopReform,
@@ -57,21 +60,45 @@ def test_deleted_registered_early_year_input_is_forgotten(year, variable_type, o
     assert holder.get_array(period) is None
 
 
-@pytest.mark.parametrize("year", [1, 999, 1000])
+class _AliasCase(NamedTuple):
+    """The storage tier, the variable, and the unit, start and size of the period."""
+
+    on_disk: bool
+    variable_type: type[Variable]
+    unit: str
+    month: int
+    day: int
+    size: int
+    year: int
+
+
+_ALIAS_PERIODS = [
+    (raw_year, periods.YEAR, 1, 1, 2),
+    (raw_year, periods.YEAR, 3, 1, 1),
+    (raw_month, periods.MONTH, 3, 1, 2),
+    (raw_month, periods.MONTH, 3, 1, 12),
+    (raw_day, periods.DAY, 3, 17, 2),
+]
+
+
+def _alias_case_id(case: _AliasCase) -> str:
+    """Name a case as the three stacked parametrize marks named it before."""
+    return "-".join(
+        str(value) for value in (case.on_disk, case.variable_type.__name__, *case[2:])
+    )
+
+
 @pytest.mark.parametrize(
-    "variable_type, unit, month, day, size",
+    "alias_case",
     [
-        (raw_year, periods.YEAR, 1, 1, 2),
-        (raw_year, periods.YEAR, 3, 1, 1),
-        (raw_month, periods.MONTH, 3, 1, 2),
-        (raw_month, periods.MONTH, 3, 1, 12),
-        (raw_day, periods.DAY, 3, 17, 2),
+        _AliasCase(on_disk, variable_type, unit, month, day, size, year)
+        for on_disk in (False, True)
+        for variable_type, unit, month, day, size in _ALIAS_PERIODS
+        for year in (1, 999, 1000)
     ],
+    ids=_alias_case_id,
 )
-@pytest.mark.parametrize("on_disk", [False, True])
-def test_registered_deletion_matches_set_input_for_period_aliases(
-    year, variable_type, unit, month, day, size, on_disk
-):
+def test_registered_deletion_matches_set_input_for_period_aliases(alias_case):
     """Register-only and set_input paths forget the same normalized slot.
 
     Unsupported early years are rejected before registration. For supported
@@ -79,9 +106,18 @@ def test_registered_deletion_matches_set_input_for_period_aliases(
     size, alias, tier, or underscored branch. A write afterward remains a
     cache value and is cleared by a reform.
     """
+    variable_type = alias_case.variable_type
+    on_disk = alias_case.on_disk
+    year = alias_case.year
     restored = _raw_simulation(variable_type, on_disk)
     tracked = _raw_simulation(variable_type, on_disk)
-    period = periods.Period((unit, periods.instant((year, month, day)), size))
+    period = periods.Period(
+        (
+            alias_case.unit,
+            periods.instant((year, alias_case.month, alias_case.day)),
+            alias_case.size,
+        )
+    )
     branch = "restore_branch"
     holder = restored.get_holder(variable_type.__name__)
     storage = holder._disk_storage if on_disk else holder._memory_storage
@@ -92,7 +128,7 @@ def test_registered_deletion_matches_set_input_for_period_aliases(
             storage.put(np.array([42.0]), period, branch)
         with pytest.raises(ValueError, match="string form cannot be parsed"):
             tracked.get_holder(variable_type.__name__).set_input(period, [42.0], branch)
-        for simulation, before in zip(simulations, input_keys):
+        for simulation, before in zip(simulations, input_keys, strict=False):
             current = simulation.get_holder(variable_type.__name__)
             tier = current._disk_storage if on_disk else current._memory_storage
             assert not tier.has(period, branch)

@@ -10,6 +10,7 @@ command, run against a base version, is what shows such a change.
 import functools
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,8 @@ from policyengine_core.country_template.variables.housing import (
 from policyengine_core.enums import Enum, EnumArray
 
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "template_values.py"
+# The part of the script that exports the two versions and installs them.
+PART_PATH = SCRIPT_PATH.with_name("_template_values_environments.py")
 
 HOUSEHOLD_PERIODS = {"2015-11", "2015-12", "2016-12", "2017-01", "2016", "2017"}
 DATASET_PERIODS = {"2022-01", "2022"}
@@ -66,7 +69,7 @@ def float32_entry(*numbers):
 
 
 def git_repository(directory):
-    """Make a git repository in ``directory`` and return a function running git in it."""
+    """Make a git repository in ``directory``; return a function running git in it."""
     directory.mkdir()
 
     def git(*arguments):
@@ -79,8 +82,8 @@ def git_repository(directory):
                 "user.email=test@example.com",
                 "-c",
                 "commit.gpgsign=false",
-            ]
-            + list(arguments),
+                *list(arguments),
+            ],
             cwd=directory,
             check=True,
             capture_output=True,
@@ -226,7 +229,8 @@ def test_a_failed_calculation_is_recorded_by_its_error_type():
 
     class SimulationThatRefuses:
         def calculate(self, *args, **kwargs):
-            raise ValueError("refused")
+            msg = "refused"
+            raise ValueError(msg)
 
     entry = template_values.calculate_entry(
         SimulationThatRefuses(), "salary", "2017-01"
@@ -281,7 +285,8 @@ def test_a_simulation_that_cannot_be_built_is_recorded_by_its_error_type():
     values = {}
 
     def build_simulation_that_fails():
-        raise KeyError("refused")
+        msg = "refused"
+        raise KeyError(msg)
 
     template_values.record_scenario(
         values, "couple", build_simulation_that_fails, ["2017-01"]
@@ -475,7 +480,8 @@ def test_every_failure_of_run_exits_with_2(monkeypatch, capsys):
         raise subprocess.CalledProcessError(128, ["git", "archive"], stderr=b"broken")
 
     def run_that_fails_on_disk(base, output_directory):
-        raise PermissionError("no access to the output folder")
+        msg = "no access to the output folder"
+        raise PermissionError(msg)
 
     monkeypatch.setattr(template_values, "run", run_that_fails_in_git)
     assert template_values.main(["run"]) == 2
@@ -511,7 +517,8 @@ def test_a_base_that_refuses_the_pins_is_installed_with_its_own_versions(tmp_pat
         attempts.append(constraints)
         environment.mkdir()
         if constraints is not None:
-            raise template_values.CommandError("pytest==9.2.0 conflicts with pytest<9")
+            msg = "pytest==9.2.0 conflicts with pytest<9"
+            raise template_values.CommandError(msg)
         return environment / "bin" / "python"
 
     constraints = tmp_path / "constraints.txt"
@@ -567,7 +574,8 @@ def test_a_failure_to_import_core_exits_with_2(monkeypatch, capsys):
     template_values = load_template_values_script()
 
     def calculate_without_core():
-        raise ImportError("No module named 'policyengine_core'")
+        msg = "No module named 'policyengine_core'"
+        raise ImportError(msg)
 
     monkeypatch.setattr(
         template_values, "calculate_template_values", calculate_without_core
@@ -575,3 +583,39 @@ def test_a_failure_to_import_core_exits_with_2(monkeypatch, capsys):
 
     assert template_values.main(["write", "values.json"]) == 2
     assert "policyengine_core" in capsys.readouterr().err
+
+
+def test_script_runs_with_its_part_from_its_folder(tmp_path):
+    """Run as ``run`` runs it: a copy, as a program, with ``python -I``.
+
+    ``-I`` keeps the script's own folder off the import path, so the script
+    has to load its part from that folder itself.
+    """
+    assert PART_PATH.is_file(), f"{PART_PATH} does not exist"
+    folder = tmp_path / "scripts"
+    folder.mkdir()
+    shutil.copy(SCRIPT_PATH, folder / SCRIPT_PATH.name)
+    shutil.copy(PART_PATH, folder / PART_PATH.name)
+    values = json.dumps(document_with({"couple/salary/2017-01": float32_entry(1)}))
+    before_path = tmp_path / "before.json"
+    after_path = tmp_path / "after.json"
+    before_path.write_text(values)
+    after_path.write_text(values)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(folder / SCRIPT_PATH.name),
+            "compare",
+            str(before_path),
+            str(after_path),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "No calculated value differs." in result.stdout

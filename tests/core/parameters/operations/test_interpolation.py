@@ -27,7 +27,9 @@ def test_parameter_interpolation():
 
 
 def test_parameter_interpolation_skips_a_null_value():
-    """A null value ends a parameter, so the gaps on either side of it are not
+    """Check that interpolation skips the gaps around a null value without failing.
+
+    A null value ends a parameter, so the gaps on either side of it are not
     interpolated, and interpolation does not fail.
     """
     from policyengine_core.parameters import ParameterNode, interpolate_parameters
@@ -54,7 +56,9 @@ def test_parameter_interpolation_skips_a_null_value():
 
 
 def test_parameter_interpolation_fills_each_gap_only_to_the_next_value():
-    """Each gap is interpolated from one value to the next, not to the last
+    """Check that each gap is interpolated only up to the next value.
+
+    Each gap is interpolated from one value to the next, not to the last
     value, and a gap before a null value does not run into it.
     """
     from policyengine_core.parameters import ParameterNode, interpolate_parameters

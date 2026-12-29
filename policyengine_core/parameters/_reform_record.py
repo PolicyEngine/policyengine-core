@@ -216,18 +216,19 @@ def still_holds_values_of(clone: Parameter, original: Parameter) -> bool:
     """
     record, original_record = vars(clone).get(_RECORD), vars(original).get(_RECORD)
     if record is None or original_record is None:
-        return record is original_record and _same_objects(
+        return record is original_record and same_objects(
             held_values(clone), held_values(original)
         )
     return (
         record.written is original_record.written
         and record.changes is original_record.changes
-        and _same_objects(record.without_reform, original_record.without_reform)
-        and _same_objects(held_values(clone), held_values(original))
+        and same_objects(record.without_reform, original_record.without_reform)
+        and same_objects(held_values(clone), held_values(original))
     )
 
 
-def _same_objects(first: DatedValues, second: DatedValues) -> bool:
+def same_objects(first: list[Any], second: list[Any]) -> bool:
+    """Whether two lists hold the same objects, and not only equal ones."""
     return len(first) == len(second) and all(map(operator.is_, first, second))
 
 
@@ -481,7 +482,7 @@ def record_step_values(parameter: Parameter, before: RecordedValues) -> None:
     """
     earlier_values = before.values.as_they_were()
     # The same objects have the same sources.
-    if not _same_objects(held_values(parameter), earlier_values):
+    if not same_objects(held_values(parameter), earlier_values):
         _mark_what_a_step_wrote(parameter, earlier_values)
     _keep_record(
         parameter,

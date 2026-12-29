@@ -477,7 +477,7 @@ def _work_out_changed_values(
         for path, parameter in parameters.items()
         if (values := _reform_record.go_back_before_steps(parameter)) is not None
     }
-    _interpolate_again(system, law_edited, came_from, steps)
+    _interpolate_again(system, parameters, law_edited, came_from, steps)
     # An index's own values can have changed with its metadata only now.
     value_changed |= law_edited
     to_copy_back = set(law_edited)
@@ -508,6 +508,7 @@ def _work_out_changed_values(
 
 def _interpolate_again(
     system: TaxBenefitSystem,
+    parameters: dict[str, Parameter],
     law_edited: set[str],
     came_from: _LawParameters,
     steps: dict[str, ParameterStep],
@@ -517,7 +518,6 @@ def _interpolate_again(
     Those are taken out only where core's own steps can add them again.
     """
     if law_edited and "grow" in steps:
-        parameters = _parameters_by_path(_tree(system))
         for path in law_edited:
             law_parameter = came_from.of(path, parameters[path])
             if law_parameter is not None:

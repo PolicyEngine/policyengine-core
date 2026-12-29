@@ -8,11 +8,12 @@ left out, and only the parameters with other dated values are compared with the 
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from policyengine_core.parameters import Parameter
 from policyengine_core.parameters._reform_record import (
     holds_values,
+    same_objects,
     still_holds_values_of,
 )
 from policyengine_core.parameters._tree_state import members_directly_below
@@ -57,6 +58,14 @@ def note_what_steps_read(system: TaxBenefitSystem) -> None:
         )
 
 
+class _Node(NamedTuple):
+    """A node or scale of the law, its clone, and the members below the clone."""
+
+    original: ParameterNode | ParameterScale
+    clone: ParameterNode | ParameterScale
+    members_below: list[TreeMember]
+
+
 class BeforeReform:
     """A law's tree and its clone, as they are before a reform changes the clone.
 
@@ -65,15 +74,16 @@ class BeforeReform:
     """
 
     def __init__(self, law: ParameterNode, tree: ParameterNode) -> None:
-        """Find each parameter of the law, and its clone.
+        """Find each member of the law, and its clone.
 
         :param law: The law's tree.
         :param tree: The clone of it that the reform is applied to.
         """
         self.law_parameters: dict[str, Parameter] = {}
         self.clones: dict[str, Parameter] = {}
-        self._law = law
         self._tree = tree
+        # Each node comes after the one that it is in.
+        self._nodes: list[_Node] = []
         waiting: list[tuple[str, Any, Any]] = [("", law, tree)]
         while waiting:
             path, original, clone = waiting.pop()
@@ -84,6 +94,8 @@ class BeforeReform:
                 self.law_parameters[path] = original
                 self.clones[path] = clone
                 continue
+            clones_below = members_directly_below(clone)
+            self._nodes.append(_Node(original, clone, clones_below))
             children = vars(original).get("children")
             paths = (
                 [f"{path}[{index}]" for index in range(len(original.brackets))]
@@ -91,16 +103,10 @@ class BeforeReform:
                 else [join_parameter_path(path, name) for name in children]
             )
             below = zip(
-                paths,
-                members_directly_below(original),
-                members_directly_below(clone),
-                strict=True,
+                paths, members_directly_below(original), clones_below, strict=True
             )
             # The last one is taken first, and the paths follow the tree's order.
             waiting.extend(reversed(list(below)))
-        self._original_of = {
-            id(clone): self.law_parameters[path] for path, clone in self.clones.items()
-        }
 
     def edited_parameters(
         self, system: TaxBenefitSystem
@@ -112,53 +118,60 @@ class BeforeReform:
         isn't as the build read it, a node that the steps read has got a member since,
         or a parameter waits for its interpolation.
         """
-        if system.parameters is not self._tree or self._a_step_has_work(system):
+        if (
+            system.parameters is not self._tree
+            or self._a_node_gives_work(system)
+            or self._a_parameter_gives_work()
+        ):
             return None
         return {
             path: clone
-            for path, clone in self.clones.items()
-            if _shows_another(clone)
-            or not still_holds_values_of(clone, self.law_parameters[path])
+            for (path, clone), original in zip(
+                self.clones.items(), self.law_parameters.values(), strict=True
+            )
+            if _shows_another(clone) or not still_holds_values_of(clone, original)
         }
 
-    def _a_step_has_work(self, system: TaxBenefitSystem) -> bool:
-        """Whether one of the steps can change something in the clone."""
+    def _a_node_gives_work(self, system: TaxBenefitSystem) -> bool:
+        """Whether a node isn't as it was, or as the steps before growth read it."""
         values_of = _breakdown_values_of(system)
-        waiting: list[tuple[Any, Any, bool]] = [(self._law, self._tree, False)]
-        while waiting:
-            original, member, is_below_one = waiting.pop()
+        below_one: set[int] = set()
+        for original, node, clones_below in self._nodes:
+            members_below = members_directly_below(node)
             if (
-                type(member) is not type(original)
-                or member.metadata != original.metadata
+                _has_other_metadata(node, original)
+                # A reform can put another member in a clone's place.
+                or not same_objects(members_below, clones_below)
+                or _names_below(node) != _names_below(original)
             ):
                 return True
             # The top node changes nothing below it, whatever its metadata.
-            steps_read_it = original is not self._law and (
-                is_below_one or _changes_members_below(member)
-            )
-            if steps_read_it and (
-                vars(original).get(_READ_BY_STEPS)
-                != _what_steps_read(member, values_of)
+            if node is self._tree or not (
+                id(node) in below_one or _changes_members_below(node)
             ):
-                return True
-            if isinstance(member, Parameter):
-                # The reform can have put another parameter in the clone's place.
-                if self._original_of.get(id(member)) is not original or (
-                    not _shows_another(member) and waits_for_interpolation(member)
-                ):
-                    return True
                 continue
-            originals_below = members_directly_below(original)
-            members_below = members_directly_below(member)
-            if len(members_below) != len(originals_below) or (
-                _names_below(member) != _names_below(original)
-            ):
+            if vars(node).get(_READ_BY_STEPS) != _what_steps_read(node, values_of):
                 return True
-            waiting.extend(
-                (*pair, steps_read_it)
-                for pair in zip(originals_below, members_below, strict=True)
-            )
+            for member in members_below:
+                if _READ_BY_STEPS not in vars(member):
+                    return True
+                below_one.add(id(member))
         return False
+
+    def _a_parameter_gives_work(self) -> bool:
+        """Whether a parameter has other metadata, or waits for its interpolation."""
+        return any(
+            _has_other_metadata(clone, original)
+            or (waits_for_interpolation(clone) and not _shows_another(clone))
+            for clone, original in zip(
+                self.clones.values(), self.law_parameters.values(), strict=True
+            )
+        )
+
+
+def _has_other_metadata(member: TreeMember, original: TreeMember) -> bool:
+    """Whether a clone differs from its original in its class or its metadata."""
+    return type(member) is not type(original) or member.metadata != original.metadata
 
 
 def _changes_members_below(member: TreeMember) -> bool:

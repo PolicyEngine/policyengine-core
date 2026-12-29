@@ -672,15 +672,24 @@ class Variable(_VariableAttributes):
                     "are ['{}'].".format(value, self.name, "', '".join(possible_values))
                 )
                 raise ValueError(msg) from error
+        target_dtype = dtype or self.dtype
         if self.value_type in (float, int) and isinstance(value, str):
             try:
                 value = _text_helpers.eval_expression(value)
             except (SyntaxError, ArithmeticError) as error:
                 msg = f"I couldn't understand '{value}' as a value for '{self.name}'"
                 raise ValueError(msg) from error
+            # NumPy checks integer bounds for Python scalars but wraps array casts.
+            if (
+                isinstance(value, np.ndarray)
+                and value.ndim == 0
+                and np.issubdtype(value.dtype, np.integer)
+                and np.issubdtype(target_dtype, np.integer)
+            ):
+                value = value.item()
 
         try:
-            value = np.array([value], dtype=dtype or self.dtype)[0]
+            value = np.array([value], dtype=target_dtype)[0]
         except (TypeError, ValueError) as error:
             if self.value_type == datetime.date:
                 error_message = f"Can't deal with date: '{value}'."

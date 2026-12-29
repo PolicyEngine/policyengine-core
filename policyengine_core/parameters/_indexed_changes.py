@@ -11,6 +11,7 @@ from policyengine_core.parameters._reform_record import (
     copy_with_values,
     held_values,
     record_of,
+    take_own_values,
     values_on_the_laws_dates,
     values_without_reform,
     write_reform,
@@ -139,6 +140,8 @@ def apply_indexed_change(
     :func:`with_indexed_values` says what it takes and refuses.
     """
     change = with_indexed_values(change, parameter, root, parameter_paths, system)
+    # As in ``Parameter.update``: one dated value can be in both lists from here on.
+    take_own_values(parameter)
     record = record_of(parameter)
     values = values_after_reform(
         held_values(parameter), [change], parameter_name=parameter.name
@@ -162,6 +165,8 @@ def index_changes_again(
     """Calculate the later values of a parameter's indexed changes again."""
     if all(change.indexing is None for change in parameter.reform_values):
         return
+    # As in :func:`apply_indexed_change`.
+    take_own_values(parameter)
     changes = tuple(
         with_indexed_values(change, parameter, root, parameter_paths, system)
         for change in parameter.reform_values

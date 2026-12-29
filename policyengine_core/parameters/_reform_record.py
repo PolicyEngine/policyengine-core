@@ -13,13 +13,12 @@ country package reads ``Parameter.stated_values``, ``reform_values`` and
 from __future__ import annotations
 
 import contextlib
-import copy
 import dataclasses
 import functools
 import operator
 import threading
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from policyengine_core.parameters._dated_values import (
     KeptValues,
@@ -37,6 +36,7 @@ from policyengine_core.parameters._tree_state import (
     raise_own_tree_version,
     top_of_tree,
 )
+from policyengine_core.parameters.at_instant_like import AtInstantLike
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.value_sources import ValueSource
 
@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from typing import Any
 
     from policyengine_core.parameters._dated_values import DatedValues
-    from policyengine_core.parameters.at_instant_like import AtInstantLike
     from policyengine_core.parameters.parameter import Parameter
     from policyengine_core.parameters.parameter_change import ParameterChange
 
@@ -212,7 +211,8 @@ def assign_values(parameter: Parameter, values: DatedValues) -> None:
 def still_holds_values_of(clone: Parameter, original: Parameter) -> bool:
     """Whether a clone that shares dated values has the ones it was made with.
 
-    ``True`` means that nothing has written to it, or read ``values_list``, since.
+    ``True`` means that nothing has written to it, or read ``values_list``, since. A
+    parameter that shows another's values reads them, so it never has the same ones.
     """
     record, original_record = vars(clone).get(_RECORD), vars(original).get(_RECORD)
     if record is None or original_record is None:
@@ -407,7 +407,8 @@ def values_on_the_laws_dates(parameter: Parameter) -> DatedValues:
 
 def copy_with_values(parameter: Parameter, values: DatedValues) -> Parameter:
     """Return a shallow copy of the parameter that has only ``values``, as its law's."""
-    copied = copy.copy(parameter)
+    # ``Parameter.__copy__`` would copy the dated values that the parameter shares.
+    copied = cast("Parameter", AtInstantLike.__copy__(parameter))
     write_reform(copied, values, values, ())
     return copied
 

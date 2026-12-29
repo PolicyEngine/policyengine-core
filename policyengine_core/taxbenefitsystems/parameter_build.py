@@ -29,10 +29,10 @@ from policyengine_core.parameters._dated_values import (
     without_copied_values,
 )
 from policyengine_core.parameters._tree_state import raise_tree_version
-from policyengine_core.parameters.operations._regrowth import grow_again
-from policyengine_core.parameters.operations.uprate_parameters import (
-    get_parameter_paths,
+from policyengine_core.parameters.operations._parameter_paths import (
+    parameters_by_path,
 )
+from policyengine_core.parameters.operations._regrowth import grow_again
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.parameter_node import LAW_TREE
 from policyengine_core.parameters.parameter_paths import (
@@ -44,7 +44,6 @@ from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
 from policyengine_core.taxbenefitsystems._reform_effects import (
     BeforeReform,
-    note_what_steps_read,
 )
 
 if TYPE_CHECKING:
@@ -217,7 +216,6 @@ def build_parameters(system: TaxBenefitSystem) -> None:
         declare_parameter_paths(system, system.parameters)
         # A step can read the tree through its caches before a later one writes.
         raise_tree_version(_tree(system))
-    note_what_steps_read(system)
     # Last, since any step can add a parameter that an old path stands for.
     check_parameter_paths(system)
 
@@ -233,10 +231,10 @@ def _run_repeated_step(
     """
     before = {
         path: _reform_record.recorded_values(parameter)
-        for path, parameter in _parameters_by_path(_tree(system)).items()
+        for path, parameter in parameters_by_path(_tree(system)).items()
     }
     step.function(system, changed_paths)
-    for path, parameter in _parameters_by_path(_tree(system)).items():
+    for path, parameter in parameters_by_path(_tree(system)).items():
         if path in before:
             _reform_record.record_step_values(parameter, before[path])
 
@@ -251,11 +249,11 @@ def _run_step_after_repeated_ones(
     """
     written = {
         path: as_written(_reform_record.held_values(parameter))
-        for path, parameter in _parameters_by_path(_tree(system)).items()
+        for path, parameter in parameters_by_path(_tree(system)).items()
         if _reform_record.is_changed_by_steps(parameter)
     }
     step.function(system)
-    parameters = _parameters_by_path(_tree(system))
+    parameters = parameters_by_path(_tree(system))
     for path, earlier in written.items():
         if path in parameters and earlier != as_written(
             _reform_record.held_values(parameters[path])
@@ -267,15 +265,6 @@ def _run_step_after_repeated_ones(
                 "runs_again_after_changes=True."
             )
             raise ValueError(message)
-
-
-def _parameters_by_path(root: ParameterNode) -> dict[str, Parameter]:
-    paths = get_parameter_paths(root)
-    return {
-        paths[id(parameter)]: parameter
-        for parameter in root.get_descendants()
-        if isinstance(parameter, Parameter) and id(parameter) in paths
-    }
 
 
 def _copy_first_values_back(
@@ -369,11 +358,11 @@ def apply_parameter_changes(
         _reform_record.record_writes_as_reform(reformed_tree)
     steps = {step.name: step for step in parameter_steps_of(system)}
     came_from = _LawParameters(before.law_parameters, before.clones)
-    edited = before.edited_parameters(system)
+    edited = before.edited_parameters(system, steps)
     if edited is None:
-        _record_edits(_parameters_by_path(reformed_tree), came_from)
+        _record_edits(parameters_by_path(reformed_tree), came_from)
         _match_and_propagate_again(system, law, steps)
-        parameters = compared = _parameters_by_path(_tree(system))
+        parameters = compared = parameters_by_path(_tree(system))
     else:
         parameters, compared = before.clones, edited
         _record_edits(edited, came_from)

@@ -122,8 +122,9 @@ def _date_text(date: Instant | str) -> str:
 
 
 def _dated_values(entries: Iterable[ParameterAtInstant]) -> tuple[DatedValue, ...]:
+    # The metadata is copied, as the entries can be another tree's too.
     return tuple(
-        DatedValue(entry.instant_str, entry.value, entry.metadata, entry.source)
+        DatedValue(entry.instant_str, entry.value, dict(entry.metadata), entry.source)
         for entry in entries
     )
 

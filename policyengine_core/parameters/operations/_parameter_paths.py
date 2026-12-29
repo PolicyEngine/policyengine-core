@@ -40,6 +40,16 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
     return paths
 
 
+def parameters_by_path(root: ParameterNode) -> dict[str, Parameter]:
+    """Return each parameter that the tree lists as a descendant, by its path."""
+    paths = get_parameter_paths(root)
+    return {
+        paths[id(parameter)]: parameter
+        for parameter in root.get_descendants()
+        if isinstance(parameter, Parameter) and id(parameter) in paths
+    }
+
+
 def join_parameter_path(prefix: str, suffix: str) -> str:
     """Join two dotted paths with a dot, or return one of them if the other is empty."""
     if not prefix:

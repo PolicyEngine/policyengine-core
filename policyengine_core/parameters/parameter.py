@@ -241,6 +241,13 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         """Return whether ``other`` has the same name and the same values."""
         return (self.name == other.name) and (self.values_list == other.values_list)
 
+    def __copy__(self) -> Self:
+        """Return a shallow copy, which holds the same list of the same values."""
+        # A clone that shares the law's dated values gets its own first. Otherwise
+        # each of the two would get others later.
+        _reform_record.take_own_values(self)
+        return super().__copy__()
+
     def clone(self) -> Self:
         """Copy this parameter and its values, with no parent.
 

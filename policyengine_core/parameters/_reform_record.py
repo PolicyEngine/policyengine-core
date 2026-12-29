@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import dataclasses
+import functools
 import operator
 import threading
 from contextvars import ContextVar
@@ -113,12 +114,13 @@ def give_own_values(clone: Parameter) -> None:
     Inside :func:`sharing_dated_values`, only the lists are its own.
     """
     attributes = vars(clone)
-    if _clones_share_values.get():
+    attributes.pop(_SHARES_VALUES, None)
+    copy_list: Callable[[DatedValues], DatedValues] = _clones
+    if _clones_share_values.get() and holds_values(clone):
         attributes[_SHARES_VALUES] = True
-        _copy_lists(attributes, list)
-    else:
-        attributes.pop(_SHARES_VALUES, None)
-        _copy_lists(attributes, _clones)
+        copy_list = list
+    attributes["values_list"] = copy_list(held_values(clone))
+    _copy_record_list(attributes, copy_list)
 
 
 def take_own_values(parameter: Parameter) -> None:
@@ -129,17 +131,10 @@ def take_own_values(parameter: Parameter) -> None:
     with _taking_own_values:
         # Another thread can have done it since.
         if _SHARES_VALUES in attributes:
-            _copy_lists(attributes, _clones)
+            attributes["values_list"] = _clones(attributes["values_list"])
+            _copy_record_list(attributes, _clones)
             # Last, so that whoever finds it gone finds the copies in place.
             del attributes[_SHARES_VALUES]
-
-
-def _copy_lists(
-    attributes: dict[str, Any], copy_list: Callable[[DatedValues], DatedValues]
-) -> None:
-    """Replace the parameter's lists of dated values by what ``copy_list`` returns."""
-    attributes["values_list"] = copy_list(attributes["values_list"])
-    _copy_record_list(attributes, copy_list)
 
 
 def _copy_record_list(
@@ -157,12 +152,19 @@ def _clones(values: DatedValues) -> DatedValues:
 
 
 def holds_values(parameter: Parameter) -> bool:
-    """Whether the parameter keeps a list of its own.
+    """Whether ``values_list`` is the list that the parameter itself holds.
 
     A country's subclass can define ``values_list`` as another parameter's list, as
-    policyengine-uk does for its old National Insurance paths.
+    policyengine-uk does for its old National Insurance paths. Core reads and writes
+    such a parameter through that property, and never shares its dated values.
     """
-    return "values_list" in vars(parameter)
+    return _has_cores_values_list(type(parameter))
+
+
+@functools.cache
+def _has_cores_values_list(parameter_class: type[Parameter]) -> bool:
+    """Whether no other class than ``Parameter`` defines ``values_list``."""
+    return sum("values_list" in vars(cls) for cls in parameter_class.__mro__) == 1
 
 
 def held_values(parameter: Parameter) -> DatedValues:

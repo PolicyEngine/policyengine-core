@@ -498,6 +498,17 @@ def test_what_grows_with_another_name_follows_a_policy(tmp_path):
     assert yearly_values(system, "follower")[2022] == 50
 
 
+def test_another_name_shows_what_a_repeated_step_calculates(tmp_path):
+    add_name = ParameterStep("name", add_another_name, after="backdate")
+    system = shares_the_law(law_of(tmp_path, ADD_ONE, add_name))
+
+    apply_parameter_changes(system, CHANGES_FLAT)
+
+    shown = yearly_values(system, "flat")
+    assert (shown[2021], shown[2022]) == (11, 6)
+    assert yearly_values(system, "old_flat") == shown
+
+
 def test_growth_reaches_the_parameter_that_another_name_shows(tmp_path):
     law = law_of(tmp_path)
     add_another_name(law)

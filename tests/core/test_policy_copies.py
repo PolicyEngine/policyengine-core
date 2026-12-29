@@ -21,9 +21,11 @@ from policyengine_core.enums import Enum
 from policyengine_core.parameters import (
     Parameter,
     ParameterAtInstant,
+    ParameterChange,
     ParameterNode,
     _direct_edits,
 )
+from policyengine_core.parameters.growth import IndexReading, UpratingRule
 from policyengine_core.parameters.operations.uprate_parameters import (
     uprate_parameters,
 )
@@ -184,7 +186,9 @@ class OtherName(Parameter):
         self.shown_parameter.values_list = values
 
     def clone(self) -> OtherName:
-        return OtherName(self.name, self.shown)
+        copied = OtherName(self.name, self.shown)
+        copied.metadata = dict(self.metadata)
+        return copied
 
 
 def add_another_name(system: TaxBenefitSystem) -> None:
@@ -192,6 +196,7 @@ def add_another_name(system: TaxBenefitSystem) -> None:
 
 
 CHANGES_FLAT = {"flat": {"2022-01-01.2022-12-31": 5}}
+GROWS_WITH_THE_INDEX = UpratingRule(IndexReading("price_index"), None)
 CHANGES_THE_INDEX = {"price_index": {"2022-01-01.2022-12-31": 3}}
 
 
@@ -206,6 +211,20 @@ def copied(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return clone(dated_value)
 
     monkeypatch.setattr(ParameterAtInstant, "clone", counted_clone)
+    return names
+
+
+@pytest.fixture
+def compared(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Return a list that gets the name of each parameter compared with the law's."""
+    names: list[str] = []
+    record_edits = _direct_edits.record_edits
+
+    def noted(parameter: Parameter, law_parameter: Parameter) -> None:
+        names.append(parameter.name)
+        record_edits(parameter, law_parameter)
+
+    monkeypatch.setattr(_direct_edits, "record_edits", noted)
     return names
 
 
@@ -297,21 +316,13 @@ metadata:
     ],
 )
 def test_a_policy_compares_only_the_parameters_it_touches(
-    tmp_path, monkeypatch, file, skipped_steps
+    tmp_path, compared, file, skipped_steps
 ):
     (tmp_path / "one_more.yaml").write_text(file)
     law = law_of(tmp_path, skipped_steps=skipped_steps)
     for member in parameters_of(law).get_descendants():
         # A country's code can copy the law's members one by one.
         member.metadata = copy.deepcopy(member.metadata)
-    compared = []
-    record_edits = _direct_edits.record_edits
-
-    def noted(parameter: Parameter, law_parameter: Parameter) -> None:
-        compared.append(parameter.name)
-        record_edits(parameter, law_parameter)
-
-    monkeypatch.setattr(_direct_edits, "record_edits", noted)
 
     apply_parameter_changes(shares_the_law(law), CHANGES_FLAT)
 
@@ -707,6 +718,31 @@ def test_a_policy_leaves_the_law_as_it_was(tmp_path, steps, change):
     assert everything_in(during) != before
 
 
+@pytest.mark.parametrize(
+    ("indexing", "later_changes"),
+    [
+        (None, {}),
+        (GROWS_WITH_THE_INDEX, {}),
+        (GROWS_WITH_THE_INDEX, {"price_index": {"2022-01-01.2022-12-31": 3}}),
+    ],
+    ids=["plain", "indexed", "indexed again"],
+)
+def test_a_stated_value_set_after_a_policy_shows_in_the_values(
+    tmp_path, indexing, later_changes
+):
+    system = shares_the_law(law_of(tmp_path))
+    change = ParameterChange("flat", "2022-01-01", value=5, indexing=indexing)
+    apply_parameter_changes(system, Reform.from_changes([change]))
+    if later_changes:
+        system = shares_the_law(system)
+        apply_parameter_changes(system, later_changes)
+    flat = parameters_of(system).flat
+
+    flat.stated_values[-1].value = 99
+
+    assert flat.values_list[-1].value == 99
+
+
 def test_a_policy_changes_what_another_name_shows(tmp_path, copied):
     law = law_of(tmp_path, ParameterStep("name", add_another_name, after="backdate"))
     system = shares_the_law(law)
@@ -720,6 +756,23 @@ def test_a_policy_changes_what_another_name_shows(tmp_path, copied):
     assert parameters_of(system).old_flat.values_list is (
         parameters_of(system).flat.values_list
     )
+
+
+def test_another_name_never_waits_for_interpolation(tmp_path, compared):
+    def add_a_name_with_metadata(system: TaxBenefitSystem) -> None:
+        add_another_name(system)
+        old_flat = parameters_of(system).old_flat
+        old_flat.metadata["interpolation"] = {"interval": "year"}
+        old_flat.interpolated = False
+
+    # After core's step, which would mark it as interpolated.
+    name = ParameterStep("name", add_a_name_with_metadata, after="backdate")
+    system = shares_the_law(law_of(tmp_path, name))
+
+    apply_parameter_changes(system, CHANGES_FLAT)
+
+    # It shows another's values, so it is always compared.
+    assert compared == ["flat", "old_flat"]
 
 
 def test_what_grows_with_another_name_follows_a_policy(tmp_path):
@@ -947,6 +1000,30 @@ class LosesAChild(ParameterNode):
         copied = super().clone()
         del copied.children["lost"]
         return copied
+
+
+class GainsAChild(ParameterNode):
+    """A node whose clone has one more child."""
+
+    def clone(self) -> ParameterNode:
+        copied = super().clone()
+        gained = Parameter(f"{self.name}.gained", {"2020-01-01": 1})
+        copied.add_child("gained", gained)
+        return copied
+
+
+def test_a_policy_accepts_a_node_whose_clone_has_one_more_child(tmp_path):
+    def add_node(system: TaxBenefitSystem) -> None:
+        amounts = {"kept": {"2020-01-01": 1}}
+        parameters_of(system).add_child("mixed", GainsAChild("mixed", data=amounts))
+
+    law = law_of(tmp_path, ParameterStep("node", add_node, after="load"))
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, {"mixed.gained": {"2022-01-01.2022-12-31": 5}})
+
+    assert list(parameters_of(system).mixed.children) == ["kept", "gained"]
+    assert parameters_of(system).mixed.gained("2022-06-01") == 5
 
 
 def test_a_policy_accepts_a_node_whose_clone_lacks_a_child(tmp_path):

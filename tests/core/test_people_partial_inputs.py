@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from policyengine_core.entities import build_entity
+from policyengine_core.enums import Enum
 from policyengine_core.errors import PartialInputError
 from policyengine_core.holders import set_input_divide_by_period
 from policyengine_core.model_api import ETERNITY, MONTH, YEAR, Variable
@@ -335,6 +336,67 @@ def test_each_person_gets_the_months_they_would_get_alone():
         np.testing.assert_allclose(
             together, [alone[row] for row in rows], rtol=1e-6, err_msg=str(rows)
         )
+
+
+class Status(Enum):
+    """Two answers, the first of which is the default."""
+
+    OWNER = "Owner"
+    TENANT = "Tenant"
+
+
+@pytest.mark.parametrize(
+    ("extra", "given", "default", "calculated"),
+    [
+        ({"value_type": bool}, True, False, True),
+        ({"value_type": int}, 4, 0, 3),
+        (
+            {
+                "value_type": Enum,
+                "possible_values": Status,
+                "default_value": Status.OWNER,
+            },
+            "TENANT",
+            "OWNER",
+            "TENANT",
+        ),
+    ],
+    ids=["yes or no", "count", "status"],
+)
+@pytest.mark.parametrize("has_formula", [True, False])
+def test_a_left_out_flag_count_or_status(
+    extra: dict, given: Any, default: Any, calculated: Any, *, has_formula: bool
+):
+    def formula(population: Any, _period: Period) -> Any:
+        if extra["value_type"] is Enum:
+            everyone = population.filled_array(value=True)
+            return np.where(everyone, Status.TENANT, Status.OWNER)
+        return population.filled_array(calculated)
+
+    built = system(partial=True)
+    fields = {
+        "entity": built.person_entity,
+        "definition_period": MONTH,
+        "label": "answer",
+        **extra,
+        **({"formula": formula} if has_formula else {}),
+    }
+    built.add_variable(type("answer", (Variable,), fields))
+    situation = {
+        "people": {"ann": {"answer": {str(MARCH): given}}, "bob": {}},
+        "households": {"one": {"members": ["ann", "bob"]}},
+    }
+    sim = SimulationBuilder().build_from_entities(built, situation)
+    result = sim.calculate("answer", MARCH)
+    if extra["value_type"] is Enum:
+        result = result.decode_to_str()
+
+    # Without a formula, the person left out keeps the default, as before.
+    assert np.asarray(result).tolist() == [
+        given,
+        calculated if has_formula else default,
+    ]
+    assert sim.persons.supplied("answer", MARCH).tolist() == [True, False]
 
 
 def test_without_the_flag_a_person_left_out_gets_the_default_as_before():

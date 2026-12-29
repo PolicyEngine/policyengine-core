@@ -1,0 +1,365 @@
+"""What a system with a reform copies of the law, and which build steps it repeats.
+
+The reform applies to a clone of the law's parameter tree. The clone shares the
+law's dated values until code reads or changes them, and core leaves out the build
+steps whose input the reform didn't change. Neither may show in a result.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from policyengine_core.country_template import COUNTRY_DIR
+from policyengine_core.country_template.variables.housing import (
+    housing_occupancy_status,
+)
+from policyengine_core.enums import Enum
+from policyengine_core.parameters import Parameter, ParameterAtInstant, ParameterNode
+from policyengine_core.reforms import Reform
+from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
+from policyengine_core.taxbenefitsystems.parameter_build import (
+    apply_parameter_changes,
+)
+from tests.fixtures.small_parameter_system import (
+    INTERPOLATED_FILE,
+    parameters_of,
+    small_system_class,
+    yearly_values,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+MORE_FILES = {
+    "ramp": INTERPOLATED_FILE,
+    "by_status": """
+description: An amount for each housing status, which grows with the index.
+metadata:
+  breakdown: [housing_occupancy_status]
+  propagate_metadata_to_children: true
+  uprating: price_index
+owner:
+  2020-01-01: 100
+tenant:
+  2020-01-01: 200
+""",
+    "by_number": """
+description: An amount for each number of children.
+metadata:
+  breakdown: ["range(0, 2)"]
+0:
+  2020-01-01: 1
+1:
+  2020-01-01: 2
+""",
+    "by_letter": """
+description: An amount for each letter of a list.
+metadata:
+  breakdown: [[a, b]]
+a:
+  2020-01-01: 1
+b:
+  2020-01-01: 2
+""",
+    "scale": """
+description: A scale of two brackets.
+brackets:
+  - threshold:
+      2020-01-01: 0
+    rate:
+      2020-01-01: 0.1
+  - threshold:
+      2020-01-01: 1000
+    rate:
+      2020-01-01: 0.2
+""",
+    "removed": """
+description: An amount whose law ends in 2022, which a function goes on from.
+metadata:
+  calculated:
+    function: policyengine_core.parameters.calculations:grow_at_own_rate
+values:
+  2020-01-01: 100
+  2021-01-01: 110
+  2022-01-01: null
+""",
+}
+
+
+def add_one(system: TaxBenefitSystem, changed_paths: list[str] | None) -> None:
+    """Raise the flat amount by 1, in place, when it changed."""
+    if changed_paths is None or "flat" in changed_paths:
+        for dated_value in parameters_of(system).flat.values_list:
+            dated_value.value += 1
+
+
+ADD_ONE = ParameterStep(
+    "add_one", add_one, after="backdate", runs_again_after_changes=True
+)
+
+
+def law_of(folder: Path, *steps: ParameterStep) -> TaxBenefitSystem:
+    """Return a built system without a reform."""
+    small_system: Any = small_system_class(folder, MORE_FILES)
+
+    class LawSystem(small_system):
+        variables_dir = str(COUNTRY_DIR / "variables")
+        parameter_steps = steps
+
+    return LawSystem()
+
+
+def shares_the_law(law: TaxBenefitSystem) -> TaxBenefitSystem:
+    """Return a system of its own that still has the law's parameter tree."""
+    system = law.clone()
+    system.parameters = law.parameters
+    return system
+
+
+def reform_that(change: Callable[[Any], None]) -> Any:
+    """Return a reform that calls ``change`` with the system."""
+
+    class Changes(Reform):
+        def apply(self) -> None:
+            change(self)
+
+    return Changes
+
+
+CHANGES_FLAT = {"flat": {"2022-01-01.2022-12-31": 5}}
+CHANGES_THE_INDEX = {"price_index": {"2022-01-01.2022-12-31": 3}}
+
+
+@pytest.fixture
+def copied(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Return a list that gets the parameter's name for each dated value copied."""
+    names: list[str] = []
+    clone = ParameterAtInstant.clone
+
+    def counted_clone(dated_value: ParameterAtInstant) -> ParameterAtInstant:
+        names.append(dated_value.name.removesuffix(f"[{dated_value.instant_str}]"))
+        return clone(dated_value)
+
+    monkeypatch.setattr(ParameterAtInstant, "clone", counted_clone)
+    return names
+
+
+@pytest.mark.parametrize("steps", [(), (ADD_ONE,)], ids=["no step", "repeated step"])
+@pytest.mark.parametrize(
+    ("reform", "changed"),
+    [(CHANGES_FLAT, "flat"), (CHANGES_THE_INDEX, "price_index")],
+    ids=["an amount", "an index"],
+)
+def test_a_policy_copies_only_the_dated_values_it_touches(
+    tmp_path, copied, steps, reform, changed
+):
+    system = shares_the_law(law_of(tmp_path, *steps))
+    copied.clear()
+
+    apply_parameter_changes(system, reform)
+
+    assert set(copied) == {changed}
+
+    copied.clear()
+    parameters = parameters_of(system)
+    assert parameters("2023-01-01").ramp == 30
+    assert parameters.by_status.owner("2021-01-01") == 200
+    assert copied == []
+
+    # Code outside core can change what it reads, so it gets copies, once.
+    dated_values = parameters.ramp.values_list
+    assert copied == ["ramp"] * len(dated_values)
+    assert parameters.ramp.values_list is dated_values
+
+
+class StatusesWithOneMore(Enum):
+    """The housing statuses, and one that the law doesn't have."""
+
+    owner = "Owner"
+    tenant = "Tenant"
+    free_lodger = "Free lodger"
+    homeless = "Homeless"
+    lodger = "Lodger"
+
+
+class StatusWithOneMore(housing_occupancy_status):
+    """The variable that a reform puts in place of the law's."""
+
+    possible_values = StatusesWithOneMore
+    default_value = StatusesWithOneMore.tenant
+
+
+StatusWithOneMore.__name__ = "housing_occupancy_status"
+
+
+def widen_the_range(system: Any) -> None:
+    system.parameters.by_number.metadata["breakdown"] = ["range(0, 3)"]
+
+
+def add_a_letter_in_place(system: Any) -> None:
+    system.parameters.by_letter.metadata["breakdown"][0].append("c")
+
+
+def set_the_possible_values(system: Any) -> None:
+    system.variables["housing_occupancy_status"].possible_values = StatusesWithOneMore
+
+
+def replace_the_variable(system: Any) -> None:
+    system.replace_variable(StatusWithOneMore)
+
+
+def let_the_flat_amount_grow(system: Any) -> None:
+    system.parameters.flat.metadata["uprating"] = "price_index"
+
+
+def names_below(path: str) -> Callable[[TaxBenefitSystem], object]:
+    return lambda system: list(parameters_of(system).get_child(path).children)
+
+
+def add_a_ramp_to_the_law(law: TaxBenefitSystem) -> None:
+    ramp = {
+        "metadata": {"interpolation": {"interval": "year"}},
+        "values": {"2020-01-01": 0, "2024-01-01": 400},
+    }
+    parameters_of(law).add_child("late_ramp", Parameter("late_ramp", ramp))
+
+
+@pytest.mark.parametrize(
+    ("reform", "result", "expected"),
+    [
+        pytest.param(
+            reform_that(widen_the_range),
+            names_below("by_number"),
+            ["0", "1", "2"],
+            id="breakdown metadata",
+        ),
+        pytest.param(
+            reform_that(add_a_letter_in_place),
+            names_below("by_letter"),
+            ["a", "b", "c"],
+            id="nested breakdown list in place",
+        ),
+        pytest.param(
+            reform_that(set_the_possible_values),
+            lambda system: "lodger" in parameters_of(system).by_status.children,
+            True,
+            id="possible values in place",
+        ),
+        pytest.param(
+            reform_that(replace_the_variable),
+            lambda system: parameters_of(system).by_status.lodger.metadata["uprating"],
+            "price_index",
+            id="another variable",
+        ),
+        pytest.param(
+            reform_that(let_the_flat_amount_grow),
+            lambda system: list(yearly_values(system, "flat").values()),
+            [10, 20, 40, 80, 160, 160],
+            id="only metadata",
+        ),
+        pytest.param(
+            CHANGES_FLAT,
+            lambda system: list(yearly_values(system, "late_ramp").values()),
+            [0, 100, 200, 300, 400, 400],
+            id="interpolation added to the law after its build",
+        ),
+    ],
+)
+def test_a_policy_that_changes_what_a_step_reads_runs_the_step(
+    tmp_path, reform, result, expected
+):
+    law = law_of(tmp_path)
+    add_a_ramp_to_the_law(law)
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, reform)
+
+    assert result(system) == expected
+
+
+def set_a_dated_value(system: Any) -> None:
+    system.parameters.flat.values_list[0].value = 99
+
+
+def set_a_stated_value(system: Any) -> None:
+    system.parameters.flat.stated_values[0].value = 99
+
+
+def set_a_removed_value(system: Any) -> None:
+    system.parameters.removed.stated_values[0].value = 99
+
+
+def replace_the_list(system: Any) -> None:
+    amount = system.parameters.amount
+    amount.values_list = amount.values_list[1:]
+    amount.values_list[0].value = 99
+
+
+def replace_the_list_unread(system: Any) -> None:
+    """Assign a list without reading the law's, then change what the record kept."""
+    flat = system.parameters.flat
+    flat.values_list = [ParameterAtInstant("flat", "2020-01-01", {"value": 99})]
+    for dated_value in flat.stated_values:
+        dated_value.value = 98
+
+
+def remove_a_bracket(system: Any) -> None:
+    scale = system.parameters.scale
+    scale.brackets = scale.brackets[1:]
+
+
+def change_a_metadata_key(system: Any) -> None:
+    system.parameters.flat.metadata["unit"] = "currency-USD"
+    system.parameters.flat.values_list[0].metadata["unit"] = "currency-USD"
+
+
+def everything_in(system: TaxBenefitSystem) -> dict[str, object]:
+    """Return what each member of the system's tree holds, by name."""
+    tree = parameters_of(system)
+    return {
+        member.name: (
+            dict(member.metadata),
+            list(getattr(member, "children", ())),
+            len(getattr(member, "brackets", ())),
+            *(
+                [(value.instant_str, value.value, value.source) for value in values]
+                for values in (
+                    (member.values_list, member.stated_values)
+                    if isinstance(member, Parameter)
+                    else ()
+                )
+            ),
+        )
+        for member in tree.get_descendants()
+        if isinstance(member, (Parameter, ParameterNode)) or hasattr(member, "brackets")
+    }
+
+
+@pytest.mark.parametrize("steps", [(), (ADD_ONE,)], ids=["no step", "repeated step"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        set_a_dated_value,
+        set_a_stated_value,
+        set_a_removed_value,
+        replace_the_list,
+        replace_the_list_unread,
+        remove_a_bracket,
+        change_a_metadata_key,
+    ],
+)
+def test_a_policy_leaves_the_law_as_it_was(tmp_path, steps, change):
+    law = law_of(tmp_path, *steps)
+    before = everything_in(law)
+    during = shares_the_law(law)
+    afterwards = shares_the_law(law)
+
+    apply_parameter_changes(during, reform_that(change))
+    apply_parameter_changes(afterwards, CHANGES_FLAT)
+    change(afterwards)
+
+    assert everything_in(law) == before
+    assert everything_in(during) != before

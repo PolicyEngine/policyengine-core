@@ -19,6 +19,10 @@ from policyengine_core.holders.helpers import (
     get_stored_input,
 )
 from policyengine_core.holders.holder import _selected_input_period
+from policyengine_core.holders.partial_inputs import (
+    left_out_is_calculated,
+    takes_partial_input,
+)
 from policyengine_core.parameters import get_parameter
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations._input_periods import _uprating_index_value
@@ -62,8 +66,13 @@ def set_mixed_inputs(
         (when.unit, when.size) == (variable.definition_period, 1) for when in ordered
     ):
         return False  # No helper runs, so no row's value reaches another's.
-    rows = _rows_by_period(builder, variable, stride)
-    if rows:
+    # The formula calculates a record for each period it doesn't give. Each
+    # record's own periods are known below, so ``null`` needs no refusal.
+    partial = takes_partial_input(variable) and left_out_is_calculated(
+        population.entity
+    )
+    rows = _rows_by_period(builder, variable, stride, partial=partial)
+    if rows and not partial:
         _refuse_null(builder, population, variable)
     joined: dict[tuple[str, str, Period], _Joined] = {}
     for keys, positions in _positions_by_periods(
@@ -98,12 +107,61 @@ def set_mixed_inputs(
         _join_rows(population, alone, began, positions, joined)
     _hold_earlier_values(holder, ordered, joined)
 
-    for (name, branch, when), (values, _) in joined.items():
+    for (name, branch, when), (values, own) in joined.items():
         target = population.get_holder(name)
         _store_input(target, when, values, branch)
         if target.variable.definition_period != periods.ETERNITY:
             _drop_calculated_over_own_period(target, when, branch)
+        if partial and name == variable.name:
+            # The formula calculates the rows that gave nothing for this period,
+            # as it would if each were alone.
+            target.mark_supplied(when, own, branch)
     return bool(rows)
+
+
+def supplied_records(
+    builder: _BuilderState,
+    variable: Variable,
+    period: Period | None,
+    values: np.ndarray,
+) -> np.ndarray | None:
+    """Mark the records that supply ``values``; ``None`` when all of them do.
+
+    A record that gives ``null`` doesn't, nor does one the situation leaves out
+    where ``left_out_is_calculated``. The formula calculates those, or without
+    one they keep the default.
+    """
+    if period is None:
+        return None
+    # An axis's variable holds a copy of the records for each point on the
+    # axes; the situation's records are the first copy.
+    step = (getattr(builder, "entity_counts", None) or {}).get(
+        variable.entity.plural, len(values)
+    )
+    if not step or len(values) % step:
+        step = len(values)
+    supplied = np.ones(step, dtype=bool)
+    recorded = getattr(builder, "_supplied_records", None) or {}
+    # A value for a longer period than the variable's is spread by its
+    # ``set_input`` helper, and each period it stores keeps the mask.
+    for index, given in recorded.get(variable.name, {}).get(str(period), {}).items():
+        if not given and index < step:
+            supplied[index] = False
+    if left_out_is_calculated(variable.entity):
+        noted = getattr(builder, "input_rows", {}).get(variable.name, {})
+        array, rows = noted.get(str(period), (None, set()))
+        # Without a note of this array, nothing says who gave its values.
+        if array is values:
+            supplied[:] = False
+            supplied[list(rows)] = True
+            # A country's hook can store a value without noting its row.
+            filled = np.asarray(values) != np.asarray(
+                variable.default_array(len(values))
+            )
+            supplied[np.flatnonzero(filled) % step] = True
+    if supplied.all():
+        return None
+    return np.tile(supplied, len(values) // step)
 
 
 def _refuse_null(
@@ -112,7 +170,7 @@ def _refuse_null(
     """Refuse a record's ``null`` for the variable, before anything is stored.
 
     Set together, the rows keep no record of who gave ``null`` (see
-    ``SimulationBuilder._supplied_records``), so a ``null`` would be read as the
+    ``supplied_records``), so a ``null`` would be read as the
     default. Any ``null`` for the variable is refused, also for a period no
     other record gives.
     """
@@ -135,9 +193,13 @@ def _refuse_null(
 
 
 def _rows_by_period(
-    builder: _BuilderState, variable: Variable, stride: int
+    builder: _BuilderState, variable: Variable, stride: int, *, partial: bool
 ) -> dict[str, set[int]]:
     """Find which rows gave the variable for each period, if they differ.
+
+    With ``partial``, rows that gave nothing differ from rows that gave several
+    periods: a longer one can't be spread over a shorter one that only some
+    rows supply.
 
     Return nothing when every row gave the same periods, or when nothing says
     who gave a value: a country's hook can store or change several rows' at
@@ -152,7 +214,9 @@ def _rows_by_period(
         return {}
     rows = {key: noted[key][1] for key in buffer}
     if all(one == other for one, other in pairwise(rows.values())):
-        return {}
+        given = next(iter(rows.values()), set())
+        if not (partial and len(rows) > 1 and len(given) < stride):
+            return {}
     for key, array in buffer.items():
         filled = np.asarray(array) != np.asarray(variable.default_array(len(array)))
         if not rows[key].issuperset((np.flatnonzero(filled) % stride).tolist()):

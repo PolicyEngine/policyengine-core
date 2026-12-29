@@ -27,9 +27,12 @@ Until it is calculated, a partial input is not one value per record.
 ``PartialInputError`` for it, so that code reading the holder cannot take it
 for no input and lose the values supplied.
 
-People and their groups take none: country packages read their inputs through
-those two methods (to move ``employment_income`` to the variable it derives
-from, or to keep inputs when they reset a simulation) and expect an array.
+People and their groups take none unless the country opts in, because country
+packages read their inputs through those two methods (to move
+``employment_income`` to the variable it derives from, or to keep inputs when
+they reset a simulation) and expect an array. Where it opts in, a person or
+group that a situation leaves out of a variable is treated as one given
+``null`` (see ``left_out_is_calculated``).
 """
 
 from typing import TYPE_CHECKING
@@ -63,6 +66,17 @@ def takes_partial_input(variable: "Variable") -> bool:
     """Say whether ``variable`` can be supplied for some records only."""
     return can_calculate(variable) and bool(
         getattr(variable.entity, "takes_partial_inputs", False)
+    )
+
+
+def left_out_is_calculated(entity: object) -> bool:
+    """Say whether leaving a record out of a situation is like giving ``null``.
+
+    It is for people and groups that take partial inputs. A root entity's
+    record that leaves a variable out supplies the default.
+    """
+    return bool(getattr(entity, "takes_partial_inputs", False)) and not getattr(
+        entity, "is_root", False
     )
 
 

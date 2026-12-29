@@ -23,7 +23,8 @@ with `set_inputs_from_table(..., missing="not_supplied")` or a dataset with
 supplied values replace its results where `mask` is true, also where
 `defined_for` is false. A variable without a formula takes its default for the
 records marked, and `Population.supplied` reports them. A record that leaves a
-variable out of a situation supplies the default, as before. A situation's
+variable out of a situation supplies the default, as before, except for people
+and groups that take partial inputs (below). A situation's
 `null` is refused (`SituationParsingError`) where the other records give the
 variable for different periods, such as one a year and another a month.
 
@@ -50,7 +51,11 @@ them with `build_entity(..., takes_partial_inputs=True)`
 beside another record's value is calculated, for a monthly variable given a
 year's value and an `ETERNITY` variable too, and an axis replaces a `null` for
 its record at every point while the other records' `null` stays calculated at
-every point. Otherwise, for a variable of theirs with a formula, `null` in a
+every point. A person or group that leaves the variable out is treated as if it
+gave `null`, also for a period that only other records give, so each gets the
+value it would get alone. Records may then give a variable with a formula for
+different periods, `null` included. Otherwise, a record left out supplies the
+default, and for a variable of theirs with a formula, `null` in a
 situation beside another record's value is the variable's default, as it was
 before, and a mask that leaves records out raises. Country packages find inputs
 with `Holder.get_known_periods` and `Holder.get_array`, to move or keep them,

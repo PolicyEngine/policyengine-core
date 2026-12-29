@@ -7,6 +7,7 @@ calculated; without it, it is the default, as on master.
 
 from __future__ import annotations
 
+from itertools import product
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -256,6 +257,90 @@ def test_a_null_beside_an_eternal_value_keeps_the_value(key: str):
 
     assert values(sim, "person_eternal") == [5.0, 1.0]
     assert values(sim, "person_eternal", ETERNAL) == [5.0, 1.0]
+
+
+# 5. A record left out of the situation (policyengine-core#810).
+
+
+def apart(name: str, given: list[dict | None], *, partial: bool = True, **extra: Any):
+    """Build people who live apart; ``None`` leaves ``name`` out for one."""
+    situation = {
+        "people": {
+            f"p{row}": {} if inputs is None else {name: dict(inputs)}
+            for row, inputs in enumerate(given)
+        },
+        "households": {
+            f"h{row}": {"members": [f"p{row}"]} for row in range(len(given))
+        },
+        **extra,
+    }
+    return SimulationBuilder().build_from_entities(system(partial=partial), situation)
+
+
+@pytest.mark.parametrize(
+    ("name", "key", "expected"),
+    [
+        ("person_tax", YEAR_KEY, [5.0, 100.0]),
+        ("person_eternal", "ETERNITY", [5.0, 1.0]),
+    ],
+)
+def test_a_person_left_out_is_calculated(name: str, key: str, expected: list):
+    sim = apart(name, [{key: 5.0}, None])
+
+    assert values(sim, name) == expected
+    assert sim.persons.supplied(name, YEAR_KEY).tolist() == [True, False]
+
+
+def test_a_household_left_out_is_calculated():
+    situation = {
+        "people": {"ann": {}, "bob": {}},
+        "households": {
+            "one": {"members": ["ann"], "household_tax": {YEAR_KEY: 0.0}},
+            "two": {"members": ["bob"]},
+        },
+    }
+    sim = SimulationBuilder().build_from_entities(system(partial=True), situation)
+
+    # The zero that the first household gives stands.
+    assert values(sim, "household_tax") == [0.0, 100.0]
+
+
+def test_an_axis_leaves_the_people_it_does_not_name_calculated():
+    axis = {"name": "person_tax", "count": 2, "min": 1, "max": 2, "period": YEAR_KEY}
+    sim = apart("person_tax", [None, None], axes=[[axis]])
+
+    assert values(sim, "person_tax") == [1.0, 100.0, 2.0, 100.0]
+
+
+def test_each_person_gets_the_months_they_would_get_alone():
+    march = str(MARCH)
+    options: list[dict | None] = [
+        None,
+        {YEAR_KEY: None},
+        {march: None},
+        {YEAR_KEY: 0.0},
+        {YEAR_KEY: 1_200.0},
+        {march: 7.0},
+        {YEAR_KEY: 1_200.0, march: 7.0},
+    ]
+    months = [YEAR_2026.start.period("month").offset(count) for count in range(12)]
+
+    def by_month(given: list[dict | None]) -> np.ndarray:
+        sim = apart("person_monthly", given)
+        return np.array([values(sim, "person_monthly", when) for when in months]).T
+
+    alone = [by_month([option])[0] for option in options]
+    for rows in product(range(len(options)), repeat=3):
+        together = by_month([options[row] for row in rows])
+        np.testing.assert_allclose(
+            together, [alone[row] for row in rows], rtol=1e-6, err_msg=str(rows)
+        )
+
+
+def test_without_the_flag_a_person_left_out_gets_the_default_as_before():
+    sim = apart("person_tax", [{YEAR_KEY: 5.0}, None], partial=False)
+
+    assert values(sim, "person_tax") == [5.0, 0.0]
 
 
 # Missing values, and the default.

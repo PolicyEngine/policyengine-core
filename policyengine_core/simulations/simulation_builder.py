@@ -31,7 +31,10 @@ from policyengine_core.simulations._builder_entities import (
     _input_key,
     group_positions,
 )
-from policyengine_core.simulations._builder_mixed_inputs import set_mixed_inputs
+from policyengine_core.simulations._builder_mixed_inputs import (
+    set_mixed_inputs,
+    supplied_records,
+)
 from policyengine_core.simulations.helpers import (
     _get_person_count,
     check_type,
@@ -176,39 +179,6 @@ def _rollback_on_failure(
             raise
 
     return wrapped
-
-
-def _supplied_records(
-    builder: SimulationBuilder,
-    variable: Variable,
-    period: Period | None,
-    values: np.ndarray,
-) -> np.ndarray | None:
-    # The records that supply ``values``, when the situation gives ``null``
-    # for others: the formula calculates those, or without one they keep the
-    # default; ``None`` otherwise.
-    recorded = getattr(builder, "_supplied_records", None) or {}
-    by_index = recorded.get(variable.name, {}).get(str(period), {})
-    indices = [index for index, given in by_index.items() if not given]
-    # A value for a longer period than the variable's is spread by its
-    # ``set_input`` helper, and each period it stores keeps the mask.
-    if not indices or period is None:
-        return None
-    # An axis's variable holds a copy of the records for each point on the
-    # axes; the situation's records are the first copy.
-    step = (getattr(builder, "entity_counts", None) or {}).get(
-        variable.entity.plural, len(values)
-    )
-    copies = len(values) // step if step and len(values) % step == 0 else 1
-    supplied = np.ones(len(values), dtype=bool)
-    positions = [
-        index + copy * step
-        for index in indices
-        if index < min(step, len(values))
-        for copy in range(copies)
-    ]
-    supplied[positions] = False
-    return supplied
 
 
 def _gives_roots(root_entities: list, input_dict: dict) -> bool:
@@ -765,7 +735,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                 # along a group entity but not along persons.
                 array = np.tile(values, population.count // len(values))
                 variable = holder.variable
-                supplied = _supplied_records(self, variable, period_value, values)
+                supplied = supplied_records(self, variable, period_value, values)
                 # This repeats the check in Simulation.set_input; removing it needs
                 # Simulation to handle entities better.
                 if (variable.end is None) or (period_value.start.date <= variable.end):

@@ -196,8 +196,18 @@ def add_another_name(system: TaxBenefitSystem) -> None:
 
 
 CHANGES_FLAT = {"flat": {"2022-01-01.2022-12-31": 5}}
-GROWS_WITH_THE_INDEX = UpratingRule(IndexReading("price_index"), None)
+CHANGES_THE_AMOUNT = {"amount": {"2022-01-01.2022-12-31": 5}}
 CHANGES_THE_INDEX = {"price_index": {"2022-01-01.2022-12-31": 3}}
+INDEXES_FLAT = Reform.from_changes(
+    [
+        ParameterChange(
+            "flat",
+            "2022-01-01",
+            value=5,
+            indexing=UpratingRule(IndexReading("price_index"), None),
+        )
+    ]
+)
 
 
 @pytest.fixture
@@ -719,28 +729,50 @@ def test_a_policy_leaves_the_law_as_it_was(tmp_path, steps, change):
 
 
 @pytest.mark.parametrize(
-    ("indexing", "later_changes"),
+    ("path", "policies"),
     [
-        (None, {}),
-        (GROWS_WITH_THE_INDEX, {}),
-        (GROWS_WITH_THE_INDEX, {"price_index": {"2022-01-01.2022-12-31": 3}}),
+        ("flat", [CHANGES_FLAT]),
+        ("flat", [INDEXES_FLAT]),
+        ("flat", [INDEXES_FLAT, CHANGES_THE_INDEX]),
+        ("amount", [CHANGES_THE_AMOUNT, CHANGES_THE_INDEX]),
     ],
-    ids=["plain", "indexed", "indexed again"],
+    ids=["plain", "indexed", "indexed again", "grown again"],
 )
 def test_a_stated_value_set_after_a_policy_shows_in_the_values(
-    tmp_path, indexing, later_changes
+    tmp_path, path, policies
 ):
-    system = shares_the_law(law_of(tmp_path))
-    change = ParameterChange("flat", "2022-01-01", value=5, indexing=indexing)
-    apply_parameter_changes(system, Reform.from_changes([change]))
-    if later_changes:
+    system = law_of(tmp_path)
+    for policy in policies:
         system = shares_the_law(system)
-        apply_parameter_changes(system, later_changes)
+        apply_parameter_changes(system, policy)
+    parameter = parameters_of(system).get_child(path)
+
+    parameter.stated_values[-1].value = 99
+
+    assert parameter.values_list[-1].value == 99
+
+
+def test_a_stated_value_set_after_a_later_reform_shows_in_the_values(tmp_path):
+    system = shares_the_law(law_of(tmp_path))
+    apply_parameter_changes(system, CHANGES_THE_AMOUNT)
+    system.apply_reform_set(INDEXES_FLAT)
     flat = parameters_of(system).flat
 
     flat.stated_values[-1].value = 99
 
     assert flat.values_list[-1].value == 99
+
+
+def test_a_note_that_a_reform_makes_after_an_indexed_change_stays(tmp_path):
+    def index_and_note(system: TaxBenefitSystem) -> None:
+        INDEXES_FLAT.apply(system)
+        parameters_of(system).flat.values_list[-1].metadata["note"] = "kept"
+
+    system = shares_the_law(law_of(tmp_path))
+
+    apply_parameter_changes(system, reform_that(index_and_note))
+
+    assert parameters_of(system).flat.values_list[-1].metadata["note"] == "kept"
 
 
 def test_a_policy_changes_what_another_name_shows(tmp_path, copied):
@@ -870,12 +902,21 @@ def test_a_policy_sets_in_place_what_a_hidden_name_shows(tmp_path):
     assert changed == [None, ["flat"]]
 
 
+def test_a_node_that_lists_new_objects_each_time_gives_no_work(tmp_path, compared):
+    name = ParameterStep("name", add_a_hidden_name, after="backdate")
+    system = shares_the_law(law_of(tmp_path, name))
+
+    apply_parameter_changes(system, CHANGES_FLAT)
+
+    assert compared == ["flat"]
+
+
 class ListsATotal(ParameterNode):
     """A node that lists a parameter which isn't one of its children."""
 
     def __init__(self, name: str, data: dict[str, Any]) -> None:
         super().__init__(name, data=data)
-        self.total = Parameter(f"{name}.total", {"2020-01-01": 3})
+        self.total = Parameter(f"{name}.total", {"2020-01-01": 3, "2024-01-01": 7})
 
     def get_descendants(self) -> Iterator[Any]:
         yield from super().get_descendants()
@@ -885,6 +926,22 @@ class ListsATotal(ParameterNode):
         copied: Any = super().clone()
         copied.total = self.total.clone()
         return copied
+
+
+def test_a_policy_interpolates_a_parameter_that_a_node_only_lists(tmp_path):
+    def add_node(system: TaxBenefitSystem) -> None:
+        parameters_of(system).add_child("listed", ListsATotal("listed", data={}))
+
+    def interpolate_the_total(system: TaxBenefitSystem) -> None:
+        total = parameters_of(system).listed.total
+        total.metadata["interpolation"] = {"interval": "year"}
+
+    law = law_of(tmp_path, ParameterStep("node", add_node, after="load"))
+    system = shares_the_law(law)
+
+    apply_parameter_changes(system, reform_that(interpolate_the_total))
+
+    assert parameters_of(system).listed.total("2022-06-01") == 5
 
 
 def test_a_policy_passes_metadata_on_to_all_that_a_node_lists(tmp_path):

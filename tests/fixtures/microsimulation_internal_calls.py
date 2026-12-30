@@ -210,16 +210,51 @@ def _reads_in_a_nested_context(person, period, parameters):
     return _zeros(person)
 
 
-def _starts_a_worker(person, period, parameters):
-    # The worker runs a calculation in a context copied here. This formula
-    # returns once the worker's calculation has started, and the worker keeps
-    # running after this formula's calculation ends, until a test releases it.
+def _in_the_kept_context(calculate, variable_name, period):
+    context = RECEIVED["context"]
+    assert isinstance(context, contextvars.Context)
+    return context.run(calculate, variable_name, period)
+
+
+def _reads_in_a_worker_threads_context(person, period, parameters):
+    # As above, with the nested calculation in a worker thread.
+    calculate = person.simulation.calculate
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        context = contextvars.copy_context()
+        pool.submit(context.run, calculate, "probe_keeps_its_context", period).result()
+    RECEIVED["worker thread's context"] = _in_the_kept_context(
+        calculate, "yearly_grant", period
+    )
+    return _zeros(person)
+
+
+def _reads_in_another_simulations_context(person, period, parameters):
+    # As above, with the nested calculation in another simulation.
+    other = ProbeMicrosimulation(dataset=example_dataset())
+    other.calculate("probe_keeps_its_context", period)
+    RECEIVED["another simulation's context"] = _in_the_kept_context(
+        person.simulation.calculate, "yearly_grant", period
+    )
+    return _zeros(person)
+
+
+def _calculates_in_the_kept_context(person, period, parameters):
+    # A test keeps the context of a calculation that has ended.
+    calculate = person.simulation.calculate
+    _in_the_kept_context(calculate, "probe_reads_own_simulation", period)
+    return _zeros(person)
+
+
+def _start_a_worker(simulation, period):
+    # The worker runs a calculation in a context copied here. The formula that
+    # calls this returns once the worker's calculation has started, and the
+    # worker keeps running after the formula's calculation ends, until a test
+    # releases it.
     started, release = threading.Event(), threading.Event()
     context = contextvars.copy_context()
-    inner = ProbeMicrosimulation(dataset=example_dataset())
     worker = threading.Thread(
         target=context.run,
-        args=(inner.calculate, "probe_waits_then_reads", period),
+        args=(simulation.calculate, "probe_waits_then_reads", period),
         daemon=True,
     )
     RECEIVED["worker started"] = started
@@ -227,6 +262,15 @@ def _starts_a_worker(person, period, parameters):
     RECEIVED["worker"] = worker
     worker.start()
     started.wait(timeout=30)
+
+
+def _starts_a_worker(person, period, parameters):
+    _start_a_worker(ProbeMicrosimulation(dataset=example_dataset()), period)
+    return _zeros(person)
+
+
+def _starts_a_worker_on_its_simulation(person, period, parameters):
+    _start_a_worker(person.simulation, period)
     return _zeros(person)
 
 
@@ -303,7 +347,18 @@ PROBES = [
     _probe("probe_reads_from_worker_threads", _reads_from_worker_threads),
     _probe("probe_keeps_its_context", _keeps_its_context),
     _probe("probe_reads_in_a_nested_context", _reads_in_a_nested_context),
+    _probe(
+        "probe_reads_in_a_worker_threads_context", _reads_in_a_worker_threads_context
+    ),
+    _probe(
+        "probe_reads_in_another_simulations_context",
+        _reads_in_another_simulations_context,
+    ),
+    _probe("probe_calculates_in_the_kept_context", _calculates_in_the_kept_context),
     _probe("probe_starts_a_worker", _starts_a_worker),
+    _probe(
+        "probe_starts_a_worker_on_its_simulation", _starts_a_worker_on_its_simulation
+    ),
     _probe("probe_waits_then_reads", _waits_then_reads),
     _probe("probe_raises", _raises),
     _probe("probe_monthly_raises", _raises, definition_period=MONTH),

@@ -9,7 +9,7 @@ and so on. Each such call built weights from ``household_weight`` and decoded
 enums, and core then threw the weights away before storing the value.
 Decoding broke enum reads with ADD and DIVIDE (core issue #658).
 
-Now a call that arrives while another of these three methods is running, in
+Now a call that arrives while a calculation is running in any simulation, in
 the same thread or a context copied from it, is a call from inside a
 calculation. Left at their defaults, its ``use_weights`` and ``decode_enums``
 mean a plain array with enums left as codes, as a ``Simulation`` returns. A
@@ -19,6 +19,8 @@ argument wins in both cases.
 
 import sys
 from contextlib import contextmanager
+from contextvars import Context
+from threading import Event, Thread
 from unittest import mock
 
 import numpy as np
@@ -169,12 +171,11 @@ def test_microsimulation_built_inside_a_microsimulation_formula_gets_arrays():
     assert_array(RECEIVED["new microsimulation calculate"], GRANT)
 
 
-def test_microsimulation_built_inside_a_simulation_formula_gets_weights():
-    # Only a running Microsimulation call makes a call internal. A plain
-    # Simulation's calculation does not, so this one is weighted, as before.
+def test_microsimulation_built_inside_a_simulation_formula_gets_arrays():
+    # A plain Simulation's calculation makes a call internal too.
     simulation().calculate("probe_builds_a_microsimulation", DATASET_YEAR)
 
-    assert_weighted(RECEIVED["new microsimulation calculate"], GRANT)
+    assert_array(RECEIVED["new microsimulation calculate"], GRANT)
 
 
 def test_worker_thread_follows_its_context():
@@ -204,10 +205,51 @@ def test_context_copied_in_a_formula_gets_weights_after_the_calculation_ends():
     assert_weighted(result, GRANT)
 
 
+def test_ended_calculation_in_a_copied_context_does_not_count():
+    # The context holds the record of a plain Simulation's calculation, which
+    # has ended, so a call made in it comes from outside a calculation.
+    simulation().calculate("probe_keeps_its_context", DATASET_YEAR)
+    context = RECEIVED["context"]
+    assert isinstance(context, Context)
+
+    result = context.run(microsimulation().calculate, "yearly_tenure", DATASET_YEAR)
+
+    assert_weighted(result, TENURE_NAMES)
+
+
 def test_context_copied_in_a_nested_call_stays_inside_while_an_outer_call_runs():
     microsimulation().calculate("probe_reads_in_a_nested_context", DATASET_YEAR)
 
     assert_array(RECEIVED["nested context calculate"], GRANT)
+
+
+@pytest.mark.parametrize(
+    ("probe", "label"),
+    [
+        ("probe_reads_in_a_worker_threads_context", "worker thread's context"),
+        ("probe_reads_in_another_simulations_context", "another simulation's context"),
+    ],
+    ids=["worker thread", "another simulation"],
+)
+def test_context_copied_in_an_ended_calculation_stays_inside_an_outer_one(probe, label):
+    # As above, where the nested calculation has a record of its own, which
+    # says that it has ended. The outer one is still running.
+    microsimulation().calculate(probe, DATASET_YEAR)
+
+    assert_array(RECEIVED[label], GRANT)
+
+
+def test_formula_run_in_an_ended_calculations_context_gets_arrays():
+    # A formula of the same simulation starts a calculation in that context,
+    # in the same thread. The formula it runs is inside that calculation.
+    simulation_under_test = microsimulation()
+    simulation_under_test.calculate("probe_keeps_its_context", DATASET_YEAR)
+    simulation_under_test.calculate(
+        "probe_calculates_in_the_kept_context", DATASET_YEAR
+    )
+
+    assert_array(RECEIVED["calculate"], GRANT)
+    assert_codes(RECEIVED["calculate enum"])
 
 
 def test_call_in_a_copied_context_stays_inside_after_the_first_call_ends():
@@ -222,6 +264,31 @@ def test_call_in_a_copied_context_stays_inside_after_the_first_call_ends():
             RECEIVED["worker"].join(timeout=30)
 
     assert not RECEIVED["worker"].is_alive()
+    assert_array(RECEIVED["worker calculate"], GRANT)
+    assert_codes(RECEIVED["worker calculate enum"])
+
+
+def release_worker():
+    """Let the worker that a probe formula started go on, and wait for its end."""
+    release, worker = RECEIVED["release worker"], RECEIVED["worker"]
+    assert isinstance(release, Event)
+    assert isinstance(worker, Thread)
+    release.set()
+    worker.join(timeout=30)
+    assert not worker.is_alive()
+
+
+def test_call_on_the_same_simulation_in_a_copied_context_stays_inside():
+    # As above, with a worker that calculates in the simulation whose formula
+    # started it.
+    try:
+        microsimulation().calculate(
+            "probe_starts_a_worker_on_its_simulation", DATASET_YEAR
+        )
+    finally:
+        if "worker" in RECEIVED:
+            release_worker()
+
     assert_array(RECEIVED["worker calculate"], GRANT)
     assert_codes(RECEIVED["worker calculate enum"])
 
@@ -266,6 +333,30 @@ def test_top_level_call_builds_one_weighted_series(method, variable, period, exp
     # ``defined_for`` mask, each month of a monthly variable read over a year,
     # the year of a yearly variable read over a month) build no weights.
     assert variables == [variable]
+
+
+def test_divide_over_a_year_is_weighted_once():
+    # Over a year, Simulation.calculate_divide reads the variable with
+    # ``self.calculate``. That read is part of the division, so it builds no
+    # weights and leaves enum codes; the division's result gets the weights.
+    simulation_under_test = microsimulation()
+    read = {}
+    calculate = Microsimulation.calculate
+
+    def record(self, variable_name, *arguments, **keywords):
+        value = calculate(self, variable_name, *arguments, **keywords)
+        read[variable_name] = value
+        return value
+
+    with (
+        weight_reads() as variables,
+        mock.patch.object(Microsimulation, "calculate", record),
+    ):
+        result = simulation_under_test.calculate_divide("yearly_tenure", DATASET_YEAR)
+
+    assert_codes(read["yearly_tenure"])
+    assert variables == ["yearly_tenure"]
+    assert_weighted(result, TENURE_CODES)
 
 
 def test_top_level_calculate_dataframe_is_weighted():

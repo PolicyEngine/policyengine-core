@@ -523,6 +523,11 @@ the check runs; the check names the date from which the name may go; and</p></li
 <li><p>the pull request adds a <code class="docutils literal notranslate"><span class="pre">breaking</span></code> changelog fragment; one that the base
 branch already holds, waiting for its release, doesn’t count.</p></li>
 </ol>
+<p>A class’s member that the pull request marks <code class="docutils literal notranslate"><span class="pre">&#64;internal</span></code> isn’t removed: it still works,
+and moves from the snapshot’s <code class="docutils literal notranslate"><span class="pre">classes</span></code> to its <code class="docutils literal notranslate"><span class="pre">core_internal</span></code>. It needs no entry, no
+waiting period and no <code class="docutils literal notranslate"><span class="pre">breaking</span></code> fragment. A name that <code class="docutils literal notranslate"><span class="pre">core_internal</span></code> lists at the merge
+base isn’t public, and may be removed at any time. <code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/public-names.md</span></code>
+says when a public name may get the mark.</p>
 <p>The check compares the snapshot at the merge base with the pull request’s. A
 class that leaves the snapshot counts as one removed name, the class’s own;
 its members don’t need entries of their own. It compares the files in

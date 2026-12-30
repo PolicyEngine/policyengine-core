@@ -902,7 +902,7 @@ renames one shows it in its diff. <code class="docutils literal notranslate"><sp
 fails when the two differ, naming each name that was added or removed. After
 changing a public name on purpose, or adding or removing the record entry of
 a deprecated public name, run <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">public-names</span></code> and commit the file. The
-file has three keys:</p>
+file has four keys:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">modules</span></code>: the names of each public module that <code class="docutils literal notranslate"><span class="pre">PUBLIC_MODULES</span></code> in
 <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/__init__.py</span></code> lists, today
@@ -916,10 +916,14 @@ class method on <code class="docutils literal notranslate"><span class="pre">cls
 class core defines, private ones included, so moving members into a private
 base class changes nothing, and from no other, so members Python or another
 library defines, such as <code class="docutils literal notranslate"><span class="pre">Enum.name</span></code>, are left out and the file is the same
-on every Python version.</p></li>
+on every Python version. The members marked <code class="docutils literal notranslate"><span class="pre">&#64;internal</span></code> are left out too.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core_internal</span></code>: for each of those classes that has some, its members marked
+<code class="docutils literal notranslate"><span class="pre">&#64;internal</span></code>, inherited ones included. Only core’s own code should call them, so
+they aren’t public. The collector stops at one whose name another of the
+classes has as a public name (see <code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/public-names.md</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">deprecated</span></code>: the names in the record of deprecated names,
-<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/deprecated_names.toml</span></code>, that the two other
-keys still list, as the record writes them (see
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/deprecated_names.toml</span></code>, that <code class="docutils literal notranslate"><span class="pre">modules</span></code> and
+<code class="docutils literal notranslate"><span class="pre">classes</span></code> still list, as the record writes them (see
 <code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/deprecations.md</span></code>).</p></li>
 </ul>
 <p>A name that starts with an underscore, <code class="docutils literal notranslate"><span class="pre">__call__</span></code> and the other special methods
@@ -932,8 +936,8 @@ test collects the names in a new Python process, which imports only the public
 modules, so a change another test makes to a core class can’t reach them. The
 collector stops unless it runs from the root of its own checkout and has
 imported that checkout’s core, so it can’t describe another copy’s code. It
-imports the record of deprecated names only when it collects, after that
-check, so it also names a copy of core older than the record, rather than
+imports the record of deprecated names and the marker only when it collects, after
+that check, so it also names a copy of core older than those, rather than
 stopping with an ImportError. The file ships in the wheel, where core’s own
 code reads it with <code class="docutils literal notranslate"><span class="pre">read_public_names()</span></code>, and
 <code class="docutils literal notranslate"><span class="pre">.github/check_distributions.py</span></code> refuses a wheel without it.</p>
@@ -963,7 +967,9 @@ code outside core should read and not set.</p></li>
 <code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/deprecations.md</span></code> describes. The row says who uses
 the name (<code class="docutils literal notranslate"><span class="pre">used_by</span></code>), what to use instead (<code class="docutils literal notranslate"><span class="pre">replacement</span></code>) and why (<code class="docutils literal notranslate"><span class="pre">reason</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core-internal</span></code>: only core’s own classes and modules should call the name. It
-stays without a warning, because core would warn about its own calls.</p></li>
+stays without a deprecation warning, because core would warn about its own calls.
+Its method carries <code class="docutils literal notranslate"><span class="pre">&#64;internal</span></code>, or a later change marks it: see
+<code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/public-names.md</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">private</span></code>: only its own class calls the name. It will start with an
 underscore, and the old name will stay for a while as an alias that warns.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">retired</span></code>: the name belongs to a part of core that will be removed, the macro

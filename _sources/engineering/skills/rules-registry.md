@@ -536,7 +536,7 @@ renames one shows it in its diff. `make public-names`
 fails when the two differ, naming each name that was added or removed. After
 changing a public name on purpose, or adding or removing the record entry of
 a deprecated public name, run `make public-names` and commit the file. The
-file has three keys:
+file has four keys:
 
 - `modules`: the names of each public module that `PUBLIC_MODULES` in
   `policyengine_core/_public_names/__init__.py` lists, today
@@ -550,10 +550,14 @@ file has three keys:
   class core defines, private ones included, so moving members into a private
   base class changes nothing, and from no other, so members Python or another
   library defines, such as `Enum.name`, are left out and the file is the same
-  on every Python version.
+  on every Python version. The members marked `@internal` are left out too.
+- `core_internal`: for each of those classes that has some, its members marked
+  `@internal`, inherited ones included. Only core's own code should call them, so
+  they aren't public. The collector stops at one whose name another of the
+  classes has as a public name (see `docs/engineering/skills/public-names.md`).
 - `deprecated`: the names in the record of deprecated names,
-  `policyengine_core/_public_names/deprecated_names.toml`, that the two other
-  keys still list, as the record writes them (see
+  `policyengine_core/_public_names/deprecated_names.toml`, that `modules` and
+  `classes` still list, as the record writes them (see
   `docs/engineering/skills/deprecations.md`).
 
 A name that starts with an underscore, `__call__` and the other special methods
@@ -566,8 +570,8 @@ test collects the names in a new Python process, which imports only the public
 modules, so a change another test makes to a core class can't reach them. The
 collector stops unless it runs from the root of its own checkout and has
 imported that checkout's core, so it can't describe another copy's code. It
-imports the record of deprecated names only when it collects, after that
-check, so it also names a copy of core older than the record, rather than
+imports the record of deprecated names and the marker only when it collects, after
+that check, so it also names a copy of core older than those, rather than
 stopping with an ImportError. The file ships in the wheel, where core's own
 code reads it with `read_public_names()`, and
 `.github/check_distributions.py` refuses a wheel without it.
@@ -600,7 +604,9 @@ marks:
   `docs/engineering/skills/deprecations.md` describes. The row says who uses
   the name (`used_by`), what to use instead (`replacement`) and why (`reason`).
 - `core-internal`: only core's own classes and modules should call the name. It
-  stays without a warning, because core would warn about its own calls.
+  stays without a deprecation warning, because core would warn about its own calls.
+  Its method carries `@internal`, or a later change marks it: see
+  `docs/engineering/skills/public-names.md`.
 - `private`: only its own class calls the name. It will start with an
   underscore, and the old name will stay for a while as an alias that warns.
 - `retired`: the name belongs to a part of core that will be removed, the macro

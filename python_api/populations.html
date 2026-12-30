@@ -260,26 +260,6 @@ and <code class="docutils literal notranslate"><span class="pre">ids</span></cod
 <code class="docutils literal notranslate"><span class="pre">get_holder</span></code>. An attribute it does not have, such as
 <code class="docutils literal notranslate"><span class="pre">person.household</span></code>, is looked up as a projector shortcut.</p>
 <dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.populations.population.Population.check_array_compatible_with_entity">
-<span class="sig-name descname"><span class="pre">check_array_compatible_with_entity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">array</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.check_array_compatible_with_entity" title="Permalink to this definition">#</a></dt>
-<dd><p>Raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> unless <code class="docutils literal notranslate"><span class="pre">array</span></code> has one value per member.</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.populations.population.Population.check_period_validity">
-<span class="sig-name descname"><span class="pre">check_period_validity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.check_period_validity" title="Permalink to this definition">#</a></dt>
-<dd><p>Raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if <code class="docutils literal notranslate"><span class="pre">period</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
-<p>The message names the file, the line number and the code of the
-call two frames up the stack. That is the formula that asked for
-<code class="docutils literal notranslate"><span class="pre">variable_name</span></code> without a period only when it called a person
-population, <code class="docutils literal notranslate"><span class="pre">current_law</span></code> on any population, or
-<code class="docutils literal notranslate"><span class="pre">Simulation.supplied_current_law_value</span></code> directly. A call of a group
-population, or a call through a projector or a <code class="docutils literal notranslate"><span class="pre">PopulationSubset</span></code>,
-passes through core’s own frames, so the message names core’s code
-(<code class="docutils literal notranslate"><span class="pre">GroupPopulation.__call__</span></code> for a group population).</p>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">simulation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="simulations.html#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_arrays</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.clone" title="Permalink to this definition">#</a></dt>
 <dd><p>Return a copy of the population for <code class="docutils literal notranslate"><span class="pre">simulation</span></code>.</p>
@@ -413,25 +393,10 @@ none yet.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.populations.population.Population.has_stored_values">
-<span class="sig-name descname"><span class="pre">has_stored_values</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.has_stored_values" title="Permalink to this definition">#</a></dt>
-<dd><p>Return whether any existing holder contains inputs or results.</p>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.stored_after">
 <span class="sig-name descname"><span class="pre">stored_after</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sequence</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">policyengine_core.periods.period_.Period</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.stored_after" title="Permalink to this definition">#</a></dt>
 <dd><p>List what was stored after this sequence number.</p>
 <p>Each item is a variable’s name, a branch and a period.</p>
-</dd></dl>
-
-<dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.populations.population.Population.stored_definition">
-<span class="sig-name descname"><span class="pre">stored_definition</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.stored_definition" title="Permalink to this definition">#</a></dt>
-<dd><p>Return the definition an input to <code class="docutils literal notranslate"><span class="pre">variable</span></code> is stored under.</p>
-<p>An existing holder keeps its own definition when <code class="docutils literal notranslate"><span class="pre">variable</span></code> changes
-its entity or <code class="docutils literal notranslate"><span class="pre">ETERNITY</span></code> storage (see <code class="docutils literal notranslate"><span class="pre">get_holder</span></code>). This makes
-and binds no holder.</p>
 </dd></dl>
 
 <dl class="py method">

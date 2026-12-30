@@ -274,6 +274,9 @@ finding, in the form <code class="docutils literal notranslate"><span class="pre
 policyengine_us/saved_values.py :: &lt;module&gt; :: from policyengine_core.simulations.simulation import _latest_input_key
 policyengine_us/saved_values.py :: is_saved :: simulation._fast_cache
 
+core-internal: 1 finding
+policyengine_us/system.py :: CountryTaxBenefitSystem.version :: super().get_package_metadata
+
 assignments: 1 finding
 policyengine_us/start_up.py :: install :: Simulation.clone
 
@@ -295,6 +298,15 @@ the same when the code around it moves.</p>
 expression that reads, sets or calls it, or a call that gives it as text,
 such as <code class="docutils literal notranslate"><span class="pre">getattr(simulation,</span> <span class="pre">&quot;_fast_cache&quot;)</span></code>. Use a public name instead, or
 ask for one in core.</p>
+<p><code class="docutils literal notranslate"><span class="pre">core-internal</span></code>
+: A method or property that core marks as for its own use, with <code class="docutils literal notranslate"><span class="pre">&#64;internal</span></code>: an
+expression that reads, sets or calls it, also on <code class="docutils literal notranslate"><span class="pre">super()</span></code>. It has no underscore,
+because core’s own classes call each other’s, but core can change or remove it in
+any release. <code class="docutils literal notranslate"><span class="pre">policyengine_core/_public_names/public_names.json</span></code> lists these names
+under <code class="docutils literal notranslate"><span class="pre">core_internal</span></code>. Use a public name instead, or ask for one in core.</p>
+<p>With the environment variable <code class="docutils literal notranslate"><span class="pre">POLICYENGINE_CORE_WARN_INTERNAL_USE</span></code> set to <code class="docutils literal notranslate"><span class="pre">1</span></code> before
+Python starts, core also gives a <code class="docutils literal notranslate"><span class="pre">policyengine_core.CoreInternalUseWarning</span></code> for each
+such call while your tests run. That finds the calls that this command can’t tell.</p>
 <p><code class="docutils literal notranslate"><span class="pre">assignments</span></code>
 : An assignment onto one of core’s classes, modules or functions, such as
 <code class="docutils literal notranslate"><span class="pre">Simulation.clone</span> <span class="pre">=</span> <span class="pre">slower_clone</span></code> or <code class="docutils literal notranslate"><span class="pre">setattr(Simulation,</span> <span class="pre">name,</span> <span class="pre">function)</span></code>.
@@ -369,7 +381,11 @@ branch adds when there is more than before:</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">private-names</span></code></p></td>
 <td><p>fails when there are more than before that the registry doesn’t accept with a reason</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.usage.deprecated-names</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.usage.core-internal-names</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">core-internal</span></code></p></td>
+<td><p>fails when there are more than before that the registry doesn’t accept with a reason</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.usage.deprecated-names</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">deprecated</span></code></p></td>
 <td><p>fails when there are more than before that the registry doesn’t accept with a reason</p></td>
 </tr>
@@ -392,7 +408,8 @@ one of its own objects the name of a private one of core’s can hide a use.</p>
 <p>A name that a function gives several values keeps all of them, wherever they are
 given. So a use can be listed because of a value that the name had before, such as
 an earlier loop’s.</p>
-<p>A deprecated method, property or attribute is told by its object in the same way.
+<p>A deprecated method, property or attribute, or a core-internal one, is told by its
+object in the same way.
 Where the files don’t say what the object is, it is told by its name if core’s own
 functions take their objects under that name, as <code class="docutils literal notranslate"><span class="pre">parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">simulation</span></code> are.
 Otherwise it is listed only if nothing else, in core or in the package, has a member
@@ -406,6 +423,10 @@ these places: the call that uses it; a default value; a call, by name, of a
 function of the same file; a tuple, list, set or dictionary that a loop goes
 over. The loop can name the collection if the same file defines it, or imports
 it by name from the file that does;</p></li>
+<li><p>a deprecated or core-internal name that is given as text to a local name, or in a
+collection that a loop goes over. It is found in the call that uses it, as in
+<code class="docutils literal notranslate"><span class="pre">getattr(holder,</span> <span class="pre">&quot;fits_definition&quot;)</span></code>, in a default value, and in a call, by name, of
+a function of the same file;</p></li>
 <li><p>an assignment onto a class, module or function of core’s that comes from a
 function’s result, a call of a method or of another file’s function, an object’s
 attribute or a dictionary;</p></li>

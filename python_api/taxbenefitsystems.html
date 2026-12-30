@@ -415,28 +415,6 @@ empty, and every other attribute is shared with this system.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_package_metadata">
-<span class="sig-name descname"><span class="pre">get_package_metadata</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_package_metadata" title="Permalink to this definition">#</a></dt>
-<dd><p>Get metadata about the country package this system is built from.</p>
-<dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Country package metadata</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>dict</p>
-</dd>
-</dl>
-<p>Example:
-&gt;&gt;&gt; tax_benefit_system.get_package_metadata()
-&gt;&gt;&gt; {
-&gt;&gt;&gt;    ‘location’: ‘/path/to/dir/containing/package’,
-&gt;&gt;&gt;    ‘name’: ‘openfisca-france’,
-&gt;&gt;&gt;    ‘repository_url’: ‘<a class="reference external" href="https://github.com/openfisca/openfisca-france">https://github.com/openfisca/openfisca-france</a>’,
-&gt;&gt;&gt;    ‘version’: ‘17.2.0’
-&gt;&gt;&gt;    }</p>
-</dd></dl>
-
-<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_parameters_at_instant">
 <span class="sig-name descname"><span class="pre">get_parameters_at_instant</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">instant</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant" title="policyengine_core.parameters.parameter_node_at_instant.ParameterNodeAtInstant"><span class="pre">ParameterNodeAtInstant</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_parameters_at_instant" title="Permalink to this definition">#</a></dt>
 <dd><p>Get the parameters of the legislation at a given instant.</p>

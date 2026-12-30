@@ -2,8 +2,8 @@
 
 Read this before a country package, or any other package built on core, replaces a
 method of core's, assigns onto one of core's classes, or uses a name of core's that
-starts with an underscore or is deprecated, and before you add an exception to one of
-these rules.
+starts with an underscore, is marked `@internal` or is deprecated, and before you add an
+exception to one of these rules.
 
 Core keeps, or deprecates first, only the names in its public modules
 (`docs/usage/public_modules.md`). A package that changes how core itself works can
@@ -137,6 +137,22 @@ renames and removes these names in any release, without a warning.
 Look for a public name first: `docs/usage/public_modules.md` lists the modules, and the
 page of each class in `docs/python_api/` its methods. When there is none, ask for one in
 core. A row can accept a new use in the meantime, with an `until` that names the issue.
+
+## core-internal-names
+
+`core.usage.core-internal-names`: a package doesn't read, set or call a method or property
+of core's classes that core marks `@internal`, also not through `super()`. Such a method
+has no underscore because core's own classes call each other's. It isn't public, and core
+changes or removes it in any release, without a warning.
+
+Look for a public name first, and ask for one in core when there is none, as for a private
+name. The [snapshot of core's names](https://github.com/PolicyEngine/policyengine-core/blob/master/policyengine_core/_public_names/public_names.json)
+lists the marked ones under `core_internal`. A row can accept a new use in the meantime,
+with an `until` that names the issue.
+
+The check can't always tell what an object is. To find the calls that it misses, run the
+package's tests with the environment variable `POLICYENGINE_CORE_WARN_INTERNAL_USE` set to
+`1`: each then gives a `policyengine_core.CoreInternalUseWarning`. See `public-names.md`.
 
 ## deprecated-names
 

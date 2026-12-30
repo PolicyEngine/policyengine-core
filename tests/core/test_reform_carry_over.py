@@ -1,14 +1,13 @@
-"""A ``Reform`` system keeps the settings its country's system declares.
+"""A ``Reform`` system carries inputs over when its country's system does.
 
-``Reform`` subclasses ``TaxBenefitSystem``, so a setting that class declares, such as
-``auto_carry_over_input_variables``, is found there and ``Reform.__getattr__`` never
-reaches the baseline's value. A system built with a reform that changed nothing then
+``Reform`` subclasses ``TaxBenefitSystem``, which declares
+``auto_carry_over_input_variables``, so ``Reform.__getattr__`` never reaches the
+baseline's value. A system built with a reform that changed nothing then
 stopped carrying inputs over: a person with a salary for 2022 had none in 2027.
 """
 
 from __future__ import annotations
 
-import inspect
 from typing import Any
 
 import numpy as np
@@ -16,39 +15,12 @@ import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem, Simulation
 from policyengine_core.reforms import Reform
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 INPUT_PERIOD = "2022-01"
 LATER_PERIOD = "2027-01"
 SALARY = 1000.0
 INCOME_TAX_RATE = 0.15
 RATE_PATH = "taxes.income_tax_rate"
-
-SETTINGS = {
-    "auto_carry_over_input_variables": True,
-    "basic_inputs": ["salary"],
-    "cache_blacklist": {"income_tax"},
-    "modelled_policies": None,  # The country template declares its own.
-    "person_key_plural": "persons",
-}
-
-NOT_INHERITED = {
-    # Each system has its own.
-    "_base_tax_benefit_system",
-    "_defined_for_checks_deferred",
-    "_parameters_at_instant_cache",
-    "baseline",
-    "entities",
-    "variable_module_metadata",
-    # Used to build the variables and parameters, which a reform takes from its
-    # baseline already built.
-    "first_parameter_instant",
-    "parameter_steps",
-    "parameters_dir",
-    "preprocess_parameters",
-    "skipped_parameter_steps",
-    "variables_dir",
-}
 
 
 class CarryOverSystem(CountryTaxBenefitSystem):
@@ -146,36 +118,3 @@ def test_a_reforms_own_setting_is_kept(baseline_carries, where):
             is not baseline_carries
         )
     assert baseline.auto_carry_over_input_variables is baseline_carries
-
-
-@pytest.mark.parametrize("setting", SETTINGS)
-def test_a_reform_of_a_reform_has_each_of_the_countrys_settings(setting):
-    declared = {} if SETTINGS[setting] is None else {setting: SETTINGS[setting]}
-    baseline = type("System", (CountryTaxBenefitSystem,), declared)()
-
-    reform = ChangeNothing(ChangeNothing(baseline))
-
-    assert getattr(baseline, setting) != getattr(TaxBenefitSystem, setting)
-    assert getattr(reform, setting) == getattr(baseline, setting)
-
-
-def test_every_setting_the_system_class_declares_is_inherited_or_listed():
-    """A setting added to ``TaxBenefitSystem`` needs a place in one of the lists.
-
-    ``Reform.__init__`` copies the ones named here on lines of their own.
-    """
-    copied_on_their_own = {
-        "decomposition_file_path",
-        "index_reading_day",
-        "parameter_aliases",
-        "removed_parameters",
-    }
-    declared = {
-        name
-        for name, value in vars(TaxBenefitSystem).items()
-        if not name.startswith("__")
-        and not inspect.isfunction(value)
-        and not isinstance(value, property)
-    }
-
-    assert declared == set(SETTINGS) | copied_on_their_own | NOT_INHERITED

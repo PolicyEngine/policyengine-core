@@ -1,1 +1,1 @@
-Carry inputs over to later periods in a system built with a `Reform`, as in its baseline: a reform now takes `auto_carry_over_input_variables`, `cache_blacklist`, `basic_inputs`, `modelled_policies` and `person_key_plural` from its baseline, unless its own class declares them.
+Carry inputs over to later periods in a system built with a `Reform` when its baseline does: a reform now takes `auto_carry_over_input_variables` from its baseline, unless its own class declares it.

@@ -195,19 +195,6 @@ def _apply_changes(
         raise
 
 
-_SETTINGS_FROM_BASELINE = (
-    "auto_carry_over_input_variables",
-    "basic_inputs",
-    "cache_blacklist",
-    "modelled_policies",
-    "person_key_plural",
-)
-"""The settings a reform takes from its baseline, unless its own class declares them.
-
-``TaxBenefitSystem`` declares them, so ``Reform.__getattr__`` never reaches the
-country's own."""
-
-
 def _declares(reform_class: type[Reform], setting: str) -> bool:
     """Return whether a class before ``TaxBenefitSystem`` declares ``setting``."""
     classes = reform_class.__mro__
@@ -295,11 +282,11 @@ class Reform(TaxBenefitSystem):
         )
         # A class attribute, so ``__getattr__`` never reaches the country's own.
         self.index_reading_day = baseline.index_reading_day
-        for setting in _SETTINGS_FROM_BASELINE:
-            if not _declares(type(self), setting):
-                setattr(
-                    self, setting, getattr(baseline, setting, getattr(self, setting))
-                )
+        # The same, but a reform's own class can declare another value.
+        if not _declares(type(self), "auto_carry_over_input_variables"):
+            self.auto_carry_over_input_variables = getattr(
+                baseline, "auto_carry_over_input_variables", False
+            )
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"

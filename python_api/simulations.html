@@ -1854,12 +1854,15 @@ there is no current-law system, or it has no parameters.</p>
 <p>A <cite>Simulation</cite> whose entities use weights to represent larger populations.</p>
 <p><code class="docutils literal notranslate"><span class="pre">calculate</span></code>, <code class="docutils literal notranslate"><span class="pre">calculate_add</span></code> and <code class="docutils literal notranslate"><span class="pre">calculate_divide</span></code> return a
 weighted <code class="docutils literal notranslate"><span class="pre">MicroSeries</span></code> to a caller outside a calculation, and
-<code class="docutils literal notranslate"><span class="pre">calculate</span></code> decodes enums to member names for it. A call made while
-another of these calls runs (by core, or by a formula) returns a plain
-array, with enums left as codes, as a <code class="docutils literal notranslate"><span class="pre">Simulation</span></code> does: core and
-formulas use the values, not the weights. Passing <code class="docutils literal notranslate"><span class="pre">use_weights</span></code> or
-<code class="docutils literal notranslate"><span class="pre">decode_enums</span></code> overrides either default. <code class="docutils literal notranslate"><span class="pre">calculate_dataframe</span></code> returns
-the same frame wherever it is called from.</p>
+<code class="docutils literal notranslate"><span class="pre">calculate</span></code> decodes enums to member names for it. A call made while a
+calculation runs, in this simulation or any other (by core, or by a
+formula), returns a plain array, with enums left as codes, as a
+<code class="docutils literal notranslate"><span class="pre">Simulation</span></code> does: core and formulas use the values, not the weights.
+A calculation starts in <code class="docutils literal notranslate"><span class="pre">Simulation</span></code>’s method, so a read that a subclass’s
+own method makes before it calls that one doesn’t count as made while its
+calculation runs.
+Passing <code class="docutils literal notranslate"><span class="pre">use_weights</span></code> or <code class="docutils literal notranslate"><span class="pre">decode_enums</span></code> overrides either default.
+<code class="docutils literal notranslate"><span class="pre">calculate_dataframe</span></code> returns the same frame wherever it is called from.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.apply_reform">
 <span class="sig-name descname"><span class="pre">apply_reform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reform</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="reforms.html#policyengine_core.reforms.Reform" title="policyengine_core.reforms.reform.Reform"><span class="pre">Reform</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.apply_reform" title="Permalink to this definition">#</a></dt>

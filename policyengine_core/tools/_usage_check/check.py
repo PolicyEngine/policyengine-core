@@ -23,6 +23,7 @@ from policyengine_core.tools._usage_check.scan import (
     deprecated_parameter_keys,
     import_paths,
     imports,
+    internal_names,
     modules_of_core,
     overrides,
     private_names,
@@ -38,6 +39,7 @@ CHECK = "check-usage"
 # Each kind of finding, with the functions that find it.
 KINDS = {
     "private-names": (imports, private_names),
+    "core-internal": (internal_names,),
     "assignments": (assignments,),
     "overrides": (overrides,),
     "deprecated": (
@@ -53,6 +55,7 @@ KINDS = {
 # The shared rule that each kind of finding breaks.
 RULES = {
     "private-names": "core.usage.private-names",
+    "core-internal": "core.usage.core-internal-names",
     "assignments": "core.usage.swapped-functions",
     "overrides": "core.usage.replaced-methods",
     "deprecated": "core.usage.deprecated-names",

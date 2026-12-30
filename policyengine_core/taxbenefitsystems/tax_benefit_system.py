@@ -26,6 +26,7 @@ from typing import (
 import yaml
 
 from policyengine_core import _calculation_counts, commons, periods, variables
+from policyengine_core._public_names.internal import internal
 from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.errors import VariableNotFoundError
@@ -595,6 +596,7 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
                 country_cache[instant] = parameters_at_instant
         return parameters_at_instant
 
+    @internal
     def get_package_metadata(self) -> dict:
         """Get metadata about the country package this system is built from.
 

@@ -9,6 +9,7 @@ import pandas as pd
 from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import populations, projectors
+from policyengine_core._public_names.internal import internal, without_wrappers
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
     _ByteCounter,
@@ -100,6 +101,7 @@ class Population:
         """
         return len(self.get_holder(variable_name).get_known_periods()) > 0
 
+    @internal
     def has_stored_values(self) -> bool:
         """Return whether any existing holder contains inputs or results."""
         return any(
@@ -186,6 +188,7 @@ class Population:
 
     # Calculations
 
+    @internal
     def check_array_compatible_with_entity(self, array: np.ndarray) -> None:
         """Raise ``ValueError`` unless ``array`` has one value per member."""
         if self.count != array.size:
@@ -196,6 +199,7 @@ class Population:
             )
             raise ValueError(msg)
 
+    @internal
     def check_period_validity(self, variable_name: str, period: Period) -> None:
         """Raise ``ValueError`` if ``period`` is ``None``.
 
@@ -209,7 +213,7 @@ class Population:
         (``GroupPopulation.__call__`` for a group population).
         """
         if period is None:
-            stack = traceback.extract_stack()
+            stack = without_wrappers(traceback.extract_stack())
             filename, line_number, _function_name, line_of_code = stack[-3]
             msg = f"""
 You requested computation of variable "{variable_name}", but you did not specify \
@@ -381,6 +385,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self._holders[variable_name] = holder = Holder(variable, self)
         return holder
 
+    @internal
     def stored_definition(self, variable: "Variable") -> "Variable":
         """Return the definition an input to ``variable`` is stored under.
 

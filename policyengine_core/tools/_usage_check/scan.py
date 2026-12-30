@@ -169,6 +169,22 @@ def _is_from_core(
     return False if is_told else None
 
 
+# --- names for core's own use -----------------------------------------------
+
+
+def internal_names(package: Package) -> Iterator[Finding]:
+    """Yield each expression that reads, sets or calls a method marked ``@internal``."""
+    members = package.core.internal_members
+    for scope in package.scopes():
+        for use in scope.uses:
+            if any(
+                is_member(package, member, use.holder, scope)
+                for name in package.sources.names_given(use, scope)
+                for member in members.get(name, ())
+            ):
+                yield _finding(scope, _shown(use))
+
+
 # --- assignments ------------------------------------------------------------
 
 

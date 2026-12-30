@@ -35,6 +35,9 @@ private-names: 2 findings
 policyengine_us/saved_values.py :: <module> :: from policyengine_core.simulations.simulation import _latest_input_key
 policyengine_us/saved_values.py :: is_saved :: simulation._fast_cache
 
+core-internal: 1 finding
+policyengine_us/system.py :: CountryTaxBenefitSystem.version :: super().get_package_metadata
+
 assignments: 1 finding
 policyengine_us/start_up.py :: install :: Simulation.clone
 
@@ -57,6 +60,17 @@ the same when the code around it moves.
   expression that reads, sets or calls it, or a call that gives it as text,
   such as `getattr(simulation, "_fast_cache")`. Use a public name instead, or
   ask for one in core.
+
+`core-internal`
+: A method or property that core marks as for its own use, with `@internal`: an
+  expression that reads, sets or calls it, also on `super()`. It has no underscore,
+  because core's own classes call each other's, but core can change or remove it in
+  any release. `policyengine_core/_public_names/public_names.json` lists these names
+  under `core_internal`. Use a public name instead, or ask for one in core.
+
+  With the environment variable `POLICYENGINE_CORE_WARN_INTERNAL_USE` set to `1` before
+  Python starts, core also gives a `policyengine_core.CoreInternalUseWarning` for each
+  such call while your tests run. That finds the calls that this command can't tell.
 
 `assignments`
 : An assignment onto one of core's classes, modules or functions, such as
@@ -128,6 +142,7 @@ The package, and the findings that it accepts, are in the repository's
 | `core.usage.replaced-methods` | `overrides` | fails when there are more than before, whatever the registry accepts |
 | `core.usage.swapped-functions` | `assignments` | fails when there are more than before, whatever the registry accepts |
 | `core.usage.private-names` | `private-names` | fails when there are more than before that the registry doesn't accept with a reason |
+| `core.usage.core-internal-names` | `core-internal` | fails when there are more than before that the registry doesn't accept with a reason |
 | `core.usage.deprecated-names` | `deprecated` | fails when there are more than before that the registry doesn't accept with a reason |
 
 Findings are counted for each rule, so replacing one with another passes. The command
@@ -148,7 +163,8 @@ A name that a function gives several values keeps all of them, wherever they are
 given. So a use can be listed because of a value that the name had before, such as
 an earlier loop's.
 
-A deprecated method, property or attribute is told by its object in the same way.
+A deprecated method, property or attribute, or a core-internal one, is told by its
+object in the same way.
 Where the files don't say what the object is, it is told by its name if core's own
 functions take their objects under that name, as `parameters` and `simulation` are.
 Otherwise it is listed only if nothing else, in core or in the package, has a member
@@ -163,6 +179,10 @@ These aren't found:
   function of the same file; a tuple, list, set or dictionary that a loop goes
   over. The loop can name the collection if the same file defines it, or imports
   it by name from the file that does;
+- a deprecated or core-internal name that is given as text to a local name, or in a
+  collection that a loop goes over. It is found in the call that uses it, as in
+  `getattr(holder, "fits_definition")`, in a default value, and in a call, by name, of
+  a function of the same file;
 - an assignment onto a class, module or function of core's that comes from a
   function's result, a call of a method or of another file's function, an object's
   attribute or a dictionary;

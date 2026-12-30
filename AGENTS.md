@@ -17,7 +17,7 @@ When writing or reviewing a formula, read
 `docs/engineering/skills/formula-rules.md`.
 
 Before a package built on core replaces one of core's methods, assigns onto one of
-its classes or uses one of its private names, read
+its classes or uses one of its private or core-internal names, read
 `docs/engineering/skills/usage-rules.md`.
 
 When reviewing changes to public APIs, architecture, documentation, or generated
@@ -35,6 +35,10 @@ baseline or its pinned version, read `docs/engineering/skills/type-checking.md`.
 
 Before deprecating or removing a name that code outside core may use, read
 `docs/engineering/skills/deprecations.md`.
+
+Before adding a method or property to a public class, calling a method of one core
+class from another, or marking a method `@internal`, read
+`docs/engineering/skills/public-names.md`.
 
 ## GitHub PRs
 
@@ -129,6 +133,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 - `core.usage.replaced-methods`: A package's class doesn't define a method or a property in place of a method or a private name of core's class, except a variable's `formula` methods, `TaxBenefitSystem.preprocess_situation`, `Reform.apply` and `Dataset.generate`. It declares what it needs in class attributes instead. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#replaced-methods))
 - `core.usage.swapped-functions`: A package doesn't assign onto core's classes, modules or functions, which changes core for every package in the process. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#swapped-functions))
 - `core.usage.private-names`: A package doesn't import, read, set or call a name of core's that starts with an underscore. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#private-names))
+- `core.usage.core-internal-names`: A package doesn't read, set or call a method or property of core's classes that core marks `@internal`: it is for core's own use, and core may change or remove it in any release. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#core-internal-names))
 - `core.usage.deprecated-names`: A package doesn't use what core has deprecated, such as a name, an argument or a parameter key, and imports core's names from its public modules. (blocking: check-usage on `policyengine_core/country_template`, `pr.yaml:quality`; [guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/usage-rules.md#deprecated-names))
 
 <!-- END GENERATED: rules -->

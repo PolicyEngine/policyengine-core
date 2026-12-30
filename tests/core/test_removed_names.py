@@ -179,6 +179,24 @@ def test_a_rename_counts_as_a_removal_and_an_addition():
     ]
 
 
+def test_a_name_marked_for_cores_own_use_needs_no_waiting_period():
+    """Marking a public method ``@internal`` moves it, and the method still works."""
+    marked = json.loads(json.dumps(BASE_SNAPSHOT))
+    marked["classes"]["Simulation"].remove("derivative")
+    marked["core_internal"] = {"Simulation": ["derivative"]}
+    gone = json.loads(json.dumps(marked))
+    del gone["core_internal"]
+    renamed = {**marked, "core_internal": {"Simulation": ["derivative_of"]}}
+
+    assert removal_check.removed_names(BASE_SNAPSHOT, marked) == []
+    # A core-internal name isn't public, so it may go at any time.
+    assert removal_check.removed_names(marked, gone) == []
+    # The mark covers the name that has it, and no other.
+    assert removal_check.removed_names(BASE_SNAPSHOT, renamed) == [
+        "Simulation.derivative"
+    ]
+
+
 def test_a_removed_class_counts_once_not_once_per_member():
     removed_class = without(BASE_SNAPSHOT, "policyengine_core", "Simulation")
     del removed_class["classes"]["Simulation"]

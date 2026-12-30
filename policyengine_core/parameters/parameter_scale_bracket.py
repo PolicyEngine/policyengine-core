@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from typing import Any, Optional
 
+from policyengine_core._public_names.internal import internal
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.parameters.config import COMMON_KEYS
 
@@ -39,6 +40,7 @@ class ParameterScaleBracket(ParameterNode):
         return clone
 
     @staticmethod
+    @internal
     def allowed_unit_keys() -> list[str]:
         """Return the metadata keys for the components' units, such as ``rate_unit``."""
         return [key + "_unit" for key in ParameterScaleBracket._component_keys]

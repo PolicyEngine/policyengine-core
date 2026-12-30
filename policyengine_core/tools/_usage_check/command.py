@@ -1,9 +1,10 @@
 """The ``policyengine-core check-usage`` command.
 
 It reads a package's files, without importing the package, and finds where they use
-the installed core in a way that core doesn't support: its private names, assignments
-onto its classes, modules and functions, replacements of its classes' methods, and the
-names and import paths that it has deprecated. Given a folder, it prints every finding.
+the installed core in a way that core doesn't support: its private names, the methods
+that it marks as for its own use, assignments onto its classes, modules and functions,
+replacements of its classes' methods, and the names and import paths that it has
+deprecated. Given a folder, it prints every finding.
 With ``--base-ref`` it fails on the findings that a change adds, for each package that
 the repository's registry includes.
 

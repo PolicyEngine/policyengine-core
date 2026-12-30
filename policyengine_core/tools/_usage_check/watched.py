@@ -1,4 +1,6 @@
-"""Keep the reads and calls that can be of a name that core has deprecated.
+"""Keep the reads and calls that can be of a name that core tells packages not to use.
+
+That is a deprecated name, or a method marked ``@internal`` for core's own use.
 
 A package reads far more names and attributes than those. The rest are let go once
 their file is read.
@@ -16,9 +18,9 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class Watched:
-    """The last part of each name that core has deprecated."""
+    """The last part of each name to look for."""
 
-    # The members of a class.
+    # The deprecated members of a class, and those for core's own use.
     members: frozenset[str] = frozenset()
     # The names of a module.
     names: frozenset[str] = frozenset()

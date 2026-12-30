@@ -1,3 +1,10 @@
+## [3.63.1] - 2026-12-30
+
+### Fixed
+
+- A `Microsimulation` that a plain `Simulation`'s formula builds or calls now returns a plain array, with enums as codes, from `calculate`, `calculate_add` and `calculate_divide`, as it already did inside a `Microsimulation`'s formula; pass `use_weights=True` for a weighted series, and `decode_enums=True` for enum names. `Simulation`'s own methods called on a `Microsimulation`, as in `Simulation.calculate_divide(microsimulation, ...)`, now give plain arrays too, also to the formulas they run.
+
+
 ## [3.63.0] - 2026-12-28
 
 ### Added

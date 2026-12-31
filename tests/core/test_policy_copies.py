@@ -230,9 +230,9 @@ def compared(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     names: list[str] = []
     record_edits = _direct_edits.record_edits
 
-    def noted(parameter: Parameter, law_parameter: Parameter) -> None:
+    def noted(parameter: Parameter, law_parameter: Parameter, **options: Any) -> None:
         names.append(parameter.name)
-        record_edits(parameter, law_parameter)
+        record_edits(parameter, law_parameter, **options)
 
     monkeypatch.setattr(_direct_edits, "record_edits", noted)
     return names

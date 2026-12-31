@@ -432,13 +432,24 @@ class _LawParameters:
         law_path = self._path_of_clone.get(id(parameter), path)
         return self.by_path.get(law_path)
 
+    def is_clone(self, parameter: Parameter) -> bool:
+        """Whether a parameter is one of the clones that a reform is applied to."""
+        return id(parameter) in self._path_of_clone
+
 
 def _record_edits(parameters: dict[str, Parameter], came_from: _LawParameters) -> None:
     """Record what a reform wrote other than with ``Parameter.update``."""
+    # A modifier can return a copy of the whole tree, whose parameters are the law's
+    # too. Next to the clones themselves, any other parameter is one the reform made.
+    is_copy = not any(map(came_from.is_clone, parameters.values()))
     for path, parameter in parameters.items():
         law_parameter = came_from.of(path, parameter)
         if law_parameter is not None:
-            _direct_edits.record_edits(parameter, law_parameter)
+            _direct_edits.record_edits(
+                parameter,
+                law_parameter,
+                is_the_laws=is_copy or came_from.is_clone(parameter),
+            )
 
 
 def _match_and_propagate_again(

@@ -46,7 +46,9 @@ _OWN_SETTINGS = "_own_growth_settings"
 a node above it first passed a growth setting on."""
 
 
-def record_edits(parameter: Parameter, earlier: Parameter) -> None:
+def record_edits(
+    parameter: Parameter, earlier: Parameter, *, is_the_laws: bool
+) -> None:
     """Tell the law's values from the reform's, where the reform set them directly.
 
     An edit made after ``Parameter.update`` is in the parameter's record. One
@@ -54,6 +56,9 @@ def record_edits(parameter: Parameter, earlier: Parameter) -> None:
 
     :param parameter: The parameter after the reform.
     :param earlier: The parameter before the reform, in the law's tree.
+    :param is_the_laws: Whether it is the law's own parameter, edited, and not
+        another one that the reform put in its place. The values that another one
+        is made with count as stated by the law.
     """
     record = record_of(parameter)
     law = values_without_reform(parameter)
@@ -71,7 +76,7 @@ def record_edits(parameter: Parameter, earlier: Parameter) -> None:
             changed_by_steps=False,
             written=as_written(earlier_law),
         ),
-        by_reform=True,
+        by_reform=is_the_laws,
     )
     changes = edits if record is None else (*edits, *record.changes)
     if changes:

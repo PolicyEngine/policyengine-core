@@ -86,6 +86,7 @@ def test_example_country_is_checked_as_a_package():
     del found["deprecated"]
     assert found == {
         "private-names": [],
+        "core-internal": [],
         "assignments": [],
         "overrides": [f"country_template/__init__.py :: {override}"],
     }
@@ -126,6 +127,7 @@ def test_folder_inside_a_package_gives_the_packages_entries(tmp_path):
 
     assert inside.entries == {
         "private-names": [],
+        "core-internal": [],
         "assignments": ["variables/income.py :: <module> :: Simulation.clone"],
         "overrides": ["variables/income.py :: income.__init__ :: Variable.__init__"],
         "deprecated": [],
@@ -150,6 +152,7 @@ def test_package_is_found_above_a_folder_without_an_init_file(tmp_path):
 
     assert result.entries == {
         "private-names": [],
+        "core-internal": [],
         "assignments": ["rate/rate.py :: <module> :: Simulation.clone"],
         "overrides": [],
         "deprecated": [],

@@ -1,6 +1,7 @@
 {
   "classes": {
     "CoreDeprecationWarning": [],
+    "CoreInternalUseWarning": [],
     "CurrentLawValuesMismatchError": [
       "entity",
       "variable"
@@ -52,8 +53,6 @@
     "GroupPopulation": [
       "all",
       "any",
-      "check_array_compatible_with_entity",
-      "check_period_validity",
       "clone",
       "count",
       "current_law",
@@ -67,7 +66,6 @@
       "get_role",
       "has_any_input",
       "has_role",
-      "has_stored_values",
       "ids",
       "max",
       "members",
@@ -81,7 +79,6 @@
       "reduce",
       "simulation",
       "stored_after",
-      "stored_definition",
       "sum",
       "value_from_first_person",
       "value_from_partner",
@@ -93,7 +90,6 @@
       "create_disk_storage",
       "default_array",
       "delete_arrays",
-      "fits_definition",
       "get_array",
       "get_input_periods",
       "get_known_branch_periods",
@@ -286,7 +282,6 @@
     ],
     "ParameterScaleBracket": [
       "add_child",
-      "allowed_unit_keys",
       "attach_to_parent",
       "baseline",
       "branch_name",
@@ -346,8 +341,6 @@
       "variable_name"
     ],
     "Population": [
-      "check_array_compatible_with_entity",
-      "check_period_validity",
       "clone",
       "count",
       "current_law",
@@ -360,11 +353,9 @@
       "get_rank",
       "has_any_input",
       "has_role",
-      "has_stored_values",
       "ids",
       "simulation",
       "stored_after",
-      "stored_definition",
       "value_from_partner"
     ],
     "Projector": [
@@ -405,7 +396,6 @@
       "from_changes",
       "from_dict",
       "full_key",
-      "get_package_metadata",
       "get_parameters_at_instant",
       "get_variable",
       "get_variables",
@@ -627,7 +617,6 @@
       "entities_by_singular",
       "entities_plural",
       "first_parameter_instant",
-      "get_package_metadata",
       "get_parameters_at_instant",
       "get_variable",
       "get_variables",
@@ -709,7 +698,6 @@
       "min_value",
       "module_name",
       "name",
-      "parse_boolean_input",
       "parse_formula_name",
       "possible_values",
       "quantity_type",
@@ -746,6 +734,35 @@
     "VariableNotFoundError": [
       "message",
       "variable_name"
+    ]
+  },
+  "core_internal": {
+    "GroupPopulation": [
+      "check_array_compatible_with_entity",
+      "check_period_validity",
+      "has_stored_values",
+      "stored_definition"
+    ],
+    "Holder": [
+      "fits_definition"
+    ],
+    "ParameterScaleBracket": [
+      "allowed_unit_keys"
+    ],
+    "Population": [
+      "check_array_compatible_with_entity",
+      "check_period_validity",
+      "has_stored_values",
+      "stored_definition"
+    ],
+    "Reform": [
+      "get_package_metadata"
+    ],
+    "TaxBenefitSystem": [
+      "get_package_metadata"
+    ],
+    "Variable": [
+      "parse_boolean_input"
     ]
   },
   "deprecated": [
@@ -806,6 +823,7 @@
     "policyengine_core": [
       "ArrayLike",
       "CoreDeprecationWarning",
+      "CoreInternalUseWarning",
       "CurrentLawValuesMismatchError",
       "CycleError",
       "DAY",
@@ -857,6 +875,7 @@
     "policyengine_core.country_api": [
       "ArrayLike",
       "CoreDeprecationWarning",
+      "CoreInternalUseWarning",
       "CurrentLawValuesMismatchError",
       "CycleError",
       "DAY",

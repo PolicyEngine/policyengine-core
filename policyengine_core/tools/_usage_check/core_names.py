@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from policyengine_core._public_names import deprecated_names, read_public_names
-from policyengine_core.tools._usage_check.deprecated import DeprecatedNames, watched
+from policyengine_core.tools._usage_check.deprecated import (
+    DeprecatedNames,
+    Member,
+    watched,
+)
 from policyengine_core.tools._usage_check.files import module_name, python_files
 from policyengine_core.tools._usage_check.follow import (
     ClassObject,
@@ -23,6 +28,9 @@ from policyengine_core.tools._usage_check.source import (
     Scope,
     is_private,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Mapping
 
 # The code of core's commands, such as this one. A package is never given its objects.
 COMMANDS = f"{CORE_PACKAGE}.tools._"
@@ -62,6 +70,8 @@ class CoreNames:
     # Those of them that none of its classes defines: functions set them on an object
     # that they are given.
     set_from_outside: frozenset[str]
+    # The members of its public classes that are marked @internal, by their names.
+    internal_members: Mapping[str, Collection[Member]]
     # What it has deprecated.
     deprecated: DeprecatedNames
     # The full names of its modules.
@@ -81,7 +91,11 @@ class CoreNames:
                 modules.append(name)
         text = deprecated_names.RECORD_FILE.read_text(encoding="utf-8")
         record = deprecated_names.read_record(text)
-        sources.watched = watched(record.values(), sources)
+        internal_members = _internal_members(sources)
+        deprecated = watched(record.values(), sources)
+        sources.watched = replace(
+            deprecated, members=deprecated.members.union(internal_members)
+        )
         import_paths = deprecated_names.read_import_paths(text)
         defined, set_on_objects = _private_members(sources, modules)
         return cls(
@@ -89,6 +103,7 @@ class CoreNames:
             tuple(_public_classes(sources)),
             private_members=frozenset(defined | set_on_objects),
             set_from_outside=frozenset(set_on_objects - defined),
+            internal_members=internal_members,
             deprecated=DeprecatedNames(sources, record, import_paths),
             modules=tuple(modules),
         )
@@ -134,6 +149,19 @@ def _public_classes(sources: Sources) -> list[Scope]:
                 if isinstance(meaning, ClassObject) and is_core_class(meaning.scope):
                     found[meaning.scope] = None
     return sorted(found, key=lambda scope: (scope.name, scope.module.name))
+
+
+def _internal_members(sources: Sources) -> dict[str, set[Member]]:
+    """Return the members that core's record of public names has as core-internal."""
+    snapshot = read_public_names()
+    found: dict[str, set[Member]] = defaultdict(set)
+    for module, names in snapshot["modules"].items():
+        for class_name in snapshot["core_internal"].keys() & set(names):
+            for meaning in sources.member(module, class_name):
+                if isinstance(meaning, ClassObject) and is_core_class(meaning.scope):
+                    for name in snapshot["core_internal"][class_name]:
+                        found[name].add(Member(meaning.scope, name))
+    return found
 
 
 def _private_members(sources: Sources, modules: list[str]) -> tuple[set[str], set[str]]:

@@ -3,7 +3,7 @@
 The snapshot, ``policyengine_core/_public_names/public_names.json``, lists the
 names a country package or an application can reach through core's public
 modules (``PUBLIC_MODULES`` in ``policyengine_core/_public_names``), so a pull
-request that adds, removes or renames one shows it in its diff. It has three
+request that adds, removes or renames one shows it in its diff. It has four
 keys:
 
 - ``modules``: for each public module, its names: its ``__all__``, which
@@ -15,7 +15,11 @@ keys:
   base class defined in ``policyengine_core``, private bases included, and
   from no other: a member Python or another library defines, such as
   ``Enum.name``, is left out, so the file is the same on every Python
-  version.
+  version. The members marked ``@internal`` are left out too.
+- ``core_internal``: for each of those classes that has some, its members
+  marked ``@internal`` (``policyengine_core/_public_names/internal.py``),
+  inherited ones included. They are for core's own use, so they aren't
+  public.
 - ``deprecated``: the names in the record of deprecated names
   (``policyengine_core/_public_names/deprecated_names.toml``) that the two
   other keys still list, as the record writes them, sorted
@@ -56,6 +60,7 @@ from policyengine_core._public_names import PUBLIC_MODULES, PUBLIC_NAMES_FILE
 
 if TYPE_CHECKING:
     import types
+    from collections.abc import Mapping
 
 CORE_PACKAGE = "policyengine_core"
 REGENERATE_COMMAND = "make public-names"
@@ -201,6 +206,54 @@ def class_members(cls: type, package: str = CORE_PACKAGE) -> list[str]:
     return sorted(name for name in names if not name.startswith("_"))
 
 
+def split_members(
+    classes: Mapping[str, type], package: str = CORE_PACKAGE
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Return the classes' public members, and those marked ``@internal``.
+
+    Each is keyed by the class's name. Every class has an entry in the first, and
+    a class with a marked member has one in the second. Python finds a member in
+    the first class that has it, so a method that replaces a marked one has the
+    mark only if it carries it too. The marker's module is imported here, as
+    ``recorded_names_still_public`` imports the record's.
+    """
+    marker = importlib.import_module("policyengine_core._public_names.internal")
+    public: dict[str, list[str]] = {}
+    core_internal: dict[str, list[str]] = {}
+    for class_name, cls in sorted(classes.items()):
+        members = class_members(cls, package)
+        marked = [
+            name
+            for name in members
+            if marker.is_internal(inspect.getattr_static(cls, name, None))
+        ]
+        public[class_name] = [name for name in members if name not in marked]
+        if marked:
+            core_internal[class_name] = marked
+    return public, core_internal
+
+
+def refuse_marks_on_public_names(
+    public: Mapping[str, list[str]], core_internal: Mapping[str, list[str]]
+) -> None:
+    """Raise ``ValueError`` if a marked member's name is another class's public one.
+
+    ``check-usage`` can't always tell which class an object has, and then goes by
+    the member's name, so another package's use of the public one could be
+    reported as a use of the marked one.
+    """
+    for class_name, marked in core_internal.items():
+        for name in marked:
+            holders = [f"{each}.{name}" for each in public if name in public[each]]
+            if holders:
+                message = (
+                    f"{class_name}.{name} is marked @internal, but "
+                    f"{', '.join(holders)} is public. Rename the marked one, or mark "
+                    "both."
+                )
+                raise ValueError(message)
+
+
 def recorded_names_still_public(public: dict) -> list[str]:
     """Return the names of the record of deprecated names that ``public`` holds.
 
@@ -221,8 +274,9 @@ def collect(modules: tuple[str, ...] = PUBLIC_MODULES) -> dict:
 
     A class two modules hold under one name is listed once. Two different
     classes under one name stop the collection, since the file keys classes
-    by name. ``deprecated`` lists the recorded deprecated names that the
-    collected names still hold.
+    by name, and so does a member marked ``@internal`` whose name another class
+    has as a public one. ``deprecated`` lists the recorded deprecated names that
+    the collected public names still hold.
     """
     module_entries: dict[str, list[str]] = {}
     classes: dict[str, type] = {}
@@ -242,11 +296,14 @@ def collect(modules: tuple[str, ...] = PUBLIC_MODULES) -> dict:
                     f"is {known.__module__}.{known.__qualname__}."
                 )
                 raise ValueError(message)
-    public = {
-        "modules": module_entries,
-        "classes": {name: class_members(classes[name]) for name in sorted(classes)},
+    members, core_internal = split_members(classes)
+    refuse_marks_on_public_names(members, core_internal)
+    public = {"modules": module_entries, "classes": members}
+    return {
+        **public,
+        "core_internal": core_internal,
+        "deprecated": recorded_names_still_public(public),
     }
-    return {**public, "deprecated": recorded_names_still_public(public)}
 
 
 def to_text(names: dict) -> str:
@@ -276,18 +333,30 @@ def _entry_differences(kind: str, recorded: dict, current: dict) -> list[str]:
     return lines
 
 
+def _listed_differences(kind: str, before: set[str], after: set[str]) -> list[str]:
+    """Return a line for each name of a kind that only one of the snapshots lists."""
+    return [
+        *(f"added {kind}: {name}" for name in sorted(after - before)),
+        *(f"removed {kind}: {name}" for name in sorted(before - after)),
+    ]
+
+
+def _member_names(classes: Mapping[str, list[str]]) -> set[str]:
+    """Return each class's members as ``<class>.<member>``."""
+    return {f"{owner}.{name}" for owner, names in classes.items() for name in names}
+
+
 def differences(recorded: dict, current: dict) -> list[str]:
     """Return one line for each public name the two snapshots don't share.
 
     A module's name is written ``<module>.<name>`` and a class's member
     ``<class>.<member>``, after ``added:`` or ``removed:``. A whole module or
     class that one snapshot lacks is one ``added module:``, ``added class:``,
-    ``removed module:`` or ``removed class:`` line. A recorded deprecated name
-    that only one snapshot's ``deprecated`` lists is an ``added deprecated:``
-    or ``removed deprecated:`` line.
+    ``removed module:`` or ``removed class:`` line. A member that only one
+    snapshot's ``core_internal`` lists, or a recorded deprecated name that only
+    one's ``deprecated`` does, is an ``added core-internal:``, ``removed
+    core-internal:``, ``added deprecated:`` or ``removed deprecated:`` line.
     """
-    before = set(recorded.get("deprecated", []))
-    after = set(current.get("deprecated", []))
     return (
         _entry_differences(
             "module", recorded.get("modules", {}), current.get("modules", {})
@@ -295,8 +364,16 @@ def differences(recorded: dict, current: dict) -> list[str]:
         + _entry_differences(
             "class", recorded.get("classes", {}), current.get("classes", {})
         )
-        + [f"added deprecated: {name}" for name in sorted(after - before)]
-        + [f"removed deprecated: {name}" for name in sorted(before - after)]
+        + _listed_differences(
+            "core-internal",
+            _member_names(recorded.get("core_internal", {})),
+            _member_names(current.get("core_internal", {})),
+        )
+        + _listed_differences(
+            "deprecated",
+            set(recorded.get("deprecated", [])),
+            set(current.get("deprecated", [])),
+        )
     )
 
 

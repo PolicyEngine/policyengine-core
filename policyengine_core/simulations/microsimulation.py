@@ -6,8 +6,7 @@ with entity weights (a weighted ``MicroSeries``) to a caller outside a calculati
 from, unless ``use_weights`` is false.
 """
 
-from contextvars import ContextVar, Token
-from typing import Dict, Optional, Tuple, Type
+from typing import ClassVar, Dict, Tuple, Type
 
 import numpy as np
 import pandas as pd
@@ -18,63 +17,9 @@ from policyengine_core.enums import EnumArray
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.config import MONTH, YEAR
+from policyengine_core.simulations._frames import calculation_is_running
 from policyengine_core.simulations.simulation import Simulation
 from policyengine_core.types import ArrayLike
-
-
-class _RunningCall:
-    """A ``Microsimulation`` calculate call, running until ``running`` is false.
-
-    ``enclosing`` is the record of the call that was running in the context
-    when this one started, if any.
-    """
-
-    __slots__ = ("enclosing", "running")
-
-    def __init__(self, enclosing: Optional["_RunningCall"]) -> None:
-        self.running = True
-        self.enclosing = enclosing
-
-
-# The innermost ``Microsimulation`` ``calculate``, ``calculate_add`` or
-# ``calculate_divide`` call running in this context. Core reads variables for
-# its own use through those same methods (the terms of ``adds``, a
-# ``defined_for`` mask, each month of a monthly variable read over a year, the
-# terms of ADD and DIVIDE), as do formulas. A call that arrives while one is
-# running comes from inside a calculation, and its defaults give a plain array
-# with enum codes.
-#
-# A context copied while a call runs (for a worker thread, say) holds that
-# call's record, and sees each call end when its ``running`` turns false; it
-# is inside while that call or one enclosing it runs. A call made in the copy
-# records itself there, so what it reads stays inside while it runs. A thread
-# starts with an empty context, so its calls come from outside, unless Python
-# gives new threads a copy of the starting thread's context
-# (``-X thread_inherit_context=1``, the default on free-threaded builds).
-_running_call: ContextVar[_RunningCall | None] = ContextVar(
-    "_microsimulation_running_call", default=None
-)
-
-
-def _inside_a_calculation() -> bool:
-    call = _running_call.get()
-    # In the context where the calls run, the innermost is running. Only a
-    # copied context can hold a call that has ended.
-    while call is not None and not call.running:
-        call = call.enclosing
-    return call is not None
-
-
-def _start_call() -> tuple[_RunningCall, Token]:
-    """Record a call as running; return what ``_end_call`` needs."""
-    call = _RunningCall(_running_call.get())
-    return call, _running_call.set(call)
-
-
-def _end_call(started: tuple[_RunningCall, Token]) -> None:
-    call, token = started
-    call.running = False
-    _running_call.reset(token)
 
 
 def _decode(values: ArrayLike) -> ArrayLike | np.ndarray:
@@ -93,13 +38,24 @@ class Microsimulation(Simulation):
 
     ``calculate``, ``calculate_add`` and ``calculate_divide`` return a
     weighted ``MicroSeries`` to a caller outside a calculation, and
-    ``calculate`` decodes enums to member names for it. A call made while
-    another of these calls runs (by core, or by a formula) returns a plain
-    array, with enums left as codes, as a ``Simulation`` does: core and
-    formulas use the values, not the weights. Passing ``use_weights`` or
-    ``decode_enums`` overrides either default. ``calculate_dataframe`` returns
-    the same frame wherever it is called from.
+    ``calculate`` decodes enums to member names for it. A call made while a
+    calculation runs, in this simulation or any other (by core, or by a
+    formula), returns a plain array, with enums left as codes, as a
+    ``Simulation`` does: core and formulas use the values, not the weights.
+    A calculation starts in ``Simulation``'s method, so a read that a subclass's
+    own method makes before it calls that one doesn't count as made while its
+    calculation runs.
+    Passing ``use_weights`` or ``decode_enums`` overrides either default.
+    ``calculate_dataframe`` returns the same frame wherever it is called from.
     """
+
+    # For a read that core makes where no calculation is running yet: the
+    # one-year read of ``Simulation.calculate_divide``. It gets the values as
+    # a read made while a calculation runs does.
+    _own_read_options: ClassVar[dict[str, bool]] = {
+        "use_weights": False,
+        "decode_enums": False,
+    }
 
     def get_weights(
         self,
@@ -170,7 +126,7 @@ class Microsimulation(Simulation):
         (see ``Microsimulation``).
         """
         if use_weights is None or decode_enums is None:
-            outside = not _inside_a_calculation()
+            outside = not calculation_is_running()
             if use_weights is None:
                 use_weights = outside
             if decode_enums is None:
@@ -179,11 +135,7 @@ class Microsimulation(Simulation):
             period = get_period(period)
         elif period is None and self.default_calculation_period is not None:
             period = get_period(self.default_calculation_period)
-        started = _start_call()
-        try:
-            values = super().calculate(variable_name, period, map_to, decode_enums)
-        finally:
-            _end_call(started)
+        values = super().calculate(variable_name, period, map_to, decode_enums)
         if not use_weights:
             return values
         weights = self.get_weights(variable_name, period, map_to)
@@ -204,19 +156,13 @@ class Microsimulation(Simulation):
         ``Microsimulation``). ``decode_enums`` defaults to ``False``.
         """
         if use_weights is None:
-            use_weights = not _inside_a_calculation()
+            use_weights = not calculation_is_running()
         if decode_enums is None:
             decode_enums = False
         # ``Population.__call__`` passes ``decode_enums`` with every ADD or
         # DIVIDE read in a formula. The terms are read inside this call, so
         # they are enum codes; the sum is decoded once, here.
-        started = _start_call()
-        try:
-            values = super().calculate_add(
-                variable_name, period, decode_enums=decode_enums
-            )
-        finally:
-            _end_call(started)
+        values = super().calculate_add(variable_name, period, decode_enums=decode_enums)
         if decode_enums:
             values = _decode(values)
         if map_to is not None:
@@ -244,19 +190,15 @@ class Microsimulation(Simulation):
         ``Microsimulation``). ``decode_enums`` defaults to ``False``.
         """
         if use_weights is None:
-            use_weights = not _inside_a_calculation()
+            use_weights = not calculation_is_running()
         if decode_enums is None:
             decode_enums = False
         # Over a year, ``Simulation.calculate_divide`` reads the variable with
-        # ``self.calculate``, inside this call, so it gets enum codes; the
-        # result is decoded once, here.
-        started = _start_call()
-        try:
-            values = super().calculate_divide(
-                variable_name, period, decode_enums=decode_enums
-            )
-        finally:
-            _end_call(started)
+        # ``self.calculate`` and ``_own_read_options``, so it gets enum codes;
+        # the result is decoded once, here.
+        values = super().calculate_divide(
+            variable_name, period, decode_enums=decode_enums
+        )
         if decode_enums:
             values = _decode(values)
         if map_to is not None:

@@ -275,6 +275,12 @@ counts as a removal and an addition) passes `.github/check_removed_names.py`, in
 3. the pull request adds a `breaking` changelog fragment; one that the base
    branch already holds, waiting for its release, doesn't count.
 
+A class's member that the pull request marks `@internal` isn't removed: it still works,
+and moves from the snapshot's `classes` to its `core_internal`. It needs no entry, no
+waiting period and no `breaking` fragment. A name that `core_internal` lists at the merge
+base isn't public, and may be removed at any time. `docs/engineering/skills/public-names.md`
+says when a public name may get the mark.
+
 The check compares the snapshot at the merge base with the pull request's. A
 class that leaves the snapshot counts as one removed name, the class's own;
 its members don't need entries of their own. It compares the files in

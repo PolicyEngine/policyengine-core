@@ -293,6 +293,93 @@ def test_members_of_private_bases_are_listed(write_package):
     ]
 
 
+MARKED_MEMBERS = {
+    "__init__.py": """
+        import functools
+
+        from policyengine_core._public_names.internal import internal
+
+
+        class _Stored:
+            @internal
+            def is_stored(self):
+                return True
+
+            @internal
+            def replaced(self):
+                return True
+
+            def read(self):
+                return 1
+
+
+        class Population(_Stored):
+            @property
+            @internal
+            def count(self):
+                return 1
+
+            @functools.cached_property
+            @internal
+            def ids(self):
+                return []
+
+            @staticmethod
+            @internal
+            def helper():
+                return 1
+
+            @classmethod
+            @internal
+            def build(cls):
+                return cls()
+
+            @internal
+            def _hidden(self):
+                return 1
+
+            def replaced(self):
+                return False
+
+
+        class Entity:
+            pass
+    """
+}
+
+
+def test_marked_members_are_listed_apart(write_package):
+    """An unmarked method that replaces a marked one is public, as Python finds it."""
+    package = write_package("sample_marked", MARKED_MEMBERS)
+    members = {
+        "Entity": package.Entity,
+        "Population": package.Population,
+    }
+
+    public, core_internal = public_names.split_members(members, package="sample_marked")
+
+    assert public == {"Entity": [], "Population": ["read", "replaced"]}
+    assert core_internal == {
+        "Population": ["build", "count", "helper", "ids", "is_stored"]
+    }
+
+
+def test_a_mark_on_a_name_that_another_public_class_has_is_refused(monkeypatch):
+    """Another package's call of the public one would be reported.
+
+    ``check-usage`` can't always tell which class an object has.
+    """
+    variable = importlib.import_module("policyengine_core.country_api").Variable
+    monkeypatch.setattr(
+        variable.default_array, "__core_internal__", True, raising=False
+    )
+
+    with pytest.raises(
+        ValueError, match=r"Variable\.default_array .*Holder\.default_array"
+    ):
+        public_names.collect()
+
+
 def test_a_public_module_without_all_is_refused(write_package):
     package = write_package(
         "sample_undeclared",
@@ -363,6 +450,27 @@ def test_difference_names_the_class_and_member():
         "added: Simulation.calculate_add",
         "removed: Simulation.populations",
         "added class: Variable",
+    ]
+    assert public_names.differences(current, current) == []
+
+
+def test_difference_names_the_core_internal_names():
+    """A member that gets the mark leaves the public names for the marked ones."""
+    recorded = {
+        "modules": {},
+        "classes": {"Holder": ["fits_definition", "get_array"], "Variable": []},
+        "core_internal": {"Variable": ["parse_boolean_input"]},
+    }
+    current = {
+        **recorded,
+        "classes": {"Holder": ["get_array"], "Variable": []},
+        "core_internal": {"Holder": ["fits_definition"]},
+    }
+
+    assert public_names.differences(recorded, current) == [
+        "removed: Holder.fits_definition",
+        "added core-internal: Holder.fits_definition",
+        "removed core-internal: Variable.parse_boolean_input",
     ]
     assert public_names.differences(current, current) == []
 

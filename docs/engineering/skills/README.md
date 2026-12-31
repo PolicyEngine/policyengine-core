@@ -24,6 +24,8 @@ Current skills:
   policyengine-uk compatibility comments to wait for.
 - `parameter_caches.md`: who fills, clears, copies and shares each cache of
   parameter values, and what a new way to write to a parameter has to do.
+- `public-names.md`: when a name of core's is public, core-internal or private,
+  and the marker `@internal` for a method that only core's own code calls.
 - `rules-registry.md`: the rules registry (`rules/registry.toml`), the rules
   tool that checks it, and how to add or change a rule.
 - `testing.md`: test placement, fixture scope, command, and environment

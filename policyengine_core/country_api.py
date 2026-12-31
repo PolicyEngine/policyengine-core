@@ -9,6 +9,7 @@ See docs/usage/public_modules.md.
 """
 
 from policyengine_core._public_names.deprecation import CoreDeprecationWarning
+from policyengine_core._public_names.internal import CoreInternalUseWarning
 from policyengine_core.build_metadata import get_runtime_metadata
 from policyengine_core.data import Dataset
 from policyengine_core.entities import build_entity
@@ -86,6 +87,7 @@ __all__ = [
     "YEAR",
     "ArrayLike",
     "CoreDeprecationWarning",
+    "CoreInternalUseWarning",
     "CurrentLawValuesMismatchError",
     "CycleError",
     "Dataset",

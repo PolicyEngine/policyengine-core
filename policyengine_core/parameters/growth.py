@@ -26,6 +26,7 @@ from policyengine_core.parameters._dated_values import is_calculated
 from policyengine_core.parameters._index_levels import IndexLevels, index_levels
 from policyengine_core.parameters._reform_record import (
     copy_with_values,
+    held_values,
     values_on_the_laws_dates,
 )
 from policyengine_core.parameters._todays_uprating_forms import (
@@ -243,7 +244,7 @@ def grow_values(
             parameter,
             [
                 entry
-                for entry in parameter.values_list
+                for entry in held_values(parameter)
                 if entry.source is not ValueSource.BACKDATED
                 and (not is_calculated(entry) or entry.instant_str < last.instant_str)
             ],
@@ -668,7 +669,7 @@ def with_the_laws_dates(index: Parameter) -> Parameter:
     step's, that is the index itself.
     """
     values = values_on_the_laws_dates(index)
-    if values is index.values_list:
+    if values is held_values(index):
         return index
     return copy_with_values(index, values)
 

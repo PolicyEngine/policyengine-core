@@ -462,7 +462,8 @@ class ParameterNode(AtInstantLike):
         ``RemovedParameterError``, an ``AttributeError``, for a name the country
         removed, and in a removed folder for any name it doesn't have.
         """
-        if not key.startswith("__"):
+        # The state is looked up on every write, and a tree nothing has read has none.
+        if key != "_tree_state" and not key.startswith("__"):
             found = find_old_name(self, key)
             if found is not None:
                 return found

@@ -9,6 +9,7 @@ from dateutil import rrule
 from dateutil.parser import parse
 from dateutil.relativedelta import relativedelta
 
+from policyengine_core.parameters._reform_record import held_values
 from policyengine_core.parameters.operations._base_mode_uprating import (
     _exact_growth,
     _project,
@@ -49,7 +50,7 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
     # Clone parameter's value list
     param_values = [
         value_at_instant.clone()
-        for value_at_instant in parameter.values_list
+        for value_at_instant in held_values(parameter)
         if value_at_instant.value is not None
     ]
 
@@ -113,7 +114,7 @@ def find_cadence_last(
     """
     # Clone parameter's value list
     uprater_values = [
-        value_at_instant.clone() for value_at_instant in uprater.values_list
+        value_at_instant.clone() for value_at_instant in held_values(uprater)
     ]
 
     # There's no guarantee of a particular order for the value list's items;
@@ -231,7 +232,7 @@ def uprate_by_cadence(
 
     # Set a starting reference value to calculate against
     reference_value = parameter.get_at_instant(instant(first_date.date()))
-    history = parameter.values_list.copy()
+    history = held_values(parameter).copy()
 
     # For each entry (corresponding to an enactment date) in the iteration list...
     for enactment_date in iterations:
@@ -255,7 +256,7 @@ def uprate_by_cadence(
         end_val = uprating_parameter.get_at_instant(instant(end_calc_date.date()))
 
         # Ensure that earliest date exists within uprater
-        first = uprating_parameter.values_list[-1].instant_str
+        first = held_values(uprating_parameter)[-1].instant_str
         if end_val is None or (start_val is None and str(start_calc_date) >= first):
             continue
         if start_val is None or (start_val == 0 and reference_value != 0):

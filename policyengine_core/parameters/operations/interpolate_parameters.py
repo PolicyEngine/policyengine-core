@@ -7,7 +7,10 @@ Only parameters with ``interpolation`` metadata get values, at each step of its
 import itertools
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
-from policyengine_core.parameters._reform_record import leaving_out_reform_values
+from policyengine_core.parameters._reform_record import (
+    held_values,
+    leaving_out_reform_values,
+)
 from policyengine_core.parameters._tree_state import raise_tree_version
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
@@ -34,13 +37,7 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
 
     """
     for parameter in root.get_descendants():
-        if isinstance(parameter, Parameter) and (
-            "interpolation" in parameter.metadata
-            and not parameter.interpolated
-            # Core no longer writes this key, but a tree pickled by an
-            # older Core has it, and so can metadata written by hand.
-            and not parameter.metadata["interpolation"].get("completed", False)
-        ):
+        if isinstance(parameter, Parameter) and waits_for_interpolation(parameter):
             # A reform's values are neither ends nor points of a gap: its
             # changes apply on top of the law's interpolated values.
             with leaving_out_reform_values(parameter):
@@ -54,10 +51,22 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
     return root
 
 
+def waits_for_interpolation(parameter: Parameter) -> bool:
+    """Whether the metadata asks for values that the parameter hasn't been given."""
+    return (
+        "interpolation" in parameter.metadata
+        and not parameter.interpolated
+        # Core no longer writes this key, but a tree pickled by an
+        # older Core has it, and so can metadata written by hand.
+        and not parameter.metadata["interpolation"].get("completed", False)
+    )
+
+
 def fill_gaps(parameter: Parameter) -> None:
     """Add a value at each step of the interval between two dated values."""
     interval_size = parameter.metadata["interpolation"]["interval"]
-    oldest_first = parameter.values_list[::-1]
+    values = held_values(parameter)
+    oldest_first = values[::-1]
     interpolated_entries = []
     for earlier, later in itertools.pairwise(oldest_first):
         # A null value ends the parameter, so there is nothing to interpolate
@@ -81,5 +90,5 @@ def fill_gaps(parameter: Parameter) -> None:
             )
             entry.source = ValueSource.CALCULATED
             interpolated_entries.append(entry)
-    parameter.values_list.extend(interpolated_entries)
-    parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
+    values.extend(interpolated_entries)
+    values.sort(key=lambda x: x.instant_str, reverse=True)

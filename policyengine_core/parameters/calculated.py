@@ -15,7 +15,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, NamedTuple, Self, cast
 
-from policyengine_core.parameters._reform_record import values_on_the_laws_dates
+from policyengine_core.parameters._reform_record import (
+    stated_values,
+    values_on_the_laws_dates,
+)
 from policyengine_core.parameters._uprating_rule import refuse
 from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
 from policyengine_core.parameters.parameter_change import ALL_TIME_START
@@ -101,7 +104,7 @@ class CalculationInputs:
 
         They leave out grown and calculated values, and any change that a reform makes.
         """
-        return _dated_values(self._input(path).stated_values)
+        return _dated_values(stated_values(self._input(path)))
 
     def _input(self, path: str) -> Parameter:
         if path not in self.parameters:
@@ -119,8 +122,9 @@ def _date_text(date: Instant | str) -> str:
 
 
 def _dated_values(entries: Iterable[ParameterAtInstant]) -> tuple[DatedValue, ...]:
+    # The metadata is copied, as the entries can be another tree's too.
     return tuple(
-        DatedValue(entry.instant_str, entry.value, entry.metadata, entry.source)
+        DatedValue(entry.instant_str, entry.value, dict(entry.metadata), entry.source)
         for entry in entries
     )
 
@@ -218,7 +222,7 @@ class CalculatedParameter:
             CalculationInputs(
                 path=parameter.name,
                 arguments=self.arguments,
-                own_values=_dated_values(parameter.stated_values),
+                own_values=_dated_values(stated_values(parameter)),
                 own_changes=parameter.reform_values,
                 parameters=inputs,
             )

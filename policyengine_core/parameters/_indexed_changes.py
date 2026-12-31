@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING
 from policyengine_core.parameters._dated_values import values_after_reform
 from policyengine_core.parameters._reform_record import (
     copy_with_values,
+    held_values,
     record_of,
+    take_own_values,
     values_on_the_laws_dates,
     values_without_reform,
     write_reform,
@@ -138,14 +140,15 @@ def apply_indexed_change(
     :func:`with_indexed_values` says what it takes and refuses.
     """
     change = with_indexed_values(change, parameter, root, parameter_paths, system)
+    take_own_values(parameter)
     record = record_of(parameter)
     values = values_after_reform(
-        parameter.values_list, [change], parameter_name=parameter.name
+        held_values(parameter), [change], parameter_name=parameter.name
     )
     write_reform(
         parameter,
         values,
-        parameter.values_list if record is None else record.without_reform,
+        held_values(parameter) if record is None else record.without_reform,
         (*parameter.reform_values, change),
         changed_by_steps=record is not None and record.changed_by_steps,
     )
@@ -161,6 +164,7 @@ def index_changes_again(
     """Calculate the later values of a parameter's indexed changes again."""
     if all(change.indexing is None for change in parameter.reform_values):
         return
+    take_own_values(parameter)
     changes = tuple(
         with_indexed_values(change, parameter, root, parameter_paths, system)
         for change in parameter.reform_values

@@ -20,7 +20,11 @@ from policyengine_core.parameters._dated_values import (
     law_entries,
 )
 from policyengine_core.parameters._indexed_changes import index_changes_again
-from policyengine_core.parameters._reform_record import leaving_out_reform_values
+from policyengine_core.parameters._reform_record import (
+    held_values,
+    leaving_out_reform_values,
+    set_values,
+)
 from policyengine_core.parameters._todays_uprating_forms import (
     TODAYS_KEYS,
     TodaysForm,
@@ -318,7 +322,7 @@ def _add_grown_values(
 
 def _drop_grown_values(parameter: Parameter) -> None:
     """Go back to what the parameter held before it first grew."""
-    parameter.values_list = law_entries(parameter.values_list)
+    set_values(parameter, law_entries(held_values(parameter)))
     if parameter.interpolated:
         fill_gaps(parameter)
 
@@ -375,9 +379,10 @@ def _with_law_none_filled(
 def _add_entries(parameter: Parameter, entries: "list[ParameterAtInstant]") -> None:
     """Add entries that today's arithmetic made to the parameter's values."""
     law_count = len(law_values(parameter))
-    parameter.values_list.extend(entries)
-    parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
-    if len(parameter.values_list) > law_count:
+    values = held_values(parameter)
+    values.extend(entries)
+    values.sort(key=lambda x: x.instant_str, reverse=True)
+    if len(values) > law_count:
         _clear_parent_cache(parameter)
 
 
@@ -395,7 +400,7 @@ def _fill_values(
     filled = [entry for entry in law if entry.value is not None]
     filled += [
         entry
-        for entry in parameter.values_list
+        for entry in held_values(parameter)
         if is_calculated(entry) and entry.instant_str <= replaces_after
     ]
     stated = {entry.instant_str for entry in filled}
@@ -409,7 +414,7 @@ def _fill_values(
             filled.append(dated_value(parameter, date, value, ValueSource.CALCULATED))
     filled += removals.values()
     filled.sort(key=lambda entry: entry.instant_str, reverse=True)
-    for entry in parameter.values_list:
+    for entry in held_values(parameter):
         if (
             entry.source is ValueSource.BACKDATED
             and filled
@@ -421,7 +426,7 @@ def _fill_values(
                     parameter, entry.instant_str, first_value, ValueSource.BACKDATED
                 )
             )
-    parameter.values_list = filled
+    set_values(parameter, filled)
     if values:
         _clear_parent_cache(parameter)
 

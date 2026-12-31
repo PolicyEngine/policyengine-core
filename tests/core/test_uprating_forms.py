@@ -80,7 +80,7 @@ def test_parameter_that_ended_needs_no_later_index_value(uprating):
     ids=["a plain path", "an older form", "an older form with rounding"],
 )
 def test_zero_index_is_refused_with_the_parameters_name(uprating):
-    with pytest.raises(ValueError, match="from a zero index") as refusal:
+    with pytest.raises(ValueError, match="the index index is 0 in 2024") as refusal:
         grown_values(
             {"uprating": uprating},
             {"2024-01-01": 5},

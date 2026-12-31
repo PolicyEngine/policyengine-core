@@ -94,7 +94,7 @@ def test_zero_index_projects_zero_amounts() -> None:
 
 def test_zero_index_rejects_nonzero_amounts() -> None:
     index = {"2024-01-01": 0, "2025-01-01": 1}
-    with pytest.raises(ValueError, match="zero index"):
+    with pytest.raises(ValueError, match="the index index is 0 in 2024"):
         uprate_parameters(_amount_tree({"2024-01-01": 1}, "index", index))
 
 
@@ -965,7 +965,7 @@ def test_cadence_rounding_rounds_negative_amount_down():
 
 
 def test_cadence_rounding_rejects_zero_starting_index():
-    with pytest.raises(ValueError, match="uprater missing values at date 2026-05-01"):
+    with pytest.raises(ValueError, match="the index index is 0 in 2026"):
         _project_july_rates([0, 100], carry_unrounded=True)
 
 

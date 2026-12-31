@@ -327,6 +327,8 @@ If a parameter file itself repeats a threshold below `.inf`, and both brackets h
 
 A parameter's `uprating` metadata extends its values with another parameter, the index, such as a price index. When a tax-benefit system builds its parameters, core adds values after the parameter's last law value, each the index's growth times an earlier amount. Growth never changes a law value, so a new law value always replaces a grown one. An index can itself grow with another index; core calculates it first, and refuses a cycle with an error that names the parameters in it.
 
+An index of 0 on a date that an amount other than 0 grows from or to raises an error, which names the parameter, the index and the year.
+
 The short form names the index alone. The parameter then gets a value on each date the index has one after the parameter's last law value, with no rounding:
 
 ```yaml
@@ -508,7 +510,7 @@ Core finds the changes that `Parameter.update` and reform dictionaries record in
 - it adds a variable with a formula, or gives an input variable one. The variable then has no switch under `gov.abolitions`;
 - it changes the possible values of a variable that a folder of parameters is broken down by.
 
-The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Cannot uprate a nonzero amount from a zero index`. The parameters then have the values that the reform set, and all others as they were before it. Anything else that a country's step changed before the error, such as `metadata`, stays changed. Build a new system and a new simulation after an error.
+The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Failed to uprate gov.example.benefit (in …): Cannot uprate a nonzero amount: the index gov.example.price_index is 0 in 2027.` The parameters then have the values that the reform set, and all others as they were before it. Anything else that a country's step changed before the error, such as `metadata`, stays changed. Build a new system and a new simulation after an error.
 
 ### Indexed reform values
 
@@ -538,7 +540,7 @@ The value for 2027 is \$18,000 times the index's growth from 1 January 2026 to 1
 - `grow_from` is a `base`, whose value is always the one the reform sets, at the year the change starts. `first_year` is the year after. A base that states its `value` and `period` can have an earlier `first_year`: the value has then already grown by the day the change starts. `separate_overlapping_changes` writes such a base for an indexed value that resumes after another one.
 - `rounding` has the `type` and the `interval` that the parameter's own file states, but not its `halves` or `applies_to`. Without them it is to the nearest whole number, or cent for a value with cents.
 
-An index that names a parameter reads the values that the reform gives that parameter. Where the index has no value, or 0, on the date growth is measured from, the reform's value stays fixed.
+An index that names a parameter reads the values that the reform gives that parameter. Where the index has no value on the date growth is measured from, the reform's value stays fixed. An index of 0 raises an error, as it does for a value in a file. With `current_law`, a value that current law has at 0 on that date stays fixed too, and a later 0 in current law makes the reform's value 0.
 
 ### Older forms
 

@@ -37,6 +37,25 @@ def refuse(problem: str) -> NoReturn:
     raise ValueError(problem)
 
 
+def refuse_index_of_zero(index_name: str, date: str) -> NoReturn:
+    """Refuse to grow a nonzero amount, because the index is 0 on ``date``.
+
+    No growth is defined from a level of 0. Growth to one gives 0, where an amount
+    that grows from the one before then stays, and an infinite amount isn't a number.
+    """
+    year = date[:4]
+    refuse(f"Cannot uprate a nonzero amount: the index {index_name} is 0 in {year}")
+
+
+def grows_with_an_index(older_form: Mapping[str, Any]) -> bool:
+    """Whether a block in an older form names an index.
+
+    ``self``, which ``calculations.grow_at_own_rate`` leaves out, names none: the
+    levels are then the parameter's own rate, whose 0 ends its growth at 0.
+    """
+    return older_form.get("parameter", "self") != "self"
+
+
 class HasIndexReadingDay(Protocol):
     """A tax-benefit system, as far as growth reads one."""
 

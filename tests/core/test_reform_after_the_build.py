@@ -770,9 +770,9 @@ metadata:
     at_defined_interval:
       start: 0001-01-01
       end: 0002-01-01
-      enactment: 0002-01-01
+      enactment: 0002-07-01
 values:
-  2020-01-01: 1000
+  2020-07-01: 1000
 """,
     "each from the one before, unrounded": """
 metadata:
@@ -781,13 +781,13 @@ metadata:
     at_defined_interval:
       start: 0001-01-01
       end: 0002-01-01
-      enactment: 0002-01-01
+      enactment: 0002-07-01
     rounding:
       type: downwards
       interval: 1
       carry_unrounded: true
 values:
-  2020-01-01: 1000
+  2020-07-01: 1000
 """,
     "each from the one before, in four parts": """
 metadata:
@@ -835,10 +835,10 @@ def index_of_zero(year: int) -> dict[str, dict[str, float]]:
     return {"price_index": {f"{year}-01-01.{year}-12-31": 0}}
 
 
-def zero_index_error(year: int) -> str:
+def zero_index_error(year: int, action: str = "uprate") -> str:
     """Return the pattern of the error for an index of 0 in ``year``."""
     return (
-        r"^Failed to uprate amount \(in .*amount\.yaml\): Cannot uprate a nonzero "
+        rf"^Failed to {action} (amount|flat) \(in .*\.yaml\): Cannot uprate a nonzero "
         rf"amount: the index price_index is 0 in {year}\.$"
     )
 
@@ -940,10 +940,27 @@ def test_an_indexed_value_refuses_an_index_of_zero(
     system_class = class_with_one_amount(tmp_path, "values: {2020-01-01: 1}")
     reform = {**AN_INDEXED_VALUE, **index_of_zero(year)}
 
-    with pytest.raises(ValueError, match=f"index price_index is 0 in {year}"):
+    error = zero_index_error(year, "index the reform value of")
+    with pytest.raises(ValueError, match=error):
         system_class(reform=reform)
-    with pytest.raises(ValueError, match=f"index price_index is 0 in {year}"):
+    with pytest.raises(ValueError, match=error):
         give(system_class(), reform)
+
+
+def test_a_value_does_not_grow_on_from_a_current_law_of_zero(tmp_path: Path):
+    """Its minimum keeps the value at 500 where current law falls to 0."""
+    system_class = class_with_one_amount(
+        tmp_path, "values: {2020-01-01: 100, 2022-01-01: 0, 2023-01-01: 50}"
+    )
+    indexing = {
+        "grow_from": "previous_rounded_value",
+        "limits": {"minimum": "previous_value"},
+    }
+
+    with pytest.raises(ValueError, match="amount is 0 in 2022"):
+        system_class(
+            reform={"amount": {"2020-01-01": {"value": 500, "indexing": indexing}}}
+        )
 
 
 @pytest.mark.parametrize("give", WAYS)

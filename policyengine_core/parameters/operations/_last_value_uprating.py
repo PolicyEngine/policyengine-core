@@ -5,6 +5,10 @@ from typing import Any, cast
 from policyengine_core.parameters._checked_values import instant_of
 from policyengine_core.parameters._dated_values import law_entries
 from policyengine_core.parameters._reform_record import held_values
+from policyengine_core.parameters._uprating_rule import (
+    grows_with_an_index,
+    refuse_index_of_zero,
+)
 from policyengine_core.parameters.config import ALLOWED_PARAM_TYPES
 from policyengine_core.parameters.operations._base_mode_uprating import _project
 from policyengine_core.parameters.parameter import Parameter
@@ -38,7 +42,13 @@ def law_values(parameter: Parameter) -> list[ParameterAtInstant]:
 def last_value_entries(
     parameter: Parameter, uprating_parameter: Parameter, meta: dict
 ) -> list[ParameterAtInstant]:
-    """Return a projected value at each later instant of the index (chained mode)."""
+    """Return a projected value at each later instant of the index (chained mode).
+
+    Raises:
+        ValueError: The index has no value where growth starts, or is 0 on a date that
+            a nonzero amount grows from or to.
+
+    """
     history = law_values(parameter)
     last = next((v for v in history if v.value is not None), None)
     if last is None:
@@ -60,6 +70,7 @@ def last_value_entries(
 
     occupied = {v.instant_str for v in held_values(parameter)}
     projections: list[ParameterAtInstant] = []
+    refuses_zero = value_at_start != 0 and grows_with_an_index(meta)
 
     # For each defined instant in the uprating parameter
     for entry in held_values(uprating_parameter)[::-1]:
@@ -72,6 +83,9 @@ def last_value_entries(
         if entry_instant > last_instant:
             # Apply the uprater and add to the parameter
             uprater_at_entry = uprating_parameter(entry_instant)
+            if refuses_zero and 0 in (uprater_at_start, uprater_at_entry):
+                zero_date = last_instant if uprater_at_start == 0 else entry_instant
+                refuse_index_of_zero(uprating_parameter.name, str(zero_date))
             uprated_value = _project(
                 value_at_start, uprater_at_start, uprater_at_entry, meta
             )

@@ -27,8 +27,11 @@ class OwnDates:
     def start_of(self, period: int | str | None) -> str:
         return period_date(period)
 
+    def read_on(self, date: str) -> str:
+        return date
+
     def level(self, date: str) -> float | None:
-        return self.index(date)
+        return self.index(self.read_on(date))
 
     def after(self, date: str) -> Iterator[tuple[str, float | None]]:
         for entry in reversed(held_values(self.index)):
@@ -58,18 +61,22 @@ class YearlyDates:
             return f"{int(str(period)):04}-{self.start_day}"
         return period_date(period)
 
+    def read_on(self, date: str) -> str:
+        return self._reading_date(self._year_in_force(date))
+
     def level(self, date: str) -> float | None:
-        return self._level_for(self._year_in_force(date))
+        return self.index(self.read_on(date))
 
     def after(self, date: str) -> Iterator[tuple[str, float | None]]:
         for year in range(self._year_in_force(date) + 1, self.last_year + 1):
-            yield f"{year:04}-{self.start_day}", self._level_for(year)
+            level = self.index(self._reading_date(year))
+            yield f"{year:04}-{self.start_day}", level
 
     def _year_in_force(self, date: str) -> int:
         return int(date[:4]) - (date[5:] < self.start_day)
 
-    def _level_for(self, year: int) -> float | None:
-        return self.index(f"{year - self.years_before:04}-{self.reading_day}")
+    def _reading_date(self, year: int) -> str:
+        return f"{year - self.years_before:04}-{self.reading_day}"
 
 
 IndexLevels = OwnDates | YearlyDates

@@ -203,6 +203,32 @@ def test_the_grown_values_that_a_list_keeps_are_stated(
     assert amounts_in(system) == [1000, 1200, 1200]
 
 
+@pytest.mark.parametrize("give", [None, *WAYS])
+def test_an_update_after_a_list_leaves_the_values_that_the_list_states(
+    tmp_path: Path, give: Callable[[Any, Any], Any] | None
+):
+    """The law's dates, which growth reads, have none of the update's."""
+
+    def assign_and_update(parameters: Any) -> None:
+        assign_two_amounts(parameters)
+        parameters.amount.values_list[-1].value = 400
+        parameters.amount.update(period="2021", value=600)
+
+    system_class = recalculating_class(tmp_path)
+    reform = reform_that(assign_and_update)
+
+    system = (
+        system_class(reform=reform) if give is None else give(system_class(), reform)
+    )
+
+    stated_values = parameters_of(system).amount.stated_values
+    assert [(value.instant_str, value.value) for value in stated_values] == [
+        ("2021-01-01", 700),
+        ("2020-01-01", 400),
+    ]
+    assert amounts_in(system) == [400, 600, 700]
+
+
 @pytest.mark.parametrize("give", WAYS)
 def test_a_lists_first_value_is_copied_to_the_first_date(
     tmp_path: Path, give: Callable[[Any, Any], Any]
@@ -223,13 +249,15 @@ def test_a_reform_of_a_system_with_an_assigned_list_starts_from_the_list(
     """The later build counts the list as the law's that it starts from."""
     system = recalculating_class(tmp_path, recalculates_after_reforms=False)()
     system.apply_reform_set(reform_that(assign_two_amounts))
+    index_and_amount = {
+        "price_index": {"2022-01-01": 240},
+        "amount": {"2020-01-01.2020-12-31": 900},
+    }
 
-    parameter_build.apply_parameter_changes(
-        system, {"price_index": {"2022-01-01": 240}}
-    )
+    parameter_build.apply_parameter_changes(system, index_and_amount)
 
-    assert amounts_in(system) == [500, 700, 1400]
-    assert parameters_of(system).amount.reform_values == ()
+    assert amounts_in(system) == [900, 700, 1400]
+    assert len(parameters_of(system).amount.reform_values) == 1
 
 
 @pytest.mark.parametrize("give", WAYS)

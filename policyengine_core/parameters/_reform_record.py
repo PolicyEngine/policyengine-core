@@ -360,12 +360,18 @@ class Assignment(NamedTuple):
 
     Attributes:
         held_before: What it held before the first one.
-        lacks_a_date: Whether the last list lacks a date that it had then.
+        assigned: The last list.
 
     """
 
     held_before: RecordedValues
-    lacks_a_date: bool
+    assigned: DatedValues
+
+    @property
+    def lacks_a_date(self) -> bool:
+        """Whether the list lacks a date that the parameter had."""
+        dates = {value.instant_str for value in self.assigned}
+        return not self.held_before.values.dates <= dates
 
 
 def assign_values(parameter: Parameter, values: DatedValues) -> None:
@@ -379,10 +385,7 @@ def assign_values(parameter: Parameter, values: DatedValues) -> None:
         held_before = (
             recorded_values(parameter) if earlier is None else earlier.held_before
         )
-        dates = {value.instant_str for value in values}
-        vars(parameter)[_ASSIGNMENT] = Assignment(
-            held_before, lacks_a_date=not held_before.values.dates <= dates
-        )
+        vars(parameter)[_ASSIGNMENT] = Assignment(held_before, values)
         # The parameter itself can lack the state whose version is raised below.
         raise_tree_version(parameter)
     _write_own_values(parameter, values)
@@ -412,14 +415,18 @@ def record_assigned_list(
         keep_law_values(parameter, assignment.held_before)
     parameter.interpolated = False
     record = record_of(parameter)
-    law = as_the_laws(_as_before_steps(parameter, assignment.held_before))
-    # The list has what the reform's other changes left in it. Core works out the
-    # values of one with ``indexing`` again, and applies those after it on top.
-    later_changes = itertools.dropwhile(
-        lambda change: change.indexing is None,
-        () if record is None else record.changes,
+    changes = () if record is None else record.changes
+    # A change after the list is in the record, and in the parameter's own list too.
+    assigned = assignment.assigned if changes else held_values(parameter)
+    law = as_the_laws(
+        _as_before_steps(assigned, assignment.held_before, parameter.name)
     )
-    changes = (*changes_in_a_list(parameter.name, law), *later_changes)
+    list_changes = changes_in_a_list(parameter.name, law)
+    # The record starts with the values that an earlier change left in the list.
+    changes = (
+        *list_changes,
+        *itertools.dropwhile(list_changes.__contains__, changes),
+    )
     write_reform(
         parameter,
         values_after_reform(law, changes, parameter_name=parameter.name),
@@ -430,13 +437,14 @@ def record_assigned_list(
     return True
 
 
-def _as_before_steps(parameter: Parameter, held_before: RecordedValues) -> DatedValues:
+def _as_before_steps(
+    values: DatedValues, held_before: RecordedValues, parameter_name: str
+) -> DatedValues:
     """Return the dated values, with those a step wrote as they were before it.
 
     The steps that run again then write the same values there. One that kept the
     number of values can have moved their dates.
     """
-    values = held_values(parameter)
     if held_before.after_steps is None:
         return values
     after_steps = {
@@ -445,7 +453,7 @@ def _as_before_steps(parameter: Parameter, held_before: RecordedValues) -> Dated
     before_steps = values_after_reform(
         held_before.without_reform.as_they_were(),
         held_before.changes,
-        parameter_name=parameter.name,
+        parameter_name=parameter_name,
     )
     if len(before_steps) == len(after_steps):
         before_by_date = dict(zip(after_steps, before_steps, strict=True))

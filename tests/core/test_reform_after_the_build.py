@@ -7,6 +7,7 @@ amounts that follow from what a reform changes move however the reform is given.
 from __future__ import annotations
 
 import dataclasses
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
@@ -760,6 +761,25 @@ class ChangesTheIndexAndAddsAnInterpolatedParameter(Reform):
             "metadata": {"interpolation": {"interval": "year"}},
         }
         parameters.add_child("added", Parameter("added", added_file))
+
+
+def test_a_reform_of_an_object_without_build_settings_takes_cores(tmp_path: Path):
+    """A reform's baseline can be any object with what a reform reads of it."""
+    system = recalculating_class(tmp_path)()
+    baseline: Any = SimpleNamespace(
+        entities=system.entities,
+        parameters=system.parameters,
+        variables=system.variables,
+        decomposition_file_path=None,
+        index_reading_day=(7, 1),
+    )
+
+    reform = make_a_reform_system(baseline, THE_INDEX)
+
+    assert reform.index_reading_day == (7, 1)
+    assert not reform.recalculates_after_reforms
+    assert parameters_of(reform).price_index(MIDDLE_OF_2021) == 240
+    assert amount_in(reform) == 1200
 
 
 def test_the_next_reform_works_out_what_an_error_stopped(tmp_path: Path):

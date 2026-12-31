@@ -258,7 +258,7 @@ and the code that applies a reform.</p>
 <li><p><strong>Clearing.</strong> Each tree has one state object that every node in it refers to. Every write (<code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code>, <code class="docutils literal notranslate"><span class="pre">add_child</span></code>, replacing <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or <code class="docutils literal notranslate"><span class="pre">brackets</span></code>, and a build step) adds one to its version. A cached node records the version it was made at and is made again when the tree’s version is later. Clearing doesn’t follow <code class="docutils literal notranslate"><span class="pre">parent</span></code> links, so a missing or shadowed parent can’t leave a stale value.</p></li>
 <li><p><strong>Counts of changes.</strong> <code class="docutils literal notranslate"><span class="pre">_change_count</span></code> on a top node and <code class="docutils literal notranslate"><span class="pre">change_counting_nodes</span></code> keep giving a number that rises with every write below that node, because policyengine-us’s record of reads and core’s read-only simulations compare it. They answer from the state object.</p></li>
 <li><p><strong>Copying.</strong> <code class="docutils literal notranslate"><span class="pre">clone()</span></code>, <code class="docutils literal notranslate"><span class="pre">copy.deepcopy</span></code> and pickling give a tree with no parent, its own state object at version 0 and empty caches. A node at an instant that is copied resolves its children first.</p></li>
-<li><p><strong>Sharing.</strong> Two systems may read one tree. A system that writes clones the tree first, so a write never reaches another system. A reform’s system always writes to its own clone.</p></li>
+<li><p><strong>Sharing.</strong> Two systems may read one tree. A system that writes clones the tree first, so a write never reaches another system. A reform’s system always writes to its own clone. That clone shares the law’s dated values (<code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code>) until code outside core reads or assigns a parameter’s <code class="docutils literal notranslate"><span class="pre">values_list</span></code>, <code class="docutils literal notranslate"><span class="pre">stated_values</span></code> or <code class="docutils literal notranslate"><span class="pre">values_before_steps</span></code>, or updates, prints, copies or compares the parameter. Each of these gives the parameter copies of its own first. So what a reform sets in place never reaches the law. A dated value set in place in the law’s tree does show in the clone, until the clone’s parameter has its own copies.</p></li>
 <li><p><strong>Tracing.</strong> A node that records reads is made for each read and never stored in the tree, except in the object a country put there (rule 2).</p></li>
 <li><p><strong>Values calculated from parameters.</strong> <code class="docutils literal notranslate"><span class="pre">Simulation._fast_cache</span></code>, holders and the table behind <code class="docutils literal notranslate"><span class="pre">node[array]</span></code> (<code class="docutils literal notranslate"><span class="pre">_vectorial_node</span></code>, which goes with its node) are not parameter caches. <code class="docutils literal notranslate"><span class="pre">apply_reform</span></code> clears the first two, and a read-only simulation refuses to calculate when its parameters changed after it calculated (<code class="docutils literal notranslate"><span class="pre">_refuse_if_parameters_changed</span></code>).</p></li>
 <li><p><strong>Writes after the build</strong> stay allowed until core 4.0.0. They raise the version. Until a reform has been applied they mean what they mean today, the earlier value again after a range included. A later release deprecates them first.</p></li>
@@ -280,7 +280,10 @@ a shallow copy shares and a deep copy or pickle leaves out.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/parameters/parameter_node.py</span></code>: the cache of nodes at an
 instant, and <code class="docutils literal notranslate"><span class="pre">_change_count</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/parameters/_reform_record.py</span></code>: what a parameter keeps of a
-reform’s changes, so that growth can start from the law’s values.</p></li>
+reform’s changes, so that growth can start from the law’s values, and whether
+its dated values are its own.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/taxbenefitsystems/_reform_effects.py</span></code>: which parameters a
+reform wrote to, and whether the build steps before growth have to run again.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/parameters/_direct_edits.py</span></code>: what a reform changed without
 <code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code>, which counts once the reform has applied.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">policyengine_core/parameters/_edited_values.py</span></code>: which of those edits are the
@@ -296,10 +299,14 @@ not set <code class="docutils literal notranslate"><span class="pre">modified</s
 <li><p>Two trees can share members, as a tree and its shallow copy do. A change to a
 shared member raises both versions. So does a change to a member that moved
 from one tree to another, as with <code class="docutils literal notranslate"><span class="pre">merge</span></code>.</p></li>
+<li><p>Code of core’s own that reads a parameter’s dated values calls <code class="docutils literal notranslate"><span class="pre">held_values</span></code>,
+which copies nothing. Before it changes one of them in place, it calls
+<code class="docutils literal notranslate"><span class="pre">take_own_values</span></code>: the dated value can be the law’s.</p></li>
 <li><p>Writing to a node’s <code class="docutils literal notranslate"><span class="pre">children</span></code> dictionary raises no version. Add a child with
 <code class="docutils literal notranslate"><span class="pre">add_child</span></code>.</p></li>
-<li><p>Tests: <code class="docutils literal notranslate"><span class="pre">tests/core/parameters/test_parameter_tree_state.py</span></code> and
-<code class="docutils literal notranslate"><span class="pre">tests/core/parameters/test_parameter_node_at_instant_copies.py</span></code>.</p></li>
+<li><p>Tests: <code class="docutils literal notranslate"><span class="pre">tests/core/parameters/test_parameter_tree_state.py</span></code>,
+<code class="docutils literal notranslate"><span class="pre">tests/core/parameters/test_parameter_node_at_instant_copies.py</span></code> and
+<code class="docutils literal notranslate"><span class="pre">tests/core/test_policy_copies.py</span></code>.</p></li>
 </ul>
 </section>
 </section>

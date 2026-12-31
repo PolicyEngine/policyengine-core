@@ -950,7 +950,8 @@ def test_numeric_expression_preserves_unrelated_errors(int_variable, monkeypatch
     assert error.value is failure
 
 
-def test_fail_on_integer_overflow(persons, int_variable):
+@pytest.mark.parametrize("value", [9223372036854775808, "2147483648", "-2147483649"])
+def test_fail_on_integer_overflow(persons, int_variable, value):
     instance_index = 0
     simulation_builder = SimulationBuilder()
     simulation_builder.entity_counts["persons"] = 1
@@ -961,18 +962,38 @@ def test_fail_on_integer_overflow(persons, int_variable):
             instance_index,
             "Alicia",
             "2018-11",
-            9223372036854775808,
+            value,
         )
     assert excinfo.value.error == {
         "persons": {
             "Alicia": {
                 "intvar": {
-                    "2018-11": "Can't deal with value: '9223372036854775808', it's "
+                    "2018-11": f"Can't deal with value: '{value}', it's "
                     "too large for type 'integer'."
                 }
             }
         }
     }
+
+
+def test_quoted_integer_respects_target_dtype(int_variable):
+    for limit in (-2147483648, 2147483647):
+        assert int_variable.check_set_value(str(limit)) == limit
+
+    expression = "2147483647 + 1"
+    with pytest.raises(ValueError, match="too large for type 'integer'"):
+        int_variable.check_set_value(expression)
+    assert (
+        int_variable.check_set_value(expression, dtype=np.dtype(np.int64)) == 2147483648
+    )
+
+
+def test_integer_expression_casts_directly_to_float32(int_variable):
+    # Just above the midpoint between adjacent float32 values. A Python int
+    # would round to float64 first and lose the final bit.
+    expression = "2**60 + 2**36 + 1"
+    result = int_variable.check_set_value(expression, dtype=np.dtype(np.float32))
+    assert result == np.nextafter(np.float32(2**60), np.float32(np.inf))
 
 
 def test_fail_on_date_parsing(persons, date_variable):

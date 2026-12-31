@@ -65,6 +65,35 @@ def test_join_rejects_repeated_group_ids(tax_benefit_system):
         _join(tax_benefit_system, ["a", "b", "a"], ["a", "b"])
 
 
+def test_join_rejects_a_shared_nan(tax_benefit_system):
+    missing = float("nan")
+    ids = np.array([missing, 1], dtype=object)
+    with pytest.raises(
+        ValueError, match=r"household IDs that were not declared: \[nan\]"
+    ):
+        _join(tax_benefit_system, ids, ids.copy())
+
+
+@pytest.mark.parametrize(
+    ("groups", "memberships", "message"),
+    [
+        ([1, 1.0], [1], r"IDs must be unique, but these repeat: \[1.0\]"),
+        (
+            [1],
+            [2, 2],
+            r"2 person\(s\) belong to group IDs that were not declared: \[2\]",
+        ),
+        ([{}], [1], r"Person group IDs \(object\) cannot be matched"),
+        ([1], [{}], r"Person group IDs \(object\) cannot be matched"),
+    ],
+)
+def test_lookup_rejects_invalid_ids(groups, memberships, message):
+    with pytest.raises(ValueError, match=message):
+        group_positions(
+            np.array(groups, dtype=object), np.array(memberships, dtype=object)
+        )
+
+
 def test_group_positions_of_no_persons_is_empty():
     assert group_positions(["a", "b"], []).tolist() == []
     assert group_positions([], []).tolist() == []
@@ -168,6 +197,7 @@ def test_flat_file_with_household_id_column_counts_its_households(
             np.array([2**53, 2**53 + 1], dtype=np.uint64),
             [0, 1],
         ),
+        (np.array([1], dtype=object), np.array([1.0]), [0]),
         (np.array([5, 7], dtype=np.int32), np.array([7, 5, 7]), [1, 0, 1]),
     ],
 )
@@ -335,7 +365,12 @@ def test_subsample_fraction_rounding_to_zero_rejects_nonzero_weight(
             "household_id__2024": [9, 7, 8],
             "person_household_id__2024": [9, 7, 8],
         },
-        {"person_id": [0, 1, 2], "household_id": [9, 7, 8]},
+        {
+            "person_id": [0, 1, 2],
+            "household_id": [9, 7, 8],
+            # Keep the column count distinct from the person count.
+            "salary__2024-01": [1.0, 2.0, 4.0],
+        },
     ],
 )
 def test_flat_file_group_values_follow_membership_not_row_order(

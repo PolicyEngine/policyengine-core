@@ -195,6 +195,13 @@ def _apply_changes(
         raise
 
 
+def _declares(reform_class: type[Reform], setting: str) -> bool:
+    """Return whether a class before ``TaxBenefitSystem`` declares ``setting``."""
+    classes = reform_class.__mro__
+    before = classes[: classes.index(TaxBenefitSystem)]
+    return any(setting in vars(declaring) for declaring in before)
+
+
 class Reform(TaxBenefitSystem):
     """A modified TaxBenefitSystem.
 
@@ -275,6 +282,11 @@ class Reform(TaxBenefitSystem):
         )
         # A class attribute, so ``__getattr__`` never reaches the country's own.
         self.index_reading_day = baseline.index_reading_day
+        # The same, but a reform's own class can declare another value.
+        if not _declares(type(self), "auto_carry_over_input_variables"):
+            self.auto_carry_over_input_variables = getattr(
+                baseline, "auto_carry_over_input_variables", False
+            )
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"

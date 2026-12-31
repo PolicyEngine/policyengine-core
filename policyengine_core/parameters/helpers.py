@@ -1,9 +1,15 @@
 """Loading parameter files into parameter objects, and checking what they hold."""
 
+import copy
+import hashlib
+import io
+import os
 import re
+import threading
 import traceback
 import warnings
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -56,10 +62,49 @@ def _compose_name(path, child_name=None, item_name=None):
     return None
 
 
+# Keep only the latest successful parse for each path. Never hand the stored
+# data to a system, even on a cache miss: nested values and metadata are mutable.
+_parameter_file_data: dict[Path, tuple[bytes, object]] = {}
+
+
+class _ParameterSource(io.StringIO):
+    """Keep the original file name in YAML diagnostics for the hashed text."""
+
+    name: str
+
+
+@dataclass
+class _ParameterFileState:
+    """Guard cache lookups and parsing with a lock local to this process."""
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+_parameter_file_state = _ParameterFileState()
+
+
+def _reset_parameter_file_lock() -> None:
+    # The thread holding the parent's lock may not exist in the child.
+    _parameter_file_state.lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_parameter_file_lock)
+
+
 def _load_yaml_file(file_path: str) -> Any:  # noqa: ANN401  # parsed YAML of unknown shape
-    with Path(file_path).open(encoding="utf-8") as f:
+    path = Path(file_path).absolute()
+    source = path.read_bytes()
+    digest = hashlib.sha256(source).digest()
+    with _parameter_file_state.lock:
+        cached = _parameter_file_data.get(path)
         try:
-            return config.yaml.load(f, Loader=config.Loader)
+            if cached is None or cached[0] != digest:
+                stream = _ParameterSource(source.decode("utf-8"), newline=None)
+                stream.name = str(file_path)
+                data = config.yaml.load(stream, Loader=config.Loader)
+                cached = (digest, data)
+                _parameter_file_data[path] = cached
         except (
             config.yaml.scanner.ScannerError,
             config.yaml.parser.ParserError,
@@ -82,6 +127,7 @@ def _load_yaml_file(file_path: str) -> Any:  # noqa: ANN401  # parsed YAML of un
                 file_path,
                 stack_trace,
             ) from error
+    return copy.deepcopy(cached[1])
 
 
 def _parse_child(

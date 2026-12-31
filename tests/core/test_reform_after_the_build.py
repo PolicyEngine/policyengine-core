@@ -17,6 +17,7 @@ from policyengine_core.parameters import (
     Parameter,
     ParameterAtInstant,
     ParameterChange,
+    ParameterNode,
     ValueSource,
 )
 from policyengine_core.reforms import Reform
@@ -209,6 +210,25 @@ class ReturnsAnotherTree(Reform):
         self.modify_parameters(copy_with_another_index)
 
 
+class AssignsAnotherTree(Reform):
+    def apply(self) -> None:
+        system: Any = self
+        system.parameters = copy_with_another_index(system.parameters)
+
+
+def with_a_new_top_node(parameters: Any) -> ParameterNode:
+    """Return another top node, which has the same members."""
+    top_node = ParameterNode("", data={})
+    for name, member in parameters.children.items():
+        top_node.add_child(name, member)
+    return top_node
+
+
+class PutsANewTopNode(Reform):
+    def apply(self) -> None:
+        self.modify_parameters(with_a_new_top_node)
+
+
 class UpdatesAndAddsAParameter(Reform):
     def apply(self) -> None:
         parameters = parameters_of(self)
@@ -289,7 +309,20 @@ KINDS_OF_CHANGE = {
     "another value, then the law's own": KindOfChange(
         ({"amount": {"2022-01-01.onward": 900}}, THE_LAWS_AMOUNT_FROM_2022), 1200
     ),
+    "an index in one year, then the law's own": KindOfChange(
+        (
+            {"price_index": {"2021-01-01.2021-12-31": 240}},
+            {"price_index": {"2021-01-01.2021-12-31": 120}},
+        ),
+        1200,
+    ),
     "another tree": KindOfChange((ReturnsAnotherTree,), 2400),
+    "another tree that it assigns": KindOfChange((AssignsAnotherTree,), 2400),
+    "a new top node, then a value indexed as in current law": KindOfChange(
+        (PutsANewTopNode, INDEXED_AS_IN_CURRENT_LAW),
+        600,
+        given_at_the_build=(THE_INDEX,),
+    ),
     "two updates and an added parameter": KindOfChange(
         (UpdatesAndAddsAParameter,), 2400
     ),
@@ -1245,6 +1278,183 @@ def test_a_step_writes_to_the_reforms_own_parameters(
     assert parameters_of(first_reform_system).price_index(MIDDLE_OF_2021) == 240
     assert amount_in(second_reform_system) == pytest.approx(7200)
     assert amount_in(system) == pytest.approx(2400)
+
+
+# ----- Steps that run again ----- #
+
+
+def double(path: str) -> Callable[[Any, list[str] | None], None]:
+    """Return a step's function that doubles one parameter's values."""
+
+    def double_values(system: Any, paths: list[str] | None) -> None:
+        if paths is None or path in paths:
+            for dated_value in system.parameters.get_child(path).values_list:
+                dated_value.value *= 2
+
+    return double_values
+
+
+def put_a_copy_in_place_and_double(system: Any, paths: list[str] | None) -> None:
+    system.parameters = system.parameters.clone()
+    double("amount")(system, paths)
+
+
+def put_a_new_top_node_in_place(system: Any, _paths: list[str] | None) -> None:
+    system.parameters = with_a_new_top_node(system.parameters)
+
+
+def put_the_amount_in_place_twice(system: Any) -> None:
+    system.parameters.children["amount_again"] = system.parameters.amount
+
+
+def calculate_the_flat_amount(system: Any, paths: list[str] | None) -> None:
+    """Write ten times the index, in the place of a parameter that doesn't grow."""
+    if paths is None or "price_index" in paths:
+        system.parameters.flat.values_list = [
+            ParameterAtInstant(
+                "flat", dated_value.instant_str, {"value": dated_value.value * 10}
+            )
+            for dated_value in system.parameters.price_index.values_list
+        ]
+
+
+def apply_a_reform(system: Any, _paths: list[str] | None) -> None:
+    system.apply_reform_set({"flat": {"2021-01-01": 7}})
+
+
+def read_an_added_variable(system: Any, paths: list[str] | None) -> None:
+    if paths is not None:
+        assert "added" in system.variables
+        double("amount")(system, None)
+
+
+class AddsAVariableAndChangesTheIndex(Reform):
+    def apply(self) -> None:
+        self.add_variable(person_variable("added", lambda *_arguments: 1.0))
+        parameters_of(self).price_index.update(start="2021-01-01", value=240)
+
+
+@dataclasses.dataclass(frozen=True)
+class RepeatedStep:
+    """A step that runs again after changes, reforms, and what they leave in 2021."""
+
+    function: Callable[[Any, list[str] | None], None]
+    given_later: tuple[Any, ...]
+    values: dict[str, float]
+    given_at_the_build: tuple[Any, ...] = ()
+    runs_once_before: Callable[[Any], None] | None = None
+
+    def steps(self) -> tuple[ParameterStep, ...]:
+        """Return the step, after one that runs once if there is one."""
+        repeated = ParameterStep(
+            "repeated", self.function, after="backdate", runs_again_after_changes=True
+        )
+        if self.runs_once_before is None:
+            return (repeated,)
+        once = ParameterStep("once", self.runs_once_before, after="backdate")
+        return (once, dataclasses.replace(repeated, after="once"))
+
+
+THE_AMOUNT_THAT_THE_STEP_WROTE = {"amount": {"2021-01-01.2021-12-31": 2400}}
+REPEATED_STEPS = {
+    "a value that the step wrote": RepeatedStep(
+        double("amount"), (THE_AMOUNT_THAT_THE_STEP_WROTE,), {"amount": 2400}
+    ),
+    "a value that the step wrote, then another parameter": RepeatedStep(
+        double("amount"),
+        (THE_AMOUNT_THAT_THE_STEP_WROTE, WHAT_NOTHING_FOLLOWS),
+        {"amount": 2400},
+    ),
+    "a value that the step wrote, then its index": RepeatedStep(
+        double("amount"),
+        (THE_AMOUNT_THAT_THE_STEP_WROTE, THE_INDEX),
+        {"amount": 4800},
+    ),
+    "the value from before the step": RepeatedStep(
+        double("flat"), ({"flat": {"2020-01-01": 10}},), {"flat": 20}
+    ),
+    "a copy in place": RepeatedStep(
+        put_a_copy_in_place_and_double, (THE_INDEX,), {"amount": 4800}
+    ),
+    "a new top node in place": RepeatedStep(
+        put_a_new_top_node_in_place,
+        (INDEXED_AS_IN_CURRENT_LAW,),
+        {"amount": 600},
+        given_at_the_build=(THE_INDEX,),
+    ),
+    "a parameter at two paths": RepeatedStep(
+        double("flat"),
+        (THE_INDEX,),
+        {"amount": 2400, "amount_again": 2400},
+        runs_once_before=put_the_amount_in_place_twice,
+    ),
+    "a value from another parameter": RepeatedStep(
+        calculate_the_flat_amount, (THE_INDEX,), {"flat": 2400}
+    ),
+    "a reform": RepeatedStep(apply_a_reform, (THE_INDEX,), {"amount": 2400, "flat": 7}),
+    "a variable that the reform adds": RepeatedStep(
+        read_an_added_variable, (AddsAVariableAndChangesTheIndex,), {"amount": 4800}
+    ),
+}
+
+
+@pytest.mark.parametrize("step", REPEATED_STEPS.values(), ids=REPEATED_STEPS)
+@pytest.mark.parametrize("give", WAYS)
+def test_a_step_that_runs_again_gives_the_same_parameters(
+    tmp_path: Path, give: Callable[[Any, Any], Any], step: RepeatedStep
+):
+    system_class = recalculating_class(tmp_path, parameter_steps=step.steps())
+    built = system_class(reform=(*step.given_at_the_build, *step.given_later))
+
+    system = system_class(reform=step.given_at_the_build or None)
+    for reform in step.given_later:
+        system = give(system, reform)
+
+    parameters = parameters_of(system)
+    for path, value in step.values.items():
+        assert parameters.get_child(path)(MIDDLE_OF_2021) == pytest.approx(value)
+    assert dated_values(system) == dated_values(built)
+
+
+@pytest.mark.parametrize(
+    ("function", "path", "laws_value"),
+    [(double("amount"), "amount", 2400), (calculate_the_flat_amount, "flat", 1200)],
+)
+@pytest.mark.parametrize("give", WAYS)
+def test_the_laws_value_of_what_a_step_wrote_stays_without_the_reform(
+    tmp_path: Path,
+    give: Callable[[Any, Any], Any],
+    function: Callable[[Any, list[str] | None], None],
+    path: str,
+    laws_value: float,
+):
+    steps = RepeatedStep(function, (), {}).steps()
+    system = recalculating_class(tmp_path, parameter_steps=steps)()
+
+    parameters = parameters_of(give(system, THE_INDEX))
+
+    assert parameters.get_child(path)(MIDDLE_OF_2021) == pytest.approx(2 * laws_value)
+    assert parameters.baseline.get_child(path)(MIDDLE_OF_2021) == laws_value
+
+
+@pytest.mark.parametrize("give", WAYS)
+def test_a_step_refuses_the_same_value_each_time(
+    tmp_path: Path, give: Callable[[Any, Any], Any]
+):
+    """The parameter keeps the reform's value, which the step hasn't doubled."""
+
+    def double_low_amounts(system: Any, paths: list[str] | None) -> None:
+        if paths and system.parameters.amount(MIDDLE_OF_2021) > 2400:
+            message = "The amount is too high."
+            raise ValueError(message)
+        double("amount")(system, paths)
+
+    steps = RepeatedStep(double_low_amounts, (), {}).steps()
+    system = recalculating_class(tmp_path, parameter_steps=steps)()
+
+    for _ in range(2):
+        with pytest.raises(ValueError, match="too high"):
+            give(system, {"amount": {"2021-01-01.2021-12-31": 2401}})
 
 
 # ----- Current law in a run that changes an index ----- #

@@ -73,7 +73,7 @@ def record_edits(
         ValueRecord(
             without_reform=[value.clone() for value in earlier_law],
             changes=(),
-            changed_by_steps=False,
+            after_steps=None,
             written=as_written(earlier_law),
         ),
         by_reform=is_the_laws,
@@ -85,7 +85,7 @@ def record_edits(
             values_after_reform(law, changes, parameter_name=parameter.name),
             law,
             changes,
-            changed_by_steps=record is not None and record.changed_by_steps,
+            after_steps=None if record is None else record.after_steps,
         )
 
 

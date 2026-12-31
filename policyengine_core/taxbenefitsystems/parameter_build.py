@@ -259,9 +259,13 @@ def _run_repeated_step(
     # Only ``Reform`` has it.
     as_country_system = getattr(type(system), "_as_country_system", None)
     country_system = system if as_country_system is None else as_country_system(system)
-    step.function(country_system, changed_paths)
+    tree = _tree(system)
+    # A reform that the step applies would otherwise run the step again.
+    with without_working_out(country_system):
+        step.function(country_system, changed_paths)
     if country_system is not system:
         system.parameters = country_system.parameters
+    _pass_on_the_law(tree, _tree(system))
     for path, parameter in parameters_by_path(_tree(system)).items():
         if path in before:
             _reform_record.record_step_values(parameter, before[path])
@@ -387,7 +391,7 @@ def apply_parameter_changes(
     reformed_tree = _tree(system)
     if reformed_tree is not tree:
         # A modifier can return another tree than the one it was given.
-        vars(reformed_tree).setdefault(LAW_TREE, vars(tree)[LAW_TREE])
+        _pass_on_the_law(tree, reformed_tree)
         _reform_record.record_writes_as_reform(reformed_tree)
     steps = {step.name: step for step in parameter_steps_of(system)}
     came_from = _LawParameters(before.law_parameters, before.clones)
@@ -409,6 +413,12 @@ def apply_parameter_changes(
     if "add_abolition_switches" in steps:
         _add_missing_abolition_switches(system)
     raise_tree_version(system.parameters)
+
+
+def _pass_on_the_law(tree: ParameterNode, next_tree: ParameterNode) -> None:
+    """Keep the law's tree with the one that takes the place of ``tree``."""
+    if LAW_TREE in vars(tree):
+        vars(next_tree).setdefault(LAW_TREE, vars(tree)[LAW_TREE])
 
 
 class _LawParameters:
@@ -649,8 +659,7 @@ def working_out_changes(system: TaxBenefitSystem) -> Iterator[set[str]]:
             current_tree = _tree(system)
             for tree, _ in trees:
                 # A modifier can have put a new top node in place, as at a build.
-                if LAW_TREE in vars(tree):
-                    vars(current_tree).setdefault(LAW_TREE, vars(tree)[LAW_TREE])
+                _pass_on_the_law(tree, current_tree)
             worked_out_from |= _work_out_later_changes(system, current_tree)
 
 
@@ -699,17 +708,18 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
     growing = growing_parameters_reached(
         parameters.values(), assigned_lists, changed, paths
     )
-    if not (growing or assigned_lists) and not any(
-        step.runs_again_after_changes for step in steps.values()
-    ):
+    runs_steps_again = any(step.runs_again_after_changes for step in steps.values())
+    if not (growing or assigned_lists or runs_steps_again):
         return set()
     held_before = {
         path: _reform_record.recorded_values(parameter)
         for path, parameter in parameters.items()
     }
     if keeps_the_law:
-        # The build was given no reform, so it kept no copy of the law's tree.
-        for parameter in growing:
+        # The build was given no reform, so it kept no copy of the law's tree. A
+        # country's step can write to any parameter.
+        followers = parameters.values() if runs_steps_again else growing
+        for parameter in followers:
             _reform_record.keep_law_values(parameter, held_before[paths[id(parameter)]])
     try:
         # Nothing says which parameters the reform added.

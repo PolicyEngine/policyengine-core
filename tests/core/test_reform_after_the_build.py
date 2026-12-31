@@ -17,7 +17,6 @@ from policyengine_core.parameters import (
     Parameter,
     ParameterAtInstant,
     ParameterChange,
-    ParameterNode,
     ValueSource,
 )
 from policyengine_core.reforms import Reform
@@ -28,10 +27,28 @@ from policyengine_core.taxbenefitsystems import (
     parameter_build,
 )
 from tests.fixtures.index_parameters import person_variable
+from tests.fixtures.recalculating_system import (
+    AN_INDEXED_VALUE,
+    INDEXED_AS_IN_CURRENT_LAW,
+    MIDDLE_OF_2021,
+    MONTH_OF_2021,
+    SYSTEM_SETTINGS,
+    THE_INDEX,
+    THE_INDEX_AGAIN,
+    WAYS,
+    WHAT_NOTHING_FOLLOWS,
+    amount_in,
+    apply_in_a_simulation,
+    apply_to_the_system,
+    dated_values,
+    give_a_simulation_both,
+    make_a_reform_system,
+    recalculating_class,
+    with_a_new_top_node,
+)
 from tests.fixtures.small_parameter_system import (
     ONE_PERSON,
     parameters_of,
-    small_system_class,
 )
 from tests.fixtures.tree_kept_elsewhere import (
     NamesItsTreeAtEachRead,
@@ -42,158 +59,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-FILES = {
-    "price_index": """
-description: An index that current law takes from the run.
-metadata:
-  index_parameter: true
-values:
-  2020-01-01: 100
-  2021-01-01: 120
-  2022-01-01: 130
-""",
-    "amount": """
-description: An amount that grows with the index.
-metadata:
-  uprating: price_index
-values:
-  2020-01-01: 1000
-""",
-    "supplement": """
-description: An amount that grows with the first amount from 2023.
-metadata:
-  uprating:
-    index:
-      parameter: amount
-    grow_from:
-      base:
-        period: 2020
-        first_year: 2023
-values:
-  2020-01-01: 200
-""",
-}
-MIDDLE_OF_2021 = "2021-07-01"
-MONTH_OF_2021 = "2021-07"
-ALLOWANCE = person_variable(
-    "allowance", lambda person, period, parameters: parameters(period).amount
-)
-
-
-def start_in_april(system: TaxBenefitSystem, paths: list[str] | None) -> None:
-    """Move each value's first day from 1 January to 6 April, when a tax year starts."""
-    parameters = parameters_of(system)
-    for path in list(parameters.children) if paths is None else paths:
-        parameter = parameters.get_child(path)
-        moved_values = [dated_value.clone() for dated_value in parameter.values_list]
-        for dated_value in moved_values:
-            dated_value.instant_str = dated_value.instant_str.replace(
-                "-01-01", "-04-06"
-            )
-        parameter.values_list = moved_values
-
-
-SYSTEM_SETTINGS = {
-    "core's own steps": {},
-    "a step that runs again": {
-        "parameter_steps": (
-            ParameterStep(
-                "start_in_april",
-                start_in_april,
-                after="backdate",
-                runs_again_after_changes=True,
-            ),
-        )
-    },
-    "a first date": {"first_parameter_instant": "2010-01-01"},
-}
-
-
-def recalculating_class(folder: Path, **settings: Any) -> Any:
-    """Return a system class that declares the recalculation, with other settings."""
-    small_system: Any = small_system_class(folder, FILES)
-
-    class RecalculatingSystem(small_system):
-        recalculates_after_reforms = True
-
-        def __init__(self, reform: Any = None) -> None:
-            super().__init__(reform=reform)
-            self.add_variable(ALLOWANCE)
-
-    for name, value in settings.items():
-        setattr(RecalculatingSystem, name, value)
-    return RecalculatingSystem
-
-
-def dated_values(system: TaxBenefitSystem) -> dict[str, list[tuple[str, Any]]]:
-    """Return each parameter's dates and values."""
-    return {
-        parameter.name: [
-            (dated_value.instant_str, dated_value.value)
-            for dated_value in parameter.values_list
-        ]
-        for parameter in parameters_of(system).get_descendants()
-        if isinstance(parameter, Parameter)
-    }
-
-
-def amount_in(system: TaxBenefitSystem) -> float:
-    """Return the amount that grows with the index, in the middle of 2021."""
-    return parameters_of(system).amount(MIDDLE_OF_2021)
-
-
-# ----- The ways that give a reform to something already built ----- #
-
-
-def apply_in_a_simulation(system: Any, reform: Any) -> Any:
-    simulation: Any = Simulation(tax_benefit_system=system, situation=ONE_PERSON)
-    simulation.apply_reform(reform)
-    return simulation.tax_benefit_system
-
-
-def apply_to_the_system(system: Any, reform: Any) -> Any:
-    system.apply_reform_set(reform)
-    return system
-
-
-def give_a_simulation_both(system: Any, reform: Any) -> Any:
-    simulation = Simulation(
-        tax_benefit_system=system, reform=reform, situation=ONE_PERSON
-    )
-    return simulation.tax_benefit_system
-
-
-def make_a_reform_system(system: Any, reform: Any) -> Any:
-    for one_reform in reform if isinstance(reform, tuple) else (reform,):
-        reform_class: Any = (
-            Reform.from_dict(one_reform) if isinstance(one_reform, dict) else one_reform
-        )
-        system = reform_class(system)
-    return system
-
-
-WAYS = [
-    apply_in_a_simulation,
-    apply_to_the_system,
-    give_a_simulation_both,
-    make_a_reform_system,
-]
 
 # ----- What a reform changes ----- #
 
-THE_INDEX = {"price_index": {"2021-01-01": 240}}
-THE_INDEX_AGAIN = {"price_index": {"2021-01-01": 360}}
 THE_AMOUNT = {"amount": {"2021-01-01.2021-12-31": 500}}
-WHAT_NOTHING_FOLLOWS = {"flat": {"2021-01-01": 7}}
-AN_INDEXED_VALUE = {
-    "flat": {
-        "2020-01-01": {
-            "value": 50,
-            "indexing": {"index": {"parameter": "price_index"}},
-        }
-    },
-}
-INDEXED_AS_IN_CURRENT_LAW = {"amount": {"2020-01-01": {"value": 500, "indexing": {}}}}
 AN_INDEX_IN_A_NEW_YEAR = {"price_index": {"2023-01-01": 240}}
 # Current law has this value too, grown with an index of 130.
 THE_LAWS_AMOUNT_FROM_2022 = {"amount": {"2022-01-01.onward": 1300}}
@@ -214,14 +83,6 @@ class AssignsAnotherTree(Reform):
     def apply(self) -> None:
         system: Any = self
         system.parameters = copy_with_another_index(system.parameters)
-
-
-def with_a_new_top_node(parameters: Any) -> ParameterNode:
-    """Return another top node, which has the same members."""
-    top_node = ParameterNode("", data={})
-    for name, member in parameters.children.items():
-        top_node.add_child(name, member)
-    return top_node
 
 
 class PutsANewTopNode(Reform):
@@ -317,7 +178,6 @@ KINDS_OF_CHANGE = {
         1200,
     ),
     "another tree": KindOfChange((ReturnsAnotherTree,), 2400),
-    "another tree that it assigns": KindOfChange((AssignsAnotherTree,), 2400),
     "a new top node, then a value indexed as in current law": KindOfChange(
         (PutsANewTopNode, INDEXED_AS_IN_CURRENT_LAW),
         600,
@@ -341,8 +201,18 @@ KINDS_OF_CHANGE = {
 }
 
 
+CHANGES_TO_A_TREE_IN_ITS_ATTRIBUTE = {
+    **KINDS_OF_CHANGE,
+    "another tree that it assigns": KindOfChange((AssignsAnotherTree,), 2400),
+}
+
+
 @pytest.mark.parametrize("settings", SYSTEM_SETTINGS.values(), ids=SYSTEM_SETTINGS)
-@pytest.mark.parametrize("change", KINDS_OF_CHANGE.values(), ids=KINDS_OF_CHANGE)
+@pytest.mark.parametrize(
+    "change",
+    CHANGES_TO_A_TREE_IN_ITS_ATTRIBUTE.values(),
+    ids=CHANGES_TO_A_TREE_IN_ITS_ATTRIBUTE,
+)
 @pytest.mark.parametrize("give", WAYS)
 def test_a_reform_gives_the_same_parameters_however_it_is_given(
     tmp_path: Path,
@@ -779,239 +649,6 @@ def test_a_later_recalculation_takes_only_the_new_changes(
 
 # ----- Errors ----- #
 
-AMOUNTS_THAT_GROW = {
-    "an amount": """
-metadata:
-  uprating: price_index
-values:
-  2020-01-01: 1000
-""",
-    "an older form with rounding": """
-metadata:
-  uprating:
-    parameter: price_index
-    rounding:
-      type: nearest
-      interval: 10
-values:
-  2020-01-01: 1000
-""",
-    "each from the one before, at a defined interval": """
-metadata:
-  uprating:
-    parameter: price_index
-    at_defined_interval:
-      start: 0001-01-01
-      end: 0002-01-01
-      enactment: 0002-07-01
-values:
-  2020-07-01: 1000
-""",
-    "each from the one before, unrounded": """
-metadata:
-  uprating:
-    parameter: price_index
-    at_defined_interval:
-      start: 0001-01-01
-      end: 0002-01-01
-      enactment: 0002-07-01
-    rounding:
-      type: downwards
-      interval: 1
-      carry_unrounded: true
-values:
-  2020-07-01: 1000
-""",
-    "each from the one before, in four parts": """
-metadata:
-  uprating:
-    index:
-      parameter: price_index
-    grow_from: previous_rounded_value
-    rounding:
-      type: nearest
-      interval: 1
-values:
-  2020-01-01: 1000
-""",
-    "from a base amount, with a minimum": """
-metadata:
-  uprating:
-    index:
-      parameter: price_index
-    grow_from:
-      base:
-        period: 2020
-    limits:
-      minimum: base
-values:
-  2020-01-01: 1000
-""",
-    "an infinite amount": """
-metadata:
-  uprating: price_index
-values:
-  2020-01-01: .inf
-""",
-    "an infinite amount in an older form": """
-metadata:
-  uprating:
-    parameter: price_index
-values:
-  2020-01-01: .inf
-""",
-}
-
-
-def index_of_zero(year: int) -> dict[str, dict[str, float]]:
-    """Return a reform that sets the index to 0 for one year."""
-    return {"price_index": {f"{year}-01-01.{year}-12-31": 0}}
-
-
-def zero_index_error(year: int, action: str = "uprate") -> str:
-    """Return the pattern of the error for an index of 0 in ``year``."""
-    return (
-        rf"^Failed to {action} (amount|flat) \(in .*\.yaml\): Cannot uprate a nonzero "
-        rf"amount: the index price_index is 0 in {year}\.$"
-    )
-
-
-def class_with_one_amount(folder: Path, amount_file: str, **settings: Any) -> Any:
-    """Return a recalculating class in which only one amount follows the index."""
-    system_class = recalculating_class(folder, **settings)
-    (folder / "amount.yaml").write_text(amount_file)
-    (folder / "supplement.yaml").unlink()
-    return system_class
-
-
-@pytest.mark.parametrize("settings", SYSTEM_SETTINGS.values(), ids=SYSTEM_SETTINGS)
-@pytest.mark.parametrize("year", [2020, 2021, 2022])
-@pytest.mark.parametrize(
-    "amount_file", AMOUNTS_THAT_GROW.values(), ids=AMOUNTS_THAT_GROW
-)
-@pytest.mark.parametrize("give", WAYS)
-def test_an_index_set_to_zero_raises_in_every_way(
-    tmp_path: Path,
-    give: Callable[[Any, Any], Any],
-    amount_file: str,
-    year: int,
-    settings: dict[str, Any],
-):
-    """2020 is the year of the newest stated value, and growth reads the others."""
-    system_class = class_with_one_amount(tmp_path, amount_file, **settings)
-    reform = index_of_zero(year)
-    with pytest.raises(ValueError, match=zero_index_error(year)):
-        system_class(reform=reform)
-    system = system_class()
-    values_before = dated_values(system)
-    amount_before = amount_in(system)
-
-    for _ in range(2):
-        with pytest.raises(ValueError, match=zero_index_error(year)):
-            give(system, reform)
-
-    values_after = dated_values(system)
-    assert values_after["amount"] == values_before["amount"]
-    assert values_after["flat"] == values_before["flat"]
-    simulation: Any = Simulation(tax_benefit_system=system, situation=ONE_PERSON)
-    assert simulation.calculate("allowance", MONTH_OF_2021) == [amount_before]
-
-
-def test_a_simulation_calculates_after_an_index_was_set_to_zero(tmp_path: Path):
-    system = recalculating_class(tmp_path)()
-    simulation: Any = Simulation(tax_benefit_system=system, situation=ONE_PERSON)
-
-    with pytest.raises(ValueError, match=zero_index_error(2021)):
-        simulation.apply_reform(index_of_zero(2021))
-
-    assert system.parameters.price_index(MIDDLE_OF_2021) == 0
-    assert simulation.calculate("allowance", MONTH_OF_2021) == [1200]
-    simulation.apply_reform({"price_index": {"2021-01-01": 240}})
-    assert simulation.calculate("allowance", MONTH_OF_2021) == [2400]
-
-
-def test_the_error_names_the_year_in_which_the_index_is_zero(tmp_path: Path):
-    """The amount for 2022 reads the index a half year earlier."""
-    amount_file = """
-metadata:
-  uprating:
-    index:
-      parameter: price_index
-      read:
-        month: 7
-        day: 1
-        years_before: 1
-      values_start:
-        month: 1
-        day: 1
-values:
-  2021-01-01: 1000
-"""
-    system = class_with_one_amount(tmp_path, amount_file)()
-
-    with pytest.raises(ValueError, match="price_index is 0 in 2021"):
-        system.apply_reform_set(index_of_zero(2021))
-
-
-def test_an_amount_of_zero_takes_an_index_of_zero(tmp_path: Path):
-    system_class = class_with_one_amount(
-        tmp_path, AMOUNTS_THAT_GROW["an amount"].replace("1000", "0")
-    )
-
-    system = apply_to_the_system(system_class(), index_of_zero(2021))
-
-    assert parameters_of(system).price_index(MIDDLE_OF_2021) == 0
-    assert parameters_of(system).amount("2022-07-01") == 0
-
-
-@pytest.mark.parametrize("year", [2020, 2022])
-@pytest.mark.parametrize("give", WAYS)
-def test_an_indexed_value_refuses_an_index_of_zero(
-    tmp_path: Path, give: Callable[[Any, Any], Any], year: int
-):
-    """2020 is the year that the reform's value starts in."""
-    system_class = class_with_one_amount(tmp_path, "values: {2020-01-01: 1}")
-    reform = {**AN_INDEXED_VALUE, **index_of_zero(year)}
-
-    error = zero_index_error(year, "index the reform value of")
-    with pytest.raises(ValueError, match=error):
-        system_class(reform=reform)
-    with pytest.raises(ValueError, match=error):
-        give(system_class(), reform)
-
-
-def test_a_value_does_not_grow_on_from_a_current_law_of_zero(tmp_path: Path):
-    """Its minimum keeps the value at 500 where current law falls to 0."""
-    system_class = class_with_one_amount(
-        tmp_path, "values: {2020-01-01: 100, 2022-01-01: 0, 2023-01-01: 50}"
-    )
-    indexing = {
-        "grow_from": "previous_rounded_value",
-        "limits": {"minimum": "previous_value"},
-    }
-
-    with pytest.raises(ValueError, match="amount is 0 in 2022"):
-        system_class(
-            reform={"amount": {"2020-01-01": {"value": 500, "indexing": indexing}}}
-        )
-
-
-@pytest.mark.parametrize("give", WAYS)
-def test_a_value_indexed_as_in_current_law_falls_to_zero_with_it(
-    tmp_path: Path, give: Callable[[Any, Any], Any]
-):
-    """No index is 0: the law's own amount ends, as a temporary credit does."""
-    system_class = class_with_one_amount(
-        tmp_path, "values: {2020-01-01: 100, 2022-01-01: 0}"
-    )
-
-    for system in (
-        system_class(reform=INDEXED_AS_IN_CURRENT_LAW),
-        give(system_class(), INDEXED_AS_IN_CURRENT_LAW),
-    ):
-        amount = parameters_of(system).amount
-        assert [amount(f"{year}-07-01") for year in (2021, 2022, 2024)] == [500, 0, 0]
-
 
 def refuse_a_high_index(system: TaxBenefitSystem, _paths: list[str] | None) -> None:
     """Double each amount in place, and only then refuse the index."""
@@ -1108,8 +745,8 @@ def test_an_error_keeps_the_record_of_earlier_reforms(tmp_path: Path):
 
     system = recalculating_class(tmp_path)()
     system.apply_reform_set(AddsAVariable)
-    with pytest.raises(ValueError, match=zero_index_error(2020)):
-        system.apply_reform_set(index_of_zero(2020))
+    with pytest.raises(ValueError, match="price_index is 0 in 2020"):
+        system.apply_reform_set({"price_index": {"2020-01-01": 0}})
 
     give_a_simulation_both(system, AddsAVariable)
 
@@ -1278,183 +915,6 @@ def test_a_step_writes_to_the_reforms_own_parameters(
     assert parameters_of(first_reform_system).price_index(MIDDLE_OF_2021) == 240
     assert amount_in(second_reform_system) == pytest.approx(7200)
     assert amount_in(system) == pytest.approx(2400)
-
-
-# ----- Steps that run again ----- #
-
-
-def double(path: str) -> Callable[[Any, list[str] | None], None]:
-    """Return a step's function that doubles one parameter's values."""
-
-    def double_values(system: Any, paths: list[str] | None) -> None:
-        if paths is None or path in paths:
-            for dated_value in system.parameters.get_child(path).values_list:
-                dated_value.value *= 2
-
-    return double_values
-
-
-def put_a_copy_in_place_and_double(system: Any, paths: list[str] | None) -> None:
-    system.parameters = system.parameters.clone()
-    double("amount")(system, paths)
-
-
-def put_a_new_top_node_in_place(system: Any, _paths: list[str] | None) -> None:
-    system.parameters = with_a_new_top_node(system.parameters)
-
-
-def put_the_amount_in_place_twice(system: Any) -> None:
-    system.parameters.children["amount_again"] = system.parameters.amount
-
-
-def calculate_the_flat_amount(system: Any, paths: list[str] | None) -> None:
-    """Write ten times the index, in the place of a parameter that doesn't grow."""
-    if paths is None or "price_index" in paths:
-        system.parameters.flat.values_list = [
-            ParameterAtInstant(
-                "flat", dated_value.instant_str, {"value": dated_value.value * 10}
-            )
-            for dated_value in system.parameters.price_index.values_list
-        ]
-
-
-def apply_a_reform(system: Any, _paths: list[str] | None) -> None:
-    system.apply_reform_set({"flat": {"2021-01-01": 7}})
-
-
-def read_an_added_variable(system: Any, paths: list[str] | None) -> None:
-    if paths is not None:
-        assert "added" in system.variables
-        double("amount")(system, None)
-
-
-class AddsAVariableAndChangesTheIndex(Reform):
-    def apply(self) -> None:
-        self.add_variable(person_variable("added", lambda *_arguments: 1.0))
-        parameters_of(self).price_index.update(start="2021-01-01", value=240)
-
-
-@dataclasses.dataclass(frozen=True)
-class RepeatedStep:
-    """A step that runs again after changes, reforms, and what they leave in 2021."""
-
-    function: Callable[[Any, list[str] | None], None]
-    given_later: tuple[Any, ...]
-    values: dict[str, float]
-    given_at_the_build: tuple[Any, ...] = ()
-    runs_once_before: Callable[[Any], None] | None = None
-
-    def steps(self) -> tuple[ParameterStep, ...]:
-        """Return the step, after one that runs once if there is one."""
-        repeated = ParameterStep(
-            "repeated", self.function, after="backdate", runs_again_after_changes=True
-        )
-        if self.runs_once_before is None:
-            return (repeated,)
-        once = ParameterStep("once", self.runs_once_before, after="backdate")
-        return (once, dataclasses.replace(repeated, after="once"))
-
-
-THE_AMOUNT_THAT_THE_STEP_WROTE = {"amount": {"2021-01-01.2021-12-31": 2400}}
-REPEATED_STEPS = {
-    "a value that the step wrote": RepeatedStep(
-        double("amount"), (THE_AMOUNT_THAT_THE_STEP_WROTE,), {"amount": 2400}
-    ),
-    "a value that the step wrote, then another parameter": RepeatedStep(
-        double("amount"),
-        (THE_AMOUNT_THAT_THE_STEP_WROTE, WHAT_NOTHING_FOLLOWS),
-        {"amount": 2400},
-    ),
-    "a value that the step wrote, then its index": RepeatedStep(
-        double("amount"),
-        (THE_AMOUNT_THAT_THE_STEP_WROTE, THE_INDEX),
-        {"amount": 4800},
-    ),
-    "the value from before the step": RepeatedStep(
-        double("flat"), ({"flat": {"2020-01-01": 10}},), {"flat": 20}
-    ),
-    "a copy in place": RepeatedStep(
-        put_a_copy_in_place_and_double, (THE_INDEX,), {"amount": 4800}
-    ),
-    "a new top node in place": RepeatedStep(
-        put_a_new_top_node_in_place,
-        (INDEXED_AS_IN_CURRENT_LAW,),
-        {"amount": 600},
-        given_at_the_build=(THE_INDEX,),
-    ),
-    "a parameter at two paths": RepeatedStep(
-        double("flat"),
-        (THE_INDEX,),
-        {"amount": 2400, "amount_again": 2400},
-        runs_once_before=put_the_amount_in_place_twice,
-    ),
-    "a value from another parameter": RepeatedStep(
-        calculate_the_flat_amount, (THE_INDEX,), {"flat": 2400}
-    ),
-    "a reform": RepeatedStep(apply_a_reform, (THE_INDEX,), {"amount": 2400, "flat": 7}),
-    "a variable that the reform adds": RepeatedStep(
-        read_an_added_variable, (AddsAVariableAndChangesTheIndex,), {"amount": 4800}
-    ),
-}
-
-
-@pytest.mark.parametrize("step", REPEATED_STEPS.values(), ids=REPEATED_STEPS)
-@pytest.mark.parametrize("give", WAYS)
-def test_a_step_that_runs_again_gives_the_same_parameters(
-    tmp_path: Path, give: Callable[[Any, Any], Any], step: RepeatedStep
-):
-    system_class = recalculating_class(tmp_path, parameter_steps=step.steps())
-    built = system_class(reform=(*step.given_at_the_build, *step.given_later))
-
-    system = system_class(reform=step.given_at_the_build or None)
-    for reform in step.given_later:
-        system = give(system, reform)
-
-    parameters = parameters_of(system)
-    for path, value in step.values.items():
-        assert parameters.get_child(path)(MIDDLE_OF_2021) == pytest.approx(value)
-    assert dated_values(system) == dated_values(built)
-
-
-@pytest.mark.parametrize(
-    ("function", "path", "laws_value"),
-    [(double("amount"), "amount", 2400), (calculate_the_flat_amount, "flat", 1200)],
-)
-@pytest.mark.parametrize("give", WAYS)
-def test_the_laws_value_of_what_a_step_wrote_stays_without_the_reform(
-    tmp_path: Path,
-    give: Callable[[Any, Any], Any],
-    function: Callable[[Any, list[str] | None], None],
-    path: str,
-    laws_value: float,
-):
-    steps = RepeatedStep(function, (), {}).steps()
-    system = recalculating_class(tmp_path, parameter_steps=steps)()
-
-    parameters = parameters_of(give(system, THE_INDEX))
-
-    assert parameters.get_child(path)(MIDDLE_OF_2021) == pytest.approx(2 * laws_value)
-    assert parameters.baseline.get_child(path)(MIDDLE_OF_2021) == laws_value
-
-
-@pytest.mark.parametrize("give", WAYS)
-def test_a_step_refuses_the_same_value_each_time(
-    tmp_path: Path, give: Callable[[Any, Any], Any]
-):
-    """The parameter keeps the reform's value, which the step hasn't doubled."""
-
-    def double_low_amounts(system: Any, paths: list[str] | None) -> None:
-        if paths and system.parameters.amount(MIDDLE_OF_2021) > 2400:
-            message = "The amount is too high."
-            raise ValueError(message)
-        double("amount")(system, paths)
-
-    steps = RepeatedStep(double_low_amounts, (), {}).steps()
-    system = recalculating_class(tmp_path, parameter_steps=steps)()
-
-    for _ in range(2):
-        with pytest.raises(ValueError, match="too high"):
-            give(system, {"amount": {"2021-01-01.2021-12-31": 2401}})
 
 
 # ----- Current law in a run that changes an index ----- #

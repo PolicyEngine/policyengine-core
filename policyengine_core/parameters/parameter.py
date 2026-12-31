@@ -307,7 +307,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
                 values,
                 self.values_list if record is None else record.without_reform,
                 (*(() if record is None else record.changes), *new_value.as_changes()),
-                changed_by_steps=record is not None and record.changed_by_steps,
+                after_steps=None if record is None else record.after_steps,
             )
         else:
             _reform_record.write_values(self, values)

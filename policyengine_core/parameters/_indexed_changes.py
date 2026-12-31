@@ -151,7 +151,7 @@ def apply_indexed_change(
         values,
         held_values(parameter) if record is None else record.without_reform,
         (*parameter.reform_values, change),
-        changed_by_steps=record is not None and record.changed_by_steps,
+        after_steps=None if record is None else record.after_steps,
     )
     parameter.mark_as_modified()
 

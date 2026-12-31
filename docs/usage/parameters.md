@@ -170,7 +170,7 @@ ParameterStep("annualise", annualise, after="backdate", runs_again_after_changes
 
 The function can write in any way: assign `values_list`, change a dated value in place, or call `Parameter.update`. What it writes counts as calculated. A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives, so the function always gets values it hasn't changed yet.
 
-After a reform applied with `Reform(system)`, the function is called with another system of the country's class, which has the parameters and variables of the `Reform`. Core takes `system.parameters` back from it, and nothing else that the function sets on it.
+After a reform applied with `Reform(system)`, the function is called with another system of the country's class, which has the parameters and variables of the `Reform`. Core takes `system.parameters` back from it, and nothing else that the function sets on it. Everything else on that system is the original system's: an attribute that the reform sets on itself isn't there, and what the function adds to a list or a dictionary of the system reaches the original system.
 
 A reform can also change parameters without `Parameter.update`. Its edits are read date by date, whether it makes them before or after a call of `update`:
 
@@ -199,7 +199,7 @@ class CountrySystem(TaxBenefitSystem):
         super().record_reform_writes(self.kept_tree if tree is None else tree)
 ```
 
-If the system declares `recalculates_after_reforms`, core also notes the tree's version the first time it is named while a reform applies, and compares it once the reform has applied. So a system that copies its tree when a reform first reads it can leave the method as it is, and call `self.record_reform_writes(copied_tree)` as it makes the copy, before the reform writes to it. It can call it again at each read.
+If the system declares `recalculates_after_reforms`, core also notes the tree's version the first time it is named while a reform applies, and compares it once the reform has applied. So a system that copies its tree when a reform first reads it can leave the method as it is, and call `self.record_reform_writes(copied_tree)` as it makes the copy, before the reform writes to it. It can call it again at each read. Core doesn't see a tree that a reform then assigns to `parameters` and doesn't read again, so refuse one.
 
 `parameters.baseline` is deprecated, and warns with `CoreDeprecationWarning`. Without a child of that name, core makes a copy of the law's parameters when it is read. Read `system.parameters` of the system without the reform instead.
 
@@ -509,6 +509,8 @@ Core finds the changes that `Parameter.update` and reform dictionaries record in
 - it adds a parameter or a folder, or loads or makes a new parameter tree. What it adds can lack its own growth and interpolation, the settings that its folder passes on, a value from `first_parameter_instant`, and what the country's steps write;
 - it adds a variable with a formula, or gives an input variable one. The variable then has no switch under `gov.abolitions`;
 - it changes the possible values of a variable that a folder of parameters is broken down by.
+
+A function that calculates a parameter and reads the `source` of its inputs can also get `REFORM` where a build gives it another source, if one reform changes the input and a later one sets the law's value again.
 
 The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Failed to uprate gov.example.benefit (in …): Cannot uprate a nonzero amount: the index gov.example.price_index is 0 in 2027.` The parameters then have the values that the reform set, and all others as they were before it. Anything else that a country's step changed before the error, such as `metadata`, stays changed. Build a new system and a new simulation after an error.
 

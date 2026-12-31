@@ -74,7 +74,7 @@ A run that changes a marked parameter compares its policy with current law grown
 - current law's values of every other parameter;
 - the amounts that grow or are calculated from the marked parameters, calculated again from those. A reform applied to a system that is already built calculates them again only if the system declares `recalculates_after_reforms` (see "Reforms applied to a system that is already built" below). In another system they stay as they were on both sides.
 
-A reform's value is one set with `Parameter.update` or a reform dictionary. The current-law side doesn't take a change of another kind, such as an edit of the law's own values, the removal of its later ones, a value set together with `remove_after=True`, or another parameter put in the place of a marked one.
+A reform's value is one set with `Parameter.update` or a reform dictionary. So is each value of a `values_list` that a reform assigns and that lacks a date the parameter had, if the reform is given when the system is built, or later to a system that declares `recalculates_after_reforms`. The current-law side doesn't take a change of another kind, such as an edit of the law's own values, the removal of its later ones, a value set together with `remove_after=True`, or another parameter put in the place of a marked one.
 
 `parameters.current_law(period)`, `simulation.current_law_system`, `simulation.current_law_simulation()` and the branch named `baseline` all use this one system. Core builds it the first time something reads current law, as a copy, so the system that a country package's simulations share is never changed. A run that changes no marked parameter uses the shared system itself. If `simulation.apply_reform` changes a marked parameter later, current law takes the new values too: the next read builds a new current-law simulation from the run's inputs. What was set on the one before is lost, and code that kept it still has the earlier values.
 
@@ -176,7 +176,7 @@ A reform can also change parameters without `Parameter.update`. Its edits are re
 
 - Setting a law value in place, adding a dated value to `values_list`, and changing the `uprating` or `interpolation` metadata change the law's values. What follows from them is worked out again.
 - Setting a calculated value, or a value the reform gave, in place is a reform's change, from its date to the next dated value. So is adding a dated value on a day that a change of the reform already covers.
-- Assigning a `values_list` that lacks a date the parameter had replaces all its values with the reform's. Each value in the list applies from its date to the day before the next one, and the last one from then on, so growth and interpolation don't replace them. The first one is copied to earlier dates, as the law's first value is.
+- Assigning a `values_list` that lacks a date the parameter had replaces all its values with the reform's. Each value in the list applies from its date to the day before the next one, and the last one from then on, so growth and interpolation don't replace them. The first one is copied to earlier dates, as the law's first value is. A value that a step which runs again wrote, and that the list keeps, stays the same when the step runs again.
 
 A simulation given the reformed system and the same reform doesn't apply it again. There are two exceptions. A reform that reads `self.simulation` applies to each simulation as well (see [the reforms notebook](reforms.ipynb)), and so do the reforms after it in a tuple, so that they still apply last. A reform dictionary whose content has changed since applies again.
 
@@ -512,7 +512,7 @@ Core finds the changes that `Parameter.update` and reform dictionaries record in
 
 Two combinations of reforms can also give other results than a build:
 
-- one sets a parameter to the very value that a step which runs again gave it, and another changes that parameter or one that grows from it. The build compares only the end result with the law, and can leave the step out;
+- one sets a parameter to the very value that a step which runs again gives it, and another changes that parameter, or its index. The build compares the end result with the law, and a later reform is compared with what the parameter held before it. Either way can leave the step out where the other runs it;
 - one changes a parameter, and a later one sets the law's value again. A function that calculates a parameter from it and reads its `source` then gets `REFORM`, where the build may not run the function again.
 
 The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Failed to uprate gov.example.benefit (in …): Cannot uprate a nonzero amount: the index gov.example.price_index is 0 in 2027.` The parameters then have the values that the reform set, and all others as they were before it. Anything else that a country's step changed before the error, such as `metadata`, stays changed. Build a new system and a new simulation after an error.

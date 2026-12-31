@@ -18,6 +18,7 @@ from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation
 from policyengine_core.taxbenefitsystems import ParameterStep, parameter_build
 from tests.fixtures.recalculating_system import (
+    AN_INDEXED_VALUE,
     MIDDLE_OF_2021,
     SYSTEM_SETTINGS,
     THE_INDEX,
@@ -103,8 +104,13 @@ def test_current_law_does_not_take_the_removal_of_an_indexs_values(tmp_path: Pat
     def end_the_index_in_2021(parameters: Any) -> None:
         parameters.price_index.update(start="2021-01-01", value=240, remove_after=True)
 
-    system = recalculating_class(tmp_path)(reform=reform_that(end_the_index_in_2021))
-    simulation: Any = Simulation(tax_benefit_system=system, situation=ONE_PERSON)
+    class RecalculatingSimulation(Simulation):
+        default_tax_benefit_system = recalculating_class(tmp_path)
+        default_tax_benefit_system_instance = default_tax_benefit_system()
+
+    simulation = RecalculatingSimulation(
+        situation=ONE_PERSON, reform=reform_that(end_the_index_in_2021)
+    )
 
     assert amount_in(simulation.tax_benefit_system) == 2400
     assert amount_in(simulation.current_law_system) == 1200
@@ -245,6 +251,35 @@ def test_the_last_list_that_a_reform_assigns_holds(
         with pytest.warns(CoreDeprecationWarning):
             baseline = parameters_of(system).baseline
         assert baseline.amount("2022-07-01") == 1300
+
+
+@pytest.mark.parametrize("give", WAYS)
+def test_a_value_indexed_after_a_list_follows_its_index(
+    tmp_path: Path, give: Callable[[Any, Any], Any]
+):
+    """The index changes later. The last update keeps its value for one year."""
+    system_class = recalculating_class(tmp_path)
+    indexed_and_updated = {
+        "flat": {
+            **AN_INDEXED_VALUE["flat"],
+            "2022-01-01.2022-12-31": 7,
+        }
+    }
+    reforms = (
+        (
+            {"flat": {"2021-01-01": 3}},
+            reform_that(assign("flat", {"2020-01-01": 1})),
+            indexed_and_updated,
+        ),
+        THE_INDEX,
+    )
+
+    built = system_class(reform=(*reforms[0], THE_INDEX))
+    system = give(give(system_class(), reforms[0]), reforms[1])
+
+    for each_system in (built, system):
+        flat = parameters_of(each_system).flat
+        assert [flat(f"{year}-07-01") for year in (2020, 2021, 2022)] == [50, 120, 7]
 
 
 @pytest.mark.parametrize("give", WAYS)

@@ -311,6 +311,8 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
             )
         else:
             _reform_record.write_values(self, values)
+            # The values that this leaves aren't a list that a reform assigned.
+            _reform_record.forget_assignment(self)
 
         self.mark_as_modified()
 

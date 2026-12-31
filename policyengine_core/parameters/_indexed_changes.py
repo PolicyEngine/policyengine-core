@@ -6,7 +6,7 @@ import dataclasses
 from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING
 
-from policyengine_core.parameters._dated_values import values_after_reform
+from policyengine_core.parameters._dated_values import day_after, values_after_reform
 from policyengine_core.parameters._reform_record import (
     copy_with_values,
     held_values,
@@ -24,6 +24,7 @@ from policyengine_core.parameters._uprating_rule import (
 )
 from policyengine_core.parameters.calculated import DatedValue
 from policyengine_core.parameters.growth import (
+    EndingValue,
     grow_reform_value,
     with_the_laws_dates,
 )
@@ -116,17 +117,10 @@ def with_indexed_values(
         change.indexing,
         parameter,
         index,
-        DatedValue(change.start, change.value),
+        EndingValue(DatedValue(change.start, change.value), day_after(change.end)),
         FIRST_OF_JANUARY if system is None else system.index_reading_day,
     )
-    return dataclasses.replace(
-        change,
-        _indexed_values=tuple(
-            (date, value)
-            for date, value in values.items()
-            if change.end is None or date <= change.end
-        ),
-    )
+    return dataclasses.replace(change, _indexed_values=tuple(values.items()))
 
 
 def apply_indexed_change(

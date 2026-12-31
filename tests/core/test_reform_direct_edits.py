@@ -245,7 +245,7 @@ def test_list_that_keeps_only_the_reforms_value_and_the_laws(tmp_path: Path):
 
     assert list(yearly_values(system, "flat").values()) == [10, 10, 5, 5, 5, 5]
     assert parameters_of(system).flat.reform_values == (
-        ParameterChange("flat", "2020-01-01", value=10),
+        ParameterChange("flat", "2020-01-01", "2021-12-31", value=10),
         ParameterChange("flat", "2022-01-01", value=5),
     )
 

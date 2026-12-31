@@ -21,7 +21,6 @@ from policyengine_core.parameters._dated_values import (
 )
 from policyengine_core.parameters._edited_values import law_and_changes
 from policyengine_core.parameters._reform_record import (
-    has_assigned_list,
     held_values,
     leaving_out_reform_values,
     record_of,
@@ -46,9 +45,7 @@ _OWN_SETTINGS = "_own_growth_settings"
 a node above it first passed a growth setting on."""
 
 
-def record_edits(
-    parameter: Parameter, earlier: Parameter, *, is_the_laws: bool
-) -> None:
+def record_edits(parameter: Parameter, earlier: Parameter) -> None:
     """Tell the law's values from the reform's, where the reform set them directly.
 
     An edit made after ``Parameter.update`` is in the parameter's record. One
@@ -56,14 +53,11 @@ def record_edits(
 
     :param parameter: The parameter after the reform.
     :param earlier: The parameter before the reform, in the law's tree.
-    :param is_the_laws: Whether it is the law's own parameter, edited, and not
-        another one that the reform put in its place. The values that another one
-        is made with count as stated by the law.
     """
     record = record_of(parameter)
     law = values_without_reform(parameter)
     earlier_law = values_without_reform(earlier)
-    if same_values(law, earlier_law) or has_assigned_list(parameter):
+    if same_values(law, earlier_law):
         return
     # A dated value that has become the reform's is marked as its.
     take_own_values(parameter)
@@ -76,7 +70,6 @@ def record_edits(
             after_steps=None,
             written=as_written(earlier_law),
         ),
-        by_reform=is_the_laws,
     )
     changes = edits if record is None else (*edits, *record.changes)
     if changes:

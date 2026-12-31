@@ -214,6 +214,11 @@ class KeptValues:
         self._values = list(values)
         self._details = [self._details_of(value) for value in values]
 
+    @property
+    def dates(self) -> set[str]:
+        """The dates that the list had a value for."""
+        return {date for date, _value, _source in self._details}
+
     @staticmethod
     def _details_of(value: ParameterAtInstant) -> tuple[str, Any, ValueSource]:
         return value.instant_str, value.value, value.source
@@ -265,6 +270,16 @@ class ValueRecord:
     changes: tuple[ParameterChange, ...]
     after_steps: WrittenValues | None
     written: WrittenValues
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Read a pickled record, also one that an earlier core made.
+
+        Such a core kept only whether those steps had changed the parameter.
+        """
+        if "changed_by_steps" in state:
+            changed_by_steps = state.pop("changed_by_steps")
+            state["after_steps"] = state["written"] if changed_by_steps else None
+        vars(self).update(state)
 
     @property
     def changed_by_steps(self) -> bool:

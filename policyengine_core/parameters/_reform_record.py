@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import itertools
 import operator
 import threading
 from contextvars import ContextVar
@@ -67,9 +68,10 @@ _LAW_VALUES = "_values_before_later_reforms"
 """The attribute, on a parameter, that holds a :class:`.RecordedValues`: what it held
 before its growth first followed a reform given to a system that was built already."""
 
-_BEFORE_ASSIGNMENT = "_values_before_assignment"
-"""The attribute, on a parameter, that holds a :class:`.RecordedValues`: what it held
-before a reform first assigned ``values_list``, until core reads that list."""
+_ASSIGNMENT = "_assignment_by_a_reform"
+"""The attribute, on a parameter, that holds an :class:`Assignment` from when a reform
+assigns ``values_list`` until core works out what follows from the reform."""
+
 _SHARES_VALUES = "_shares_dated_values"
 """The attribute, on a clone, that says that it can hold dated values that belong to
 the parameter it was cloned from."""
@@ -122,14 +124,17 @@ def sharing_dated_values() -> Iterator[None]:
 def give_own_values(clone: Parameter) -> None:
     """Give ``clone``, which has its original's attributes, values of its own.
 
-    Inside :func:`sharing_dated_values`, only the lists are its own.
+    Inside :func:`sharing_dated_values`, only the lists are its own. A list that a
+    reform assigned to the original counts as the law's in such a clone.
     """
     attributes = vars(clone)
     attributes.pop(_SHARES_VALUES, None)
     copy_list: Callable[[DatedValues], DatedValues] = _clones
-    if _clones_share_values.get() and holds_values(clone):
-        attributes[_SHARES_VALUES] = True
-        copy_list = list
+    if _clones_share_values.get():
+        attributes.pop(_ASSIGNMENT, None)
+        if holds_values(clone):
+            attributes[_SHARES_VALUES] = True
+            copy_list = list
     attributes["values_list"] = copy_list(held_values(clone))
     _copy_record_list(attributes, copy_list)
 
@@ -259,12 +264,7 @@ def record_of(parameter: Parameter) -> ValueRecord | None:
     # A dated value that has become the reform's is marked as its.
     take_own_values(parameter)
     record = vars(parameter)[_RECORD]
-    law, changes = law_and_changes(
-        parameter.name,
-        held_values(parameter),
-        record,
-        by_reform=writes_are_reform(parameter),
-    )
+    law, changes = law_and_changes(parameter.name, held_values(parameter), record)
     _keep_record(parameter, law, changes, after_steps=record.after_steps)
     return vars(parameter).get(_RECORD)
 
@@ -355,60 +355,71 @@ def law_values(parameter: Parameter) -> DatedValues:
 # ----- Lists that a reform assigns ----- #
 
 
-def assign_values(parameter: Parameter, values: DatedValues) -> None:
-    """Set ``values_list`` for code outside core, and keep what a reform replaces.
+class Assignment(NamedTuple):
+    """What a parameter keeps of a reform's assignments to ``values_list``.
 
-    The parameter itself reads the same either way. A system that declares
-    ``recalculates_after_reforms`` looks at what was kept.
+    Attributes:
+        held_before: What it held before the first one.
+        lacks_a_date: Whether the last list lacks a date that it had then.
+
     """
-    if _BEFORE_ASSIGNMENT not in vars(parameter) and writes_are_reform(parameter):
-        vars(parameter)[_BEFORE_ASSIGNMENT] = recorded_values(parameter)
+
+    held_before: RecordedValues
+    lacks_a_date: bool
+
+
+def assign_values(parameter: Parameter, values: DatedValues) -> None:
+    """Set ``values_list`` for code outside core, and note it if a reform does.
+
+    The parameter itself reads the same either way. :func:`record_assigned_list`
+    takes the note when core works out what follows from the reform.
+    """
+    if writes_are_reform(parameter):
+        earlier: Assignment | None = vars(parameter).get(_ASSIGNMENT)
+        held_before = (
+            recorded_values(parameter) if earlier is None else earlier.held_before
+        )
+        dates = {value.instant_str for value in values}
+        vars(parameter)[_ASSIGNMENT] = Assignment(
+            held_before, lacks_a_date=not held_before.values.dates <= dates
+        )
         # The parameter itself can lack the state whose version is raised below.
         raise_tree_version(parameter)
     _write_own_values(parameter, values)
 
 
-def has_assigned_list(parameter: Parameter) -> bool:
-    """Whether the reform's changes start with a list in place of the law's values."""
-    record = record_of(parameter)
-    if record is None:
-        return False
-    changes = changes_in_a_list(parameter.name, record.without_reform)
-    return bool(changes) and record.changes[: len(changes)] == changes
-
-
-def forget_assignment(parameter: Parameter) -> RecordedValues | None:
-    """Return what ``assign_values`` kept, if anything, and keep it no longer."""
-    return vars(parameter).pop(_BEFORE_ASSIGNMENT, None)
+def forget_assignment(parameter: Parameter) -> Assignment | None:
+    """Return what ``assign_values`` noted, if anything, and keep it no longer."""
+    return vars(parameter).pop(_ASSIGNMENT, None)
 
 
 def record_assigned_list(
-    parameter: Parameter, held_before: RecordedValues, *, keeps_the_law: bool
+    parameter: Parameter, assignment: Assignment, *, keeps_the_law: bool
 ) -> bool:
-    """Count a list that a reform assigned after the build as the reform's.
+    """Count each value in a list that a reform assigned as a change of the reform's.
 
-    That is one that lacks a date the parameter had. Without this, growth would
-    start from it as from the law's. Returns whether it is one.
+    It applies from its date to the next one, so growth and interpolation don't
+    replace it. The copy to earlier dates starts from the list. A list with every
+    date that the parameter had isn't one of these: ``False`` is returned.
 
     :param parameter: The parameter.
-    :param held_before: What it held before.
+    :param assignment: What :func:`forget_assignment` returned.
     :param keeps_the_law: Whether nothing else holds the law's values.
     """
-    record = record_of(parameter)
-    assigned = held_values(parameter) if record is None else record.without_reform
-    dates = {value.instant_str for value in assigned}
-    if all(value.instant_str in dates for value in held_before.values.as_they_were()):
+    if not assignment.lacks_a_date:
         return False
     if keeps_the_law:
-        keep_law_values(parameter, held_before)
+        keep_law_values(parameter, assignment.held_before)
     parameter.interpolated = False
-    if not assigned or has_assigned_list(parameter):
-        return True
-    law = as_the_laws(assigned)
-    changes = (
-        *changes_in_a_list(parameter.name, law),
-        *(() if record is None else record.changes),
+    record = record_of(parameter)
+    law = as_the_laws(_as_before_steps(parameter, assignment.held_before))
+    # The list has what the reform's other changes left in it. Core works out the
+    # values of one with ``indexing`` again, and applies those after it on top.
+    later_changes = itertools.dropwhile(
+        lambda change: change.indexing is None,
+        () if record is None else record.changes,
     )
+    changes = (*changes_in_a_list(parameter.name, law), *later_changes)
     write_reform(
         parameter,
         values_after_reform(law, changes, parameter_name=parameter.name),
@@ -417,6 +428,38 @@ def record_assigned_list(
         after_steps=None if record is None else record.after_steps,
     )
     return True
+
+
+def _as_before_steps(parameter: Parameter, held_before: RecordedValues) -> DatedValues:
+    """Return the dated values, with those a step wrote as they were before it.
+
+    The steps that run again then write the same values there. One that kept the
+    number of values can have moved their dates.
+    """
+    values = held_values(parameter)
+    if held_before.after_steps is None:
+        return values
+    after_steps = {
+        value.instant_str: value for value in held_before.values.as_they_were()
+    }
+    before_steps = values_after_reform(
+        held_before.without_reform.as_they_were(),
+        held_before.changes,
+        parameter_name=parameter.name,
+    )
+    if len(before_steps) == len(after_steps):
+        before_by_date = dict(zip(after_steps, before_steps, strict=True))
+    else:
+        before_by_date = {value.instant_str: value for value in before_steps}
+
+    def as_before(value: ParameterAtInstant) -> ParameterAtInstant:
+        date = value.instant_str
+        is_the_steps = date in after_steps and same_values([after_steps[date]], [value])
+        return before_by_date.get(date, value) if is_the_steps else value
+
+    return sorted(
+        map(as_before, values), key=lambda value: value.instant_str, reverse=True
+    )
 
 
 # ----- What others were worked out from ----- #
@@ -622,8 +665,17 @@ def recorded_values(parameter: Parameter) -> RecordedValues:
     )
 
 
-def put_back(parameter: Parameter, recorded: RecordedValues) -> None:
-    """Give the parameter what it held when ``recorded_values`` was called."""
+def put_back(
+    parameter: Parameter,
+    recorded: RecordedValues,
+    assignment: Assignment | None = None,
+) -> None:
+    """Give the parameter what it held when ``recorded_values`` was called.
+
+    :param parameter: The parameter.
+    :param recorded: What that function returned.
+    :param assignment: What :func:`forget_assignment` had returned, if anything.
+    """
     write_reform(
         parameter,
         recorded.values.as_they_were(),
@@ -634,6 +686,9 @@ def put_back(parameter: Parameter, recorded: RecordedValues) -> None:
     attributes = vars(parameter)
     attributes[_WORKED_OUT_FROM] = recorded.worked_out_from
     attributes["interpolated"] = recorded.interpolated
+    attributes.pop(_ASSIGNMENT, None)
+    if assignment is not None:
+        attributes[_ASSIGNMENT] = assignment
     if recorded.shares_values:
         # The parameter can have got copies since, and now holds the others again.
         attributes[_SHARES_VALUES] = True

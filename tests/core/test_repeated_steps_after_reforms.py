@@ -121,6 +121,12 @@ class AssignsAList(Reform):
         ]
 
 
+class LeavesOutTheLastValue(Reform):
+    def apply(self) -> None:
+        amount = parameters_of(self).amount
+        amount.values_list = amount.values_list[1:]
+
+
 THE_AMOUNT_THAT_THE_STEP_WROTE = {"amount": {"2021-01-01.2021-12-31": 2400}}
 THE_LAWS_AMOUNT_INDEXED = {"amount": {"2020-01-01": {"value": 1000, "indexing": {}}}}
 
@@ -152,6 +158,17 @@ REPEATED_STEPS = {
     ),
     "a list, then its index": RepeatedStep(
         double("amount"), (AssignsAList, THE_INDEX), {"amount": 1400}
+    ),
+    "a list of values that the step wrote": RepeatedStep(
+        double("amount"), (LeavesOutTheLastValue, THE_INDEX), {"amount": 2400}
+    ),
+    "a list of values that a reform and the step wrote": RepeatedStep(
+        double("amount"),
+        ({"amount": {"2021-01-01.2021-12-31": 700}}, LeavesOutTheLastValue),
+        {"amount": 1400},
+    ),
+    "a list of values that the step moved": RepeatedStep(
+        start_in_april, (LeavesOutTheLastValue, THE_INDEX), {"amount": 1200}
     ),
     "a copy in place": RepeatedStep(
         put_a_copy_in_place_and_double, (THE_INDEX,), {"amount": 4800}
@@ -258,3 +275,21 @@ def test_a_tree_that_an_earlier_core_pickled_can_be_read(tmp_path: Path):
     ]
     assert restored.clone().amount(MIDDLE_OF_2021) == 2400
     assert restored.flat.update(start="2022-01-01", value=8)("2022-07-01") == 8
+
+
+@pytest.mark.parametrize("function", [double("amount"), start_in_april])
+@pytest.mark.parametrize("give", WAYS)
+def test_a_list_holds_after_a_step_that_runs_again(
+    tmp_path: Path,
+    give: Callable[[Any, Any], Any],
+    function: Callable[[Any, list[str] | None], None],
+):
+    """The value that the list lacks doesn't come back."""
+    steps = RepeatedStep(function, (), {}).steps()
+    system = recalculating_class(tmp_path, parameter_steps=steps)()
+    amount_of_2021 = parameters_of(system).amount(MIDDLE_OF_2021)
+
+    system = give(give(system, LeavesOutTheLastValue), THE_INDEX)
+
+    assert parameters_of(system).amount("2022-07-01") == amount_of_2021
+    assert len(parameters_of(system).amount.reform_values) == 2

@@ -442,24 +442,18 @@ class _LawParameters:
         law_path = self._path_of_clone.get(id(parameter), path)
         return self.by_path.get(law_path)
 
-    def is_clone(self, parameter: Parameter) -> bool:
-        """Whether a parameter is one of the clones that a reform is applied to."""
-        return id(parameter) in self._path_of_clone
-
 
 def _record_edits(parameters: dict[str, Parameter], came_from: _LawParameters) -> None:
     """Record what a reform wrote other than with ``Parameter.update``."""
-    # A modifier can return a copy of the whole tree, whose parameters are the law's
-    # too. Next to the clones themselves, any other parameter is one the reform made.
-    is_copy = not any(map(came_from.is_clone, parameters.values()))
     for path, parameter in parameters.items():
+        assignment = _reform_record.forget_assignment(parameter)
+        if assignment is not None and _reform_record.record_assigned_list(
+            parameter, assignment, keeps_the_law=False
+        ):
+            continue
         law_parameter = came_from.of(path, parameter)
         if law_parameter is not None:
-            _direct_edits.record_edits(
-                parameter,
-                law_parameter,
-                is_the_laws=is_copy or came_from.is_clone(parameter),
-            )
+            _direct_edits.record_edits(parameter, law_parameter)
 
 
 def _match_and_propagate_again(
@@ -555,8 +549,6 @@ def _work_out_changed_values(
                 raise_tree_version(_tree(system))
                 _run_repeated_step(system, step, sorted(value_changed))
                 declare_parameter_paths(system, system.parameters)
-    for parameter in parameters.values():
-        _reform_record.forget_assignment(parameter)
 
 
 def _interpolate_again(
@@ -688,12 +680,19 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
     """
     parameters = parameters_by_path(tree)
     keeps_the_law = LAW_TREE not in vars(tree)
+    assignments = {
+        path: assignment
+        for path, parameter in parameters.items()
+        if (assignment := _reform_record.forget_assignment(parameter)) is not None
+    }
+    held_before = {
+        path: _reform_record.recorded_values(parameters[path]) for path in assignments
+    }
     assigned_lists = {
         path
-        for path, parameter in parameters.items()
-        if (held := _reform_record.forget_assignment(parameter)) is not None
-        and _reform_record.record_assigned_list(
-            parameter, held, keeps_the_law=keeps_the_law
+        for path, assignment in assignments.items()
+        if _reform_record.record_assigned_list(
+            parameters[path], assignment, keeps_the_law=keeps_the_law
         )
     }
     changed = assigned_lists | {
@@ -714,7 +713,7 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
     held_before = {
         path: _reform_record.recorded_values(parameter)
         for path, parameter in parameters.items()
-    }
+    } | held_before
     if keeps_the_law:
         # The build was given no reform, so it kept no copy of the law's tree. A
         # country's step can write to any parameter.
@@ -730,7 +729,7 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
     except BaseException:
         system.parameters = tree
         for path, recorded in held_before.items():
-            _reform_record.put_back(parameters[path], recorded)
+            _reform_record.put_back(parameters[path], recorded, assignments.get(path))
         raise_tree_version(tree)
         raise
     raise_tree_version(_tree(system))

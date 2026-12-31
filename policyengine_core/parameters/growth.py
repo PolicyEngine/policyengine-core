@@ -106,6 +106,13 @@ __all__ = [
 ]
 
 
+class EndingValue(NamedTuple):
+    """A value that a reform sets, and the first day that it no longer applies."""
+
+    start: DatedValue
+    end: str | None
+
+
 class UpratingReading(NamedTuple):
     """What ``read_uprating`` reads from a parameter's ``uprating`` metadata."""
 
@@ -272,7 +279,7 @@ def grow_reform_value(
     rule: UpratingRule,
     parameter: Parameter,
     index: Parameter,
-    change: DatedValue,
+    change: DatedValue | EndingValue,
     reading_day: tuple[int, int] = FIRST_OF_JANUARY,
 ) -> dict[str, float]:
     """Return the values that a reform value takes after its start, by date.
@@ -290,7 +297,7 @@ def grow_reform_value(
         index: The index, as ``with_the_laws_dates`` gives it; for ``current_law`` the
             parameter's own current-law values.
         change: The date the change starts and the value it sets, which is always the
-            base amount.
+            base amount. With an :class:`EndingValue`, the values stop at its end.
         reading_day: The system's ``index_reading_day``.
 
     Raises:
@@ -298,6 +305,9 @@ def grow_reform_value(
             go with the change, or an index that the rule names is 0.
 
     """
+    end = None
+    if isinstance(change, EndingValue):
+        change, end = change
     if not is_real_number(change.value):
         refuse(
             f"Only a number can be indexed, and {parameter.name} is set to "
@@ -313,7 +323,7 @@ def grow_reform_value(
     grown_from = _GrownFrom(change.value, amount_date, amount_level)
     start = DatedValue(amount_date, change.value)
     with named_failure("index the reform value of", parameter):
-        grown = _grow(rule, levels, start, grown_from)
+        grown = _grow(rule, levels, start, grown_from, end)
     later = {date: value for date, value in grown.items() if date > change.date}
     by_start = [value for date, value in grown.items() if date <= change.date]
     return {change.date: by_start[-1], **later} if by_start else later

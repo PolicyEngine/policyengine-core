@@ -510,7 +510,10 @@ Core finds the changes that `Parameter.update` and reform dictionaries record in
 - it adds a variable with a formula, or gives an input variable one. The variable then has no switch under `gov.abolitions`;
 - it changes the possible values of a variable that a folder of parameters is broken down by.
 
-A function that calculates a parameter and reads the `source` of its inputs can also get `REFORM` where a build gives it another source, if one reform changes the input and a later one sets the law's value again.
+Two combinations of reforms can also give other results than a build:
+
+- one sets a parameter to the very value that a step which runs again gave it, and another changes that parameter or one that grows from it. The build compares only the end result with the law, and can leave the step out;
+- one changes a parameter, and a later one sets the law's value again. A function that calculates a parameter from it and reads its `source` then gets `REFORM`, where the build may not run the function again.
 
 The work can raise an error, as a build does: an index of 0, for example, raises `ValueError: Failed to uprate gov.example.benefit (in …): Cannot uprate a nonzero amount: the index gov.example.price_index is 0 in 2027.` The parameters then have the values that the reform set, and all others as they were before it. Anything else that a country's step changed before the error, such as `metadata`, stays changed. Build a new system and a new simulation after an error.
 

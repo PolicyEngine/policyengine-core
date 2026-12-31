@@ -18,12 +18,7 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
     from its ``name`` when its subtree was cloned to another place, as in a
     ``baseline`` copy that a country package adds to its parameters.
     """
-    return {id(parameter): path for path, parameter in list_parameters(root)}
-
-
-def list_parameters(root: ParameterNode) -> list[tuple[str, Parameter]]:
-    """Return each parameter under ``root``, after its path from there."""
-    found: list[tuple[str, Parameter]] = []
+    paths = {}
 
     def visit_parameter_node(node: ParameterNode, path: str) -> None:
         for child_name, child in node.children.items():
@@ -32,7 +27,7 @@ def list_parameters(root: ParameterNode) -> list[tuple[str, Parameter]]:
 
     def visit_child(child: object, path: str) -> None:
         if isinstance(child, Parameter):
-            found.append((path, child))
+            paths[id(child)] = path
         elif isinstance(child, ParameterNode):
             visit_parameter_node(child, path)
         else:
@@ -42,7 +37,7 @@ def list_parameters(root: ParameterNode) -> list[tuple[str, Parameter]]:
                     visit_parameter_node(bracket, f"{path}[{index}]")
 
     visit_parameter_node(root, "")
-    return found
+    return paths
 
 
 def parameters_by_path(root: ParameterNode) -> dict[str, Parameter]:

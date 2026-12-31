@@ -45,6 +45,16 @@ def double(path: str) -> Callable[[Any, list[str] | None], None]:
     return double_values
 
 
+def double_the_amount_and_add_one(system: Any, paths: list[str] | None) -> None:
+    double("amount")(system, paths)
+    if paths is None or "amount" in paths:
+        amount = system.parameters.amount
+        amount.values_list = [
+            ParameterAtInstant("amount", "2025-01-01", {"value": 5000}),
+            *amount.values_list,
+        ]
+
+
 def put_a_copy_in_place_and_double(system: Any, paths: list[str] | None) -> None:
     system.parameters = system.parameters.clone()
     double("amount")(system, paths)
@@ -127,6 +137,28 @@ class LeavesOutTheLastValue(Reform):
         amount.values_list = amount.values_list[1:]
 
 
+class LeavesOutTheMiddleValue(Reform):
+    def apply(self) -> None:
+        amount = parameters_of(self).amount
+        amount.values_list = [
+            dated_value
+            for dated_value in amount.values_list
+            if not dated_value.instant_str.startswith("2022")
+        ]
+
+
+class PutsAnAmountBeforeTheTaxYear(Reform):
+    """Leave out 2022, and add a value between the first of January and of the year."""
+
+    def apply(self) -> None:
+        amount = parameters_of(self).amount
+        amount.values_list = [
+            amount.values_list[1],
+            ParameterAtInstant("amount", "2021-02-01", {"value": 700}),
+            amount.values_list[2],
+        ]
+
+
 THE_AMOUNT_THAT_THE_STEP_WROTE = {"amount": {"2021-01-01.2021-12-31": 2400}}
 THE_LAWS_AMOUNT_INDEXED = {"amount": {"2020-01-01": {"value": 1000, "indexing": {}}}}
 
@@ -170,6 +202,12 @@ REPEATED_STEPS = {
     "a list of values that the step moved": RepeatedStep(
         start_in_april, (LeavesOutTheLastValue, THE_INDEX), {"amount": 1200}
     ),
+    "a list of values from a step that adds one": RepeatedStep(
+        double_the_amount_and_add_one, (LeavesOutTheMiddleValue,), {"amount": 2400}
+    ),
+    "a list with a value before one that the step moved": RepeatedStep(
+        start_in_april, (PutsAnAmountBeforeTheTaxYear,), {"amount": 700}
+    ),
     "a copy in place": RepeatedStep(
         put_a_copy_in_place_and_double, (THE_INDEX,), {"amount": 4800}
     ),
@@ -195,6 +233,14 @@ REPEATED_STEPS = {
 }
 
 
+def amounts_kept_as(kept: str, system: Any) -> list[tuple[str, float]]:
+    """Return the amount's dates and values in one of the lists that core keeps."""
+    return [
+        (dated_value.instant_str, dated_value.value)
+        for dated_value in getattr(parameters_of(system).amount, kept)
+    ]
+
+
 @pytest.mark.parametrize("step", REPEATED_STEPS.values(), ids=REPEATED_STEPS)
 @pytest.mark.parametrize("give", WAYS)
 def test_a_step_that_runs_again_gives_the_same_parameters(
@@ -211,6 +257,8 @@ def test_a_step_that_runs_again_gives_the_same_parameters(
     for path, value in step.values.items():
         assert parameters.get_child(path)(MIDDLE_OF_2021) == pytest.approx(value)
     assert dated_values(system) == dated_values(built)
+    for kept in ("stated_values", "values_before_steps"):
+        assert amounts_kept_as(kept, system) == amounts_kept_as(kept, built)
 
 
 @pytest.mark.parametrize(

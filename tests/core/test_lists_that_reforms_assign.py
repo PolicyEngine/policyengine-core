@@ -29,7 +29,11 @@ from tests.fixtures.recalculating_system import (
     dated_values,
     recalculating_class,
 )
-from tests.fixtures.small_parameter_system import ONE_PERSON, parameters_of
+from tests.fixtures.small_parameter_system import (
+    INTERPOLATED_FILE,
+    ONE_PERSON,
+    parameters_of,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -221,12 +225,40 @@ def test_an_update_after_a_list_leaves_the_values_that_the_list_states(
         system_class(reform=reform) if give is None else give(system_class(), reform)
     )
 
-    stated_values = parameters_of(system).amount.stated_values
-    assert [(value.instant_str, value.value) for value in stated_values] == [
+    amount = parameters_of(system).amount
+    assert [(value.instant_str, value.value) for value in amount.stated_values] == [
         ("2021-01-01", 700),
         ("2020-01-01", 400),
     ]
+    assert [change.value for change in amount.reform_values] == [400, 700, 600]
     assert amounts_in(system) == [400, 600, 700]
+
+
+@pytest.mark.parametrize("make_copy", [clone_of, copy.deepcopy])
+@pytest.mark.parametrize("give", [None, *WAYS])
+def test_a_value_changed_in_a_copy_of_the_list_holds(
+    tmp_path: Path,
+    give: Callable[[Any, Any], Any] | None,
+    make_copy: Callable[[Any], Any],
+):
+    def assign_and_change_a_copy(parameters: Any) -> Any:
+        assign_two_amounts(parameters)
+        copied = make_copy(parameters)
+        copied.amount.values_list[0].value = 800
+        return copied
+
+    class ReturnsACopy(Reform):
+        def apply(self) -> None:
+            self.modify_parameters(assign_and_change_a_copy)
+
+    system_class = recalculating_class(tmp_path)
+    system = (
+        system_class(reform=ReturnsACopy)
+        if give is None
+        else give(system_class(), ReturnsACopy)
+    )
+
+    assert amounts_in(system) == [500, 800, 800]
 
 
 @pytest.mark.parametrize("give", WAYS)
@@ -258,6 +290,31 @@ def test_a_reform_of_a_system_with_an_assigned_list_starts_from_the_list(
 
     assert amounts_in(system) == [900, 700, 1400]
     assert len(parameters_of(system).amount.reform_values) == 1
+
+
+@pytest.mark.parametrize("give", WAYS)
+def test_an_interpolated_parameters_list_gives_the_dates_that_a_build_gives(
+    tmp_path: Path, give: Callable[[Any, Any], Any]
+):
+    """Growth reads the index's dates, which interpolation adds to."""
+    system_class = recalculating_class(tmp_path)
+    (tmp_path / "interpolated.yaml").write_text(INTERPOLATED_FILE)
+    (tmp_path / "grows_with_it.yaml").write_text(
+        "metadata: {uprating: interpolated}\nvalues: {2021-01-01: 100}\n"
+    )
+    reform = reform_that(assign("interpolated", {"2020-01-01": 5, "2023-01-01": 25}))
+
+    system = give(system_class(), reform)
+
+    interpolated = parameters_of(system).interpolated
+    assert [interpolated(f"{year}-07-01") for year in range(2020, 2025)] == [
+        5,
+        5,
+        5,
+        25,
+        25,
+    ]
+    assert dated_values(system) == dated_values(system_class(reform=reform))
 
 
 @pytest.mark.parametrize("give", WAYS)
@@ -362,6 +419,7 @@ def test_an_index_of_zero_in_a_list_raises_each_time(
     for each_reform in (reform, next_reform or reform):
         with pytest.raises(ValueError, match="price_index is 0 in 2021"):
             give(system, each_reform)
+        assert parameters_of(system).price_index.reform_values == ()
 
     assert amount_in(system) == 1200
     system = give(
@@ -375,24 +433,28 @@ def test_an_index_of_zero_in_a_list_raises_each_time(
 def test_a_list_from_a_step_that_failed_is_not_the_next_reforms(
     tmp_path: Path, give: Callable[[Any, Any], Any]
 ):
-    def double_low_amounts(system: Any, paths: list[str] | None) -> None:
+    def double_low_amounts_of_january(system: Any, paths: list[str] | None) -> None:
         if paths is not None and "amount" not in paths:
             return
         amount = system.parameters.amount
+        is_too_high = amount("2022-07-01") > 2500
         doubled = {
             dated_value.instant_str: dated_value.value * 2
             for dated_value in amount.values_list
+            if dated_value.instant_str.endswith("-01-01")
         }
         assign("amount", doubled)(system.parameters)
-        if amount("2022-07-01") > 5000:
+        if is_too_high:
             message = "The amount is too high."
             raise ValueError(message)
 
     step = ParameterStep(
-        "double", double_low_amounts, after="backdate", runs_again_after_changes=True
+        "double_january",
+        double_low_amounts_of_january,
+        after="backdate",
+        runs_again_after_changes=True,
     )
     system_class = recalculating_class(tmp_path, parameter_steps=(step,))
-    # The first one also changes the dates of the step's list.
     too_high = {"price_index": {"2022-07-01": 1000}}
     reform = {"price_index": {"2022-07-01": 140}}
     system = system_class()

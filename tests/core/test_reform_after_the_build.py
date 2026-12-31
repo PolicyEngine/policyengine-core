@@ -369,6 +369,32 @@ def test_a_list_assigned_outside_a_reform_is_the_laws(
     assert parameters_of(system).amount("2023-07-01") == pytest.approx(1400)
 
 
+class PutsAnotherAmountInPlace(Reform):
+    """Its file has one dated value, where the law's amount has grown ones too."""
+
+    def apply(self) -> None:
+        another_file = {
+            "values": {"2020-01-01": 2000},
+            "metadata": {"uprating": "price_index"},
+        }
+        cast("Any", parameters_of(self))._replace_child(
+            "amount", Parameter("amount", another_file)
+        )
+
+
+@pytest.mark.parametrize("settings", SYSTEM_SETTINGS.values(), ids=SYSTEM_SETTINGS)
+def test_a_parameter_put_in_place_of_the_laws_grows(
+    tmp_path: Path, settings: dict[str, Any]
+):
+    """Its values aren't a list that the reform assigned to the law's parameter."""
+    system = recalculating_class(tmp_path, **settings)(reform=PutsAnotherAmountInPlace)
+
+    amount = parameters_of(system).amount
+
+    assert amount.reform_values == ()
+    assert amount(MIDDLE_OF_2021) == pytest.approx(2400)
+
+
 def test_a_list_that_a_countrys_step_assigns_is_calculated(tmp_path: Path):
     """The step assigns a list for each parameter, with other dates than before."""
     system = recalculating_class(

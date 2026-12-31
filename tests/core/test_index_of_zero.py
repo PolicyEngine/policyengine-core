@@ -203,9 +203,12 @@ values:
         system.apply_reform_set(index_of_zero(2021))
 
 
-def test_an_amount_of_zero_takes_an_index_of_zero(tmp_path: Path):
+@pytest.mark.parametrize(
+    "form", [form for form in AMOUNTS_THAT_GROW if not form.startswith("an infinite")]
+)
+def test_an_amount_of_zero_takes_an_index_of_zero(tmp_path: Path, form: str):
     system_class = class_with_one_amount(
-        tmp_path, AMOUNTS_THAT_GROW["an amount"].replace("1000", "0")
+        tmp_path, AMOUNTS_THAT_GROW[form].replace(": 1000", ": 0")
     )
 
     system = apply_to_the_system(system_class(), index_of_zero(2021))
@@ -228,6 +231,31 @@ def test_an_indexed_value_refuses_an_index_of_zero(
         system_class(reform=reform)
     with pytest.raises(ValueError, match=error):
         give(system_class(), reform)
+
+
+@pytest.mark.parametrize("give", WAYS)
+def test_an_indexed_value_takes_an_index_of_zero_after_its_end(
+    tmp_path: Path, give: Callable[[Any, Any], Any]
+):
+    """Its growth reads no index from after the last day of the change."""
+    system_class = class_with_one_amount(tmp_path, "values: {2020-01-01: 1}")
+    [indexed_value] = AN_INDEXED_VALUE["flat"].values()
+    reform = {"flat": {"2020-01-01.2021-12-31": indexed_value}, **index_of_zero(2022)}
+
+    for system in (system_class(reform=reform), give(system_class(), reform)):
+        flat = parameters_of(system).flat
+        assert [flat(f"{year}-07-01") for year in (2020, 2021, 2022)] == [50, 60, 10]
+
+
+def test_a_value_indexed_as_a_current_law_of_zero_stays(tmp_path: Path):
+    """Current law starts at 0, so no later value of it gives a rate of growth."""
+    system_class = class_with_one_amount(
+        tmp_path, "values: {2020-01-01: 0, 2021-01-01: 0, 2022-01-01: 50}"
+    )
+
+    amount = parameters_of(system_class(reform=INDEXED_AS_IN_CURRENT_LAW)).amount
+
+    assert [amount(f"{year}-07-01") for year in (2020, 2022)] == [500, 500]
 
 
 def test_a_value_does_not_grow_on_from_a_current_law_of_zero(tmp_path: Path):

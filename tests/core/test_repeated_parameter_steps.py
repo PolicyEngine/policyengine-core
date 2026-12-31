@@ -293,8 +293,8 @@ def test_edited_list_reads_the_same_after_the_step(
     assert list(yearly_values(system, "fiscal").values()) == expected
 
 
-def test_removed_grown_values_grow_again(fiscal_system_class):
-    """The law's stated value still grows, as it does without the step."""
+def test_list_without_the_last_grown_values_holds(fiscal_system_class):
+    """The last value in a list that a reform assigns applies in the later years."""
 
     def shorten_the_list(parameters: Any) -> None:
         without_the_values_from_2024(parameters.grown)
@@ -303,7 +303,7 @@ def test_removed_grown_values_grow_again(fiscal_system_class):
 
     law_values = yearly_values(fiscal_system_class(), "grown")
     assert law_values[2024] == 160
-    assert yearly_values(system, "grown") == law_values
+    assert yearly_values(system, "grown") == {**law_values, 2024: 80, 2025: 80}
 
 
 # ----- Where a repeated step stands among the others ----- #

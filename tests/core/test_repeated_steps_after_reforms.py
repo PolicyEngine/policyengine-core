@@ -6,6 +6,7 @@ it writes when the system is built with the reform.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 from typing import TYPE_CHECKING, Any
 
@@ -23,6 +24,7 @@ from tests.fixtures.recalculating_system import (
     WHAT_NOTHING_FOLLOWS,
     dated_values,
     recalculating_class,
+    start_in_april,
     with_a_new_top_node,
 )
 from tests.fixtures.small_parameter_system import parameters_of
@@ -104,7 +106,23 @@ class RepeatedStep:
         return (once, dataclasses.replace(repeated, after="once"))
 
 
+class ChangesAValueInPlace(Reform):
+    def apply(self) -> None:
+        parameters_of(self).amount.values_list[0].value = 7
+
+
+class AssignsAList(Reform):
+    """Leave out 2022, which the amount had a value for, grown with the index."""
+
+    def apply(self) -> None:
+        parameters_of(self).amount.values_list = [
+            ParameterAtInstant("amount", "2021-01-01", {"value": 700}),
+            ParameterAtInstant("amount", "2020-01-01", {"value": 500}),
+        ]
+
+
 THE_AMOUNT_THAT_THE_STEP_WROTE = {"amount": {"2021-01-01.2021-12-31": 2400}}
+THE_LAWS_AMOUNT_INDEXED = {"amount": {"2020-01-01": {"value": 1000, "indexing": {}}}}
 
 
 REPEATED_STEPS = {
@@ -124,6 +142,17 @@ REPEATED_STEPS = {
     "the value from before the step": RepeatedStep(
         double("flat"), ({"flat": {"2020-01-01": 10}},), {"flat": 20}
     ),
+    "the value from before the step, indexed as in current law": RepeatedStep(
+        double("amount"), (THE_LAWS_AMOUNT_INDEXED,), {"amount": 2400}
+    ),
+    "a value changed in place, then another parameter": RepeatedStep(
+        double("amount"),
+        (ChangesAValueInPlace, WHAT_NOTHING_FOLLOWS),
+        {"amount": 2400},
+    ),
+    "a list, then its index": RepeatedStep(
+        double("amount"), (AssignsAList, THE_INDEX), {"amount": 1400}
+    ),
     "a copy in place": RepeatedStep(
         put_a_copy_in_place_and_double, (THE_INDEX,), {"amount": 4800}
     ),
@@ -134,7 +163,7 @@ REPEATED_STEPS = {
         given_at_the_build=(THE_INDEX,),
     ),
     "a parameter at two paths": RepeatedStep(
-        double("flat"),
+        start_in_april,
         (THE_INDEX,),
         {"amount": 2400, "amount_again": 2400},
         runs_once_before=put_the_amount_in_place_twice,
@@ -206,3 +235,26 @@ def test_a_step_refuses_the_same_value_each_time(
     for _ in range(2):
         with pytest.raises(ValueError, match="too high"):
             give(system, {"amount": {"2021-01-01.2021-12-31": 2401}})
+
+
+def test_a_tree_that_an_earlier_core_pickled_can_be_read(tmp_path: Path):
+    """Its records say whether a step changed a parameter, and not what it left.
+
+    A deep copy reads a record's attributes as unpickling does.
+    """
+    steps = RepeatedStep(double("amount"), (), {}).steps()
+    system_class = recalculating_class(tmp_path, parameter_steps=steps)
+    tree = parameters_of(system_class(reform=WHAT_NOTHING_FOLLOWS))
+    for parameter in (tree.amount, tree.flat):
+        record = vars(vars(parameter)["_value_record"])
+        record["changed_by_steps"] = record.pop("after_steps") is not None
+
+    restored = copy.deepcopy(tree)
+
+    assert [value.value for value in restored.amount.values_before_steps] == [
+        1300,
+        1200,
+        1000,
+    ]
+    assert restored.clone().amount(MIDDLE_OF_2021) == 2400
+    assert restored.flat.update(start="2022-01-01", value=8)("2022-07-01") == 8

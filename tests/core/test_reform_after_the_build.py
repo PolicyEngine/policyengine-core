@@ -671,14 +671,14 @@ def test_a_new_simulation_keeps_values_when_no_amount_moved(tmp_path: Path):
 def paths_worked_out_from(monkeypatch: pytest.MonkeyPatch) -> list[set[str]]:
     """Return a list that gets the changed paths of each recalculation from now on."""
     recalculations: list[set[str]] = []
-    work_out_from = parameter_build._work_out_from
+    work_out_from = parameter_build._work_out_changed_values
 
     def note_paths(*arguments: Any) -> None:
         _law_edited, value_changed = arguments[2]
         recalculations.append(set(value_changed))
         work_out_from(*arguments)
 
-    monkeypatch.setattr(parameter_build, "_work_out_from", note_paths)
+    monkeypatch.setattr(parameter_build, "_work_out_changed_values", note_paths)
     return recalculations
 
 

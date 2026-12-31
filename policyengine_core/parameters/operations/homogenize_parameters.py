@@ -2,13 +2,17 @@
 
 import ast
 import logging
-from typing import Any, Dict, List, Type
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Dict, List, Type
 
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.enums import Enum
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from policyengine_core.parameters._direct_edits import TreeMember
 
 log = logging.getLogger(__name__)
 
@@ -103,10 +107,45 @@ def homogenize_parameter_node(
     return node
 
 
+def has_breakdown_children(
+    node: ParameterNode, variables: Mapping[str, Variable]
+) -> bool:
+    """Whether a node has exactly the children that its breakdown metadata asks for.
+
+    :func:`homogenize_parameter_structures` would then leave it as it is. A node
+    without such metadata has them all.
+    """
+    breakdown = get_breakdown_variables(node)
+    return breakdown is None or _has_children_for(node, breakdown, variables)
+
+
+def _has_children_for(
+    node: "TreeMember",
+    breakdown: list[str],
+    variables: Mapping[str, Variable],
+) -> bool:
+    """Whether a member has them for each of the breakdown levels given."""
+    if not isinstance(node, ParameterNode):
+        return False
+    names = {
+        str(value)
+        for value in _breakdown_possible_values(node, breakdown[0], variables)
+    }
+    if not names.issuperset(name.split(".")[-1] for name in node.children):
+        return False
+    return names <= node.children.keys() and (
+        len(breakdown) == 1
+        or all(
+            _has_children_for(child, breakdown[1:], variables)
+            for child in node.children.values()
+        )
+    )
+
+
 def _breakdown_possible_values(
     node: ParameterNode,
     first_breakdown: str | list[Any],
-    variables: dict[str, Variable],
+    variables: Mapping[str, Variable],
 ) -> list[Any]:
     """Return the values a breakdown level lists, or its variable's or expression's."""
     if isinstance(first_breakdown, list):

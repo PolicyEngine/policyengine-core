@@ -20,6 +20,7 @@ from policyengine_core.parameters import (
     ParameterScale,
     ParameterScaleBracket,
 )
+from policyengine_core.parameters._reform_record import held_values
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -166,7 +167,7 @@ def _parameter_values(parameter: Parameter) -> tuple[tuple[str, Any], ...]:
     for instant_str, value in _read_entries(
         [
             (entry.instant_str, _canonical_value(entry.value))
-            for entry in parameter.values_list
+            for entry in held_values(parameter)
         ]
     ):
         if value != previous:
@@ -277,7 +278,7 @@ def _tree_entries(parameters: ParameterNode) -> dict[str, tuple[Any, str, Any]]:
                 stored_values = tuple(
                     [
                         (entry.instant_str, entry.value, entry.value.__class__)
-                        for entry in node.values_list
+                        for entry in held_values(node)
                     ]
                 )
                 if any(

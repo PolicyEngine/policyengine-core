@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from policyengine_core.parameters._reform_record import held_values
 from policyengine_core.parameters._uprating_rule import (
     FIRST_OF_JANUARY,
     IndexReading,
@@ -30,7 +31,7 @@ class OwnDates:
         return self.index(date)
 
     def after(self, date: str) -> Iterator[tuple[str, float | None]]:
-        for entry in reversed(self.index.values_list):
+        for entry in reversed(held_values(self.index)):
             if entry.instant_str > date:
                 yield entry.instant_str, entry.value
 
@@ -46,7 +47,8 @@ class YearlyDates:
         self.reading_day = f"{read.month:02}-{read.day:02}"
         month, day = reading.values_start or FIRST_OF_JANUARY
         self.start_day = f"{month:02}-{day:02}"
-        last_date = index.values_list[0].instant_str if index.values_list else "0000"
+        values = held_values(index)
+        last_date = values[0].instant_str if values else "0000"
         self.last_year = int(last_date[:4])
         if reading.values_start is not None:
             self.last_year += read.years_before - (self.reading_day > last_date[5:])

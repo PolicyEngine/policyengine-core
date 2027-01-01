@@ -4,7 +4,9 @@ A country whose tax year doesn't start on 1 January declares it with
 ``TaxBenefitSystem.tax_year``. The build step ``convert_to_tax_year`` then writes,
 on 1 January of each year, the value that stands for the tax year with that number,
 so a formula that reads a parameter for a year reads that tax year's value. The step
-runs again after a reform's changes, which apply to the values from before it.
+runs again after a reform's changes, which apply to the values from before it: a
+reform given to the system when it is built, or applied to the built system if the
+system declares ``recalculates_after_reforms``.
 
 Three keys of a parameter's metadata change what the step writes for it:
 
@@ -13,13 +15,15 @@ Three keys of a parameter's metadata change what the step writes for it:
   missing or isn't a number, the value on the reading day.
 - ``preserve_calendar_dates: true``: nothing. Its values keep their own dates.
 - ``also_read_on: "MM-DD"``: also the value in force on that day of each year, from
-  that day to the end of the year, where it differs from the year's value.
+  that day to the end of the year, where it differs from the year's value, the
+  average for a blend.
 """
 
 from __future__ import annotations
 
 import datetime
 import itertools
+import math
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
@@ -74,7 +78,8 @@ class TaxYear:
             above runs from 6 April 2026 to 5 April 2027; named after its end, it
             would run from 6 April 2025 to 5 April 2026.
         folders: The paths of the folders whose parameters follow the tax year,
-            such as ``("gov",)``. ``None``, the default, is every parameter.
+            such as ``("gov",)``. ``None``, the default, is every parameter. A folder
+            that holds no parameter raises ``ValueError`` when the system is built.
         years: The first and the last year that always get a value of their own,
             whether or not the value changes in them, such as ``(2015, 2041)``. The
             years that a dated value affects are added, from the first year on, and
@@ -116,11 +121,13 @@ class TaxYear:
             raise ValueError(message)
         if self.years is not None and not (
             _is_range_of_years(self.years)
-            and all(_reading_day(self, year) is not None for year in self.years)
+            and _first_day(self, self.years[0]) is not None
+            and _first_day(self, self.years[1] + 1) is not None
         ):
             message = (
-                "TaxYear's years is the first and the last year, whose reading days "
-                f"are in the years 1 to 9999, such as (2015, 2041), not {self.years!r}."
+                "TaxYear's years is a tuple of the first and the last year, whose tax "
+                "years start on or after 1 January of year 1 and end before 31 "
+                f"December 9999, such as (2015, 2041), not {self.years!r}."
             )
             raise ValueError(message)
 
@@ -176,7 +183,9 @@ def convert_parameters(
     if tax_year is None:
         return
     parameters = parameters_by_path(cast("ParameterNode", system.parameters))
-    if changed_paths is not None:
+    if changed_paths is None:
+        _check_folders(tax_year, parameters)
+    else:
         parameters = {
             path: parameters[path] for path in changed_paths if path in parameters
         }
@@ -193,14 +202,26 @@ def convert_parameters(
         _reform_record.set_values(parameter, values)
 
 
+def _check_folders(tax_year: TaxYear, parameters: Mapping[str, Parameter]) -> None:
+    """Refuse a folder of the tax year that holds no parameter, as a misspelt one."""
+    for folder in tax_year.folders or ():
+        if not any(_in_folder(path, folder) for path in parameters):
+            message = (
+                f"TaxYear's folders has {folder!r}, which holds none of the system's "
+                "parameters."
+            )
+            raise ValueError(message)
+
+
+def _in_folder(path: str, folder: str) -> bool:
+    return path == folder or path.startswith((f"{folder}.", f"{folder}["))
+
+
 def _follows_tax_year(tax_year: TaxYear, path: str) -> bool:
     """Whether the parameter at ``path`` is in one of the tax year's folders."""
     if tax_year.folders is None:
         return True
-    return any(
-        path == folder or path.startswith((f"{folder}.", f"{folder}["))
-        for folder in tax_year.folders
-    )
+    return any(_in_folder(path, folder) for folder in tax_year.folders)
 
 
 def _converted_values(
@@ -249,11 +270,14 @@ def _written_values(
     Each year that the values affect gets its value on 1 January, and its second
     reading day's value on that day where it differs. The next year is then
     written too, where its value differs from that day's, so the second day's
-    value holds only to the end of its year.
+    value holds only to the end of its year. No year after the last that the
+    values affect is added: from then on, every year has the last value.
     """
     to_write = _years_to_write(tax_year, values, blend=blend, second_day=second_day)
-    if to_write:
-        _check_years(tax_year, path, to_write, blend=blend)
+    if not to_write:
+        return []
+    _check_years(tax_year, path, to_write, blend=blend)
+    last_year = to_write[-1]
     written: list[tuple[str, object]] = []
     index = 0
     while index < len(to_write):
@@ -263,16 +287,27 @@ def _written_values(
         if second_day is not None:
             second_date = _date(year, second_day).isoformat()
             second_value = _value_on(values, second_date)
-            next_is_written = to_write[index + 1 : index + 2] == [year + 1]
             if second_value != value:
                 written.append((second_date, second_value))
-                if year < _LAST_YEAR and not next_is_written:
-                    _check_years(tax_year, path, [year + 1], blend=blend)
+                if year + 1 < last_year and to_write[index + 1] != year + 1:
                     next_value = _year_value(tax_year, values, year + 1, blend=blend)
-                    if next_value != second_value:
+                    if not _about_the_same(next_value, second_value):
                         to_write.insert(index + 1, year + 1)
         index += 1
     return written
+
+
+def _about_the_same(first: object, second: object) -> bool:
+    """Whether two values are equal, taking two numbers within an average's rounding.
+
+    NaN counts as equal to NaN.
+    """
+    if _is_number(first) and _is_number(second):
+        first_number, second_number = cast("float", first), cast("float", second)
+        if math.isnan(first_number) or math.isnan(second_number):
+            return math.isnan(first_number) and math.isnan(second_number)
+        return math.isclose(first_number, second_number)
+    return first == second
 
 
 def _calculated_value(name: str, date: str, value: object) -> ParameterAtInstant:
@@ -463,6 +498,10 @@ def _year_value(
     return _value_on(values, reading_day.isoformat())
 
 
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _value_on(values: Iterable[ParameterAtInstant], date: str) -> object:
     """Return the value in force on ``date``, as ``Parameter`` reads it."""
     for dated_value in values:
@@ -494,7 +533,7 @@ def _average(
     total = 0.0
     for segment_start, segment_end in itertools.pairwise(boundaries):
         value = _value_on(values, segment_start.isoformat())
-        if not isinstance(value, (int, float)) or isinstance(value, bool):
+        if not _is_number(value):
             return None
         total += value * (segment_end - segment_start).days
     return total / (end - start).days

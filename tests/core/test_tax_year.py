@@ -733,18 +733,19 @@ def test_drawn_histories_of_other_tax_years_are_read_on_both_days(
 ):
     """Each year has its tax year's value, and from the second day that day's value.
 
-    The values expected are worked out day by day from the stated values.
+    The values expected are worked out day by day from the stated values. They
+    have a fraction, whose averages aren't exact.
     """
     declared, second_day, blend = SECOND_READING_DAYS[configuration]
     draw = np.random.default_rng(seed)
-    values: dict[str, int] = {"2010-01-01": 0}
+    values: dict[str, float] = {"2010-01-01": 0.19}
     for number in range(1, int(draw.integers(2, 13))):
         day = datetime.date(int(draw.integers(2015, 2101)), 1, 1) + datetime.timedelta(
             int(draw.integers(365))
         )
-        values[day.isoformat()] = number
+        values[day.isoformat()] = number + 0.19
 
-    def stated(day: datetime.date) -> int:
+    def stated(day: datetime.date) -> float:
         return values[max(start for start in values if start <= day.isoformat())]
 
     def first_day(year: int) -> datetime.date:

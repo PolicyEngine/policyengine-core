@@ -58,7 +58,6 @@ from policyengine_core.simulations._simulation_current_law import _CurrentLawSou
 from policyengine_core.simulations._simulation_dataset_inputs import _prepare_inputs
 from policyengine_core.simulations._simulation_reforms import PreservedUserInput
 from policyengine_core.simulations._simulation_samples import NpEncoder
-from policyengine_core.taxbenefitsystems._applied_reforms import apply_once
 from policyengine_core.tools.google_cloud import download_gcs_file, parse_gs_url
 from policyengine_core.tools.hugging_face import *
 from policyengine_core.tools.hugging_face import (
@@ -347,7 +346,7 @@ class Simulation(_Construction):
         self.tax_benefit_system.simulation = self
 
         if self.reform is not None:
-            apply_once(self.tax_benefit_system, self.reform)
+            self._apply_the_given_reform(self.reform)
 
         # Backwards compatibility methods
         self.calc = self.calculate

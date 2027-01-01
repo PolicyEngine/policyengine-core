@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from policyengine_core.parameters._reform_record import record_writes_as_reform
+from policyengine_core.parameters._tree_state import tree_state
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -39,7 +40,12 @@ _SIMULATION_READS = "_simulation_reads"
 """The attribute, on a system, that counts the reads of its simulation while a
 reform applies."""
 
-WHILE_APPLYING = (_APPLYING, _SIMULATION_READS)
+TREES_WRITTEN_TO = "_trees_reforms_write_to"
+"""The attribute, on a system, that lists the trees a reform can write to while it
+applies, each once, with its version from when it was first noted. A system has it
+only inside ``working_out_changes`` or ``without_working_out``."""
+
+WHILE_APPLYING = (_APPLYING, _SIMULATION_READS, TREES_WRITTEN_TO)
 """The attributes that a copy of a system doesn't take, as no reform applies to
 the copy when it is made."""
 
@@ -157,6 +163,29 @@ def continue_record(system: object, baseline: object) -> None:
     vars(system)[_RECORD] = _record_of(baseline)
 
 
+@contextlib.contextmanager
+def forgotten_after_an_error(system: object) -> Iterator[None]:
+    """After an error, take what the block added out of the system's record.
+
+    The system then applies those reforms when it is given them again. The record
+    of what it applied before the block stays.
+    """
+    entries_before = _record_of(system).entries
+    try:
+        yield
+    except BaseException:
+        record = _record_of(system)
+        # A new simulation can have shortened the record first.
+        kept = itertools.takewhile(
+            lambda pair: pair[0] is pair[1],
+            zip(entries_before, record.entries, strict=False),
+        )
+        vars(system)[_RECORD] = dataclasses.replace(
+            record, entries=tuple(entry for entry, _ in kept)
+        )
+        raise
+
+
 def _members(reform: object) -> tuple[object, ...]:
     """Return the reforms in a tuple of reforms and of such tuples, in order."""
     if not isinstance(reform, tuple):
@@ -236,16 +265,34 @@ class _ReformWrites:
 
         ``apply_reform_set`` and ``Simulation.apply_reform`` call this before
         a reform applies, and again afterwards, because a reform can put
-        another tree in place. Override it in a country package's system that
-        keeps its tree elsewhere than in its ``parameters`` attribute, or
-        shares it with other systems, and pass the tree that the reform writes
-        to. An override must not copy the tree, as many reforms change none.
+        another tree in place. In a system that declares
+        ``recalculates_after_reforms``, the first call for a tree while a
+        reform applies also notes the tree's version, so that core can tell
+        whether the reform wrote to it.
+
+        A country package's system that keeps its tree elsewhere than in its
+        ``parameters`` attribute, or shares it with other systems, has to pass
+        the tree that the reform writes to. It can override this, or call it
+        each time a reform reads ``parameters``, before the reform writes
+        there. An override must not copy the tree, as many reforms change none.
         """
         if tree is None:
             # Not ``self.parameters``: a country package's property can copy
             # the whole tree when it is read while a reform applies.
             tree = self.__dict__.get("parameters")
         record_writes_as_reform(tree)
+        note_tree_written_to(self, tree)
+
+
+def note_tree_written_to(system: object, tree: ParameterNode | None) -> None:
+    """Note a tree and its version, the first time that a reform can write to it.
+
+    Nothing is noted for a system that no reform applies to now.
+    """
+    trees = vars(system).get(TREES_WRITTEN_TO)
+    if trees is None or tree is None or any(noted is tree for noted, _ in trees):
+        return
+    trees.append((tree, tree_state(tree).version))
 
 
 def mark_tree_reforms_write_to(system: TaxBenefitSystem) -> None:

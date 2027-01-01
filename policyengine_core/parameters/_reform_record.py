@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import functools
+import itertools
 import operator
 import threading
 from contextvars import ContextVar
@@ -31,9 +32,14 @@ from policyengine_core.parameters._dated_values import (
     values_after_reform,
     without_copied_values,
 )
-from policyengine_core.parameters._edited_values import law_and_changes
+from policyengine_core.parameters._edited_values import (
+    as_the_laws,
+    changes_in_a_list,
+    law_and_changes,
+)
 from policyengine_core.parameters._tree_state import (
     raise_own_tree_version,
+    raise_tree_version,
     top_of_tree,
 )
 from policyengine_core.parameters.at_instant_like import AtInstantLike
@@ -44,7 +50,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
     from typing import Any
 
-    from policyengine_core.parameters._dated_values import DatedValues
+    from policyengine_core.parameters._dated_values import DatedValues, WrittenValues
     from policyengine_core.parameters.parameter import Parameter
     from policyengine_core.parameters.parameter_change import ParameterChange
 
@@ -57,6 +63,14 @@ _RECORD = "_value_record"
 _WORKED_OUT_FROM = "_worked_out_from"
 """The attribute, on a parameter, that holds the reform's changes that core last
 worked out other values from."""
+
+_LAW_VALUES = "_values_before_later_reforms"
+"""The attribute, on a parameter, that holds a :class:`.RecordedValues`: what it held
+before its growth first followed a reform given to a system that was built already."""
+
+_ASSIGNMENT = "_assignment_by_a_reform"
+"""The attribute, on a parameter, that holds an :class:`Assignment` from when a reform
+assigns ``values_list`` until core works out what follows from the reform."""
 
 _SHARES_VALUES = "_shares_dated_values"
 """The attribute, on a clone, that says that it can hold dated values that belong to
@@ -110,14 +124,17 @@ def sharing_dated_values() -> Iterator[None]:
 def give_own_values(clone: Parameter) -> None:
     """Give ``clone``, which has its original's attributes, values of its own.
 
-    Inside :func:`sharing_dated_values`, only the lists are its own.
+    Inside :func:`sharing_dated_values`, only the lists are its own. A list that a
+    reform assigned to the original counts as the law's in such a clone.
     """
     attributes = vars(clone)
     attributes.pop(_SHARES_VALUES, None)
     copy_list: Callable[[DatedValues], DatedValues] = _clones
-    if _clones_share_values.get() and holds_values(clone):
-        attributes[_SHARES_VALUES] = True
-        copy_list = list
+    if _clones_share_values.get():
+        attributes.pop(_ASSIGNMENT, None)
+        if holds_values(clone):
+            attributes[_SHARES_VALUES] = True
+            copy_list = list
     attributes["values_list"] = copy_list(held_values(clone))
     _copy_record_list(attributes, copy_list)
 
@@ -197,8 +214,8 @@ def set_values(parameter: Parameter, values: DatedValues) -> None:
         parameter.values_list = values
 
 
-def assign_values(parameter: Parameter, values: DatedValues) -> None:
-    """Set ``values_list`` for code outside core, whose dated values are its own."""
+def _write_own_values(parameter: Parameter, values: DatedValues) -> None:
+    """Set ``values_list`` to dated values that belong to no other parameter."""
     attributes = vars(parameter)
     with _taking_own_values:
         if attributes.get(_SHARES_VALUES):
@@ -248,7 +265,7 @@ def record_of(parameter: Parameter) -> ValueRecord | None:
     take_own_values(parameter)
     record = vars(parameter)[_RECORD]
     law, changes = law_and_changes(parameter.name, held_values(parameter), record)
-    _keep_record(parameter, law, changes, changed_by_steps=record.changed_by_steps)
+    _keep_record(parameter, law, changes, after_steps=record.after_steps)
     return vars(parameter).get(_RECORD)
 
 
@@ -257,14 +274,14 @@ def _keep_record(
     without_reform: DatedValues,
     changes: tuple[ParameterChange, ...],
     *,
-    changed_by_steps: bool,
+    after_steps: WrittenValues | None,
 ) -> None:
     """Keep what ``values_list`` was made from, unless it is the law's as it is."""
-    if changes or changed_by_steps:
+    if changes or after_steps is not None:
         vars(parameter)[_RECORD] = ValueRecord(
             without_reform=without_reform,
             changes=changes,
-            changed_by_steps=changed_by_steps,
+            after_steps=after_steps,
             written=as_written(held_values(parameter)),
         )
     else:
@@ -291,7 +308,7 @@ def write_reform(
     without_reform: DatedValues,
     changes: tuple[ParameterChange, ...],
     *,
-    changed_by_steps: bool = False,
+    after_steps: WrittenValues | None = None,
 ) -> None:
     """Store the values a reform leaves, and what they were made from.
 
@@ -300,15 +317,160 @@ def write_reform(
     calculates ``values`` from ``without_reform`` calls :func:`take_own_values` first.
     """
     write_values(parameter, values)
-    _keep_record(parameter, without_reform, changes, changed_by_steps=changed_by_steps)
+    _keep_record(parameter, without_reform, changes, after_steps=after_steps)
 
 
-def drop_reform_values(parameter: Parameter) -> None:
-    """Go back to the dated values from before a reform's changes."""
+def go_back_to_the_law(parameter: Parameter) -> None:
+    """Go back to the dated values from before a reform's changes, and their effects."""
+    kept = vars(parameter).pop(_LAW_VALUES, None)
+    if kept is not None:
+        put_back(parameter, kept)
+        give_own_values(parameter)
     record = record_of(parameter)
     if record is not None and record.changes:
         set_values(parameter, record.without_reform)
         vars(parameter).pop(_RECORD)
+
+
+def keep_law_values(parameter: Parameter, held_before: RecordedValues) -> None:
+    """Keep what the parameter held before its growth first followed a later reform.
+
+    A system built without a reform has no other copy of its law's values. The first
+    ones that are kept stay.
+    """
+    vars(parameter).setdefault(_LAW_VALUES, held_before)
+
+
+def law_values(parameter: Parameter) -> DatedValues:
+    """Return the law's dated values, from before growth followed a later reform.
+
+    They are those from before the steps that run again.
+    """
+    kept = vars(parameter).get(_LAW_VALUES)
+    if kept is None:
+        return values_without_reform(parameter)
+    return kept.without_reform.as_they_were()
+
+
+# ----- Lists that a reform assigns ----- #
+
+
+class Assignment(NamedTuple):
+    """What a parameter keeps of a reform's assignments to ``values_list``.
+
+    Attributes:
+        held_before: What it held before the first one.
+        assigned: The last list.
+
+    """
+
+    held_before: RecordedValues
+    assigned: DatedValues
+
+    @property
+    def lacks_a_date(self) -> bool:
+        """Whether the list lacks a date that the parameter had."""
+        dates = {value.instant_str for value in self.assigned}
+        return not self.held_before.values.dates <= dates
+
+
+def assign_values(parameter: Parameter, values: DatedValues) -> None:
+    """Set ``values_list`` for code outside core, and note it if a reform does.
+
+    The parameter itself reads the same either way. :func:`record_assigned_list`
+    takes the note when core works out what follows from the reform.
+    """
+    if writes_are_reform(parameter):
+        earlier: Assignment | None = vars(parameter).get(_ASSIGNMENT)
+        held_before = (
+            recorded_values(parameter) if earlier is None else earlier.held_before
+        )
+        vars(parameter)[_ASSIGNMENT] = Assignment(held_before, values)
+        # The parameter itself can lack the state whose version is raised below.
+        raise_tree_version(parameter)
+    _write_own_values(parameter, values)
+
+
+def forget_assignment(parameter: Parameter) -> Assignment | None:
+    """Return what ``assign_values`` noted, if anything, and keep it no longer."""
+    return vars(parameter).pop(_ASSIGNMENT, None)
+
+
+def record_assigned_list(
+    parameter: Parameter, assignment: Assignment, *, keeps_the_law: bool
+) -> bool:
+    """Count each value in a list that a reform assigned as a change of the reform's.
+
+    It applies from its date to the next one, so growth and interpolation don't
+    replace it. The copy to earlier dates starts from the list. A list with every
+    date that the parameter had isn't one of these: ``False`` is returned.
+
+    :param parameter: The parameter.
+    :param assignment: What :func:`forget_assignment` returned.
+    :param keeps_the_law: Whether nothing else holds the law's values.
+    """
+    if not assignment.lacks_a_date:
+        return False
+    if keeps_the_law:
+        keep_law_values(parameter, assignment.held_before)
+    parameter.interpolated = False
+    record = record_of(parameter)
+    changes = () if record is None else record.changes
+    # A change after the list is in the record, and in the parameter's own list too.
+    assigned = assignment.assigned if changes else held_values(parameter)
+    law = as_the_laws(
+        _as_before_steps(assigned, assignment.held_before, parameter.name)
+    )
+    list_changes = changes_in_a_list(parameter.name, law)
+    # The record starts with the values that an earlier change left in the list.
+    changes = (
+        *list_changes,
+        *itertools.dropwhile(list_changes.__contains__, changes),
+    )
+    write_reform(
+        parameter,
+        values_after_reform(law, changes, parameter_name=parameter.name),
+        law,
+        changes,
+        after_steps=None if record is None else record.after_steps,
+    )
+    return True
+
+
+def _as_before_steps(
+    values: DatedValues, held_before: RecordedValues, parameter_name: str
+) -> DatedValues:
+    """Return the dated values, with those a step wrote as they were before it.
+
+    The steps that run again then write the same values there. One that kept the
+    number of values can have moved their dates.
+    """
+    if held_before.after_steps is None:
+        return values
+    after_steps = {
+        value.instant_str: value for value in held_before.values.as_they_were()
+    }
+    before_steps = values_after_reform(
+        held_before.without_reform.as_they_were(),
+        held_before.changes,
+        parameter_name=parameter_name,
+    )
+    if len(before_steps) == len(after_steps):
+        before_by_date = dict(zip(after_steps, before_steps, strict=True))
+    else:
+        before_by_date = {value.instant_str: value for value in before_steps}
+
+    def as_before(value: ParameterAtInstant) -> ParameterAtInstant:
+        date = value.instant_str
+        is_the_steps = date in after_steps and same_values([after_steps[date]], [value])
+        return before_by_date.get(date, value) if is_the_steps else value
+
+    return sorted(
+        map(as_before, values), key=lambda value: value.instant_str, reverse=True
+    )
+
+
+# ----- What others were worked out from ----- #
 
 
 def take_values_of(parameter: Parameter, original: Parameter) -> None:
@@ -317,15 +479,17 @@ def take_values_of(parameter: Parameter, original: Parameter) -> None:
     It then has no reform's change, but keeps what was worked out from it
     (:func:`worked_out_from`).
     """
-    assign_values(parameter, _clones(held_values(original)))
+    _write_own_values(parameter, _clones(held_values(original)))
     vars(parameter).pop(_RECORD, None)
 
 
 def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
     """Note that other values now follow from these parameters' changes.
 
-    Values that grow or are calculated from a parameter don't follow what a
-    reform changes in it afterwards, on a system that is already built.
+    Values that grow or are calculated from a parameter follow what a reform
+    changes in it afterwards, on a system that is already built, only if the
+    system declares ``recalculates_after_reforms``. The changes are noted again
+    then.
     """
     for parameter in parameters:
         changes = parameter.reform_values
@@ -333,6 +497,29 @@ def note_worked_out_from(parameters: Iterable[Parameter]) -> None:
             vars(parameter)[_WORKED_OUT_FROM] = changes
         else:
             vars(parameter).pop(_WORKED_OUT_FROM, None)
+
+
+def has_new_changes(parameter: Parameter) -> bool:
+    """Whether a reform changed ``parameter`` since others were worked out from it.
+
+    A first change that sets the values that the parameter has already isn't one, as
+    when a system is built.
+    """
+    attributes = vars(parameter)
+    if _RECORD not in attributes and _WORKED_OUT_FROM not in attributes:
+        return False
+    earlier_changes = worked_out_from(parameter)
+    if parameter.reform_values == earlier_changes:
+        return False
+    record = record_of(parameter)
+    if earlier_changes or record is None:
+        return True
+    values = held_values(parameter)
+    if record.after_steps is None:
+        return not same_values(values, record.without_reform)
+    return [(value.instant_str, value.value) for value in values] != [
+        (date, value) for date, value, _source in record.after_steps
+    ]
 
 
 def worked_out_from(parameter: Parameter) -> tuple[ParameterChange, ...]:
@@ -430,6 +617,7 @@ class ValuesAfterSteps(NamedTuple):
     """What ``go_back_before_steps`` takes from a parameter, to be put back."""
 
     values: DatedValues
+    left_by_steps: WrittenValues
     shares_values: bool
 
 
@@ -439,10 +627,10 @@ def go_back_before_steps(parameter: Parameter) -> ValuesAfterSteps | None:
     ``None``, and no change, for a parameter those steps left as it was.
     """
     record = record_of(parameter)
-    if record is None or not record.changed_by_steps:
+    if record is None or record.after_steps is None:
         return None
-    after_steps = ValuesAfterSteps(
-        held_values(parameter), _SHARES_VALUES in vars(parameter)
+    later_values = ValuesAfterSteps(
+        held_values(parameter), record.after_steps, _SHARES_VALUES in vars(parameter)
     )
     write_reform(
         parameter,
@@ -450,35 +638,68 @@ def go_back_before_steps(parameter: Parameter) -> ValuesAfterSteps | None:
         record.without_reform,
         record.changes,
     )
-    return after_steps
+    return later_values
 
 
-def go_forward_after_steps(parameter: Parameter, after_steps: ValuesAfterSteps) -> None:
+def go_forward_after_steps(
+    parameter: Parameter, later_values: ValuesAfterSteps
+) -> None:
     """Undo ``go_back_before_steps``, with what it returned."""
     write_reform(
         parameter,
-        after_steps.values,
+        later_values.values,
         values_without_reform(parameter),
         parameter.reform_values,
-        changed_by_steps=True,
+        after_steps=later_values.left_by_steps,
     )
-    if after_steps.shares_values:
+    if later_values.shares_values:
         # A country's function can have read the parameter since, which then got
         # copies of the other dated values only.
         vars(parameter)[_SHARES_VALUES] = True
 
 
 def recorded_values(parameter: Parameter) -> RecordedValues:
-    """Return what the parameter holds, for ``record_step_values``."""
+    """Return what the parameter holds, for ``record_step_values`` and ``put_back``."""
     record = record_of(parameter)
     values = KeptValues(held_values(parameter))
     return RecordedValues(
         values,
         values if record is None else KeptValues(record.without_reform),
         changes=() if record is None else record.changes,
-        changed_by_steps=record is not None and record.changed_by_steps,
+        after_steps=None if record is None else record.after_steps,
+        worked_out_from=worked_out_from(parameter),
+        interpolated=parameter.interpolated,
         shares_values=_SHARES_VALUES in vars(parameter),
     )
+
+
+def put_back(
+    parameter: Parameter,
+    recorded: RecordedValues,
+    assignment: Assignment | None = None,
+) -> None:
+    """Give the parameter what it held when ``recorded_values`` was called.
+
+    :param parameter: The parameter.
+    :param recorded: What that function returned.
+    :param assignment: What :func:`forget_assignment` had returned, if anything.
+    """
+    write_reform(
+        parameter,
+        recorded.values.as_they_were(),
+        recorded.without_reform.as_they_were(),
+        recorded.changes,
+        after_steps=recorded.after_steps,
+    )
+    attributes = vars(parameter)
+    attributes[_WORKED_OUT_FROM] = recorded.worked_out_from
+    attributes["interpolated"] = recorded.interpolated
+    attributes.pop(_ASSIGNMENT, None)
+    if assignment is not None:
+        attributes[_ASSIGNMENT] = assignment
+    if recorded.shares_values:
+        # The parameter can have got copies since, and now holds the others again.
+        attributes[_SHARES_VALUES] = True
 
 
 def record_step_values(parameter: Parameter, before: RecordedValues) -> None:
@@ -492,12 +713,15 @@ def record_step_values(parameter: Parameter, before: RecordedValues) -> None:
     # The same objects have the same sources.
     if not same_objects(held_values(parameter), earlier_values):
         _mark_what_a_step_wrote(parameter, earlier_values)
+    values = held_values(parameter)
+    is_changed = before.after_steps is not None or not same_values(
+        values, earlier_values
+    )
     _keep_record(
         parameter,
         before.without_reform.as_they_were(),
         before.changes,
-        changed_by_steps=before.changed_by_steps
-        or not same_values(held_values(parameter), earlier_values),
+        after_steps=as_written(values) if is_changed else None,
     )
     if before.shares_values and _SHARES_VALUES not in vars(parameter):
         # The step read or assigned the values, so they are the parameter's own by

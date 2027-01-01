@@ -48,9 +48,13 @@ from policyengine_core.reforms.reform_dictionary import (
 )
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.taxbenefitsystems._applied_reforms import (
+    WHILE_APPLYING,
     continue_record,
     note_simulation_read,
-    recorded_application,
+)
+from policyengine_core.taxbenefitsystems.parameter_build import (
+    PARAMETER_BUILD_SETTINGS,
+    applying_reform,
 )
 
 if TYPE_CHECKING:
@@ -273,22 +277,21 @@ class Reform(TaxBenefitSystem):
         self.removed_parameters: Mapping[str, str] = dict(
             getattr(baseline, "removed_parameters", {})
         )
-        # A class attribute, so ``__getattr__`` never reaches the country's own.
-        self.index_reading_day = baseline.index_reading_day
+        # Class attributes, so ``__getattr__`` never reaches the country's own. Core's
+        # stand in where the baseline is another object, without them.
+        for setting in PARAMETER_BUILD_SETTINGS:
+            setattr(self, setting, getattr(baseline, setting, getattr(self, setting)))
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"
             raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
-        record_writes_as_reform(self.parameters)
         continue_record(self, baseline)
-        with recorded_application(self, type(self)):
+        with applying_reform(self, type(self)):
             _call_step(
                 "Reform.apply",
                 self.apply,
                 lambda _arguments, _result: self.parameters,
             )
-        # ``apply`` can have replaced the tree.
-        declare_parameter_paths(self, self.__dict__.get("parameters"))
 
     @property
     def simulation(self) -> Simulation:
@@ -310,6 +313,24 @@ class Reform(TaxBenefitSystem):
     def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the baseline system
         """Return the baseline system's value for an attribute the reform lacks."""
         return getattr(self.baseline, attribute)
+
+    def _as_country_system(self) -> TaxBenefitSystem:
+        """Return a system of the country's class with this reform's parameters.
+
+        A step that builds the country's parameters is called with it. Called with
+        this reform, the step would find the country's methods bound to the system
+        that the reform was made from, and change that one.
+        """
+        country_system = self.baseline
+        while isinstance(country_system, Reform):
+            country_system = country_system.baseline
+        system = copy.copy(country_system)
+        vars(system)["_parameters_at_instant_cache"] = {}
+        for attribute in WHILE_APPLYING:
+            vars(system).pop(attribute, None)
+        system.variables = self.variables
+        system.parameters = self.parameters
+        return system
 
     def structural_reform_report(self) -> StructuralReformReport | None:
         """Return the structural reform report of the system this reform was built on.

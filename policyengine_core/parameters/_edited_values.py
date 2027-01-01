@@ -45,6 +45,28 @@ class _Written(NamedTuple):
     source: ValueSource
 
 
+def changes_in_a_list(
+    parameter_name: str, values: DatedValues
+) -> tuple[ParameterChange, ...]:
+    """Return each dated value as a change that applies until the next one."""
+    by_date = _first_of_each_date((value.instant_str, value.value) for value in values)
+    next_date = dict(pairwise(sorted(by_date)))
+    return tuple(
+        ParameterChange(
+            parameter_name, date, day_before(next_date.get(date)), value=by_date[date]
+        )
+        for date in sorted(by_date)
+    )
+
+
+def as_the_laws(values: DatedValues) -> DatedValues:
+    """Return copies of the dated values that count as stated by the law."""
+    copies = [value.clone() for value in values]
+    for value in copies:
+        value.source = ValueSource.LAW
+    return copies
+
+
 def law_and_changes(
     parameter_name: str, values: DatedValues, record: ValueRecord
 ) -> tuple[DatedValues, tuple[ParameterChange, ...]]:

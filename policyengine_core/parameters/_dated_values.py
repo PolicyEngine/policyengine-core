@@ -214,6 +214,11 @@ class KeptValues:
         self._values = list(values)
         self._details = [self._details_of(value) for value in values]
 
+    @property
+    def dates(self) -> set[str]:
+        """The dates that the list had a value for."""
+        return {date for date, _value, _source in self._details}
+
     @staticmethod
     def _details_of(value: ParameterAtInstant) -> tuple[str, Any, ValueSource]:
         return value.instant_str, value.value, value.source
@@ -254,7 +259,8 @@ class ValueRecord:
         without_reform: The law's dated values: those with none of the reform's
             changes, from before such steps.
         changes: The reform's changes, in the order they were applied.
-        changed_by_steps: Whether such a step has changed the parameter.
+        after_steps: The dated values that such steps left before a later reform
+            changed them, or ``None`` if none of them changed the parameter.
         written: The dated values core last wrote to ``values_list``, which show
             what other code has changed in that list.
 
@@ -262,20 +268,38 @@ class ValueRecord:
 
     without_reform: DatedValues
     changes: tuple[ParameterChange, ...]
-    changed_by_steps: bool
+    after_steps: WrittenValues | None
     written: WrittenValues
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        """Read a pickled record, also one that an earlier core made.
+
+        Such a core kept only whether those steps had changed the parameter.
+        """
+        if "changed_by_steps" in state:
+            changed_by_steps = state.pop("changed_by_steps")
+            state["after_steps"] = state["written"] if changed_by_steps else None
+        vars(self).update(state)
+
+    @property
+    def changed_by_steps(self) -> bool:
+        """Whether such a step has changed the parameter."""
+        return self.after_steps is not None
 
 
 @dataclass(frozen=True)
 class RecordedValues:
-    """What a parameter held before a country's step ran, with or without a reform.
+    """What a parameter held before a country's step ran, or before a recalculation.
 
     Attributes:
         values: Its dated values.
         without_reform: The law's dated values, from before the steps that run
             again after changes.
         changes: The changes a reform had made.
-        changed_by_steps: Whether one of those steps had changed it already.
+        after_steps: The dated values that those steps had left in it, or ``None`` if
+            none had changed it.
+        worked_out_from: The changes that other values followed from.
+        interpolated: Whether it had been interpolated.
         shares_values: Whether it could hold another parameter's dated values.
 
     """
@@ -283,5 +307,7 @@ class RecordedValues:
     values: KeptValues
     without_reform: KeptValues
     changes: tuple[ParameterChange, ...]
-    changed_by_steps: bool
+    after_steps: WrittenValues | None
+    worked_out_from: tuple[ParameterChange, ...]
+    interpolated: bool
     shares_values: bool

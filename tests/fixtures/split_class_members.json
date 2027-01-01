@@ -134,6 +134,7 @@
   },
   "policyengine_core.simulations.simulation.Simulation": {
     "__init__": "function",
+    "_apply_the_given_reform": "function",
     "_bind_populations_to_system": "function",
     "_bind_to_tax_benefit_system": "function",
     "_build_current_law_simulation": "function",

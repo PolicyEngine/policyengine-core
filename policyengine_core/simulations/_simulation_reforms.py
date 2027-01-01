@@ -15,8 +15,10 @@ from policyengine_core.simulations._simulation_current_law import (
     _CurrentLawReads,
 )
 from policyengine_core.taxbenefitsystems._applied_reforms import (
+    apply_once,
     mark_tree_reforms_write_to,
 )
+from policyengine_core.taxbenefitsystems.parameter_build import working_out_changes
 
 if TYPE_CHECKING:
     from policyengine_core.periods import Period
@@ -37,6 +39,27 @@ class PreservedUserInput:
     disk_enum: object = None
 
 
+def _apply_to_the_system(
+    simulation: _ReformApplication, reform: tuple | Reform
+) -> None:
+    """Apply ``reform``, or each member of a tuple, to the simulation's system.
+
+    A function, because policyengine-us's tests run ``apply_reform`` on a stand-in
+    that has only the methods they name.
+    """
+    if isinstance(reform, tuple):
+        for subreform in reform:
+            simulation.apply_reform(subreform)
+        return
+    if isinstance(reform, dict):
+        reform = Reform.from_dict(reform)
+    system = simulation.tax_benefit_system
+    # As ``TaxBenefitSystem.apply_reform_set`` does.
+    mark_tree_reforms_write_to(system)
+    reform.apply(system)
+    mark_tree_reforms_write_to(system)
+
+
 class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
@@ -48,33 +71,60 @@ class _ReformApplication(_CurrentLawReads):
         tuple of reforms, applied in order. The populations and holders are
         then bound to the changed system, and every calculated value is
         dropped, here and in every branch below, keeping the inputs; a
-        read-only branch keeps its values. Values that grow or are calculated
-        from a changed parameter stay as they were. A reform that changes a
-        parameter marked ``index_parameter: true`` changes it in current law
-        too: the current-law simulation core built is replaced by a new one,
-        from this simulation's inputs, when current law is next read. Raises
-        ``ReadOnlySimulationError`` on a read-only simulation.
+        read-only branch keeps its values.
+
+        Amounts that grow, are calculated or are indexed from a changed
+        parameter move too, if the system declares
+        ``recalculates_after_reforms``. They move once, after the whole reform
+        or tuple has applied, so a later member of a tuple reads them as they
+        were. In another system they stay as they were.
+
+        A reform that changes a parameter marked ``index_parameter: true``
+        changes it in current law too: the current-law simulation core built is
+        replaced by a new one, from this simulation's inputs, when current law
+        is next read.
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation. An error
+        in moving those amounts, such as growth from an index of 0, leaves them
+        as they were before the reform. Build a new system and a new simulation
+        after an error.
         """
         refuse_on_read_only(self, "apply_reform")
-        if isinstance(reform, tuple):
-            for subreform in reform:
-                self.apply_reform(subreform)
-        else:
-            if isinstance(reform, dict):
-                reform = Reform.from_dict(reform)
-            system = self.tax_benefit_system
-            # As ``TaxBenefitSystem.apply_reform_set`` does.
-            mark_tree_reforms_write_to(system)
-            reform.apply(system)
-            mark_tree_reforms_write_to(system)
-        # Refresh holders before input replay looks them up in the new system.
-        self._bind_to_tax_benefit_system()
-        # Invalidate every cached value so the simulation recomputes under
-        # the new tax-benefit system. Previously ``apply_reform`` left
-        # ``_fast_cache``, in-memory holder storage, and on-disk holder
-        # storage populated with pre-reform values, so the next
-        # ``calculate`` call returned stale values (bug H3).
-        self._invalidate_all_caches()
+        system = self.tax_benefit_system
+        has_applied = False
+        try:
+            with working_out_changes(system):
+                _apply_to_the_system(self, reform)
+            has_applied = True
+        finally:
+            # The reform, or the work after it, can stop with an error once it
+            # has changed the system.
+            if has_applied or getattr(system, "recalculates_after_reforms", False):
+                # Refresh holders before input replay looks them up in the new
+                # system.
+                self._bind_to_tax_benefit_system()
+                # Invalidate every cached value so the simulation recomputes
+                # under the new tax-benefit system. Previously ``apply_reform``
+                # left ``_fast_cache``, in-memory holder storage, and on-disk
+                # holder storage populated with pre-reform values, so the next
+                # ``calculate`` call returned stale values (bug H3).
+                self._invalidate_all_caches()
+
+    def _apply_the_given_reform(self, reform: tuple | Reform) -> None:
+        """Apply the constructor's ``reform``, unless the system has it already."""
+        system = self.tax_benefit_system
+        with working_out_changes(system) as worked_out_from:
+            apply_once(system, reform)
+        if worked_out_from and hasattr(self, "populations"):
+            # The reform can have calculated variables before the amounts moved.
+            # Inputs stay, also those that ``populations`` came with.
+            self._drop_computed()
+            branches = list(self.branches.values())
+            while branches:
+                branch = branches.pop()
+                branches.extend(branch.branches.values())
+                if not branch.read_only:
+                    branch.drop_computed_arrays()
 
     def _invalidate_all_caches(self) -> None:
         """Purge cached formula output, preserving user-provided inputs.

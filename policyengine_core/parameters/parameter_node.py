@@ -15,7 +15,7 @@ from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
 
-from ._reform_record import RECORDS_REFORM, drop_reform_values
+from ._reform_record import RECORDS_REFORM, go_back_to_the_law
 from ._tree_state import TreeState, hand_state_down, raise_tree_version, tree_state
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS, FILE_EXTENSIONS
@@ -188,7 +188,7 @@ def copy_without_reform(root: "ParameterNode") -> "ParameterNode":
     law.__dict__.pop(RECORDS_REFORM, None)
     for descendant in law.get_descendants():
         if isinstance(descendant, Parameter):
-            drop_reform_values(descendant)
+            go_back_to_the_law(descendant)
     return law
 
 

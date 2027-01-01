@@ -52,6 +52,7 @@ from policyengine_core.parameters._uprating_rule import (
     UpratingRule,
     period_date,
     refuse,
+    refuse_index_of_zero,
 )
 from policyengine_core.parameters.calculated import (
     NOT_WITH_CALCULATED,
@@ -103,6 +104,13 @@ __all__ = [
     "read_uprating",
     "sort_parameters_by_uprating_dependencies",
 ]
+
+
+class EndingValue(NamedTuple):
+    """A value that a reform sets, and the first day that it no longer applies."""
+
+    start: DatedValue
+    end: str | None
 
 
 class UpratingReading(NamedTuple):
@@ -271,14 +279,14 @@ def grow_reform_value(
     rule: UpratingRule,
     parameter: Parameter,
     index: Parameter,
-    change: DatedValue,
+    change: DatedValue | EndingValue,
     reading_day: tuple[int, int] = FIRST_OF_JANUARY,
 ) -> dict[str, float]:
     """Return the values that a reform value takes after its start, by date.
 
     There are none, so the value stays as the reform sets it, when the index has no
-    value or 0 on the date growth is measured from. A value that has already grown by
-    its start has the grown value there too.
+    value on the date growth is measured from, or current law has 0 there. A value
+    that has already grown by its start has the grown value there too.
 
     Args:
         rule: The reform value's ``indexing``. What it leaves out takes its default:
@@ -289,14 +297,17 @@ def grow_reform_value(
         index: The index, as ``with_the_laws_dates`` gives it; for ``current_law`` the
             parameter's own current-law values.
         change: The date the change starts and the value it sets, which is always the
-            base amount.
+            base amount. With an :class:`EndingValue`, the values stop at its end.
         reading_day: The system's ``index_reading_day``.
 
     Raises:
-        ValueError: The value isn't a number, or the rule's years or base amount don't
-            go with the change.
+        ValueError: The value isn't a number, the rule's years or base amount don't
+            go with the change, or an index that the rule names is 0.
 
     """
+    end = None
+    if isinstance(change, EndingValue):
+        change, end = change
     if not is_real_number(change.value):
         refuse(
             f"Only a number can be indexed, and {parameter.name} is set to "
@@ -306,11 +317,13 @@ def grow_reform_value(
     levels = index_levels(rule.index, index)
     amount_date = _amount_date(rule, levels, change)
     amount_level = levels.level(amount_date)
-    if not amount_level:
+    is_current_law = rule.index.parameter == CURRENT_LAW
+    if amount_level is None or (is_current_law and amount_level == 0):
         return {}
     grown_from = _GrownFrom(change.value, amount_date, amount_level)
     start = DatedValue(amount_date, change.value)
-    grown = _grow(rule, levels, start, grown_from)
+    with named_failure("index the reform value of", parameter):
+        grown = _grow(rule, levels, start, grown_from, end)
     later = {date: value for date, value in grown.items() if date > change.date}
     by_start = [value for date, value in grown.items() if date <= change.date]
     return {change.date: by_start[-1], **later} if by_start else later
@@ -420,7 +433,14 @@ def _grow(
 
     ``grown_from`` has the base amount, or for the other choices the start's own value.
     The values stop before ``end``, the date the parameter ends, if it does.
+
+    Raises:
+        ValueError: The index is 0 on a date that a nonzero amount grows from or to.
+            Current law's own amount isn't an index, so a value indexed with it falls
+            to 0 where current law does.
+
     """
+    has_index = rule.index.parameter != CURRENT_LAW
     base = rule.grow_from if isinstance(rule.grow_from, Base) else None
     amount, amount_date, amount_level = grown_from
     minimum = rule.limits.minimum
@@ -434,12 +454,15 @@ def _grow(
         if base and date == amount_date:
             value = float(amount)
         else:
+            if amount != 0 and (amount_level == 0 or (level == 0 and has_index)):
+                zero_date = amount_date if amount_level == 0 else date
+                refuse_index_of_zero(levels.index.name, levels.read_on(zero_date))
             value = _grown_amount(rule.rounding, amount, amount_level, level)
         if minimum is not None:
             value = max(value, float(amount) if minimum == "base" else previous)
         grown[date] = previous = value
         if isinstance(rule.grow_from, PreviousRoundedValue):
-            amount, amount_level = value, level
+            amount, amount_date, amount_level = value, date, level
     return grown
 
 
@@ -471,15 +494,13 @@ def _whole_steps(rounding: Rounding) -> Callable[[Fraction], int]:
 def _grown_amount(
     rounding: Rounding | None, amount: float, start: float, end: float
 ) -> float:
-    """Return ``amount`` times ``end / start``, rounded.
+    """Return ``amount`` times ``end / start``, rounded, or 0 from a ``start`` of 0.
 
     A rounded amount is exact: each number counts as the decimal it prints as. Without
     rounding the product is a float's, as core has always calculated it.
     """
     if start == 0:
-        if amount == 0:
-            return 0.0
-        refuse("Cannot uprate a nonzero amount from a zero index")
+        return 0.0
     if rounding is None or math.isinf(amount):
         return amount * (end / start)
     exact_amount = exact_decimal(amount)

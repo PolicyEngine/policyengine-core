@@ -10,6 +10,10 @@ from dateutil.parser import parse
 from dateutil.relativedelta import relativedelta
 
 from policyengine_core.parameters._reform_record import held_values
+from policyengine_core.parameters._uprating_rule import (
+    grows_with_an_index,
+    refuse_index_of_zero,
+)
 from policyengine_core.parameters.operations._base_mode_uprating import (
     _exact_growth,
     _project,
@@ -198,6 +202,11 @@ def uprate_by_cadence(
     Each projection stores its unrounded value for future index extensions.
     An explicit amount sets both the historical value and the carry seed.
     A removal pauses projections and their index pair checks until reinstatement.
+
+    Raises:
+        ValueError: The index has no value on a date that growth reads, or is 0 there
+            and the amount isn't.
+
     """
     rounding = meta.get("rounding")
     carry_unrounded = (
@@ -259,13 +268,9 @@ def uprate_by_cadence(
         first = held_values(uprating_parameter)[-1].instant_str
         if end_val is None or (start_val is None and str(start_calc_date) >= first):
             continue
-        if start_val is None or (start_val == 0 and reference_value != 0):
-            msg = (
-                f"Failed to uprate {parameter.name} using "
-                f"{uprating_parameter.name}: uprater missing values at "
-                f"date {start_calc_date.date()}"
-            )
-            raise ValueError(msg)
+        if start_val is None or reference_value != 0:
+            levels = {start_calc_date: start_val, end_calc_date: end_val}
+            _check_levels(levels, parameter, uprating_parameter, meta)
 
         start_val = start_val or 1
         if carry_unrounded and all(
@@ -298,6 +303,29 @@ def uprate_by_cadence(
         reference_value = unrounded_value if carry_unrounded else published_value
 
     return uprated_data
+
+
+def _check_levels(
+    levels: dict[datetime, float | None],
+    parameter: Parameter,
+    index: Parameter,
+    meta: dict,
+) -> None:
+    """Refuse growth between two levels of an index, if one is 0 or the first missing.
+
+    A parameter that grows at its own rate has no index, and a rate of 0 ends it at 0.
+    """
+    start_date, start_level = next(iter(levels.items()))
+    if start_level is not None and grows_with_an_index(meta):
+        for date, level in levels.items():
+            if level == 0:
+                refuse_index_of_zero(index.name, date.date().isoformat())
+    if not start_level:
+        msg = (
+            f"Failed to uprate {parameter.name} using {index.name}: uprater missing "
+            f"values at date {start_date.date()}"
+        )
+        raise ValueError(msg)
 
 
 def _cadence_options_checked(

@@ -172,7 +172,7 @@ Mark a draft ready to start them.
 
 | Package | What runs | About |
 | --- | --- | --- |
-| policyengine-us | Its Python tests: the Rest shards, Microsimulation, SPM and the contrib tests. Not its YAML tests. | 30 minutes |
+| policyengine-us | Its Python tests: the Rest shards, Microsimulation, SPM with the dataset tests, and the contrib tests. Not its YAML tests. | 60 minutes |
 | policyengine-uk | Its Python tests of shards 1 to 20 of 23, and its YAML policy tests. Shards 21 to 23, whose tests need a licensed dataset, are left out, and so is `test_core_version_gate.py::test_the_installed_core_is_qualified`, which passes only with the Core versions policyengine-uk has qualified. Hypothesis doesn't shrink a failing property test's example: when a Core breaks many of them, shrinking them all can run the runner out of memory. | 50 minutes |
 
 Before reporting a PR as ready for review or merge, wait for both bot

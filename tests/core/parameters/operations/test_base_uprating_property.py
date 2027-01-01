@@ -804,6 +804,18 @@ CHAINED_EXACT_TIE = chained_case(
 CHAINED_NEAREST_UP = chained_case(
     100.0, (100.0, 117.0), {"type": "nearest", "interval": 10}
 )
+# 0.01 rounds to 0, and is the index of another amount.
+CHAINED_INDEX_ROUNDED_TO_ZERO = ChainedModeCase(
+    data={
+        **chained_case(
+            0.01, (100.0, 100.0), {"type": "nearest", "interval": 0.25}
+        ).data,
+        "derived": {
+            "values": {"2020-01-01": 0.01},
+            "metadata": {"uprating": "amount"},
+        },
+    }
+)
 
 
 def uprating_outcome(data: dict, uprate) -> object:
@@ -821,16 +833,32 @@ def uprating_outcome(data: dict, uprate) -> object:
     }
 
 
+def fell_to_zero_with_its_index(outcome: object) -> bool:
+    """Whether ``derived``, which isn't rounded, is 0 because its index is."""
+    return isinstance(outcome, dict) and any(
+        written_value in {"0.0", "np.float64(0.0)"}
+        for _date, _type, written_value in outcome.get("derived", [])
+    )
+
+
 @PROPERTY_SETTINGS
 @given(chained_mode_cases())
+@example(CHAINED_INDEX_ROUNDED_TO_ZERO)
 @example(CHAINED_JUST_BELOW_A_MULTIPLE)
 @example(CHAINED_JUST_ABOVE_A_MULTIPLE)
 @example(CHAINED_EXACT_TIE)
 @example(CHAINED_NEAREST_UP)
 def test_chained_mode_matches_the_implementation_before_base_mode(case):
-    assert uprating_outcome(case.data, uprate_parameters) == uprating_outcome(
-        case.data, reference_uprate_parameters
-    )
+    """Check every outcome but one: core now refuses an index of 0."""
+    outcome = uprating_outcome(case.data, uprate_parameters)
+    earlier_outcome = uprating_outcome(case.data, reference_uprate_parameters)
+
+    if fell_to_zero_with_its_index(earlier_outcome):
+        assert isinstance(outcome, tuple)
+        assert outcome[:2] == ("error", ValueError)
+        assert "the index amount is 0 in" in outcome[2]
+    else:
+        assert outcome == earlier_outcome
 
 
 @pytest.mark.parametrize(

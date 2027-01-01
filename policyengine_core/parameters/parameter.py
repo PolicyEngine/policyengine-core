@@ -177,7 +177,8 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         as the law's. One set in place of a value a reform gave, or of a
         calculated one, counts as the reform's until the next dated value, as
         does a new one on a day that a change of the reform covers. A
-        list that lacks a date the parameter had replaces everything it held.
+        list that lacks a date the parameter had replaces everything it held. If a
+        reform assigns it, each value in it is the reform's, until the next one.
         """
         _reform_record.take_own_values(self)
         try:
@@ -306,10 +307,12 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
                 values,
                 self.values_list if record is None else record.without_reform,
                 (*(() if record is None else record.changes), *new_value.as_changes()),
-                changed_by_steps=record is not None and record.changed_by_steps,
+                after_steps=None if record is None else record.after_steps,
             )
         else:
             _reform_record.write_values(self, values)
+            # The values that this leaves aren't a list that a reform assigned.
+            _reform_record.forget_assignment(self)
 
         self.mark_as_modified()
 

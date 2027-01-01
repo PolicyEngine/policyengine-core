@@ -46,7 +46,9 @@ class IndexParameterChanges(NamedTuple):
     """The changes that the run's other values grew or were calculated from."""
     changes: tuple[ParameterChange, ...]
     """The changes the run has now. A reform applied to a system that is already
-    built adds to those above, or replaces them, and nothing grows from it."""
+    built adds to those above, or replaces them. Nothing grows from what it sets
+    unless the system declares ``recalculates_after_reforms``. The changes above
+    are then these too, if no error stopped the work."""
 
 
 def index_parameter_paths(system: TaxBenefitSystem) -> tuple[str, ...]:

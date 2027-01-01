@@ -11,6 +11,8 @@ The `policyengine_core.taxbenefitsystems` module contains the definition of `Tax
     :show-inheritance:
 ```
 
+A country package's class sets the attributes above that say how the parameters are worked out, such as `parameter_steps`, `first_parameter_instant` and `recalculates_after_reforms`. The parameters guide explains them. A `Reform` made from a system takes them from it.
+
 ## ParameterStep
 
 ```{eval-rst}

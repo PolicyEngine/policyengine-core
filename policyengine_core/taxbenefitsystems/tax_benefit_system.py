@@ -43,17 +43,17 @@ from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     WHILE_APPLYING,
     _ReformWrites,
-    mark_tree_reforms_write_to,
     note_simulation_read,
-    recorded_application,
 )
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
 from policyengine_core.taxbenefitsystems.parameter_build import (
     ParameterStep,
     abolition_switches,
     apply_parameter_changes,
+    applying_reform,
     build_parameters,
     take_returned_tree,
+    working_out_changes,
 )
 
 if TYPE_CHECKING:
@@ -134,6 +134,10 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
     """The month and day of each year on which a parameter's index is read when the
     ``index.read`` of its ``uprating`` metadata leaves them out, and on which an
     indexed reform value reads its index."""
+    recalculates_after_reforms: bool = False
+    """Whether a reform applied to a system that is already built also moves the
+    amounts that follow from what it changes, as a reform given when the system is
+    built does. Core 4.0.0 moves them in every system, and doesn't read this."""
     modelled_policies: str = None
     """A YAML filepath containing metadata describing the modelled policies."""
     _defined_for_checks_deferred: bool = False
@@ -254,11 +258,14 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
         so that a simulation given the system and the reform doesn't apply it
         again, unless the reform reads ``simulation``. From here on,
         ``Parameter.update`` records what it writes to this system's parameters
-        as a reform's.
+        as a reform's. If ``recalculates_after_reforms`` is true, the amounts that
+        follow from a changed parameter move too, once the whole reform or tuple
+        has applied.
         """
         if isinstance(reform, tuple):
-            for subreform in reform:
-                self.apply_reform_set(subreform)
+            with working_out_changes(self):
+                for subreform in reform:
+                    self.apply_reform_set(subreform)
         else:
             given_reform = reform
             if isinstance(reform, dict):
@@ -267,12 +274,8 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
                 )
 
                 reform = Reform.from_dict(reform)
-            mark_tree_reforms_write_to(self)
-            with recorded_application(self, given_reform):
+            with applying_reform(self, given_reform):
                 reform.apply(self)
-            # A modifier can have replaced the tree.
-            mark_tree_reforms_write_to(self)
-            declare_parameter_paths(self, self.__dict__.get("parameters"))
 
     @property
     def simulation(self) -> Simulation:

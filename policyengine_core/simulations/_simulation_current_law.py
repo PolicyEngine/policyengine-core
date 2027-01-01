@@ -26,6 +26,7 @@ from policyengine_core.taxbenefitsystems.index_parameters import (
 )
 from policyengine_core.taxbenefitsystems.parameter_build import (
     apply_parameter_changes,
+    without_working_out,
 )
 
 if TYPE_CHECKING:
@@ -94,7 +95,9 @@ def _system_with_index_changes(
             )
             set_later.extend(now)
     if set_later:
-        system.apply_reform_set(Reform.from_changes(set_later))
+        # Nothing in the run was worked out from these, so nothing here is either.
+        with without_working_out(system):
+            system.apply_reform_set(Reform.from_changes(set_later))
     return system
 
 

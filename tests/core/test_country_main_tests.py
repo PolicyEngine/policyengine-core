@@ -947,7 +947,7 @@ def test_test_jobs_report_every_test_for_compare_to_judge():
     tests = {
         "PolicyEngineUSRest": "Run the shard's Rest Python tests",
         "PolicyEngineUSMicrosimulation": "Run the microsimulation tests",
-        "PolicyEngineUSSPM": "Run the SPM tests",
+        "PolicyEngineUSSPM": "Run the SPM and dataset tests",
     }
     for job, name in tests.items():
         step = steps_of(job)[name]
@@ -964,12 +964,17 @@ def test_test_jobs_report_every_test_for_compare_to_judge():
         steps_of("PolicyEngineUSMicrosimulation")["Run the microsimulation tests"][
             "run"
         ]
-        == "uv run --frozen --no-sync make test-microsimulation"
+        == "uv run --frozen --no-sync make test-microsimulation-compatibility"
     )
     assert (
-        steps_of("PolicyEngineUSSPM")["Run the SPM tests"]["run"]
-        == "uv run --frozen --no-sync make test-other-python-spm"
+        steps_of("PolicyEngineUSSPM")["Run the SPM and dataset tests"]["run"]
+        == "uv run --frozen --no-sync make test-spm-and-dataset"
     )
+    # policyengine-us's own limits, and the reports of every pytest process.
+    for job in ("PolicyEngineUSMicrosimulation", "PolicyEngineUSSPM"):
+        assert workflow()["jobs"][job]["timeout-minutes"] == 90
+        reports = steps_of(job)["Keep the reports"]["with"]["path"]
+        assert reports == "policyengine-us/simulation-*.xml"
     # No report lists the contrib tests that ran, so the script's run fails
     # the job if pytest stops early.
     contrib = steps_of("PolicyEngineUSContrib")["Run the contrib Python tests"]

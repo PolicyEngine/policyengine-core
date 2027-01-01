@@ -374,7 +374,7 @@ jobs:
     name: "policyengine-us main: Microsimulation"
     runs-on: ubuntu-latest
     needs: PolicyEngineUSPlan
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
     env:
@@ -399,18 +399,20 @@ jobs:
         working-directory: policyengine-us
         env:
           PYTEST_ADDOPTS: "--junitxml=simulation-microsimulation.xml --continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
-        run: uv run --frozen --no-sync make test-microsimulation
+        run: uv run --frozen --no-sync make test-microsimulation-compatibility
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: policyengine-us-candidate-microsimulation
           path: policyengine-us/simulation-*.xml
+  # It also runs the tests that load a whole dataset, test_microsim.py, as
+  # policyengine-us's own SPM job does. They take about 45 minutes.
   PolicyEngineUSSPM:
     name: "policyengine-us main: SPM"
     runs-on: ubuntu-latest
     needs: PolicyEngineUSPlan
-    timeout-minutes: 45
+    timeout-minutes: 90
     permissions:
       contents: read
     env:
@@ -425,18 +427,18 @@ jobs:
         uses: ./core/.github/actions/policyengine-us-main
         with:
           ref: ${{ needs.PolicyEngineUSPlan.outputs.sha }}
-      - name: Run the SPM tests
+      - name: Run the SPM and dataset tests
         continue-on-error: true
         working-directory: policyengine-us
         env:
           PYTEST_ADDOPTS: "--junitxml=simulation-spm.xml --continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
-        run: uv run --frozen --no-sync make test-other-python-spm
-      - name: Keep the report
+        run: uv run --frozen --no-sync make test-spm-and-dataset
+      - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: policyengine-us-candidate-spm
-          path: policyengine-us/simulation-spm.xml
+          path: policyengine-us/simulation-*.xml
   PolicyEngineUSContrib:
     name: "policyengine-us main: Contrib Python"
     runs-on: ubuntu-latest

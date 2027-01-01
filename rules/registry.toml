@@ -2144,11 +2144,11 @@ invocation = "run-policyengine-us-rest-shard.sh"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSMicrosimulation"
-invocation = "make test-microsimulation"
+invocation = "make test-microsimulation-compatibility"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSSPM"
-invocation = "make test-other-python-spm"
+invocation = "make test-spm-and-dataset"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSContrib"

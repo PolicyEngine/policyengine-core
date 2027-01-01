@@ -75,6 +75,7 @@ COUNTRY_MODULE_NAMES = (
     "ParameterAtInstant",
     "ParameterChange",
     "ParameterStep",
+    "TaxYear",
     "ValueSource",
     "get_parameter",
     "load_parameter_file",
@@ -261,7 +262,11 @@ NAME_SOURCES = {
         "SimulationBuilder",
         "FormulaParameters",
     ),
-    "policyengine_core.taxbenefitsystems": ("TaxBenefitSystem", "ParameterStep"),
+    "policyengine_core.taxbenefitsystems": (
+        "TaxBenefitSystem",
+        "ParameterStep",
+        "TaxYear",
+    ),
     "policyengine_core.tools.google_cloud": ("download_gcs_file",),
     "policyengine_core.tools.hugging_face": ("download_huggingface_dataset",),
     "policyengine_core.types": ("ArrayLike",),
@@ -351,7 +356,7 @@ def test_country_module_exports_the_listed_names(tmp_path):
         if inspect.isclass(value) and issubclass(value, BaseException)
     }
 
-    assert len(COUNTRY_MODULE_NAMES) == 63
+    assert len(COUNTRY_MODULE_NAMES) == 64
     assert error_classes_core_defines == set(ERROR_CLASS_NAMES)
     assert_module_exports(country_api, COUNTRY_MODULE_NAMES, tmp_path)
 

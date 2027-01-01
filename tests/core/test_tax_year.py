@@ -216,6 +216,8 @@ def test_a_declared_tax_year_adds_the_step_after_the_copies(tmp_path: Path):
             "years",
         ),
         ({"starts": (10, 1), "read_on": (1, 31), "years": (2015, 9999)}, "years"),
+        ({"starts": (4, 6), "read_on": (4, 30), "years": (2015, 9999)}, "years"),
+        ({"starts": (4, 6), "read_on": (4, 30), "years": [2015, 2041]}, "tuple"),
         ({"starts": [4, 6], "read_on": (4, 30)}, "tuple"),
     ],
 )
@@ -254,6 +256,38 @@ def test_period_gives_the_days_of_the_tax_year(
     assert declared.period(year) == Period((DAY, Instant(first_day), days))
 
 
+def test_period_past_9999_is_refused():
+    """``period`` needs the next tax year's first day, 6 April 10000."""
+    with pytest.raises(ValueError, match="9999"):
+        APRIL_TAX_YEAR.period(9999)
+
+
+@pytest.mark.parametrize(
+    ("declared", "year", "marks"),
+    [
+        (TaxYear(starts=(7, 1), read_on=(7, 1), named_after="end"), 1, {}),
+        (APRIL_TAX_YEAR, 9999, {"blend": True}),
+    ],
+    ids=["reading_day_in_year_0", "blend_past_9999"],
+)
+def test_value_for_a_tax_year_outside_the_years_1_to_9999_is_refused(
+    declared: TaxYear, year: int, marks: dict
+):
+    """A blend needs the tax year's last day."""
+    amount = tree_with({"2010-01-01": 10}, **marks).gov.amount
+
+    with pytest.raises(ValueError, match="9999"):
+        declared.value_for(amount, year)
+
+
+def test_a_folder_with_no_parameter_is_refused():
+    """A folder that holds nothing, such as a misspelt one, would convert nothing."""
+    misspelt = TaxYear(starts=(4, 6), read_on=(4, 30), folders=("gov", "gvo"))
+
+    with pytest.raises(ValueError, match="'gvo'"):
+        convert(tree_with({"2010-01-01": 10}), misspelt)
+
+
 # ----- A reform's changes ----- #
 
 
@@ -286,6 +320,19 @@ def test_a_change_to_a_built_system_lands_in_its_tax_year(tmp_path: Path):
 
     allowance = parameters_of(simulation.tax_benefit_system).allowance
     assert on_1_january(allowance, 2024) == {2024: 150, 2025: 130, 2026: 150}
+
+
+def test_a_change_to_a_built_system_that_doesnt_recalculate_keeps_its_dates(
+    tmp_path: Path,
+):
+    """Without ``recalculates_after_reforms``, the value from 6 April 2025 is 2026's."""
+    system_class = system_class_with(tmp_path, APRIL_TAX_YEAR)
+    simulation = Simulation(tax_benefit_system=system_class(), situation=ONE_PERSON)
+
+    simulation.apply_reform(Reform.from_dict({"allowance": {"2025-04-06.onward": 130}}))
+
+    allowance = parameters_of(simulation.tax_benefit_system).allowance
+    assert on_1_january(allowance, 2024) == {2024: 150, 2025: 150, 2026: 130}
 
 
 @pytest.mark.parametrize(
@@ -634,6 +681,29 @@ def test_a_blends_second_reading_day_holds_in_its_year_only():
     for year in range(2031, 2036):
         assert amount(f"{year}-01-01") == 100, year
         assert amount(f"{year}-02-01") == 100, year
+
+
+@pytest.mark.parametrize("years", [None, (2015, 2041)], ids=["no_years", "years"])
+def test_a_blends_rounding_doesnt_add_years_read_on_a_second_day(years: Any):
+    """An average of 0.19 over 365 days is 0.18999999999999997."""
+    declared = TaxYear(starts=(4, 6), read_on=(4, 30), years=years)
+    tree = tree_with({"2010-01-01": 0.19}, blend=True, also_read_on="10-06")
+    amount = convert(tree, declared).gov.amount
+
+    assert len(amount.values_list) < 100
+    for day in ("2030-01-01", "2030-10-06", "2050-01-01", "9000-01-01"):
+        assert amount(day) == pytest.approx(0.19), day
+
+
+def test_a_value_that_isnt_equal_to_itself_adds_no_years():
+    """A value that is NaN on both reading days is the same value."""
+    tree = tree_with(
+        {"2010-01-01": float("nan"), "2030-01-01": 5}, also_read_on="10-06"
+    )
+    amount = convert(tree, TaxYear(starts=(4, 6), read_on=(4, 30))).gov.amount
+
+    assert len(amount.values_list) < 10
+    assert amount("2031-01-01") == 5
 
 
 SECOND_READING_DAYS = {

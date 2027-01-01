@@ -287,13 +287,14 @@ def test_a_tax_year_that_starts_on_1_january_reaches_9999():
     assert declared.period(9999) == Period((DAY, Instant((9999, 1, 1)), 365))
 
 
-def test_a_blend_reads_a_value_dated_in_9999():
-    """Tax year 9999 from 1 January has 182 days of 10 and 183 of 20."""
-    tree = tree_with({"2010-01-01": 10, "9999-07-02": 20}, blend=True)
-    amount = convert(tree, TaxYear(starts=(1, 1), read_on=(1, 1))).gov.amount
+def test_a_blend_of_a_tax_year_from_1_january_reaches_9999():
+    """Tax year 2020 has 183 days of 10 and 183 of 20, and 9999 only 20."""
+    declared = TaxYear(starts=(1, 1), read_on=(1, 1), years=(2015, 9999))
+    tree = tree_with({"2010-01-01": 10, "2020-07-02": 20}, blend=True)
+    amount = convert(tree, declared).gov.amount
 
-    assert amount("9998-01-01") == 10
-    assert amount("9999-01-01") == pytest.approx((182 * 10 + 183 * 20) / 365)
+    assert amount("2020-01-01") == 15
+    assert amount("9999-01-01") == 20
 
 
 def test_a_folder_with_no_parameter_is_refused():

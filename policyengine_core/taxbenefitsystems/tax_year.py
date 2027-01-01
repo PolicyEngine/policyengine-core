@@ -50,6 +50,9 @@ MonthDay = tuple[int, int]
 _LAST_YEAR = datetime.MAXYEAR
 """The last year a date can be in."""
 
+_AVERAGE_ROUNDING = 1e-12
+"""The relative difference below which two averages count as the same value."""
+
 _PAIR = 2
 """The length of a month and a day, or of a first and a last year."""
 
@@ -121,13 +124,13 @@ class TaxYear:
             raise ValueError(message)
         if self.years is not None and not (
             _is_range_of_years(self.years)
-            and _first_day(self, self.years[0]) is not None
-            and _first_day(self, self.years[1] + 1) is not None
+            and _days_of(self, self.years[0]) is not None
+            and _days_of(self, self.years[1]) is not None
         ):
             message = (
                 "TaxYear's years is a tuple of the first and the last year, whose tax "
-                "years start on or after 1 January of year 1 and end before 31 "
-                f"December 9999, such as (2015, 2041), not {self.years!r}."
+                "years are in the years 1 to 9999, such as (2015, 2041), not "
+                f"{self.years!r}."
             )
             raise ValueError(message)
 
@@ -137,13 +140,13 @@ class TaxYear:
         Raises ``ValueError`` for a tax year with a day before 1 January of year 1
         or after 31 December 9999.
         """
-        first_day = _first_day(self, year)
-        next_first_day = _first_day(self, year + 1)
-        if first_day is None or next_first_day is None:
+        days = _days_of(self, year)
+        if days is None:
             message = f"Tax year {year} has a day outside the years 1 to 9999."
             raise ValueError(message)
+        first_day = datetime.date.fromordinal(days[0])
         start = Instant((first_day.year, first_day.month, first_day.day))
-        return Period((DAY, start, (next_first_day - first_day).days))
+        return Period((DAY, start, days[1] - days[0]))
 
     def value_for(self, parameter: Parameter, year: int) -> object:
         """Return the value that stands for tax year ``year``.
@@ -207,8 +210,8 @@ def _check_folders(tax_year: TaxYear, parameters: Mapping[str, Parameter]) -> No
     for folder in tax_year.folders or ():
         if not any(_in_folder(path, folder) for path in parameters):
             message = (
-                f"TaxYear's folders has {folder!r}, which holds none of the system's "
-                "parameters."
+                f"TaxYear's folders has {folder!r}, which holds no parameter when "
+                "the step convert_to_tax_year runs."
             )
             raise ValueError(message)
 
@@ -291,14 +294,14 @@ def _written_values(
                 written.append((second_date, second_value))
                 if year + 1 < last_year and to_write[index + 1] != year + 1:
                     next_value = _year_value(tax_year, values, year + 1, blend=blend)
-                    if not _about_the_same(next_value, second_value):
+                    if not _about_the_same(next_value, second_value, blend=blend):
                         to_write.insert(index + 1, year + 1)
         index += 1
     return written
 
 
-def _about_the_same(first: object, second: object) -> bool:
-    """Whether two values are equal, taking two numbers within an average's rounding.
+def _about_the_same(first: object, second: object, *, blend: bool) -> bool:
+    """Whether two values are equal, for a blend within an average's rounding.
 
     NaN counts as equal to NaN.
     """
@@ -306,7 +309,8 @@ def _about_the_same(first: object, second: object) -> bool:
         first_number, second_number = cast("float", first), cast("float", second)
         if math.isnan(first_number) or math.isnan(second_number):
             return math.isnan(first_number) and math.isnan(second_number)
-        return math.isclose(first_number, second_number)
+        if blend:
+            return math.isclose(first_number, second_number, rel_tol=_AVERAGE_ROUNDING)
     return first == second
 
 
@@ -333,8 +337,8 @@ def _years_to_write(
     A value's date affects the first tax year read on or after it, or, for a blend,
     the tax year it is in and the next one, whose value it is until another comes.
     It also affects the first year whose second reading day is on or after it. A
-    value dated before the first of the tax year's ``years``, or in year 0, affects
-    none.
+    value dated in year 0 affects none, and no year before the first of the tax
+    year's ``years`` is returned.
     """
     years: set[int] = set()
     if tax_year.years is None:
@@ -344,7 +348,7 @@ def _years_to_write(
         years.update(range(first_year, last_year + 1))
     for dated_value in values:
         year, month_day = _year_and_day(dated_value.instant_str)
-        if year < first_year:
+        if year < 1:
             continue
         if blend:
             containing = _tax_year_containing(tax_year, year, month_day)
@@ -362,7 +366,7 @@ def _check_years(
     """Refuse tax years whose values need a day outside the years 1 to 9999."""
     for year in (min(years), max(years)):
         if blend:
-            needed = (_first_day(tax_year, year), _first_day(tax_year, year + 1))
+            needed = (_days_of(tax_year, year),)
         else:
             needed = (_reading_day(tax_year, year),)
         if not 1 <= year <= _LAST_YEAR or None in needed:
@@ -431,6 +435,23 @@ def _first_day(tax_year: TaxYear, year: int) -> datetime.date | None:
     return _date_or_none(_start_year(tax_year, year), tax_year.starts)
 
 
+def _days_of(tax_year: TaxYear, year: int) -> tuple[int, int] | None:
+    """Return the ordinals of the tax year's first day and of the day after its last.
+
+    ``None`` when a day of the tax year is outside the years 1 to 9999. A tax year
+    that starts on 1 January can end on 31 December 9999.
+    """
+    first_day = _first_day(tax_year, year)
+    if first_day is None:
+        return None
+    next_first_day = _first_day(tax_year, year + 1)
+    if next_first_day is not None:
+        return first_day.toordinal(), next_first_day.toordinal()
+    if tax_year.starts == (1, 1) and _start_year(tax_year, year) == _LAST_YEAR:
+        return first_day.toordinal(), datetime.date.max.toordinal() + 1
+    return None
+
+
 def _reading_day(tax_year: TaxYear, year: int) -> datetime.date | None:
     """Return the first ``read_on`` day on or after the tax year's first day."""
     start_year = _start_year(tax_year, year)
@@ -487,11 +508,7 @@ def _year_value(
 ) -> object:
     """Return the value that stands for tax year ``year``, from dated values."""
     if blend:
-        average = _average(
-            values,
-            cast("datetime.date", _first_day(tax_year, year)),
-            cast("datetime.date", _first_day(tax_year, year + 1)),
-        )
+        average = _average(values, *cast("tuple[int, int]", _days_of(tax_year, year)))
         if average is not None:
             return average
     reading_day = cast("datetime.date", _reading_day(tax_year, year))
@@ -510,30 +527,30 @@ def _value_on(values: Iterable[ParameterAtInstant], date: str) -> object:
     return None
 
 
-def _average(
-    values: list[ParameterAtInstant], start: datetime.date, end: datetime.date
-) -> float | None:
-    """Return the average from ``start`` to the day before ``end``, weighted by day.
+def _average(values: list[ParameterAtInstant], start: int, end: int) -> float | None:
+    """Return the average from day ``start`` to the day before ``end``, by day.
 
-    ``None`` where a value on one of those days is missing or isn't a number, and
-    where a date in the values can't be read. A value dated in year 0 can be in
-    force on those days, but changes nothing within them.
+    The days are ordinals, as ``datetime.date.toordinal`` gives them. ``None``
+    where a value on one of those days is missing or isn't a number, and where a
+    date in the values can't be read. A value dated in year 0 can be in force on
+    those days, but changes nothing within them.
     """
     changes = []
     for dated_value in values:
         if dated_value.instant_str.startswith("0000"):
             continue
         try:
-            date = datetime.date.fromisoformat(dated_value.instant_str)
+            day = datetime.date.fromisoformat(dated_value.instant_str).toordinal()
         except ValueError:
             return None
-        if start < date < end:
-            changes.append(date)
+        if start < day < end:
+            changes.append(day)
     boundaries = [start, *sorted(changes), end]
     total = 0.0
     for segment_start, segment_end in itertools.pairwise(boundaries):
-        value = _value_on(values, segment_start.isoformat())
+        segment_day = datetime.date.fromordinal(segment_start).isoformat()
+        value = _value_on(values, segment_day)
         if not _is_number(value):
             return None
-        total += value * (segment_end - segment_start).days
-    return total / (end - start).days
+        total += value * (segment_end - segment_start)
+    return total / (end - start)

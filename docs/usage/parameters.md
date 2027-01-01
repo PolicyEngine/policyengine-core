@@ -171,7 +171,7 @@ ParameterStep(
 )
 ```
 
-A step that follows `backdate` runs before `convert_to_tax_year`, and one that follows `convert_to_tax_year` runs after it.
+A step that follows `backdate` runs before `convert_to_tax_year`, and one that follows `convert_to_tax_year` runs after it. After a reform, each step that runs again gets the paths of the parameters whose values the reform changed, or an earlier step changed after it. It reads the other parameters as they are after every step. In a system with a tax year, that means converted to the tax year, even for a step that runs before the conversion: such a step can't read an unchanged parameter's values from before the conversion.
 
 The function can write in any way: assign `values_list`, change a dated value in place, or call `Parameter.update`. What it writes counts as calculated. A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives, so the function always gets values it hasn't changed yet.
 
@@ -223,9 +223,9 @@ Three keys of a parameter's metadata change what the step writes for it:
 |---|---|
 | `fiscal_year_blend: true` | The average of its values over the tax year's days, each weighted by the days it applies. Where a value in the tax year is missing or isn't a number, the reading day's value. |
 | `preserve_calendar_dates: true` | Nothing is written: its values keep their own dates. |
-| `also_read_on: "10-06"` | The reading day's value, and also, from 6 October to the end of the year, the value in force on 6 October, where that differs. |
+| `also_read_on: "10-06"` | The reading day's value, and also, from 6 October to the end of the year, the value in force on 6 October, where that differs. The next year reads its own value again from 1 January. |
 
-A reform's changes apply to the values from before the conversion, and the step runs again for the parameters whose values changed (see [What happens when a reform is applied](#what-happens-when-a-reform-is-applied)). So a reform of `2026-04-06.onward` changes tax year 2026 and the later ones. For a formula that needs them, `TaxYear.value_for(parameter, year)` gives the value that stands for a tax year, worked out from those values, and `TaxYear.period(year)` the tax year's days.
+A reform's changes apply to the values from before the conversion, and the step runs again for the parameters whose values changed (see [What happens when a reform is applied](#what-happens-when-a-reform-is-applied)). So a reform of `2026-04-06.onward` changes tax year 2026 and the later ones. This holds for a reform given to the system when it's built. A reform applied to a system that is already built, with `Simulation.apply_reform` for example, is converted only if the system declares `recalculates_after_reforms` (see [Reforms applied to a system that is already built](#reforms-applied-to-a-system-that-is-already-built)). Otherwise its values keep their own dates, and a value from 6 April 2026 is read from tax year 2027. For a formula that needs them, `TaxYear.value_for(parameter, year)` gives the value that stands for a tax year, worked out from those values, and `TaxYear.period(year)` the tax year's days.
 
 Every parameter's values are worked out before any is written. A parameter whose tax years need a day after 31 December 9999 raises `ValueError`, and leaves every parameter as it was. The tax year is separate from `index_reading_day`, the day on which an index is read while a value grows.
 

@@ -40,6 +40,7 @@ from policyengine_core.parameters.parameter_node import holds_instant
 from policyengine_core.parameters.parameter_paths import declare_parameter_paths
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.taxbenefitsystems._abolition_switches import abolition_switches
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     WHILE_APPLYING,
     _ReformWrites,
@@ -48,7 +49,6 @@ from policyengine_core.taxbenefitsystems._applied_reforms import (
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
 from policyengine_core.taxbenefitsystems.parameter_build import (
     ParameterStep,
-    abolition_switches,
     apply_parameter_changes,
     applying_reform,
     build_parameters,

@@ -22,7 +22,7 @@ import datetime
 import itertools
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from policyengine_core.parameters import _reform_record
 from policyengine_core.parameters.operations._parameter_paths import (
@@ -60,7 +60,10 @@ class TaxYear:
     ``TaxYear(starts=(4, 6), read_on=(4, 30))`` is a tax year from 6 April to 5
     April. A system that declares it with ``TaxBenefitSystem.tax_year`` gives each
     parameter, on 1 January of 2026, the value in force on 30 April 2026. A formula
-    that reads the parameter for 2026, or for any day of 2026, then reads it.
+    that reads the parameter for 2026, or for any day of 2026, then reads it. A
+    reform is converted too: one given to the system when it is built, and one
+    applied to the built system if the system declares
+    ``recalculates_after_reforms``.
 
     Attributes:
         starts: The month and day the tax year starts on.
@@ -82,7 +85,7 @@ class TaxYear:
 
     starts: MonthDay
     read_on: MonthDay
-    named_after: str = "start"
+    named_after: Literal["start", "end"] = "start"
     folders: tuple[str, ...] | None = None
     years: tuple[int, int] | None = None
 
@@ -103,17 +106,21 @@ class TaxYear:
             raise ValueError(message)
         if self.folders is not None and (
             not isinstance(self.folders, tuple)
+            or not self.folders
             or not all(isinstance(folder, str) and folder for folder in self.folders)
         ):
             message = (
-                "TaxYear's folders is a tuple of the folders' paths, such as "
+                "TaxYear's folders is a tuple of one or more folders' paths, such as "
                 f"('gov',), not {self.folders!r}."
             )
             raise ValueError(message)
-        if self.years is not None and not _is_range_of_years(self.years):
+        if self.years is not None and not (
+            _is_range_of_years(self.years)
+            and all(_reading_day(self, year) is not None for year in self.years)
+        ):
             message = (
-                "TaxYear's years is the first and the last year, from 1 to 9999, such "
-                f"as (2015, 2041), not {self.years!r}."
+                "TaxYear's years is the first and the last year, whose reading days "
+                f"are in the years 1 to 9999, such as (2015, 2041), not {self.years!r}."
             )
             raise ValueError(message)
 
@@ -134,11 +141,12 @@ class TaxYear:
     def value_for(self, parameter: Parameter, year: int) -> object:
         """Return the value that stands for tax year ``year``.
 
-        That is the value that the step ``convert_to_tax_year`` writes on 1 January
-        of ``year``: the average over the tax year's days for a parameter marked
+        That is the average over the tax year's days for a parameter marked
         ``fiscal_year_blend``, and otherwise the value on its reading day. It is
         worked out from ``Parameter.values_before_steps``, the values from before the
-        build steps that run again after changes, of which that step is one. The
+        build steps that run again after changes. So it is the value that the step
+        ``convert_to_tax_year`` writes on 1 January of ``year``, unless a country's
+        step that runs again comes before that step and changes the parameter. The
         parameter's ``preserve_calendar_dates`` mark and this tax year's ``folders``
         aren't read. Raises ``ValueError`` for a tax year that needs a day outside
         the years 1 to 9999.
@@ -213,19 +221,11 @@ def _converted_values(
         return None
     blend = bool(metadata.get("fiscal_year_blend", False))
     second_day = _second_reading_day(metadata, path)
-    years = _years_to_write(tax_year, values, blend=blend, second_day=second_day)
-    if not years:
+    written = _written_values(
+        tax_year, path, values, blend=blend, second_day=second_day
+    )
+    if not written:
         return None
-    _check_years(tax_year, path, years, blend=blend)
-    written: list[tuple[str, object]] = []
-    for year in years:
-        value = _year_value(tax_year, values, year, blend=blend)
-        written.append((f"{year:04d}-01-01", value))
-        if second_day is not None:
-            second_date = _date(year, second_day).isoformat()
-            second_value = _value_on(values, second_date)
-            if second_value != value:
-                written.append((second_date, second_value))
     first_date = written[0][0]
     kept = [
         dated_value for dated_value in values if dated_value.instant_str < first_date
@@ -234,6 +234,45 @@ def _converted_values(
         _calculated_value(parameter.name, date, value)
         for date, value in reversed(written)
     ] + kept
+
+
+def _written_values(
+    tax_year: TaxYear,
+    path: str,
+    values: list[ParameterAtInstant],
+    *,
+    blend: bool,
+    second_day: MonthDay | None,
+) -> list[tuple[str, object]]:
+    """Return the dates and the values to write, oldest first.
+
+    Each year that the values affect gets its value on 1 January, and its second
+    reading day's value on that day where it differs. The next year is then
+    written too, where its value differs from that day's, so the second day's
+    value holds only to the end of its year.
+    """
+    to_write = _years_to_write(tax_year, values, blend=blend, second_day=second_day)
+    if to_write:
+        _check_years(tax_year, path, to_write, blend=blend)
+    written: list[tuple[str, object]] = []
+    index = 0
+    while index < len(to_write):
+        year = to_write[index]
+        value = _year_value(tax_year, values, year, blend=blend)
+        written.append((f"{year:04d}-01-01", value))
+        if second_day is not None:
+            second_date = _date(year, second_day).isoformat()
+            second_value = _value_on(values, second_date)
+            next_is_written = to_write[index + 1 : index + 2] == [year + 1]
+            if second_value != value:
+                written.append((second_date, second_value))
+                if year < _LAST_YEAR and not next_is_written:
+                    _check_years(tax_year, path, [year + 1], blend=blend)
+                    next_value = _year_value(tax_year, values, year + 1, blend=blend)
+                    if next_value != second_value:
+                        to_write.insert(index + 1, year + 1)
+        index += 1
+    return written
 
 
 def _calculated_value(name: str, date: str, value: object) -> ParameterAtInstant:
@@ -258,8 +297,9 @@ def _years_to_write(
 
     A value's date affects the first tax year read on or after it, or, for a blend,
     the tax year it is in and the next one, whose value it is until another comes.
-    A value dated before the first of the tax year's ``years``, or in year 0,
-    affects none.
+    It also affects the first year whose second reading day is on or after it. A
+    value dated before the first of the tax year's ``years``, or in year 0, affects
+    none.
     """
     years: set[int] = set()
     if tax_year.years is None:
@@ -276,8 +316,8 @@ def _years_to_write(
             years.update((containing, containing + 1))
         else:
             years.add(_tax_year_read_from(tax_year, year, month_day))
-            if second_day is not None:
-                years.add(year if month_day <= second_day else year + 1)
+        if second_day is not None:
+            years.add(year if month_day <= second_day else year + 1)
     return sorted(year for year in years if year >= first_year)
 
 
@@ -308,8 +348,8 @@ def _check_month_day(month_day: object, name: str) -> None:
         and _day_of_every_year(cast("MonthDay", month_day))
     ):
         message = (
-            f"TaxYear's {name} is a month and a day that every year has, such as "
-            f"(4, 6) for 6 April, not {month_day!r}."
+            f"TaxYear's {name} is a tuple of a month and a day that every year has, "
+            f"such as (4, 6) for 6 April, not {month_day!r}."
         )
         raise ValueError(message)
 

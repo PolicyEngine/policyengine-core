@@ -25,6 +25,7 @@ from policyengine_core.simulations import Simulation
 from policyengine_core.taxbenefitsystems import (
     ParameterStep,
     TaxBenefitSystem,
+    TaxYear,
     parameter_build,
 )
 from tests.fixtures.index_parameters import person_variable
@@ -848,6 +849,7 @@ def test_a_reform_system_has_every_build_setting(tmp_path: Path):
         "first_parameter_instant": "2010-01-01",
         "index_reading_day": (7, 1),
         "skipped_parameter_steps": ("add_abolition_switches",),
+        "tax_year": TaxYear(starts=(4, 6), read_on=(4, 30)),
     }
     names_read: set[str] = set()
 

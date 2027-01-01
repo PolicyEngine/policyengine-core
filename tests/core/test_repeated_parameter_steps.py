@@ -17,9 +17,14 @@ from policyengine_core.parameters import (
 )
 from policyengine_core.periods import instant
 from policyengine_core.reforms import Reform
-from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
+from policyengine_core.taxbenefitsystems import (
+    ParameterStep,
+    TaxBenefitSystem,
+    TaxYear,
+)
 from policyengine_core.taxbenefitsystems.parameter_build import (
     apply_parameter_changes,
+    parameter_steps_of,
 )
 from tests.fixtures.small_parameter_system import (
     parameters_of,
@@ -49,6 +54,12 @@ def add_one(system: TaxBenefitSystem, paths: list[str] | None) -> None:
 ADD_ONE = ParameterStep(
     "add_one", add_one, after="backdate", runs_again_after_changes=True
 )
+APRIL_FILE = """
+description: An amount that rises on 6 April.
+values:
+  2020-01-01: 3
+  2021-04-06: 5
+"""
 
 
 def with_steps(system_class: Any, *steps: ParameterStep) -> Any:
@@ -317,6 +328,43 @@ def test_step_that_runs_again_follows_the_copies(tmp_path: Path):
 
     with pytest.raises(ValueError, match=r"'too_early' runs again .* 'backdate'"):
         with_steps(small_system_class(tmp_path), too_early)()
+
+
+def test_a_countrys_step_after_the_copies_runs_before_the_tax_year(tmp_path: Path):
+    """Core's conversion to the tax year gets the values that the step wrote."""
+    after_the_conversion = ParameterStep(
+        "after_the_conversion",
+        add_one,
+        after="convert_to_tax_year",
+        runs_again_after_changes=True,
+    )
+
+    class WithTaxYear(small_system_class(tmp_path, {"april": APRIL_FILE})):
+        tax_year = TaxYear(starts=(4, 6), read_on=(4, 30))
+        parameter_steps = (ADD_ONE, after_the_conversion)
+
+    system = WithTaxYear()
+    names = [step.name for step in parameter_steps_of(system)]
+
+    assert names[names.index("backdate") :] == [
+        "backdate",
+        "add_one",
+        "convert_to_tax_year",
+        "after_the_conversion",
+        "add_abolition_switches",
+    ]
+    # Added once before the conversion, which reads 30 April, and once after.
+    assert parameters_of(system).flat("2021-01-01") == 12
+    assert parameters_of(system).april("2021-01-01") == 5
+
+
+def test_a_step_cant_follow_a_tax_year_that_isnt_declared(tmp_path: Path):
+    after_the_conversion = ParameterStep(
+        "after_the_conversion", add_one, after="convert_to_tax_year"
+    )
+
+    with pytest.raises(ValueError, match="'after_the_conversion' follows"):
+        with_steps(small_system_class(tmp_path), after_the_conversion)()
 
 
 def test_later_step_that_would_be_lost_is_refused(tmp_path: Path):

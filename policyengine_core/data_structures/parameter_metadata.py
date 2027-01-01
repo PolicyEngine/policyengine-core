@@ -282,3 +282,25 @@ class ParameterMetadata:
 
     See "Calculated parameters" in the parameters guide.
     """
+
+    fiscal_year_blend: bool
+    """In a system that declares a tax year (``TaxBenefitSystem.tax_year``), whether
+    each year takes the average of the values over the tax year's days, each weighted
+    by the number of days it applies, in place of the value on the tax year's reading
+    day. Where a value in the tax year is missing or isn't a number, it takes the
+    reading day's. It suits a rate or an amount that applies to a flow over the year,
+    and not one where the value on a date is what applies, as for a tax on a
+    transaction. False by default. See "Tax years" in the parameters guide.
+    """
+
+    preserve_calendar_dates: bool
+    """In a system that declares a tax year, whether the parameter keeps its values on
+    their own dates, in place of its tax years' values. False by default.
+    """
+
+    also_read_on: str
+    """In a system that declares a tax year, a second day of each year, written as
+    ``MM-DD``, such as ``10-06`` for 6 October. Where the value in force on that day
+    differs from the year's, it also holds from that day to the end of the year, for a
+    rule read on that day. A read of the year as a whole still gets the year's value.
+    """

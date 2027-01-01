@@ -181,6 +181,7 @@ share = { decision = "add", reason = "Gives another system that shares the param
 simulation = { decision = "keep" }
 skipped_parameter_steps = { decision = "keep" }
 structural_reform_report = { decision = "keep" }
+tax_year = { decision = "keep" }
 test = { decision = "deprecate", used_by = "Nobody for certain: other objects have an attribute of that name", replacement = "The command `policyengine-core test`", reason = "The command does the same" }
 update_variable = { decision = "keep" }
 variable_module_metadata = { decision = "keep" }

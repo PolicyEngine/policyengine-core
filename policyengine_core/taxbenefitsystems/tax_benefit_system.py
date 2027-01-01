@@ -64,6 +64,7 @@ if TYPE_CHECKING:
         StructuralReformReport,
     )
     from policyengine_core.simulations import Simulation
+    from policyengine_core.taxbenefitsystems.tax_year import TaxYear
     from policyengine_core.variables import Variable
 
 log = logging.getLogger(__name__)
@@ -98,9 +99,7 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
     entities: list[Entity] = None
     """The entities of the tax and benefit system."""
     variables_dir: str = None
-    """Directory containing the Python files defining the variables of the tax and
-    benefit system.
-    """
+    """Directory containing the Python files defining the system's variables."""
     parameters_dir: str = None
     """Directory containing the YAML parameter tree."""
     parameter_aliases: Mapping[str, str] = {}
@@ -134,6 +133,8 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
     """The month and day of each year on which a parameter's index is read when the
     ``index.read`` of its ``uprating`` metadata leaves them out, and on which an
     indexed reform value reads its index."""
+    tax_year: TaxYear | None = None
+    """The country's tax year (:class:`.TaxYear`), or ``None`` for the calendar year."""
     recalculates_after_reforms: bool = False
     """Whether a reform applied to a system that is already built also moves the
     amounts that follow from what it changes, as a reform given when the system is
@@ -142,8 +143,7 @@ class TaxBenefitSystem(_VariableLoading, _ReformWrites):
     """A YAML filepath containing metadata describing the modelled policies."""
     _defined_for_checks_deferred: bool = False
     """Whether ``load_variable`` leaves ``defined_for`` checks to a later pass over
-    every variable.
-    """
+    every variable."""
 
     def preprocess_situation(
         self, situation: dict, default_period: str | int | Period | None = None

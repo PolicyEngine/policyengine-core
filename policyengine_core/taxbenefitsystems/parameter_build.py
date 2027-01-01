@@ -7,6 +7,8 @@ reform given to a system that is already built applies inside
 
 A country package adds its own steps with ``TaxBenefitSystem.parameter_steps``,
 and leaves out steps of core's with ``TaxBenefitSystem.skipped_parameter_steps``.
+Core's step ``convert_to_tax_year`` is there only for a system that declares
+``TaxBenefitSystem.tax_year``.
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ from policyengine_core.taxbenefitsystems._applied_reforms import (
 from policyengine_core.taxbenefitsystems._reform_effects import (
     BeforeReform,
 )
+from policyengine_core.taxbenefitsystems.tax_year import convert_parameters
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -70,6 +73,7 @@ if TYPE_CHECKING:
 
 PARAMETER_BUILD_SETTINGS = (
     "index_reading_day",
+    "tax_year",
     "first_parameter_instant",
     "parameter_steps",
     "skipped_parameter_steps",
@@ -159,14 +163,22 @@ PARAMETER_BUILD_STEPS = (
     ParameterStep("grow", _grow, after="interpolate"),
     ParameterStep("propagate_metadata_again", _propagate_metadata, after="grow"),
     ParameterStep("backdate", _backdate, after="propagate_metadata_again"),
+    ParameterStep(
+        "convert_to_tax_year",
+        convert_parameters,
+        after="backdate",
+        runs_again_after_changes=True,
+    ),
     ParameterStep("add_abolition_switches", _add_abolition_switches, after="backdate"),
 )
-"""Core's steps, in the order they run."""
+"""Core's steps, in the order they run. A system that declares no ``tax_year`` has
+all but ``convert_to_tax_year``."""
 
 
 def parameter_steps_of(system: TaxBenefitSystem) -> list[ParameterStep]:
     """Return the steps that build ``system``'s parameters, in order.
 
+    A country step that follows ``backdate`` runs before ``convert_to_tax_year``.
     Raises ``ValueError`` for a country step with another step's name, one that
     follows a step that doesn't exist or is declared later, one that would run
     again after changes but comes before ``backdate``, and for a skipped step
@@ -180,7 +192,13 @@ def parameter_steps_of(system: TaxBenefitSystem) -> list[ParameterStep]:
                 f"Core's steps are: {', '.join(core_names)}."
             )
             raise ValueError(message)
-    steps = list(PARAMETER_BUILD_STEPS)
+    # A test can use a system of a class of its own that hasn't the attribute.
+    has_tax_year = getattr(system, "tax_year", None) is not None
+    steps = [
+        step
+        for step in PARAMETER_BUILD_STEPS
+        if has_tax_year or step.name != "convert_to_tax_year"
+    ]
     for step in system.parameter_steps:
         names = [placed.name for placed in steps]
         if step.name in names:

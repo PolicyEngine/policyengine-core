@@ -123,6 +123,7 @@ The same holds within one tree: a dated value written in dictionary form (`value
 | `grow` | Adds values after the last one from an index (`uprate_parameters`; see [Uprating](#uprating)). |
 | `propagate_metadata_again` | Passes metadata on once more, to what growth added. |
 | `backdate` | Copies each parameter's first value to `first_parameter_instant`. Does nothing when that is `None`, the default. |
+| `convert_to_tax_year` | Gives each parameter, on 1 January of each year, its value for the tax year with that number (see [Tax years](#tax-years)). Only in a system that declares `tax_year`. |
 | `add_abolition_switches` | Adds a switch under `gov.abolitions` for each calculated numeric variable. |
 
 After the last step, the build checks that the parameters fit the declared old and removed paths.
@@ -160,13 +161,17 @@ The clone shares the law's dated values until code reads or changes them (see [M
 A country's own step doesn't run again, unless it is declared with `runs_again_after_changes=True`. Such a step follows `backdate` or a later step. A step that runs once can't change the same parameters after it: the build raises `ValueError`, since a reform would take that change back. The function takes the system and the paths of the parameters whose values changed, or `None` when the system is built. In a system that declares `recalculates_after_reforms`, it also runs after a reform applied to the built system:
 
 ```python
-def annualise(system, changed_paths):
-    for parameter in parameters_to_annualise(system.parameters, changed_paths):
+def round_to_cents(system, changed_paths):
+    for parameter in amounts_to_round(system.parameters, changed_paths):
         ...
 
 
-ParameterStep("annualise", annualise, after="backdate", runs_again_after_changes=True)
+ParameterStep(
+    "round_to_cents", round_to_cents, after="backdate", runs_again_after_changes=True
+)
 ```
+
+A step that follows `backdate` runs before `convert_to_tax_year`, and one that follows `convert_to_tax_year` runs after it.
 
 The function can write in any way: assign `values_list`, change a dated value in place, or call `Parameter.update`. What it writes counts as calculated. A reform's changes apply to the values from before such steps, which `Parameter.values_before_steps` gives, so the function always gets values it hasn't changed yet.
 
@@ -179,6 +184,50 @@ A reform can also change parameters without `Parameter.update`. Its edits are re
 - Assigning a `values_list` that lacks a date the parameter had replaces all its values with the reform's. Each value in the list applies from its date to the day before the next one, and the last one from then on, so growth and interpolation don't replace them. The first one is copied to earlier dates, as the law's first value is. A value that a step which runs again wrote, and that the list keeps, stays the same when the step runs again.
 
 A simulation given the reformed system and the same reform doesn't apply it again. There are two exceptions. A reform that reads `self.simulation` applies to each simulation as well (see [the reforms notebook](reforms.ipynb)), and so do the reforms after it in a tuple, so that they still apply last. A reform dictionary whose content has changed since applies again.
+
+### Tax years
+
+A country whose tax year doesn't start on 1 January declares it, and core gives each parameter its value for each tax year:
+
+```python
+from policyengine_core.country_api import TaxBenefitSystem, TaxYear
+
+
+class CountryTaxBenefitSystem(TaxBenefitSystem):
+    tax_year = TaxYear(
+        starts=(4, 6), read_on=(4, 30), folders=("gov",), years=(2015, 2041)
+    )
+```
+
+The step `convert_to_tax_year` then writes, on 1 January of each year, the value in force on the reading day of the tax year with that number. Here tax year 2026 runs from 6 April 2026 to 5 April 2027, and its reading day is 30 April 2026. An allowance that rises from 26.05 to 27.05 on 6 April 2026 reads 27.05 for 2026, as a formula for 2026 reads it, where it would read 26.05 without the declaration:
+
+```yaml
+values:
+  2025-04-06: 26.05
+  2026-04-06: 27.05
+```
+
+| Read | With the tax year | Without it |
+|---|---|---|
+| `parameter("2026-01-01")`, and a formula for 2026 or January 2026 | 27.05 | 26.05 |
+| `parameter("2026-12-31")` | 27.05 | 27.05 |
+| `parameter("2025-12-31")` | 26.05 | 26.05 |
+
+- `named_after`: `"start"`, the default, numbers a tax year by the calendar year it starts in. `"end"` numbers it by the year it ends in: with `TaxYear(starts=(7, 1), read_on=(7, 1), named_after="end")`, 2026 is the tax year from 1 July 2025 to 30 June 2026.
+- `folders`: the paths of the folders whose parameters follow the tax year. The others keep their values on their own dates. `None`, the default, is every parameter.
+- `years`: the first and the last year that always get a value of their own, whether or not the value changes in them. The years that a dated value affects are added, from the first year on, and the values before the first year stay as they are. Without it, only the years that a dated value affects get a value.
+
+Three keys of a parameter's metadata change what the step writes for it:
+
+| Key | The parameter's value for a year |
+|---|---|
+| `fiscal_year_blend: true` | The average of its values over the tax year's days, each weighted by the days it applies. Where a value in the tax year is missing or isn't a number, the reading day's value. |
+| `preserve_calendar_dates: true` | Nothing is written: its values keep their own dates. |
+| `also_read_on: "10-06"` | The reading day's value, and also, from 6 October to the end of the year, the value in force on 6 October, where that differs. |
+
+A reform's changes apply to the values from before the conversion, and the step runs again for the parameters whose values changed (see [What happens when a reform is applied](#what-happens-when-a-reform-is-applied)). So a reform of `2026-04-06.onward` changes tax year 2026 and the later ones. For a formula that needs them, `TaxYear.value_for(parameter, year)` gives the value that stands for a tax year, worked out from those values, and `TaxYear.period(year)` the tax year's days.
+
+Every parameter's values are worked out before any is written. A parameter whose tax years need a day after 31 December 9999 raises `ValueError`, and leaves every parameter as it was. The tax year is separate from `index_reading_day`, the day on which an index is read while a value grows.
 
 ### Where a value comes from
 

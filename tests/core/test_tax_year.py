@@ -294,9 +294,11 @@ def test_a_reform_converts_only_what_changed(
     converted: list[str] = []
     convert_one = tax_year._converted_values
 
-    def recording(declared: TaxYear, parameter: Parameter, values: list) -> Any:
-        converted.append(parameter.name)
-        return convert_one(declared, parameter, values)
+    def recording(
+        declared: TaxYear, path: str, parameter: Parameter, values: list
+    ) -> Any:
+        converted.append(path)
+        return convert_one(declared, path, parameter, values)
 
     monkeypatch.setattr(tax_year, "_converted_values", recording)
     apply_parameter_changes(system, reform)
@@ -322,8 +324,14 @@ def test_value_for_reads_the_values_from_before_the_conversion(tmp_path: Path):
 
 
 def test_a_reform_system_is_converted(tmp_path: Path):
-    """``Reform(system)`` takes the tax year from the system it is made from."""
-    system = system_class_with(tmp_path, APRIL_TAX_YEAR)()
+    """``Reform(system)`` takes the tax year from the system it is made from.
+
+    It works out what follows from its changes only in a system that recalculates
+    after reforms.
+    """
+    system_class = system_class_with(tmp_path, APRIL_TAX_YEAR)
+    system_class.recalculates_after_reforms = True
+    system = system_class()
     reform: Any = Reform.from_dict({"allowance": {"2025-04-06.onward": 130}})
     reformed = reform(system)
 

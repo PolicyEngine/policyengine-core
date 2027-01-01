@@ -1,46 +1,460 @@
-"""A country's tax year. Declared only, so the tests that describe it can fail."""
+"""A country's tax year, and the build step that gives each parameter its value for it.
+
+A country whose tax year doesn't start on 1 January declares it with
+``TaxBenefitSystem.tax_year``. The build step ``convert_to_tax_year`` then writes,
+on 1 January of each year, the value that stands for the tax year with that number,
+so a formula that reads a parameter for a year reads that tax year's value. The step
+runs again after a reform's changes, which apply to the values from before it.
+
+Three keys of a parameter's metadata change what the step writes for it:
+
+- ``fiscal_year_blend: true``: the average of its values over the tax year's days,
+  each weighted by the number of days it applies. Where a value in the tax year is
+  missing or isn't a number, the value on the reading day.
+- ``preserve_calendar_dates: true``: nothing. Its values keep their own dates.
+- ``also_read_on: "MM-DD"``: also the value in force on that day of each year, from
+  that day to the end of the year, where it differs from the year's value.
+"""
 
 from __future__ import annotations
 
+import datetime
+import itertools
+import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+
+from policyengine_core.parameters import _reform_record
+from policyengine_core.parameters.operations._parameter_paths import (
+    parameters_by_path,
+)
+from policyengine_core.parameters.parameter_at_instant import ParameterAtInstant
+from policyengine_core.parameters.value_sources import ValueSource
+from policyengine_core.periods import DAY, Instant, Period
 
 if TYPE_CHECKING:
-    from policyengine_core.parameters import Parameter, ParameterAtInstant
-    from policyengine_core.periods import Period
+    from collections.abc import Iterable, Mapping
+
+    from policyengine_core.parameters import Parameter, ParameterNode
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
 
+MonthDay = tuple[int, int]
+"""A month and a day of it, such as ``(4, 6)`` for 6 April."""
+
+_LAST_YEAR = datetime.MAXYEAR
+"""The last year a date can be in."""
+
+_PAIR = 2
+"""The length of a month and a day, or of a first and a last year."""
+
+_MONTH_AND_DAY = re.compile(r"(\d\d)-(\d\d)")
+"""How ``also_read_on`` writes a day of the year."""
+
 
 @dataclass(frozen=True)
 class TaxYear:
-    """A tax year, which does nothing yet."""
+    """When a country's tax year starts, and which of its days stands for all of it.
 
-    starts: tuple[int, int]
-    read_on: tuple[int, int]
+    ``TaxYear(starts=(4, 6), read_on=(4, 30))`` is a tax year from 6 April to 5
+    April. A system that declares it with ``TaxBenefitSystem.tax_year`` gives each
+    parameter, on 1 January of 2026, the value in force on 30 April 2026. A formula
+    that reads the parameter for 2026, or for any day of 2026, then reads it.
+
+    Attributes:
+        starts: The month and day the tax year starts on.
+        read_on: The month and day whose value stands for the tax year: the first
+            such day on or after the tax year's first day.
+        named_after: Which calendar year gives a tax year its number: ``"start"``,
+            the year it starts in, or ``"end"``, the year it ends in. Tax year 2026
+            above runs from 6 April 2026 to 5 April 2027; named after its end, it
+            would run from 6 April 2025 to 5 April 2026.
+        folders: The paths of the folders whose parameters follow the tax year,
+            such as ``("gov",)``. ``None``, the default, is every parameter.
+        years: The first and the last year that always get a value of their own,
+            whether or not the value changes in them, such as ``(2015, 2041)``. The
+            years that a dated value affects are added, from the first year on, and
+            the values before the first year stay as they are. ``None``, the
+            default, writes only the years that a dated value affects.
+
+    """
+
+    starts: MonthDay
+    read_on: MonthDay
     named_after: str = "start"
     folders: tuple[str, ...] | None = None
     years: tuple[int, int] | None = None
 
+    def __post_init__(self) -> None:
+        """Refuse a declaration that doesn't name a tax year, with ``ValueError``."""
+        _check_month_day(self.starts, "starts")
+        _check_month_day(self.read_on, "read_on")
+        if self.named_after not in ("start", "end"):
+            message = (
+                f"TaxYear's named_after is 'start' or 'end', not {self.named_after!r}."
+            )
+            raise ValueError(message)
+        if self.named_after == "end" and self.starts == (1, 1):
+            message = (
+                "TaxYear's named_after can't be 'end' when the tax year starts on 1 "
+                "January, since it then ends in the year it starts in."
+            )
+            raise ValueError(message)
+        if self.folders is not None and (
+            not isinstance(self.folders, tuple)
+            or not all(isinstance(folder, str) and folder for folder in self.folders)
+        ):
+            message = (
+                "TaxYear's folders is a tuple of the folders' paths, such as "
+                f"('gov',), not {self.folders!r}."
+            )
+            raise ValueError(message)
+        if self.years is not None and not _is_range_of_years(self.years):
+            message = (
+                "TaxYear's years is the first and the last year, from 1 to 9999, such "
+                f"as (2015, 2041), not {self.years!r}."
+            )
+            raise ValueError(message)
+
     def period(self, year: int) -> Period:
-        """Not written yet."""
-        raise NotImplementedError
+        """Return the days of tax year ``year``.
+
+        Raises ``ValueError`` for a tax year with a day before 1 January of year 1
+        or after 31 December 9999.
+        """
+        first_day = _first_day(self, year)
+        next_first_day = _first_day(self, year + 1)
+        if first_day is None or next_first_day is None:
+            message = f"Tax year {year} has a day outside the years 1 to 9999."
+            raise ValueError(message)
+        start = Instant((first_day.year, first_day.month, first_day.day))
+        return Period((DAY, start, (next_first_day - first_day).days))
 
     def value_for(self, parameter: Parameter, year: int) -> object:
-        """Not written yet."""
-        raise NotImplementedError
+        """Return the value that stands for tax year ``year``.
+
+        That is the value that the step ``convert_to_tax_year`` writes on 1 January
+        of ``year``: the average over the tax year's days for a parameter marked
+        ``fiscal_year_blend``, and otherwise the value on its reading day. It is
+        worked out from ``Parameter.values_before_steps``, the values from before the
+        build steps that run again after changes, of which that step is one. The
+        parameter's ``preserve_calendar_dates`` mark and this tax year's ``folders``
+        aren't read. Raises ``ValueError`` for a tax year that needs a day outside
+        the years 1 to 9999.
+        """
+        blend = bool((parameter.metadata or {}).get("fiscal_year_blend", False))
+        _check_years(self, parameter.name, [year], blend=blend)
+        return _year_value(self, parameter.values_before_steps, year, blend=blend)
 
 
-def _converted_values(
-    tax_year: TaxYear, parameter: Parameter, values: list[ParameterAtInstant]
-) -> list[ParameterAtInstant] | None:
-    del tax_year, parameter, values
-    return None
+# ----- The build step ----- #
 
 
 def convert_parameters(
     system: TaxBenefitSystem, changed_paths: list[str] | None
 ) -> None:
-    """Not written yet."""
-    del system, changed_paths
+    """Give each parameter of ``system`` its value for each tax year.
+
+    This is the build step ``convert_to_tax_year``, which runs only for a system
+    that declares ``tax_year``. ``changed_paths`` are the paths of the parameters
+    whose values a reform changed, or ``None`` when the system is built, which
+    converts every parameter. Each parameter's values are worked out before any is
+    written, so a parameter that raises ``ValueError`` leaves all of them as they
+    were: one whose tax years need a day after 9999-12-31, or whose
+    ``also_read_on`` isn't a day of the year.
+    """
+    tax_year = system.tax_year
+    if tax_year is None:
+        return
+    parameters = parameters_by_path(cast("ParameterNode", system.parameters))
+    if changed_paths is not None:
+        parameters = {
+            path: parameters[path] for path in changed_paths if path in parameters
+        }
+    planned = []
+    for path, parameter in parameters.items():
+        if not _follows_tax_year(tax_year, path):
+            continue
+        values = _converted_values(
+            tax_year, path, parameter, _reform_record.held_values(parameter)
+        )
+        if values is not None:
+            planned.append((parameter, values))
+    for parameter, values in planned:
+        _reform_record.set_values(parameter, values)
+
+
+def _follows_tax_year(tax_year: TaxYear, path: str) -> bool:
+    """Whether the parameter at ``path`` is in one of the tax year's folders."""
+    if tax_year.folders is None:
+        return True
+    return any(
+        path == folder or path.startswith((f"{folder}.", f"{folder}["))
+        for folder in tax_year.folders
+    )
+
+
+def _converted_values(
+    tax_year: TaxYear,
+    path: str,
+    parameter: Parameter,
+    values: list[ParameterAtInstant],
+) -> list[ParameterAtInstant] | None:
+    """Return the dated values that give the parameter its tax years' values.
+
+    ``values`` are its dated values, newest first, which stay as they are. The
+    result keeps those before the first year it writes. ``None`` means the values
+    stay: the parameter is marked ``preserve_calendar_dates``, or it has no year
+    to write.
+    """
+    metadata = parameter.metadata or {}
+    if metadata.get("preserve_calendar_dates", False):
+        return None
+    blend = bool(metadata.get("fiscal_year_blend", False))
+    second_day = _second_reading_day(metadata, path)
+    years = _years_to_write(tax_year, values, blend=blend, second_day=second_day)
+    if not years:
+        return None
+    _check_years(tax_year, path, years, blend=blend)
+    written: list[tuple[str, object]] = []
+    for year in years:
+        value = _year_value(tax_year, values, year, blend=blend)
+        written.append((f"{year:04d}-01-01", value))
+        if second_day is not None:
+            second_date = _date(year, second_day).isoformat()
+            second_value = _value_on(values, second_date)
+            if second_value != value:
+                written.append((second_date, second_value))
+    first_date = written[0][0]
+    kept = [
+        dated_value for dated_value in values if dated_value.instant_str < first_date
+    ]
+    return [
+        _calculated_value(parameter.name, date, value)
+        for date, value in reversed(written)
+    ] + kept
+
+
+def _calculated_value(name: str, date: str, value: object) -> ParameterAtInstant:
+    dated_value = ParameterAtInstant(
+        f"{name}[{date}]" if name else date, date, data={"value": value}
+    )
+    dated_value.source = ValueSource.CALCULATED
+    return dated_value
+
+
+# ----- The years to write ----- #
+
+
+def _years_to_write(
+    tax_year: TaxYear,
+    values: Iterable[ParameterAtInstant],
+    *,
+    blend: bool,
+    second_day: MonthDay | None,
+) -> list[int]:
+    """Return the years whose values the dated values can affect, in order.
+
+    A value's date affects the first tax year read on or after it, or, for a blend,
+    the tax year it is in and the next one, whose value it is until another comes.
+    A value dated before the first of the tax year's ``years``, or in year 0,
+    affects none.
+    """
+    years: set[int] = set()
+    if tax_year.years is None:
+        first_year = 1
+    else:
+        first_year, last_year = tax_year.years
+        years.update(range(first_year, last_year + 1))
+    for dated_value in values:
+        year, month_day = _year_and_day(dated_value.instant_str)
+        if year < first_year:
+            continue
+        if blend:
+            containing = _tax_year_containing(tax_year, year, month_day)
+            years.update((containing, containing + 1))
+        else:
+            years.add(_tax_year_read_from(tax_year, year, month_day))
+            if second_day is not None:
+                years.add(year if month_day <= second_day else year + 1)
+    return sorted(year for year in years if year >= first_year)
+
+
+def _check_years(
+    tax_year: TaxYear, path: str, years: list[int], *, blend: bool
+) -> None:
+    """Refuse tax years whose values need a day outside the years 1 to 9999."""
+    for year in (min(years), max(years)):
+        if blend:
+            needed = (_first_day(tax_year, year), _first_day(tax_year, year + 1))
+        else:
+            needed = (_reading_day(tax_year, year),)
+        if not 1 <= year <= _LAST_YEAR or None in needed:
+            message = (
+                f"Parameter '{path}' can't be given its value for tax year {year}, "
+                "since that needs a day outside the years 1 to 9999, the last of "
+                "which ends on 9999-12-31."
+            )
+            raise ValueError(message)
+
+
+# ----- A tax year's days ----- #
+
+
+def _check_month_day(month_day: object, name: str) -> None:
+    if not (
+        _is_pair_of_whole_numbers(month_day)
+        and _day_of_every_year(cast("MonthDay", month_day))
+    ):
+        message = (
+            f"TaxYear's {name} is a month and a day that every year has, such as "
+            f"(4, 6) for 6 April, not {month_day!r}."
+        )
+        raise ValueError(message)
+
+
+def _is_pair_of_whole_numbers(value: object) -> bool:
+    return (
+        isinstance(value, tuple)
+        and len(value) == _PAIR
+        and all(isinstance(part, int) and not isinstance(part, bool) for part in value)
+    )
+
+
+def _is_range_of_years(years: object) -> bool:
+    if not _is_pair_of_whole_numbers(years):
+        return False
+    first, last = cast("tuple[int, int]", years)
+    return 1 <= first <= last <= _LAST_YEAR
+
+
+def _day_of_every_year(month_day: MonthDay) -> bool:
+    """Whether a year that isn't a leap year has the day."""
+    try:
+        datetime.date(2001, *month_day)
+    except ValueError:
+        return False
+    return True
+
+
+def _start_year(tax_year: TaxYear, year: int) -> int:
+    """Return the calendar year that tax year ``year`` starts in."""
+    return year if tax_year.named_after == "start" else year - 1
+
+
+def _date(year: int, month_day: MonthDay) -> datetime.date:
+    return datetime.date(year, *month_day)
+
+
+def _date_or_none(year: int, month_day: MonthDay) -> datetime.date | None:
+    """Return the day, or ``None`` when it is outside the years 1 to 9999."""
+    return _date(year, month_day) if 1 <= year <= _LAST_YEAR else None
+
+
+def _first_day(tax_year: TaxYear, year: int) -> datetime.date | None:
+    return _date_or_none(_start_year(tax_year, year), tax_year.starts)
+
+
+def _reading_day(tax_year: TaxYear, year: int) -> datetime.date | None:
+    """Return the first ``read_on`` day on or after the tax year's first day."""
+    start_year = _start_year(tax_year, year)
+    in_start_year = tax_year.read_on >= tax_year.starts
+    return _date_or_none(
+        start_year if in_start_year else start_year + 1, tax_year.read_on
+    )
+
+
+def _tax_year_containing(tax_year: TaxYear, year: int, month_day: MonthDay) -> int:
+    """Return the tax year that the day of calendar year ``year`` is in."""
+    start_year = year if month_day >= tax_year.starts else year - 1
+    return start_year if tax_year.named_after == "start" else start_year + 1
+
+
+def _tax_year_read_from(tax_year: TaxYear, year: int, month_day: MonthDay) -> int:
+    """Return the first tax year whose reading day is the day or a later one."""
+    reading_year = year if month_day <= tax_year.read_on else year + 1
+    # The reading day of tax year N is in calendar year N, or the year after or
+    # before it.
+    start_year = (
+        reading_year if tax_year.read_on >= tax_year.starts else reading_year - 1
+    )
+    return start_year if tax_year.named_after == "start" else start_year + 1
+
+
+def _year_and_day(date: str) -> tuple[int, MonthDay]:
+    return int(date[:4]), (int(date[5:7]), int(date[8:10]))
+
+
+def _second_reading_day(metadata: Mapping[str, object], path: str) -> MonthDay | None:
+    """Return the day of ``also_read_on``, or ``None`` when there is none."""
+    text = metadata.get("also_read_on")
+    if text is None:
+        return None
+    month_day = None
+    written = _MONTH_AND_DAY.fullmatch(text) if isinstance(text, str) else None
+    if written is not None:
+        month_day = (int(written[1]), int(written[2]))
+    if month_day is None or not _day_of_every_year(month_day) or month_day == (1, 1):
+        message = (
+            f"Parameter '{path}' has also_read_on: {text!r}. It is a day of the year "
+            "after 1 January, written as MM-DD, such as '10-06' for 6 October."
+        )
+        raise ValueError(message)
+    return month_day
+
+
+# ----- The value of a tax year ----- #
+
+
+def _year_value(
+    tax_year: TaxYear, values: list[ParameterAtInstant], year: int, *, blend: bool
+) -> object:
+    """Return the value that stands for tax year ``year``, from dated values."""
+    if blend:
+        average = _average(
+            values,
+            cast("datetime.date", _first_day(tax_year, year)),
+            cast("datetime.date", _first_day(tax_year, year + 1)),
+        )
+        if average is not None:
+            return average
+    reading_day = cast("datetime.date", _reading_day(tax_year, year))
+    return _value_on(values, reading_day.isoformat())
+
+
+def _value_on(values: Iterable[ParameterAtInstant], date: str) -> object:
+    """Return the value in force on ``date``, as ``Parameter`` reads it."""
+    for dated_value in values:
+        if dated_value.instant_str <= date:
+            return dated_value.value
+    return None
+
+
+def _average(
+    values: list[ParameterAtInstant], start: datetime.date, end: datetime.date
+) -> float | None:
+    """Return the average from ``start`` to the day before ``end``, weighted by day.
+
+    ``None`` where a value on one of those days is missing or isn't a number, and
+    where a date in the values can't be read. A value dated in year 0 can be in
+    force on those days, but changes nothing within them.
+    """
+    changes = []
+    for dated_value in values:
+        if dated_value.instant_str.startswith("0000"):
+            continue
+        try:
+            date = datetime.date.fromisoformat(dated_value.instant_str)
+        except ValueError:
+            return None
+        if start < date < end:
+            changes.append(date)
+    boundaries = [start, *sorted(changes), end]
+    total = 0.0
+    for segment_start, segment_end in itertools.pairwise(boundaries):
+        value = _value_on(values, segment_start.isoformat())
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return None
+        total += value * (segment_end - segment_start).days
+    return total / (end - start).days

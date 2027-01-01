@@ -1,1 +1,0 @@
-Raise an error that names the index and the year where an index of 0 meets an amount that grows with it, in every year that growth reads. Core refused only an index of 0 on the date growth starts from, and a later 0 made the amounts 0.

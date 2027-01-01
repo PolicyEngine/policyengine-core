@@ -1,3 +1,15 @@
+## [3.65.0] - 2027-01-01
+
+### Added
+
+- Let a country's system declare `recalculates_after_reforms = True`, so that a reform applied to a system or simulation that is already built also moves the amounts that grow, are calculated or are indexed from what it changes, as a reform given at the build does. A `Reform` made from a system now takes all of its settings for building parameters, not only `index_reading_day`.
+
+### Changed
+
+- Count a `values_list` that a reform assigns, and that lacks a date the parameter had, as the reform's: each value applies until the next one, and growth and interpolation no longer replace them.
+- Raise an error that names the index and the year where an index of 0 meets an amount that grows with it, in every year that growth reads. Core refused only an index of 0 on the date growth starts from, and a later 0 made the amounts 0.
+
+
 ## [3.64.1] - 2026-12-31
 
 ### Changed

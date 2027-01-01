@@ -263,12 +263,20 @@ dictionary of parameter changes (read with <code class="docutils literal notrans
 tuple of reforms, applied in order. The populations and holders are
 then bound to the changed system, and every calculated value is
 dropped, here and in every branch below, keeping the inputs; a
-read-only branch keeps its values. Values that grow or are calculated
-from a changed parameter stay as they were. A reform that changes a
-parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code> changes it in current law
-too: the current-law simulation core built is replaced by a new one,
-from this simulation’s inputs, when current law is next read. Raises
-<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation.</p>
+read-only branch keeps its values.</p>
+<p>Amounts that grow, are calculated or are indexed from a changed
+parameter move too, if the system declares
+<code class="docutils literal notranslate"><span class="pre">recalculates_after_reforms</span></code>. They move once, after the whole reform
+or tuple has applied, so a later member of a tuple reads them as they
+were. In another system they stay as they were.</p>
+<p>A reform that changes a parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>
+changes it in current law too: the current-law simulation core built is
+replaced by a new one, from this simulation’s inputs, when current law
+is next read.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation. An error
+in moving those amounts, such as growth from an index of 0, leaves them
+as they were before the reform. Build a new system and a new simulation
+after an error.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1568,6 +1576,16 @@ simulation stays traced and keeps its recording tracer, whatever is assigned.</p
 
 </dd></dl>
 
+<section id="applying-a-reform-to-a-built-simulation">
+<h3>Applying a reform to a built simulation<a class="headerlink" href="#applying-a-reform-to-a-built-simulation" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">Simulation.apply_reform(reform)</span></code> changes the simulation’s tax-benefit system in
+place. If the system’s class declares <code class="docutils literal notranslate"><span class="pre">recalculates_after_reforms</span></code>, the
+parameters get the same values as when the reform is given to
+<code class="docutils literal notranslate"><span class="pre">Simulation(reform=...)</span></code>. Otherwise, amounts that grow or are calculated from a
+changed parameter stay as they were (“Reforms applied to a system that is
+already built” in the parameters guide, which also lists the edits that a reform
+has to make when the simulation is built).</p>
+</section>
 <section id="read-only-simulations">
 <h3>Read-only simulations<a class="headerlink" href="#read-only-simulations" title="Permalink to this heading">#</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only()</span></code> makes a simulation refuse every change to its
@@ -1872,12 +1890,20 @@ dictionary of parameter changes (read with <code class="docutils literal notrans
 tuple of reforms, applied in order. The populations and holders are
 then bound to the changed system, and every calculated value is
 dropped, here and in every branch below, keeping the inputs; a
-read-only branch keeps its values. Values that grow or are calculated
-from a changed parameter stay as they were. A reform that changes a
-parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code> changes it in current law
-too: the current-law simulation core built is replaced by a new one,
-from this simulation’s inputs, when current law is next read. Raises
-<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation.</p>
+read-only branch keeps its values.</p>
+<p>Amounts that grow, are calculated or are indexed from a changed
+parameter move too, if the system declares
+<code class="docutils literal notranslate"><span class="pre">recalculates_after_reforms</span></code>. They move once, after the whole reform
+or tuple has applied, so a later member of a tuple reads them as they
+were. In another system they stay as they were.</p>
+<p>A reform that changes a parameter marked <code class="docutils literal notranslate"><span class="pre">index_parameter:</span> <span class="pre">true</span></code>
+changes it in current law too: the current-law simulation core built is
+replaced by a new one, from this simulation’s inputs, when current law
+is next read.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation. An error
+in moving those amounts, such as growth from an index of 0, leaves them
+as they were before the reform. Build a new system and a new simulation
+after an error.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -3609,6 +3635,7 @@ group is given.</p>
             <ul>
 <li><a class="reference internal" href="#">Simulations</a><ul>
 <li><a class="reference internal" href="#simulation">Simulation</a><ul>
+<li><a class="reference internal" href="#applying-a-reform-to-a-built-simulation">Applying a reform to a built simulation</a></li>
 <li><a class="reference internal" href="#read-only-simulations">Read-only simulations</a></li>
 <li><a class="reference internal" href="#current-law-reads">Current-law reads</a></li>
 <li><a class="reference internal" href="#stored-current-law-values">Stored current-law values</a></li>

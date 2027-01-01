@@ -383,7 +383,9 @@ tuple of reforms, applied in order. The system keeps a record of each,
 so that a simulation given the system and the reform doesn’t apply it
 again, unless the reform reads <code class="docutils literal notranslate"><span class="pre">simulation</span></code>. From here on,
 <code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code> records what it writes to this system’s parameters
-as a reform’s.</p>
+as a reform’s. If <code class="docutils literal notranslate"><span class="pre">recalculates_after_reforms</span></code> is true, the amounts that
+follow from a changed parameter move too, once the whole reform or tuple
+has applied.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -569,10 +571,15 @@ marked, found without reading <code class="docutils literal notranslate"><span c
 tree are marked too.</p>
 <p><code class="docutils literal notranslate"><span class="pre">apply_reform_set</span></code> and <code class="docutils literal notranslate"><span class="pre">Simulation.apply_reform</span></code> call this before
 a reform applies, and again afterwards, because a reform can put
-another tree in place. Override it in a country package’s system that
-keeps its tree elsewhere than in its <code class="docutils literal notranslate"><span class="pre">parameters</span></code> attribute, or
-shares it with other systems, and pass the tree that the reform writes
-to. An override must not copy the tree, as many reforms change none.</p>
+another tree in place. In a system that declares
+<code class="docutils literal notranslate"><span class="pre">recalculates_after_reforms</span></code>, the first call for a tree while a
+reform applies also notes the tree’s version, so that core can tell
+whether the reform wrote to it.</p>
+<p>A country package’s system that keeps its tree elsewhere than in its
+<code class="docutils literal notranslate"><span class="pre">parameters</span></code> attribute, or shares it with other systems, has to pass
+the tree that the reform writes to. It can override this, or call it
+each time a reform reads <code class="docutils literal notranslate"><span class="pre">parameters</span></code>, before the reform writes
+there. An override must not copy the tree, as many reforms change none.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -643,6 +650,7 @@ error will be raised and the new variable will be simply added.</p>
 
 </dd></dl>
 
+<p>A country package’s class sets the attributes above that say how the parameters are worked out, such as <code class="docutils literal notranslate"><span class="pre">parameter_steps</span></code>, <code class="docutils literal notranslate"><span class="pre">first_parameter_instant</span></code> and <code class="docutils literal notranslate"><span class="pre">recalculates_after_reforms</span></code>. The parameters guide explains them. A <code class="docutils literal notranslate"><span class="pre">Reform</span></code> made from a system takes them from it.</p>
 </section>
 <section id="parameterstep">
 <h2>ParameterStep<a class="headerlink" href="#parameterstep" title="Permalink to this heading">#</a></h2>

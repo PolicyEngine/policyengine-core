@@ -12,6 +12,16 @@ The `policyengine_core.simulations` module contains the definition of `Simulatio
     :show-inheritance:
 ```
 
+### Applying a reform to a built simulation
+
+`Simulation.apply_reform(reform)` changes the simulation's tax-benefit system in
+place. If the system's class declares `recalculates_after_reforms`, the
+parameters get the same values as when the reform is given to
+`Simulation(reform=...)`. Otherwise, amounts that grow or are calculated from a
+changed parameter stay as they were ("Reforms applied to a system that is
+already built" in the parameters guide, which also lists the edits that a reform
+has to make when the simulation is built).
+
 ### Read-only simulations
 
 `Simulation.make_read_only()` makes a simulation refuse every change to its

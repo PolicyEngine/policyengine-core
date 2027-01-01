@@ -277,9 +277,10 @@ class Reform(TaxBenefitSystem):
         self.removed_parameters: Mapping[str, str] = dict(
             getattr(baseline, "removed_parameters", {})
         )
-        # Class attributes, so ``__getattr__`` never reaches the country's own.
+        # Class attributes, so ``__getattr__`` never reaches the country's own. Core's
+        # stand in where the baseline is another object, without them.
         for setting in PARAMETER_BUILD_SETTINGS:
-            setattr(self, setting, getattr(baseline, setting))
+            setattr(self, setting, getattr(baseline, setting, getattr(self, setting)))
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"

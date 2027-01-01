@@ -69,7 +69,11 @@ from policyengine_core.simulations import (
     Simulation,
     SimulationBuilder,
 )
-from policyengine_core.taxbenefitsystems import ParameterStep, TaxBenefitSystem
+from policyengine_core.taxbenefitsystems import (
+    ParameterStep,
+    TaxBenefitSystem,
+    TaxYear,
+)
 from policyengine_core.tools.google_cloud import download_gcs_file
 from policyengine_core.tools.hugging_face import download_huggingface_dataset
 from policyengine_core.types import ArrayLike
@@ -126,6 +130,7 @@ __all__ = [
     "SituationParsingError",
     "SpiralError",
     "TaxBenefitSystem",
+    "TaxYear",
     "TempfileWarning",
     "UndeclaredCurrentLawReadError",
     "ValueSource",

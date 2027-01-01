@@ -7,6 +7,8 @@ reform given to a system that is already built applies inside
 
 A country package adds its own steps with ``TaxBenefitSystem.parameter_steps``,
 and leaves out steps of core's with ``TaxBenefitSystem.skipped_parameter_steps``.
+Core's step ``convert_to_tax_year`` is there only for a system that declares
+``TaxBenefitSystem.tax_year``.
 """
 
 from __future__ import annotations
@@ -48,6 +50,10 @@ from policyengine_core.parameters.parameter_paths import (
 )
 from policyengine_core.parameters.value_sources import ValueSource
 from policyengine_core.periods import instant
+from policyengine_core.taxbenefitsystems._abolition_switches import (
+    add_abolition_switches,
+    add_missing_abolition_switches,
+)
 from policyengine_core.taxbenefitsystems._applied_reforms import (
     TREES_WRITTEN_TO,
     forgotten_after_an_error,
@@ -58,6 +64,7 @@ from policyengine_core.taxbenefitsystems._applied_reforms import (
 from policyengine_core.taxbenefitsystems._reform_effects import (
     BeforeReform,
 )
+from policyengine_core.taxbenefitsystems.tax_year import convert_parameters
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -66,10 +73,10 @@ if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
-    from policyengine_core.variables import Variable
 
 PARAMETER_BUILD_SETTINGS = (
     "index_reading_day",
+    "tax_year",
     "first_parameter_instant",
     "parameter_steps",
     "skipped_parameter_steps",
@@ -145,10 +152,6 @@ def _backdate(system: TaxBenefitSystem) -> None:
     )
 
 
-def _add_abolition_switches(system: TaxBenefitSystem) -> None:
-    system.add_abolition_parameters()
-
-
 PARAMETER_BUILD_STEPS = (
     ParameterStep("load", _load, after=None),
     ParameterStep("match_variable_structure", _match_variable_structure, after="load"),
@@ -159,14 +162,22 @@ PARAMETER_BUILD_STEPS = (
     ParameterStep("grow", _grow, after="interpolate"),
     ParameterStep("propagate_metadata_again", _propagate_metadata, after="grow"),
     ParameterStep("backdate", _backdate, after="propagate_metadata_again"),
-    ParameterStep("add_abolition_switches", _add_abolition_switches, after="backdate"),
+    ParameterStep(
+        "convert_to_tax_year",
+        convert_parameters,
+        after="backdate",
+        runs_again_after_changes=True,
+    ),
+    ParameterStep("add_abolition_switches", add_abolition_switches, after="backdate"),
 )
-"""Core's steps, in the order they run."""
+"""Core's steps, in the order they run. A system that declares no ``tax_year`` has
+all but ``convert_to_tax_year``."""
 
 
 def parameter_steps_of(system: TaxBenefitSystem) -> list[ParameterStep]:
     """Return the steps that build ``system``'s parameters, in order.
 
+    A country step that follows ``backdate`` runs before ``convert_to_tax_year``.
     Raises ``ValueError`` for a country step with another step's name, one that
     follows a step that doesn't exist or is declared later, one that would run
     again after changes but comes before ``backdate``, and for a skipped step
@@ -180,17 +191,27 @@ def parameter_steps_of(system: TaxBenefitSystem) -> list[ParameterStep]:
                 f"Core's steps are: {', '.join(core_names)}."
             )
             raise ValueError(message)
-    steps = list(PARAMETER_BUILD_STEPS)
+    # A test can use a system of a class of its own that hasn't the attribute.
+    has_tax_year = getattr(system, "tax_year", None) is not None
+    steps = [
+        step
+        for step in PARAMETER_BUILD_STEPS
+        if has_tax_year or step.name != "convert_to_tax_year"
+    ]
     for step in system.parameter_steps:
         names = [placed.name for placed in steps]
         if step.name in names:
             message = f"Two parameter steps are named '{step.name}'."
             raise ValueError(message)
         if step.after not in names:
+            missing = (
+                "a step only of a system that declares tax_year"
+                if step.after == "convert_to_tax_year"
+                else "neither a step of core's nor one declared earlier"
+            )
             message = (
                 f"Parameter step '{step.name}' follows '{step.after}', which is "
-                f"neither a step of core's nor one declared earlier. Those are: "
-                f"{', '.join(names)}."
+                f"{missing}. Those are: {', '.join(names)}."
             )
             raise ValueError(message)
         position = _position_after(steps, step.after)
@@ -245,12 +266,12 @@ def build_parameters(system: TaxBenefitSystem) -> None:
 
 def _run_repeated_step(
     system: TaxBenefitSystem, step: ParameterStep, changed_paths: list[str] | None
-) -> None:
+) -> set[str]:
     """Run a country's step, and keep what each parameter held before it.
 
     What the step writes counts as calculated, whichever way it writes it. A
     reform's changes, and the values from before the first such step, stay as
-    they are.
+    they are. Returns the paths of the parameters whose values the step changed.
     """
     before = {
         path: _reform_record.recorded_values(parameter)
@@ -266,10 +287,15 @@ def _run_repeated_step(
     if country_system is not system:
         system.parameters = country_system.parameters
     _pass_on_the_law(tree, _tree(system))
+    changed_by_step: set[str] = set()
     for path, parameter in parameters_by_path(_tree(system)).items():
-        if path in before:
-            _reform_record.record_step_values(parameter, before[path])
-            _reform_record.forget_assignment(parameter)
+        if path not in before:
+            changed_by_step.add(path)
+            continue
+        if _reform_record.record_step_values(parameter, before[path]):
+            changed_by_step.add(path)
+        _reform_record.forget_assignment(parameter)
+    return changed_by_step
 
 
 def _run_step_after_repeated_ones(
@@ -411,7 +437,7 @@ def apply_parameter_changes(
         steps.pop("interpolate", None)
     _work_out_changed_values(system, parameters, changed_paths, came_from, steps)
     if "add_abolition_switches" in steps:
-        _add_missing_abolition_switches(system)
+        add_missing_abolition_switches(system)
     raise_tree_version(system.parameters)
 
 
@@ -543,11 +569,15 @@ def _work_out_changed_values(
             _reform_record.go_forward_after_steps(parameters[path], values)
     # Before the steps that run again, which can put a copy of the tree in place.
     _reform_record.note_worked_out_from(parameters[path] for path in value_changed)
+    # Each step gets the paths whose values the steps before it changed too.
+    given_to_steps = set(value_changed)
     if value_changed:
         for step in steps.values():
             if step.runs_again_after_changes:
                 raise_tree_version(_tree(system))
-                _run_repeated_step(system, step, sorted(value_changed))
+                given_to_steps |= _run_repeated_step(
+                    system, step, sorted(given_to_steps)
+                )
                 declare_parameter_paths(system, system.parameters)
 
 
@@ -734,44 +764,3 @@ def _work_out_later_changes(system: TaxBenefitSystem, tree: ParameterNode) -> se
         raise
     raise_tree_version(_tree(system))
     return changed
-
-
-# ----- Abolition switches ----- #
-
-
-def abolition_switches(variables: Iterable[Variable]) -> dict[str, dict]:
-    """Return the data of a switch for each calculated numeric variable, by name."""
-    return {
-        variable.name: {
-            "description": f"Set all values of {variable.label} to zero.",
-            "values": {
-                "0000-01-01": False,
-            },
-            "metadata": {
-                "label": f"Abolish {variable.label}",
-                "unit": "bool",
-            },
-        }
-        for variable in variables
-        if not variable.is_input_variable()
-        and variable.value_type in (bool, float, int)
-    }
-
-
-def _add_missing_abolition_switches(system: TaxBenefitSystem) -> None:
-    """Add a switch for each variable a reform added, where core made the switches."""
-    system.add_abolition_parameters()
-    government = _tree(system).children.get("gov")
-    if not isinstance(government, ParameterNode):
-        return
-    switches = government.children.get("abolitions")
-    # A country package's own switches come from its files.
-    if not isinstance(switches, ParameterNode) or switches.file_path is not None:
-        return
-    missing = abolition_switches(
-        variable
-        for name, variable in system.variables.items()
-        if name not in switches.children
-    )
-    if missing:
-        switches.merge(ParameterNode(name="gov.abolitions", data=missing))

@@ -702,21 +702,20 @@ def put_back(
         attributes[_SHARES_VALUES] = True
 
 
-def record_step_values(parameter: Parameter, before: RecordedValues) -> None:
+def record_step_values(parameter: Parameter, before: RecordedValues) -> bool:
     """Mark what a step wrote as calculated, and keep what it was made from.
 
     A step can assign a new list, change dated values in place, or call
     ``Parameter.update``, which counts as a reform's change until it is taken
-    back here.
+    back here. Returns whether the step changed the parameter's values.
     """
     earlier_values = before.values.as_they_were()
     # The same objects have the same sources.
     if not same_objects(held_values(parameter), earlier_values):
         _mark_what_a_step_wrote(parameter, earlier_values)
     values = held_values(parameter)
-    is_changed = before.after_steps is not None or not same_values(
-        values, earlier_values
-    )
+    changed_by_step = not same_values(values, earlier_values)
+    is_changed = before.after_steps is not None or changed_by_step
     _keep_record(
         parameter,
         before.without_reform.as_they_were(),
@@ -727,6 +726,7 @@ def record_step_values(parameter: Parameter, before: RecordedValues) -> None:
         # The step read or assigned the values, so they are the parameter's own by
         # now. The record has those from before the step.
         _copy_record_list(vars(parameter), _clones)
+    return changed_by_step
 
 
 def _mark_what_a_step_wrote(parameter: Parameter, earlier_values: DatedValues) -> None:

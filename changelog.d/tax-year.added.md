@@ -1,0 +1,1 @@
+A country declares its tax year with `TaxBenefitSystem.tax_year = TaxYear(...)`, and core gives each parameter its value for each tax year while it builds the parameters, reading the metadata keys `fiscal_year_blend`, `preserve_calendar_dates` and `also_read_on`.

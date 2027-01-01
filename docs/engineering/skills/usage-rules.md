@@ -87,7 +87,7 @@ Declare what the package needs instead:
 | `Variable.__init__`, to store values with about fifteen digits | `dtype = np.float64` in the variable's class |
 | `Variable.default_array`, `Variable.check_set_value`, to refuse or fill in values | None yet |
 | `TaxBenefitSystem.__init__`, to load variables and parameters | `entities`, `variables_dir` and `parameters_dir` in the system's class |
-| `TaxBenefitSystem.__init__`, to change the parameters while it builds them | `parameter_steps`, `skipped_parameter_steps`, `first_parameter_instant` and `index_reading_day` |
+| `TaxBenefitSystem.__init__`, to change the parameters while it builds them | `parameter_steps`, `skipped_parameter_steps`, `first_parameter_instant`, `index_reading_day` and `tax_year` |
 | `TaxBenefitSystem.__init__`, for another setting of the system | `parameter_aliases`, `removed_parameters`, `auto_carry_over_input_variables` and the other attributes that the class declares |
 | `TaxBenefitSystem.modify_parameters`, `apply_reform_set`, `clone`, `load_variable`, `load_extension`, `add_abolition_parameters`, `neutralize_variable` | None yet |
 | `TaxBenefitSystem.structural_reform_report` | None yet. Core's docstring asks for this method, and core plans to replace it |

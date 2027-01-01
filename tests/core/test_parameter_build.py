@@ -233,6 +233,7 @@ def test_core_steps_are_named_in_the_order_they_run():
         "grow",
         "propagate_metadata_again",
         "backdate",
+        "convert_to_tax_year",
         "add_abolition_switches",
     ]
 

@@ -1,0 +1,1 @@
+After a reform, a country's parameter step declared with `runs_again_after_changes=True` also gets the paths of the parameters whose values an earlier such step changed, so it works from what that step wrote again.

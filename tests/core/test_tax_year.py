@@ -280,6 +280,22 @@ def test_value_for_a_tax_year_outside_the_years_1_to_9999_is_refused(
         declared.value_for(amount, year)
 
 
+def test_a_tax_year_that_starts_on_1_january_reaches_9999():
+    """Its tax year 9999 ends on 31 December 9999, the last day there is."""
+    declared = TaxYear(starts=(1, 1), read_on=(1, 1), years=(2015, 9999))
+
+    assert declared.period(9999) == Period((DAY, Instant((9999, 1, 1)), 365))
+
+
+def test_a_blend_reads_a_value_dated_in_9999():
+    """Tax year 9999 from 1 January has 182 days of 10 and 183 of 20."""
+    tree = tree_with({"2010-01-01": 10, "9999-07-02": 20}, blend=True)
+    amount = convert(tree, TaxYear(starts=(1, 1), read_on=(1, 1))).gov.amount
+
+    assert amount("9998-01-01") == 10
+    assert amount("9999-01-01") == pytest.approx((182 * 10 + 183 * 20) / 365)
+
+
 def test_a_folder_with_no_parameter_is_refused():
     """A folder that holds nothing, such as a misspelt one, would convert nothing."""
     misspelt = TaxYear(starts=(4, 6), read_on=(4, 30), folders=("gov", "gvo"))
@@ -683,6 +699,34 @@ def test_a_blends_second_reading_day_holds_in_its_year_only():
         assert amount(f"{year}-02-01") == 100, year
 
 
+def test_a_value_before_the_years_can_affect_a_tax_year_after_them():
+    """Named after its end, tax year 2016 is read on 1 July 2015, after the change."""
+    declared = TaxYear(
+        starts=(7, 1), read_on=(7, 1), named_after="end", years=(2015, 2015)
+    )
+    amount = convert(tree_with({"2010-01-01": 10, "2014-09-01": 20}), declared)
+
+    assert on_1_january(amount.gov.amount, 2015, 2017) == {
+        2015: 10,
+        2016: 20,
+        2017: 20,
+    }
+
+
+def test_a_small_change_read_on_a_second_day_holds_in_its_year_only():
+    """Tax year 2031 is read on 1 July 2030, before the change of 1 August 2030."""
+    declared = TaxYear(starts=(7, 1), read_on=(7, 1), named_after="end")
+    tree = tree_with(
+        {"2010-01-01": 1_000_000_000, "2030-08-01": 1_000_000_000.5},
+        also_read_on="10-06",
+    )
+    amount = convert(tree, declared).gov.amount
+
+    assert amount("2030-10-06") == 1_000_000_000.5
+    assert amount("2031-01-01") == 1_000_000_000
+    assert amount("2032-01-01") == 1_000_000_000.5
+
+
 @pytest.mark.parametrize("years", [None, (2015, 2041)], ids=["no_years", "years"])
 def test_a_blends_rounding_doesnt_add_years_read_on_a_second_day(years: Any):
     """An average of 0.19 over 365 days is 0.18999999999999997."""
@@ -733,8 +777,8 @@ def test_drawn_histories_of_other_tax_years_are_read_on_both_days(
 ):
     """Each year has its tax year's value, and from the second day that day's value.
 
-    The values expected are worked out day by day from the stated values. They
-    have a fraction, whose averages aren't exact.
+    The values expected are worked out day by day from the stated values, which
+    have a fraction.
     """
     declared, second_day, blend = SECOND_READING_DAYS[configuration]
     draw = np.random.default_rng(seed)

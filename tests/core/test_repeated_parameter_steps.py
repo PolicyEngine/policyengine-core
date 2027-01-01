@@ -330,8 +330,24 @@ def test_step_that_runs_again_follows_the_copies(tmp_path: Path):
         with_steps(small_system_class(tmp_path), too_early)()
 
 
+def add_a_value_on_1_may(system: TaxBenefitSystem, paths: list[str] | None) -> None:
+    """Give ``april`` another value from 1 May 2021, after its reading day."""
+    if paths is None or "april" in paths:
+        april = parameters_of(system).april
+        april.values_list = [
+            ParameterAtInstant("april", "2021-05-01", {"value": 7}),
+            *april.values_list,
+        ]
+
+
 def test_a_countrys_step_after_the_copies_runs_before_the_tax_year(tmp_path: Path):
     """Core's conversion to the tax year gets the values that the step wrote."""
+    on_1_may = ParameterStep(
+        "on_1_may",
+        add_a_value_on_1_may,
+        after="backdate",
+        runs_again_after_changes=True,
+    )
     after_the_conversion = ParameterStep(
         "after_the_conversion",
         add_one,
@@ -341,7 +357,7 @@ def test_a_countrys_step_after_the_copies_runs_before_the_tax_year(tmp_path: Pat
 
     class WithTaxYear(small_system_class(tmp_path, {"april": APRIL_FILE})):
         tax_year = TaxYear(starts=(4, 6), read_on=(4, 30))
-        parameter_steps = (ADD_ONE, after_the_conversion)
+        parameter_steps = (ADD_ONE, on_1_may, after_the_conversion)
 
     system = WithTaxYear()
     names = [step.name for step in parameter_steps_of(system)]
@@ -349,13 +365,21 @@ def test_a_countrys_step_after_the_copies_runs_before_the_tax_year(tmp_path: Pat
     assert names[names.index("backdate") :] == [
         "backdate",
         "add_one",
+        "on_1_may",
         "convert_to_tax_year",
         "after_the_conversion",
         "add_abolition_switches",
     ]
     # Added once before the conversion, which reads 30 April, and once after.
     assert parameters_of(system).flat("2021-01-01") == 12
-    assert parameters_of(system).april("2021-01-01") == 5
+    # Converted, 1 May's value is tax year 2022's. Unconverted, it would be read
+    # from 1 May 2021.
+    april = parameters_of(system).april
+    assert [april(day) for day in ("2021-01-01", "2021-06-01", "2022-01-01")] == [
+        5,
+        5,
+        7,
+    ]
 
 
 def test_a_step_cant_follow_a_tax_year_that_isnt_declared(tmp_path: Path):
@@ -363,8 +387,82 @@ def test_a_step_cant_follow_a_tax_year_that_isnt_declared(tmp_path: Path):
         "after_the_conversion", add_one, after="convert_to_tax_year"
     )
 
-    with pytest.raises(ValueError, match="'after_the_conversion' follows"):
+    with pytest.raises(
+        ValueError,
+        match="'after_the_conversion' follows 'convert_to_tax_year', which is a step "
+        "only of a system that declares tax_year",
+    ):
         with_steps(small_system_class(tmp_path), after_the_conversion)()
+
+
+CHAINED_FILES = {
+    "source": """
+description: The amount that the first step works from.
+values:
+  2020-01-01: 10
+""",
+    "derived": """
+description: Twice the source.
+values:
+  2020-01-01: 0
+""",
+    "more": """
+description: One more than the derived amount.
+values:
+  2020-01-01: 0
+""",
+}
+
+
+def write_from(source: str, target: str, change: Callable[[Any], Any]) -> Any:
+    """Return a step that writes ``target`` from ``source`` when ``source`` changed."""
+
+    def step(system: TaxBenefitSystem, paths: list[str] | None) -> None:
+        if paths is not None and source not in paths:
+            return
+        parameters = parameters_of(system)
+        parameters.get_child(target).values_list = [
+            ParameterAtInstant(
+                target, dated_value.instant_str, {"value": change(dated_value.value)}
+            )
+            for dated_value in parameters.get_child(source).values_list
+        ]
+
+    return step
+
+
+def test_a_later_step_gets_the_paths_that_an_earlier_one_changed(tmp_path: Path):
+    """After a reform, the second step works from what the first wrote again."""
+    doubled = ParameterStep(
+        "double",
+        write_from("source", "derived", lambda value: 2 * value),
+        after="backdate",
+        runs_again_after_changes=True,
+    )
+    one_more = ParameterStep(
+        "one_more",
+        write_from("derived", "more", lambda value: value + 1),
+        after="double",
+        runs_again_after_changes=True,
+    )
+    system_class = with_steps(
+        small_system_class(tmp_path, CHAINED_FILES), doubled, one_more
+    )
+
+    system = system_class(reform={"source": {"2023-01-01.onward": 30}})
+
+    assert yearly_values(system_class(), "more", 2022) == {
+        2022: 21,
+        2023: 21,
+        2024: 21,
+        2025: 21,
+    }
+    assert yearly_values(system, "more", 2022) == {
+        2022: 21,
+        2023: 61,
+        2024: 61,
+        2025: 61,
+    }
 
 
 def test_later_step_that_would_be_lost_is_refused(tmp_path: Path):

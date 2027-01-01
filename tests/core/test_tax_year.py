@@ -16,11 +16,11 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 import pytest
 
-from policyengine_core.parameters import Parameter, ParameterNode
+from policyengine_core.parameters import Parameter, ParameterAtInstant, ParameterNode
 from policyengine_core.periods import DAY, Instant, Period
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation
-from policyengine_core.taxbenefitsystems import TaxYear, tax_year
+from policyengine_core.taxbenefitsystems import ParameterStep, TaxYear, tax_year
 from policyengine_core.taxbenefitsystems.parameter_build import (
     PARAMETER_BUILD_STEPS,
     apply_parameter_changes,
@@ -203,8 +203,20 @@ def test_a_declared_tax_year_adds_the_step_after_the_copies(tmp_path: Path):
         ),
         ({"starts": (1, 1), "read_on": (4, 30), "named_after": "end"}, "named_after"),
         ({"starts": (4, 6), "read_on": (4, 30), "folders": "gov"}, "folders"),
+        ({"starts": (4, 6), "read_on": (4, 30), "folders": ()}, "folders"),
         ({"starts": (4, 6), "read_on": (4, 30), "years": (2041, 2015)}, "years"),
         ({"starts": (4, 6), "read_on": (4, 30), "years": (2015, 10000)}, "years"),
+        (
+            {
+                "starts": (7, 1),
+                "read_on": (7, 1),
+                "named_after": "end",
+                "years": (1, 2041),
+            },
+            "years",
+        ),
+        ({"starts": (10, 1), "read_on": (1, 31), "years": (2015, 9999)}, "years"),
+        ({"starts": [4, 6], "read_on": (4, 30)}, "tuple"),
     ],
 )
 def test_a_declaration_that_cant_be_read_is_refused(arguments: dict, message: str):
@@ -304,6 +316,73 @@ def test_a_reform_converts_only_what_changed(
     apply_parameter_changes(system, reform)
 
     assert sorted(converted) == converted_again
+
+
+SOURCE_FILES = {
+    "source": """
+description: An amount that another is worked out from.
+values:
+  2020-04-06: 100
+  2022-04-06: 120
+""",
+    "derived": """
+description: Twice the source, which a step of the country's writes.
+values:
+  2020-04-06: 0
+""",
+}
+
+
+def write_twice_the_source(system: Any, changed_paths: list[str] | None) -> None:
+    """Work ``derived`` out from ``source``, as a step of the country's."""
+    if changed_paths is not None and "source" not in changed_paths:
+        return
+    parameters = parameters_of(system)
+    parameters.derived.values_list = [
+        ParameterAtInstant(
+            "derived", dated_value.instant_str, {"value": 2 * dated_value.value}
+        )
+        for dated_value in parameters.source.values_list
+    ]
+
+
+@pytest.mark.parametrize("given", ["at_the_build", "to_the_built_system"])
+def test_what_a_countrys_step_rewrites_after_a_reform_is_converted(
+    tmp_path: Path, given: str
+):
+    """The step runs before the conversion, which then gets what it wrote."""
+
+    class WithStep(system_class_with(tmp_path, APRIL_TAX_YEAR, SOURCE_FILES)):
+        recalculates_after_reforms = True
+        parameter_steps = (
+            ParameterStep(
+                "twice_the_source",
+                write_twice_the_source,
+                after="backdate",
+                runs_again_after_changes=True,
+            ),
+        )
+
+    reform = {"source": {"2023-04-06.onward": 200}}
+    if given == "at_the_build":
+        system = WithStep(reform=reform)
+    else:
+        simulation = Simulation(tax_benefit_system=WithStep(), situation=ONE_PERSON)
+        simulation.apply_reform(Reform.from_dict(reform))
+        system = simulation.tax_benefit_system
+
+    assert on_1_january(parameters_of(WithStep()).derived, 2021, 2024) == {
+        2021: 200,
+        2022: 240,
+        2023: 240,
+        2024: 240,
+    }
+    assert on_1_january(parameters_of(system).derived, 2021, 2024) == {
+        2021: 200,
+        2022: 240,
+        2023: 400,
+        2024: 400,
+    }
 
 
 def test_value_for_reads_the_values_from_before_the_conversion(tmp_path: Path):
@@ -419,6 +498,25 @@ def test_preserved_dates_and_other_folders_keep_their_values():
         assert tree.market(day) == expected
 
 
+def test_a_folder_is_matched_by_its_whole_name():
+    """``gov`` doesn't reach ``government``, and reaches the brackets of its scales."""
+    amount = {"description": "An invented amount.", "values": {"2020-04-06": 10}}
+    scale = {
+        "description": "An invented scale.",
+        "brackets": [{"threshold": {"values": {"2020-04-06": 0}}, "amount": amount}],
+    }
+    tree = convert(
+        ParameterNode(
+            "", data={"gov": {"scale": scale}, "government": {"amount": amount}}
+        )
+    )
+
+    assert tree.gov.scale.brackets[0].amount.values_list[0].instant_str == "2041-01-01"
+    assert [
+        dated_value.instant_str for dated_value in tree.government.amount.values_list
+    ] == ["2020-04-06"]
+
+
 def test_every_day_of_a_year_reads_the_value_of_its_tax_year():
     tree = convert(
         tree_with(
@@ -500,6 +598,113 @@ def test_a_second_reading_day_past_9999_is_refused():
 def test_a_second_reading_day_that_cant_be_read_is_refused(day: str):
     with pytest.raises(ValueError, match="also_read_on"):
         convert(tree_with({"2010-01-01": 12}, also_read_on=day))
+
+
+def test_a_second_reading_day_after_the_next_reading_day_holds_in_its_year_only():
+    """Tax year 2031 runs from 1 July 2030, so it has the value from before August."""
+    declared = TaxYear(
+        starts=(7, 1), read_on=(7, 1), named_after="end", folders=("gov",)
+    )
+    tree = tree_with({"2010-01-01": 10, "2030-08-01": 20}, also_read_on="10-06")
+    amount = convert(tree, declared).gov.amount
+
+    for day, value in {
+        "2030-01-01": 10,
+        "2030-10-05": 10,
+        "2030-10-06": 20,
+        "2030-12-31": 20,
+        "2031-01-01": 10,
+        "2031-10-06": 20,
+        "2032-01-01": 20,
+    }.items():
+        assert amount(day) == value, day
+
+
+def test_a_blends_second_reading_day_holds_in_its_year_only():
+    """The second reading day's value doesn't reach the next year's average.
+
+    Without ``years``, no other value is written after 2030.
+    """
+    tree = tree_with(
+        {"2010-01-01": 50, "2030-03-01": 100}, blend=True, also_read_on="02-01"
+    )
+    amount = convert(tree, TaxYear(starts=(4, 6), read_on=(4, 30))).gov.amount
+
+    assert amount("2030-02-01") == 50
+    for year in range(2031, 2036):
+        assert amount(f"{year}-01-01") == 100, year
+        assert amount(f"{year}-02-01") == 100, year
+
+
+SECOND_READING_DAYS = {
+    "named_after_the_end": (
+        TaxYear(starts=(7, 1), read_on=(7, 1), named_after="end", years=(2015, 2041)),
+        "10-06",
+        False,
+    ),
+    "read_in_the_next_calendar_year": (
+        TaxYear(starts=(10, 1), read_on=(1, 31), years=(2015, 2041)),
+        "11-15",
+        False,
+    ),
+    "blend_read_before_the_start": (WITH_YEARS, "02-01", True),
+    "blend_named_after_the_end": (
+        TaxYear(starts=(4, 6), read_on=(4, 30), named_after="end", years=(2015, 2041)),
+        "10-06",
+        True,
+    ),
+}
+
+
+@pytest.mark.parametrize("seed", range(8))
+@pytest.mark.parametrize("configuration", sorted(SECOND_READING_DAYS))
+def test_drawn_histories_of_other_tax_years_are_read_on_both_days(
+    configuration: str, seed: int
+):
+    """Each year has its tax year's value, and from the second day that day's value.
+
+    The values expected are worked out day by day from the stated values.
+    """
+    declared, second_day, blend = SECOND_READING_DAYS[configuration]
+    draw = np.random.default_rng(seed)
+    values: dict[str, int] = {"2010-01-01": 0}
+    for number in range(1, int(draw.integers(2, 13))):
+        day = datetime.date(int(draw.integers(2015, 2101)), 1, 1) + datetime.timedelta(
+            int(draw.integers(365))
+        )
+        values[day.isoformat()] = number
+
+    def stated(day: datetime.date) -> int:
+        return values[max(start for start in values if start <= day.isoformat())]
+
+    def first_day(year: int) -> datetime.date:
+        start_year = year if declared.named_after == "start" else year - 1
+        return datetime.date(start_year, *declared.starts)
+
+    def tax_year_value(year: int) -> float:
+        start, end = first_day(year), first_day(year + 1)
+        if blend:
+            days = (end - start).days
+            return (
+                sum(
+                    stated(start + datetime.timedelta(number)) for number in range(days)
+                )
+                / days
+            )
+        reading_day = datetime.date(start.year, *declared.read_on)
+        if reading_day < start:
+            reading_day = datetime.date(start.year + 1, *declared.read_on)
+        return stated(reading_day)
+
+    tree = tree_with(values, blend=blend, also_read_on=second_day)
+    amount = convert(tree, declared).gov.amount
+    for year in range(2016, 2103):
+        second = datetime.date(year, *(int(part) for part in second_day.split("-")))
+        expected = tax_year_value(year)
+        for day in (datetime.date(year, 1, 1), second - datetime.timedelta(1)):
+            assert amount(day.isoformat()) == pytest.approx(expected), (values, day)
+        for day in (second, datetime.date(year, 12, 31)):
+            assert amount(day.isoformat()) == stated(second), (values, day)
 
 
 @pytest.mark.parametrize("seed", range(20))

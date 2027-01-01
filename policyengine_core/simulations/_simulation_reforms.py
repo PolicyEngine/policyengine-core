@@ -39,6 +39,27 @@ class PreservedUserInput:
     disk_enum: object = None
 
 
+def _apply_to_the_system(
+    simulation: _ReformApplication, reform: tuple | Reform
+) -> None:
+    """Apply ``reform``, or each member of a tuple, to the simulation's system.
+
+    A function, because policyengine-us's tests run ``apply_reform`` on a stand-in
+    that has only the methods they name.
+    """
+    if isinstance(reform, tuple):
+        for subreform in reform:
+            simulation.apply_reform(subreform)
+        return
+    if isinstance(reform, dict):
+        reform = Reform.from_dict(reform)
+    system = simulation.tax_benefit_system
+    # As ``TaxBenefitSystem.apply_reform_set`` does.
+    mark_tree_reforms_write_to(system)
+    reform.apply(system)
+    mark_tree_reforms_write_to(system)
+
+
 class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
@@ -73,7 +94,7 @@ class _ReformApplication(_CurrentLawReads):
         has_applied = False
         try:
             with working_out_changes(system):
-                self._apply_to_the_system(reform)
+                _apply_to_the_system(self, reform)
             has_applied = True
         finally:
             # The reform, or the work after it, can stop with an error once it
@@ -104,20 +125,6 @@ class _ReformApplication(_CurrentLawReads):
                 branches.extend(branch.branches.values())
                 if not branch.read_only:
                     branch.drop_computed_arrays()
-
-    def _apply_to_the_system(self, reform: tuple | Reform) -> None:
-        """Apply ``reform``, or each member of a tuple, to the system."""
-        if isinstance(reform, tuple):
-            for subreform in reform:
-                self.apply_reform(subreform)
-            return
-        if isinstance(reform, dict):
-            reform = Reform.from_dict(reform)
-        system = self.tax_benefit_system
-        # As ``TaxBenefitSystem.apply_reform_set`` does.
-        mark_tree_reforms_write_to(system)
-        reform.apply(system)
-        mark_tree_reforms_write_to(system)
 
     def _invalidate_all_caches(self) -> None:
         """Purge cached formula output, preserving user-provided inputs.
